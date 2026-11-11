@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -60,5 +61,47 @@ func TestSummarizeDoesNotFollowRedirects(t *testing.T) {
 	_, err := Summarize(context.Background(), Config{BaseURL: server.URL + "/v1", Model: "test-model", APIKey: "test-key"}, "SMS", "hello")
 	if !errors.Is(err, ErrUnavailable) || redirected {
 		t.Fatalf("redirect was followed: %v, %v", redirected, err)
+	}
+}
+
+func TestSummarizeRejectsIncompleteResponses(t *testing.T) {
+	for _, reason := range []string{"length", "content_filter", "tool_calls"} {
+		t.Run(reason, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"choices": []any{map[string]any{"finish_reason": reason, "message": map[string]string{"content": "unfinished response"}}},
+				})
+			}))
+			defer server.Close()
+			_, err := Summarize(context.Background(), Config{BaseURL: server.URL + "/v1", Model: "test-model"}, "email", "synthetic content")
+			if !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("incomplete response was accepted: %v", err)
+			}
+		})
+	}
+}
+
+func TestSummarizeUsesThinkingOptionOnlyWhenConfigured(t *testing.T) {
+	for _, disabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("disabled=%t", disabled), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var input map[string]json.RawMessage
+				if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
+					t.Errorf("decode request: %v", err)
+					http.Error(w, "bad request", http.StatusBadRequest)
+					return
+				}
+				option, present := input["chat_template_kwargs"]
+				if present != disabled || (present && string(option) != `{"enable_thinking":false}`) {
+					t.Errorf("unexpected thinking option: %s", option)
+				}
+				_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"Summary"}}]}`))
+			}))
+			defer server.Close()
+			cfg := Config{BaseURL: server.URL + "/v1", Model: "test-model", DisableThinking: disabled}
+			if _, err := Summarize(context.Background(), cfg, "email", "synthetic content"); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

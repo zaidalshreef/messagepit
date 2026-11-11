@@ -2,6 +2,8 @@
 
 Updated: 2026-11-11. This plan incorporates the supplied comprehensive plan and subsequent decisions. The [tool comparison](feature-comparison.md) records the external references and gaps that inform it.
 
+The detailed [implementation plan](../../tasks/plan.md) defines the current target and release gates. The [implementation backlog](platform-foundation-tasks.md) is the source of truth for individual task status; this document remains the high-level roadmap.
+
 ## Product and boundaries
 
 Build a secure, MIM-branded developer and QA workspace. Its built-in core captures and tests email, SMS and webhooks; other development and testing capabilities may be built in or integrated with established tools. Keep the standalone experience simple and preserve practical Mailpit compatibility.

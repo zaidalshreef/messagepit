@@ -1,0 +1,187 @@
+# MessagePit: comprehensive development plan
+
+**Planning baseline:** 11 November 2026. **Status:** active development; not release-ready.
+
+**Task tracker:** `docs/sprints/platform-foundation-tasks.md`; the existing `docs/sprints/sprints.tsv` remains the sprint index. The tracker is the source of truth for individual task status. This document defines the target and release gates.
+
+## 1. Product outcome and decisions
+
+Build a secure, MIM-branded messaging sandbox for developers and QA teams to capture, inspect, search, simulate and test email, SMS and webhook workflows locally and through GitLab CI. Keep a straightforward standalone mode and practical, explicitly documented Mailpit compatibility. Deliver small, reviewable changes with KISS, DRY and SOLID; refactor behind established interfaces only when doing so reduces real complexity.
+
+The following decisions are already made:
+
+- **Human sign-in:** local username and password accounts only. No SSO, Dex or MIM STS integration is planned. Administrator-created accounts, secure recovery and explicit access grants are required. GitLab workload credentials, if added, authenticate automation and do not introduce human SSO.
+- **Authorization:** group membership alone never grants project access. Users require explicit project roles; environments and service credentials further limit access. The current project roles are viewer, developer and admin. Document system administrator privileges separately.
+- **AI:** administrators approve providers and model IDs; users explicitly choose an approved model when requesting assistance. Support a local OpenAI-compatible model and approved API-backed endpoints. Credentials stay server-side, and captured content is never sent automatically.
+- **Product shape:** build the messaging and testing core into MessagePit; integrate specialized tools where that is simpler and safer than recreating them. The broader developer and QA platform remains a future direction after the messaging foundation, not a condition for claiming unsupported features today.
+- **Scope:** no real email/SMS delivery by default, exact Mailtrap API parity, external production deployment, public release or repository publication in the initial scope. Preserve the user's existing environment draft and unrelated work. Use synthetic data in tests.
+- **Execution:** Docker or Podman may be used locally. The supplied MIM model endpoint may be exercised with synthetic input. Any future GitLab pipeline result must be recorded separately from local and container results.
+
+## 2. Baseline and evidence
+
+The following is evidence for specific candidates, not proof that the whole platform is finished:
+
+- Repository branch `feature/platform-foundation`; local candidate `d2c1773` adds the approved AI provider catalog, scoped selection API and UI on top of `7c96959`. It has local verification but is not a release candidate.
+- Commit `f6741bf` switched shared access to local accounts. On that candidate, the Go suite, vet, frontend lint/package, shell checks, binary build and scoped capture benchmark passed locally. A synthetic smoke covered local sign-in, explicit project grants, cross-project denial, SMTP, SendGrid, SMS, webhook capture, scoped search, CI assertions, token revocation, password changes and disabling an account.
+- A Docker image from that candidate started in standalone and local-account modes with a non-root user, read-only root filesystem and isolated network. This was a readiness/UI smoke, not full container acceptance. A browser smoke covered local sign-in, workspace navigation and sign-out.
+- POP3 command logging was changed to avoid recording password arguments and has a regression test. The earlier Mailtrap changelog discrepancy was investigated; the removed sending stub is documented as removed.
+- Commit `7c96959` rejects incomplete AI responses and supports an explicit vLLM thinking option. A synthetic request to the supplied MIM endpoint returned model ID `model`; a limited default request ended at its token limit, while a request with thinking disabled completed. This is one model observation, not a general guarantee.
+- The new `TestAIProviderSelectionRequiresApprovedScopedChoice` initially **failed** because approved choices were unavailable through the API; it passed after the implementation. Catalog, authorization, malformed selection, secret exclusion, provider error and deadline tests also passed locally. The first deadline-test fixture hung; it was corrected and the same focused tests passed.
+- The candidate passed Go 1.25.14 tests and vet, shell checks, frontend lint/package, a scoped capture benchmark and a synthetic local-account/messaging smoke. A Chrome model-selection flow, synthetic MIM summary and isolated non-root, read-only Docker capture/AI smoke also passed. The container image was built from the same application source before the final test-only edit. These are bounded checks, not a full security or release assessment.
+- A real GitLab pipeline, comprehensive authorization matrix, full UI/accessibility pass, supported migration/backup restore and upstream compatibility have not been established. An earlier npm install reported 10 advisories; recheck the current lockfile, reachability and available fixes before deciding how to remediate them.
+
+## 3. Architecture and trust boundaries
+
+```mermaid
+flowchart LR
+  User[Local user] --> UI[Browser and management API]
+  Admin[System administrator] --> UI
+  UI --> Auth[Local sessions and authorization]
+  Auth --> Project[Explicit project grant]
+  Project --> Env[Environment]
+  Client[App or CI job] -->|environment-scoped credential| Ingest[SMTP, email API, SMS and webhook ingest]
+  Ingest --> Env
+  Env --> Store[(Scoped SQLite storage)]
+  UI -->|explicit selection and consent| AI[Approved model provider]
+  Env -->|authorized, restricted targets| Callback[Optional callbacks or replay]
+```
+
+Use the existing Go server, Vue UI and storage model. Keep one authoritative authorization decision per operation and enforce scope at data access and every protocol boundary. Preserve standalone behavior independently from shared-mode controls. Shared mode currently requires transactional local SQLite; standalone rqlite behavior must remain supported where it already works. Define a separate storage/distribution design before claiming multi-node operation.
+
+Treat incoming messages, HTML, MIME, attachments, webhook content, model output, headers and query parameters as untrusted. Treat credentials, captured content, recipient details and verification codes as sensitive. Avoid logging them; minimize what leaves the selected environment.
+
+## 4. Required capabilities
+
+### Identity, authorization and credentials
+
+- Bootstrap an administrator safely, create/disable users, change/reset passwords, rate-limit sign-in, invalidate sessions after password changes, and document offline recovery. No public self-registration unless explicitly designed later.
+- Maintain a permission matrix for system administrators, group members, project viewers/developers/admins, anonymous clients and environment-scoped service credentials. Deny by default, including guessed identifiers and membership changes.
+- Check all read, write, delete, attachment, search, export, live-update, AI, administration and automation paths. Revocation and expiration must affect long-lived connections as well as new requests.
+- Display service secrets once; scope and expire them, support revocation and rotation, and keep them out of URLs, logs and test reports. Document that disabling a user does not automatically revoke environment-owned credentials unless that behavior is explicitly implemented.
+- Enable TLS or a documented trusted local proxy for remote access. Constrain request sizes, browser session and CSRF behavior, security headers, dependency exposure and service listener configuration.
+
+### Email and SMTP
+
+- Cover SMTP ingest, authentication, STARTTLS/TLS, envelope handling, MIME/encodings, attachments, international text, SMTPUTF8 where supported, raw source, HTML and searchable fields. Clearly identify unsupported extensions and limits.
+- Test SendGrid v3's implemented endpoint with official SDKs and contract fixtures: accepted fields, authentication, response and failure shapes, attachments and callbacks where supported. A captured subset is not full provider compatibility.
+- Preserve useful Mailpit standalone paths, including SMTP, API, search, POP3 where supported, HTML checks and relevant configuration. Shared-mode POP3/IMAP remains disabled or unavailable until environment-scoped authentication and revocation are proven. Evaluate IMAP through a specialized integration before implementing a server.
+- Simulate predictable SMTP and delivery failures, delays and throttling; distinguish actual provider behavior from MessagePit-specific testing extensions.
+
+### SMS, verification and webhooks
+
+- Complete Twilio-compatible SMS capture with explicit supported endpoint/auth/field/error/status contracts. Cover outbound SMS, delivery state changes, callback signatures, verification-code extraction, ambiguous/missing codes and Unicode/segmentation cases. Add inbound and verification simulations with clear bounds.
+- Capture webhooks by environment, retain the method/path/body and appropriately restricted metadata, show safe inspection and search, and test expected headers/body/schema. Do not render untrusted payloads as executable content.
+- Add environment-scoped callbacks and, later, replay only behind explicit administrator-approved destination policies. Validate the resolved destination at connection time, address DNS rebinding and redirects, set timeouts, size/rate/retry limits, sign applicable requests, and audit without logging secrets or content. Local test targets must work through an explicitly authorized policy; no unrestricted network proxy.
+- Select additional adapters by documented demand and contract evidence. Candidates include SES email/SMTP, Vonage SMS and Saudi/local gateways; investigate SMPP, push, WhatsApp and chat channels as later integration candidates, not implied current support.
+
+### Search, inspection and automation
+
+- Provide environment-scoped search, filters and stable pagination for each capture type, including Arabic/Unicode, dates, recipients, status, tags and correlation IDs where meaningful. Safely show email raw/HTML/text, MIME, attachments and webhook bodies.
+- Support one correlation ID across channels, reliable counts, positive and negative assertions, OTP retrieval and reproducible scenario failures. Address the present 100-record correlation lookup limit and negative assertions that can miss records created and deleted between polls.
+- Offer clear API and CLI examples in curl, Go, JavaScript and Python. Include appropriate client SDK integration tests, cleanup and machine-readable assertion results. JUnit output must omit secrets and captured content by default.
+- A representative CI workflow must use an isolated environment and scoped, short-lived credentials; capture and assert email, SMS and webhooks; report useful failures; and clean up on success, failure and cancellation. Workload identity exchange is a separately tested enhancement, not a prerequisite to local accounts.
+
+### AI assistance
+
+- Complete the in-progress administrator-managed provider catalog and selection API/UI. First configuration may be an operator-managed file; an in-product administration screen is a later slice. Fail startup on unsafe or ambiguous configuration and preserve the documented legacy single-model path.
+- Expose only safe provider/model labels and destination origins to authorized project users. Never expose credential values or secret environment-variable references. Reject arbitrary user-supplied endpoints, unapproved models, unsafe redirects and cross-project requests before any provider is contacted.
+- Before each request, show the destination and exact classes of data sent; require an explicit user action and model choice. Summaries use only selected fields, excluding attachments, webhook headers and query strings. Treat prompt content and responses as untrusted and never execute suggested actions automatically.
+- Bound inputs, responses, concurrency, request time and errors. An unavailable provider, timeout, truncated completion or malformed response must fail clearly without affecting ordinary capture/search workflows. Add explicit per-model options only when required, such as the Qwen vLLM thinking switch.
+- Verify at least two approved choices with mock services and a synthetic request to the approved MIM model. Do not infer external endpoint reliability, privacy guarantees or provider capabilities from one successful test.
+
+### Experience and operations
+
+- Build clear project/environment selection, connection instructions, permissions, empty and failure states, destructive confirmations, credential handling and a correlation timeline. Keep operator and user guidance accurate for both standalone and shared modes.
+- Support English and Arabic, RTL, responsive desktop/mobile layouts, keyboard navigation, clear focus, labels and contrast. Validate branding against official MIM guidelines when supplied; do not claim official approval without them.
+- Pin toolchains and container inputs where practicable, use lockfile-based installs, produce a small non-root image, restrict exposed ports, and verify read-only runtime behavior. Document Docker and Podman differences that are actually tested.
+- Exercise supported database upgrades, backups and restore with ownership, tokens and attachments intact; document rollback compatibility. Establish retention, storage limits, disk-full behavior, health/readiness, useful metrics and privacy-conscious audit events.
+- Review dependencies, licenses and security findings; capture risk, fix and verification for each applicable finding. Benchmark representative load, set resource limits from measured requirements, and document single-instance constraints rather than inventing throughput targets.
+
+### Broader developer-platform expansion
+
+The messaging core should leave room for these independently selected capabilities without building an all-purpose platform before its boundaries are proven:
+
+- **API development and service simulation:** scoped HTTP collections and environment variables, OpenAPI import/export, request assertions, schema checks, controlled response rules and safe replay. Evaluate GraphQL, gRPC, WebSocket and event-driven contracts when a concrete consumer needs them.
+- **Test data and environments:** versioned synthetic fixtures, deterministic data generation, disposable environment setup, per-job isolation, cleanup and reproducible faults. Never assume that production data is authorized for use as a fixture.
+- **Test execution and reports:** integrate established browser, functional, contract, accessibility, load and security tools; provide scoped JUnit and other results with failure links, artifact retention and redaction. Execute only against explicitly authorized test targets.
+- **Developer workflows:** small CLI and API clients, shareable project templates, CI components, reproducible local services, debug timelines and useful failure explanations. Avoid building duplicate full-featured clients when integration serves the workflow.
+- **Observability and integrations:** correlate selected logs, metrics and traces with a project/test run, and integrate external repositories, CI systems, issue trackers and secret stores only through explicit service permissions and retention rules.
+- **Channel and provider catalog:** evaluate additional email APIs, local SMS gateways, SMPP, mobile push and chat providers by demand, documented contract and license. Keep simulation separate from real delivery and clearly identify the compatibility level.
+
+Each integration needs an owner, supported version, permission boundary, data/secret handling, resource limits, availability/failure behavior, maintenance and license review, and isolated acceptance tests. No claim is made that the candidate list covers every tool or protocol.
+
+## 5. Delivery milestones
+
+Each milestone comprises smaller tasks in the sprint tracker. A milestone gate requires its tests and evidence; an unavailable environment is recorded as missing evidence, never as a pass.
+
+1. **M0 — Restore a verifiable working baseline.** Finish the currently failing AI selection slice in small increments, preserve the original failed result, rerun it and the relevant suites. Inventory modes, paths, test fixtures and known gaps.
+2. **M1 — Secure shared foundations.** Complete the local-account lifecycle and permission matrix across every released path, including long-lived connections. Gate: multi-user and multi-project deny tests plus documented limits pass.
+3. **M2 — Reliable storage and packaging.** Prove supported migrations, backup/restore, retention, pinned builds, hardened runtime and recovery. Gate: restore and upgrade drills plus local/container checks pass.
+4. **M3 — Email and inspection.** Validate SMTP, SendGrid, search, MIME, attachments, Unicode and practical upstream compatibility in standalone and shared modes. Gate: documented contract tests and scoped end-to-end flows pass.
+5. **M4 — SMS, webhooks and simulations.** Complete supported SMS/OTP, webhook, callback and deterministic-failure workflows, with scoped network policies. Gate: success, error and cross-environment denial tests pass.
+6. **M5 — CI and QA workflows.** Fix correlation and absence assertions, add cleanup and reporting, and exercise a representative job locally and in an authorized GitLab pipeline. Gate: actual pipeline evidence, or an explicit missing-evidence state until a target is available.
+7. **M6 — Approved AI and UX.** Complete approved-model selection, real synthetic model verification, Arabic/RTL, accessibility and guided workflows. Gate: no unapproved data egress, browser verification and usable workflows with AI disabled.
+8. **M7 — Release readiness.** Complete end-to-end, privacy, dependency, performance, recovery and operator documentation review; record limitations and supported versions. Gate: all required release criteria in section 8 are evidenced.
+9. **M8 — Broader platform expansion.** Add focused API mocking, fixtures, contract testing, CI report or observability integrations only after a concrete need, ownership boundary, license review and isolated test plan are established.
+
+M0's AI work is first because it is already in progress and currently leaves a focused test red; it does not bypass M1's full security audit. Other independent documentation and tests may proceed without violating dependencies or sharing mutable test data.
+
+## 6. Reference products and adoption approach
+
+This is a representative survey, not an exhaustive list. Recheck licenses, maintenance and exact version behavior before adopting a dependency or claiming compatibility.
+
+- [Mailpit](https://github.com/axllent/mailpit) and its [API](https://mailpit.axllent.org/docs/api-v1/) establish the upstream SMTP, inspection and API baseline; compare real supported behavior and document deliberate differences.
+- [smtp4dev](https://github.com/rnwood/smtp4dev) and [GreenMail](https://github.com/greenmail-mail-test/greenmail) provide useful MIME, mailbox and IMAP/POP3 testing references; evaluate integration for client-retrieval tests rather than assuming shared access is safe.
+- [Mailtrap Local](https://github.com/mailtrap/mailtrap-local) and its [sandbox specification](https://github.com/mailtrap/mailtrap-openapi/blob/main/specs/sandbox.openapi.yml) inform project, sandbox, message and analysis workflows without promising API parity.
+- [Emulate](https://github.com/vercel-labs/emulate) and [SMS Gateway Simulator](https://github.com/popytech/sms-gateway-simulator) inform inbound SMS, verification and deterministic delivery testing. [Twilio's test credentials documentation](https://www.twilio.com/docs/iam/test-credentials) explicitly distinguishes test-credential behavior from real status callbacks.
+- [WireMock](https://github.com/wiremock/wiremock), [MockServer](https://github.com/mock-server/mockserver), [Bruno](https://github.com/usebruno/bruno), [Playwright](https://github.com/microsoft/playwright) and [Testcontainers](https://github.com/testcontainers/testcontainers-go) are candidates for bounded mocks, clients, browser tests and disposable dependencies.
+- [GitLab CI services](https://docs.gitlab.com/ci/services/) inform isolated container workflows. [Qwen's model card](https://huggingface.co/Qwen/Qwen3.5-27B) documents model-specific thinking controls; apply such options only to compatible models.
+
+The repository's `docs/sprints/feature-comparison.md` records further references and current gaps. A provider adapter earns a compatibility claim only after its documented endpoints, SDK behavior, authentication and error cases are tested.
+
+## 7. Verification and evidence strategy
+
+For each task, record candidate commit or working-tree state, commands, result, failure details and cleanup. Keep local unit/integration, browser, container, GitLab pipeline and deployment results separate. Use isolated temporary databases, ports, containers and synthetic identities/content. Preserve initial failures and rerun the same acceptance test after remediation.
+
+Representative local commands, run from the repository with the required Go, Node, curl, jq and shellcheck tools installed:
+
+```sh
+npm ci
+npm run lint
+npm run package
+go test -count=1 ./...
+go vet ./...
+bash -n scripts/assert-captures.sh
+shellcheck scripts/assert-captures.sh
+CGO_ENABLED=0 go build -trimpath -o build/messagepit .
+docker build -t messagepit-local-test .
+```
+
+Go can instead run in the repository's CI image `golang:1.25.14`. Build the frontend assets first. Use a clean checkout or separate worktree for Go tests if frontend dependencies introduce nested Go packages; do not delete existing user data. Run Podman equivalents where available and record engine, version and actual outcome. A container build does not replace runtime or browser tests.
+
+Test layers: unit validation and authorization; real SQLite integration; multi-user/protocol end-to-end; independent provider/SDK contracts; browser and accessibility; migration, backup and recovery; bounded load and failure injection; then an actual permitted GitLab job. Build a traceable matrix from each released access path to its positive, denied, failure and cleanup checks.
+
+## 8. Release acceptance
+
+All of the following must be demonstrated on the exact release candidate:
+
+1. Local users can sign in/out and be administered safely; no SSO is required. Project and environment boundaries hold across all enabled interfaces, including guessed IDs, revoked/expired credentials and established connections.
+2. SMTP, supported email API, SMS and webhook workflows capture, inspect, search, assert and clean up authorized synthetic test data, including representative failure scenarios, attachments and Unicode.
+3. Standalone operation and the declared subset of upstream Mailpit behavior pass compatibility tests. Unsupported provider features and shared-mode protocol restrictions are explicit.
+4. A real authorized GitLab workflow runs the representative end-to-end test with scoped credentials, safe reporting and cleanup. If no GitLab execution is available, release acceptance remains unproven.
+5. Administrators can configure approved model choices; users explicitly request assistance with a clear destination/data disclosure. Invalid or unauthorized choices do not contact a provider; a synthetic approved local-model summary succeeds; normal workflows work without AI.
+6. Supported builds, upgrades, migrations, backup/restore, retention, health/readiness and recovery are exercised; practical deployment/resource limits and dependency findings are recorded.
+7. MIM UI, Arabic/English, RTL, keyboard access, responsive layouts and error states are verified against agreed acceptance criteria; branding is identified as pending if official guidance is unavailable.
+8. No required test is silently skipped or weakened. Critical security and data-isolation findings are resolved; remaining limitations have an owner and a documented disposition.
+
+## 9. Risks, decisions and ownership
+
+- **Cross-project leakage:** engineering owner; maintain the path-by-role matrix and negative tests before enabling each path.
+- **Outbound request abuse:** engineering/security owner; approved destination policy, resolved-address checks, no unsafe redirect, bounded retries and synthetic tests are required before enabling callbacks/replay.
+- **Data loss or failed upgrade:** storage/operator owner; test migrations and restore from a verified backup before release.
+- **Provider drift or overclaimed parity:** integration owner; pin comparison version, test supported SDKs and errors, and publish a capability matrix.
+- **AI disclosure, truncation or prompt injection:** AI owner; explicit selection and disclosure, bounded data, no automated action, provider allowlist and error handling.
+- **Scope growth:** product owner; prioritize the messaging core and add broader integrations only for an actual workflow.
+- **Missing GitLab, branding or capacity information:** product/operator owner; record the exact missing input and keep independent local work moving. These are evidence or design inputs, not permission to fabricate results.
+
+Open decisions to resolve during implementation: official MIM assets and language review; approved callback/replay network destinations; concrete data-retention and performance targets; supported provider/SDK versions; availability of an authorized GitLab project/runner; and which additional gateway has real demand. Defaults remain conservative until each decision is made.

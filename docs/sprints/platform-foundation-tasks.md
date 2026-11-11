@@ -20,7 +20,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 
 ## M1 — Secure shared foundations
 
-- [ ] **M1.1 — Verify local account lifecycle.** Depends: M0.5. Accept: bootstrap, sign-in/out, reset, change, disable and offline recovery behave as documented. Verify: real-SQLite tests for success, failure and session invalidation. Areas: `internal/storage/local_users*`, `internal/websession/`.
+- [x] **M1.1 — Verify local account lifecycle.** Depends: M0.5. Accept: bootstrap, sign-in/out, reset, change, disable and offline recovery behave as documented. Verify: real-SQLite and local binary checks on `9efebf6`; the original wrong-tenant recovery failure and passing rerun are recorded in [account verification](local-account-verification.md). Areas: `internal/storage/local_users*`, `internal/websession/`, `cmd/local_reset*`.
 - [ ] **M1.2 — Verify session and browser protections.** Depends: M1.1. Accept: expiration, CSRF, cookie settings, origin and rate limits hold for local and remote configurations. Verify: handler tests and TLS/proxy browser smoke. Areas: `internal/websession/`, `server/`.
 - [ ] **M1.3 — Define the permission matrix.** Depends: M0.6. Accept: system admin, group member, project roles, anonymous client and scoped token permissions are explicit for each released operation. Verify: compare the matrix against `internal/access/` and registered routes. Areas: `internal/access/`, security docs.
 

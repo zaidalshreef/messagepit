@@ -1,6 +1,6 @@
 # MIM DevLab: comprehensive development plan
 
-The product is being renamed MIM DevLab. Historical candidate names and existing protocol, binary and configuration identifiers remain as recorded until a compatibility-safe migration. The [local application integration review](../docs/sprints/external-app-integrations.md) documents the read-only inventory and the planned Senaei runtime-only connection. The [runtime surface inventory](../docs/sprints/runtime-surface-inventory.md) records current boundaries and their planned verification.
+The product is being renamed MIM DevLab. Historical candidate names and existing protocol, binary and configuration identifiers remain as recorded until a compatibility-safe migration. The [local application integration review](../docs/sprints/external-app-integrations.md) documents the read-only inventory and the planned Senaei runtime-only connection. The [runtime surface inventory](../docs/sprints/runtime-surface-inventory.md) records current boundaries and their planned verification; [account verification](../docs/sprints/local-account-verification.md) records the local lifecycle checks and recovery fix.
 
 **Planning baseline:** 11 November 2026. **Status:** active development; not release-ready.
 
@@ -23,6 +23,8 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- Commit `9efebf6` fixes offline local-administrator recovery after a wrong-tenant test exposed unintended schema creation. The focused regression, synthetic local binary recovery, full Go suite and Go vet passed; the original failure remains recorded in the account verification.
+- Commit `ead2ba8` adds the MIM redesign and opt-in PWA OTP notifications. Local browser simulation and bounded non-root, read-only Docker and Podman smokes passed. Physical device installation and delivery through actual push services remain unverified.
 - Repository branch `feature/platform-foundation`; local candidate `d2c1773` adds the approved AI provider catalog, scoped selection API and UI on top of `7c96959`. It has local verification but is not a release candidate.
 - Commit `f6741bf` switched shared access to local accounts. On that candidate, the Go suite, vet, frontend lint/package, shell checks, binary build and scoped capture benchmark passed locally. A synthetic smoke covered local sign-in, explicit project grants, cross-project denial, SMTP, SendGrid, SMS, webhook capture, scoped search, CI assertions, token revocation, password changes and disabling an account.
 - A Docker image from that candidate started in standalone and local-account modes with a non-root user, read-only root filesystem and isolated network. This was a readiness/UI smoke, not full container acceptance. A browser smoke covered local sign-in, workspace navigation and sign-out.
@@ -30,7 +32,7 @@ The following is evidence for specific candidates, not proof that the whole plat
 - Commit `7c96959` rejects incomplete AI responses and supports an explicit vLLM thinking option. A synthetic request to the supplied MIM endpoint returned model ID `model`; a limited default request ended at its token limit, while a request with thinking disabled completed. This is one model observation, not a general guarantee.
 - The new `TestAIProviderSelectionRequiresApprovedScopedChoice` initially **failed** because approved choices were unavailable through the API; it passed after the implementation. Catalog, authorization, malformed selection, secret exclusion, provider error and deadline tests also passed locally. The first deadline-test fixture hung; it was corrected and the same focused tests passed.
 - The candidate passed Go 1.25.14 tests and vet, shell checks, frontend lint/package, a scoped capture benchmark and a synthetic local-account/messaging smoke. A Chrome model-selection flow, synthetic MIM summary and isolated non-root, read-only Docker capture/AI smoke also passed. The container image was built from the same application source before the final test-only edit. These are bounded checks, not a full security or release assessment.
-- A real GitLab pipeline, comprehensive authorization matrix, full UI/accessibility pass, supported migration/backup restore and upstream compatibility have not been established. An earlier npm install reported 10 advisories; recheck the current lockfile, reachability and available fixes before deciding how to remediate them.
+- A real GitLab pipeline, comprehensive authorization matrix, full UI/accessibility pass, supported migration/backup restore and upstream compatibility have not been established. The current production npm audit reported six advisories (three moderate and three low) in the RapiDoc dependency tree; their applicability and any breaking upgrade remain open.
 
 ## 3. Architecture and trust boundaries
 
@@ -120,7 +122,7 @@ Each integration needs an owner, supported version, permission boundary, data/se
 Each milestone comprises smaller tasks in the sprint tracker. A milestone gate requires its tests and evidence; an unavailable environment is recorded as missing evidence, never as a pass.
 
 1. **M0 — Restore a verifiable working baseline.** The AI selection slice passed its focused rerun and baseline checks on `d2c1773`; preserve both the original failure and passing evidence. The runtime inventory covers source candidate `ead2ba8`; later milestones own the behavioral checks and unresolved gaps.
-2. **M1 — Secure shared foundations.** Complete the local-account lifecycle and permission matrix across every released path, including long-lived connections. Gate: multi-user and multi-project deny tests plus documented limits pass.
+2. **M1 — Secure shared foundations.** Local-account lifecycle checks passed on `9efebf6`; complete the session and permission matrices across every released path, including long-lived connections. Gate: multi-user and multi-project deny tests plus documented limits pass.
 3. **M2 — Reliable storage and packaging.** Prove supported migrations, backup/restore, retention, pinned builds, hardened runtime and recovery. Gate: restore and upgrade drills plus local/container checks pass.
 4. **M3 — Email and inspection.** Validate SMTP, SendGrid, search, MIME, attachments, Unicode and practical upstream compatibility in standalone and shared modes. Gate: documented contract tests and scoped end-to-end flows pass.
 5. **M4 — SMS, webhooks and simulations.** Complete supported SMS/OTP, webhook, callback and deterministic-failure workflows, with scoped network policies. Gate: success, error and cross-environment denial tests pass.

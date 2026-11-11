@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -332,7 +333,14 @@ func originHost(u *url.URL) string {
 
 func (m *Manager) safeReturnTo(raw string) string {
 	u, err := url.ParseRequestURI(raw)
-	if err != nil || u.IsAbs() || u.Host != "" || strings.HasPrefix(raw, "//") || strings.Contains(raw, "\\") || !strings.HasPrefix(u.Path, m.webroot) || strings.HasPrefix(u.Path, m.webroot+"auth/") {
+	if err != nil || u.IsAbs() || u.Host != "" || strings.HasPrefix(raw, "//") || strings.Contains(u.Path, "\\") || !strings.HasPrefix(u.Path, m.webroot) || strings.HasPrefix(u.Path, m.webroot+"auth/") {
+		return m.webroot
+	}
+	cleanPath := path.Clean(u.Path)
+	if cleanPath != "/" && strings.HasSuffix(u.Path, "/") {
+		cleanPath += "/"
+	}
+	if cleanPath != u.Path {
 		return m.webroot
 	}
 	return u.RequestURI()

@@ -215,13 +215,15 @@ func TestLocalConfigAndRedirectValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []string{"//attacker.example", "https://attacker.example", "/other", "/team/\\evil", "/team/auth/logout"} {
+	for _, target := range []string{"//attacker.example", "https://attacker.example", "/other", "/team/\\evil", "/team/%5cevil", "/team/../other", "/team/%2e%2e/other", "/team/x/../auth/logout", "/team//groups", "/team/auth/logout"} {
 		if got := m.safeReturnTo(target); got != "/team/" {
 			t.Errorf("unsafe return target %q became %q", target, got)
 		}
 	}
-	if got := m.safeReturnTo("/team/sms?q=test"); !strings.HasPrefix(got, "/team/sms?") {
-		t.Fatalf("valid return target became %q", got)
+	for _, target := range []string{"/team/", "/team/sms?q=test", "/team/nested/?q=test"} {
+		if got := m.safeReturnTo(target); got != target {
+			t.Errorf("valid return target %q became %q", target, got)
+		}
 	}
 }
 

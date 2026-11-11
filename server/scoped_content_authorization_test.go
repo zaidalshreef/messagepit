@@ -1,0 +1,223 @@
+package server
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/access"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
+)
+
+func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
+	oldLocal, oldURL, oldAdmin, oldPassword := config.LocalAuth, config.LocalPublicURL, config.LocalAdminUsername, config.LocalAdminPassword
+	oldDB, oldTenant, oldWebroot, oldManager := config.Database, config.TenantID, config.Webroot, sessionManager
+	t.Cleanup(func() {
+		config.LocalAuth, config.LocalPublicURL, config.LocalAdminUsername, config.LocalAdminPassword = oldLocal, oldURL, oldAdmin, oldPassword
+		config.Database, config.TenantID, config.Webroot, sessionManager = oldDB, oldTenant, oldWebroot, oldManager
+	})
+	config.LocalAuth, config.LocalAdminUsername, config.LocalAdminPassword = true, "admin", "admin-test-password"
+	config.Database, config.TenantID, config.Webroot = filepath.Join(t.TempDir(), "content.db"), "", "/"
+	if err := storage.InitDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	app := httptest.NewUnstartedServer(nil)
+	defer app.Close()
+	config.LocalPublicURL = "http://" + app.Listener.Addr().String()
+	ctx := context.Background()
+	if err := InitSharedAuth(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"alice", "bob", "auditor"} {
+		if err := storage.CreateLocalUser(ctx, user, "member-test-password"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	group, err := storage.CreateGroup(ctx, "Content test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, user := range []string{"alice", "bob", "auditor"} {
+		if err := storage.AddGroupMember(ctx, group.ID, websession.LocalIssuer, user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type fixture struct {
+		environment, email, part, sms, webhook, marker, attachment string
+	}
+	var fixtures []fixture
+	for index, marker := range []string{"alpha", "beta"} {
+		project, err := storage.CreateProject(ctx, group.ID, "Project "+marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		user := []string{"alice", "bob"}[index]
+		for _, subject := range []string{user, "auditor"} {
+			if err := storage.GrantProjectRole(ctx, project.ID, websession.LocalIssuer, subject, access.Viewer); err != nil {
+				t.Fatal(err)
+			}
+		}
+		envs, err := storage.ListProjectEnvironments(ctx, project.ID)
+		if err != nil || len(envs) != 1 {
+			t.Fatal("project fixture has no default environment")
+		}
+		attachment := "attachment-" + marker
+		message := []byte(fmt.Sprintf("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: shared %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nshared %s body\r\n--fixture\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=fixture.bin\r\nContent-Transfer-Encoding: base64\r\n\r\n%s\r\n--fixture--\r\n", marker, marker, base64.StdEncoding.EncodeToString([]byte(attachment))))
+		email, err := storage.StoreInEnvironment(ctx, envs[0].ID, &message, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := storage.ReadMessage(email)
+		if err != nil || len(parsed.Attachments) != 1 {
+			t.Fatal("synthetic email attachment was not stored")
+		}
+		sms, err := storage.StoreSMSInEnvironment(ctx, envs[0].ID, "sender", "recipient", "shared "+marker, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		hook, err := storage.StoreWebhookInEnvironment(ctx, envs[0].ID, "POST", "/shared-"+marker, "", nil, []byte("shared "+marker), "text/plain", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fixtures = append(fixtures, fixture{envs[0].ID, email, parsed.Attachments[0].PartID, sms, hook, marker, attachment})
+	}
+	_, secret, err := storage.IssueServiceToken(ctx, fixtures[0].environment, "viewer", access.Viewer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Config.Handler = sessionManager.Wrap(apiRoutes())
+	app.Start()
+
+	newClient := func() *http.Client {
+		t.Helper()
+		jar, err := cookiejar.New(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Client{Jar: jar, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	}
+	request := func(client *http.Client, method, path, body, bearer string) (int, []byte) {
+		t.Helper()
+		r, err := http.NewRequest(method, app.URL+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Origin", app.URL)
+		if bearer != "" {
+			r.Header.Set("Authorization", "Bearer "+bearer)
+		}
+		if body != "" {
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		response, err := client.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		data, err := io.ReadAll(response.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response.StatusCode, data
+	}
+	login := func(user, password string) *http.Client {
+		t.Helper()
+		client := newClient()
+		form := url.Values{"username": {user}, "password": {password}}
+		status, _ := request(client, http.MethodPost, "/auth/login", form.Encode(), "")
+		if status != http.StatusSeeOther {
+			t.Fatalf("synthetic user %s could not sign in: %d", user, status)
+		}
+		return client
+	}
+	admin := login("admin", "admin-test-password")
+	alice := login("alice", "member-test-password")
+	bob := login("bob", "member-test-password")
+	auditor := login("auditor", "member-test-password")
+	check := func(client *http.Client, path, bearer string, want int) []byte {
+		t.Helper()
+		status, data := request(client, http.MethodGet, path, "", bearer)
+		if status != want {
+			t.Fatalf("GET %s returned %d, want %d", path, status, want)
+		}
+		return data
+	}
+
+	for index, client := range []*http.Client{alice, bob} {
+		own, other := fixtures[index], fixtures[1-index]
+		base := "/api/v1/environments/" + own.environment
+		otherBase := "/api/v1/environments/" + other.environment
+		search := check(client, base+"/search?query=shared", "", http.StatusOK)
+		for _, id := range []string{own.email, own.sms, own.webhook} {
+			if !strings.Contains(string(search), id) {
+				t.Fatal("authorized search omitted a matching capture")
+			}
+		}
+		for _, id := range []string{other.email, other.sms, other.webhook} {
+			if strings.Contains(string(search), id) {
+				t.Fatal("cross-project search returned another project's capture")
+			}
+		}
+		for kind, id := range map[string]string{"messages": own.email, "sms": own.sms, "webhooks": own.webhook} {
+			listing := check(client, base+"/"+kind+"?query=shared", "", http.StatusOK)
+			var decoded struct {
+				Messages []json.RawMessage `json:"messages"`
+				Total    int               `json:"total"`
+			}
+			if err := json.Unmarshal(listing, &decoded); err != nil || len(decoded.Messages) != 1 || decoded.Total != 1 || !strings.Contains(string(decoded.Messages[0]), id) {
+				t.Fatalf("%s search returned an incorrect scoped result", kind)
+			}
+			check(client, otherBase+"/"+kind+"?query=shared", "", http.StatusNotFound)
+		}
+		raw := check(client, base+"/messages/"+own.email+"/raw", "", http.StatusOK)
+		if !strings.Contains(string(raw), "shared "+own.marker) || strings.Contains(string(raw), "shared "+other.marker) {
+			t.Fatal("raw export returned the wrong message")
+		}
+		attachment := check(client, base+"/messages/"+own.email+"/part/"+own.part, "", http.StatusOK)
+		if string(attachment) != own.attachment {
+			t.Fatal("attachment download returned the wrong content")
+		}
+		check(client, base+"/messages/"+other.email, "", http.StatusNotFound)
+		check(client, base+"/sms/"+other.sms, "", http.StatusNotFound)
+		check(client, base+"/webhooks/"+other.webhook, "", http.StatusNotFound)
+		check(client, otherBase+"/messages/"+other.email+"/raw", "", http.StatusNotFound)
+		check(client, otherBase+"/messages/"+other.email+"/part/"+other.part, "", http.StatusNotFound)
+		check(client, "/api/v1/messages", "", http.StatusForbidden)
+		check(client, "/api/v1/search?query=shared", "", http.StatusForbidden)
+		check(client, "/api/v1/message/"+other.email+"/raw", "", http.StatusForbidden)
+		check(client, "/api/v1/message/"+other.email+"/part/"+other.part, "", http.StatusForbidden)
+	}
+	// Even a user authorized for both projects, or a system administrator,
+	// cannot combine one environment with another environment's record ID.
+	for _, client := range []*http.Client{auditor, admin} {
+		base := "/api/v1/environments/" + fixtures[0].environment
+		check(client, base+"/messages/"+fixtures[1].email, "", http.StatusNotFound)
+		check(client, base+"/sms/"+fixtures[1].sms, "", http.StatusNotFound)
+		check(client, base+"/webhooks/"+fixtures[1].webhook, "", http.StatusNotFound)
+		check(client, base+"/messages/"+fixtures[1].email+"/raw", "", http.StatusNotFound)
+		check(client, base+"/messages/"+fixtures[1].email+"/part/"+fixtures[1].part, "", http.StatusNotFound)
+	}
+	service := newClient()
+	base := "/api/v1/environments/" + fixtures[0].environment
+	check(service, base+"/search?query=shared", secret, http.StatusOK)
+	check(service, base+"/messages/"+fixtures[0].email+"/raw", secret, http.StatusOK)
+	check(service, base+"/messages/"+fixtures[0].email+"/part/"+fixtures[0].part, secret, http.StatusOK)
+	check(service, base+"/messages/"+fixtures[1].email+"/raw", secret, http.StatusNotFound)
+	check(service, base+"/messages/"+fixtures[1].email+"/part/"+fixtures[1].part, secret, http.StatusNotFound)
+	check(service, "/api/v1/environments/"+fixtures[1].environment+"/search?query=shared", secret, http.StatusNotFound)
+	check(service, "/api/v1/message/"+fixtures[0].email+"/raw", secret, http.StatusUnauthorized)
+	check(newClient(), base+"/messages/"+fixtures[0].email+"/raw", "", http.StatusUnauthorized)
+}

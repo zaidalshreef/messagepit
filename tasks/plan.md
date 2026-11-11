@@ -1,6 +1,6 @@
 # MIM DevLab: comprehensive development plan
 
-The product is being renamed MIM DevLab. Historical candidate names and existing protocol, binary and configuration identifiers remain as recorded until a compatibility-safe migration. The [local application integration review](../docs/sprints/external-app-integrations.md) documents the read-only inventory and the planned Senaei runtime-only connection. The [runtime surface inventory](../docs/sprints/runtime-surface-inventory.md) records current boundaries and their planned verification; [account verification](../docs/sprints/local-account-verification.md) records the local lifecycle checks and recovery fix.
+The product is being renamed MIM DevLab. Historical candidate names and existing protocol, binary and configuration identifiers remain as recorded until a compatibility-safe migration. The [local application integration review](../docs/sprints/external-app-integrations.md) documents the read-only inventory and the planned Senaei runtime-only connection. The [runtime surface inventory](../docs/sprints/runtime-surface-inventory.md) records current boundaries and their planned verification; [account verification](../docs/sprints/local-account-verification.md) and [session verification](../docs/sprints/session-verification.md) record focused local evidence and remaining gaps.
 
 **Planning baseline:** 11 November 2026. **Status:** active development; not release-ready.
 
@@ -23,6 +23,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- Commit `2634e77` fixes post-login return-path validation and passes local session/TLS-proxy tests, the Go suite and a repeated browser simulation of background OTP alerts. Browser testing through HTTPS proxy and actual mobile push delivery remain open.
 - Commit `9efebf6` fixes offline local-administrator recovery after a wrong-tenant test exposed unintended schema creation. The focused regression, synthetic local binary recovery, full Go suite and Go vet passed; the original failure remains recorded in the account verification.
 - Commit `ead2ba8` adds the MIM redesign and opt-in PWA OTP notifications. Local browser simulation and bounded non-root, read-only Docker and Podman smokes passed. Physical device installation and delivery through actual push services remain unverified.
 - Repository branch `feature/platform-foundation`; local candidate `d2c1773` adds the approved AI provider catalog, scoped selection API and UI on top of `7c96959`. It has local verification but is not a release candidate.

@@ -1,0 +1,10 @@
+# Local background OTP notification verification
+
+Snapshot: 12 November 2026. Application source `b8db5d9b4ef6ac1fc7a1497518689d813ef0222b`; test-only commit `2f992e7` on `feature/platform-foundation` adds the receiver checks below. This is bounded local evidence, not real-device or real push-service acceptance.
+
+- **PASS — scoped capture and lifecycle:** a real SQLite/session integration test with an injected delivery sink checked a unique captured OTP, cross-environment isolation, ambiguous-code suppression and project-membership revocation. Separate manager tests cover disabling and session cancellation.
+- **PASS — encrypted synthetic receiver:** the actual sender passed an `aes128gcm` payload with a 30-second TTL to an in-memory HTTP transport. A separate receiver using the synthetic device's private key decrypted exactly the expected environment, activation and OTP fields; a modified ciphertext and incorrect device authentication secret were rejected. The receiver also decrypted the independent example from [RFC 8291 section 5](https://www.rfc-editor.org/rfc/rfc8291#section-5).
+- **PASS — local browser simulation:** on `fc54837`, Chrome DevTools simulated delivery after the app page closed; a notification appeared, while disabled and stale activations were suppressed. The subscription and delivery were mocked; this was not an installed physical PWA or live Apple, Google or Mozilla service.
+- **PASS — automated checks:** `go test -race -count=1 ./internal/push`, `go test -count=1 ./...` and `go vet ./...` passed with the new tests. The most recent isolated Docker/Podman image smoke is recorded separately on the same application code in [container evidence](container-smoke-b8db5d9.md).
+
+Subscriptions and local sessions are in memory, one environment is selected per session, delivery is best effort, and alerts already queued by a push service may arrive briefly after new sends stop. Real Android/iOS installation, browser permission behavior, HTTPS deployment, real push-service delivery and long-running operation remain open. The in-memory receiver does not validate a real provider's TLS, VAPID acceptance or availability.

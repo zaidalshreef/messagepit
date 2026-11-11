@@ -47,10 +47,11 @@ func storeMessage(ctx context.Context, environmentID string, body *[]byte, usern
 	// Parse message body with enmime
 	env, err := parser.ReadEnvelope(bytes.NewReader(*body))
 	if err != nil {
-		logger.Log().Warnf("[message] %s", err.Error())
 		if environmentID != "" {
+			logger.Log().Warn("[message] unable to parse scoped message")
 			return "", fmt.Errorf("parse message: %w", err)
 		}
+		logger.Log().Warnf("[message] %s", err.Error())
 		return "", nil
 	}
 

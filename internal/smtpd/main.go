@@ -60,7 +60,11 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 
 	msg, err := mail.ReadMessage(bytes.NewReader(data))
 	if err != nil {
-		logger.Log().Warnf("[smtpd] error parsing message: %s", err.Error())
+		if environmentID != "" {
+			logger.Log().Warn("[smtpd] error parsing scoped message")
+		} else {
+			logger.Log().Warnf("[smtpd] error parsing message: %s", err.Error())
+		}
 		stats.LogSMTPRejected()
 		return "", err
 	}
@@ -143,6 +147,8 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			if !ok {
 				missingAddresses = append(missingAddresses, a)
 			}
+		} else if environmentID != "" {
+			logger.Log().Warn("[smtpd] ignoring invalid scoped recipient")
 		} else {
 			logger.Log().Warnf("[smtpd] ignoring invalid email address: %s", a)
 		}
@@ -161,7 +167,11 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			return "", err
 		}
 
-		logger.Log().Debugf("[smtpd] added missing addresses to Bcc header: %s", strings.Join(missingAddresses, ", "))
+		if environmentID != "" {
+			logger.Log().Debug("[smtpd] added missing scoped recipients to Bcc header")
+		} else {
+			logger.Log().Debugf("[smtpd] added missing addresses to Bcc header: %s", strings.Join(missingAddresses, ", "))
+		}
 	}
 
 	var id string
@@ -174,7 +184,11 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		if errors.Is(err, storage.ErrInvalidCorrelationID) {
 			return "", errors.New("550 5.5.0 invalid correlation ID")
 		}
-		logger.Log().Errorf("[db] error storing message: %s", err.Error())
+		if environmentID != "" {
+			logger.Log().Error("[db] error storing scoped message")
+		} else {
+			logger.Log().Errorf("[db] error storing message: %s", err.Error())
+		}
 		return "", err
 	}
 
@@ -182,8 +196,11 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 
 	data = nil // avoid memory leaks
 
-	subject := msg.Header.Get("Subject")
-	logger.Log().Debugf("[smtpd] received (%s) from:%s subject:%q", cleanIP(origin), from, subject)
+	if environmentID != "" {
+		logger.Log().Debugf("[smtpd] received scoped message (%s)", cleanIP(origin))
+	} else {
+		logger.Log().Debugf("[smtpd] received (%s) from:%s subject:%q", cleanIP(origin), from, msg.Header.Get("Subject"))
+	}
 
 	return id, err
 }
@@ -219,7 +236,11 @@ func handlerRcpt(remoteAddr net.Addr, from string, to string) bool {
 	result := config.SMTPAllowedRecipientsRegexp.MatchString(to)
 
 	if !result {
-		logger.Log().Warnf("[smtpd] rejected message to %s from %s (%s)", to, from, cleanIP(remoteAddr))
+		if config.SharedAuthEnabled() {
+			logger.Log().Warnf("[smtpd] rejected scoped recipient (%s)", cleanIP(remoteAddr))
+		} else {
+			logger.Log().Warnf("[smtpd] rejected message to %s from %s (%s)", to, from, cleanIP(remoteAddr))
+		}
 		stats.LogSMTPRejected()
 	}
 
@@ -254,6 +275,38 @@ func verbLogTranslator(verb string) string {
 	return "response"
 }
 
+func logSMTPRead(remoteIP, verb, line string) {
+	if config.SharedAuthEnabled() {
+		line = "[command details redacted]"
+	}
+	logger.Log().Debugf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
+}
+
+func logSMTPWrite(remoteIP, verb, line string) {
+	warning, failure := warningResponse.MatchString(line), errorResponse.MatchString(line)
+	shared := config.SharedAuthEnabled()
+	if shared {
+		if len(line) >= 3 && line[0] >= '0' && line[0] <= '9' && line[1] >= '0' && line[1] <= '9' && line[2] >= '0' && line[2] <= '9' {
+			line = line[:3] + " [response details redacted]"
+		} else {
+			line = "[response details redacted]"
+		}
+	}
+	if warning {
+		logger.Log().Warnf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
+		if !shared {
+			storage.BroadcastClientError("warning", "smtpd", remoteIP, line)
+		}
+	} else if failure {
+		logger.Log().Errorf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
+		if !shared {
+			storage.BroadcastClientError("error", "smtpd", remoteIP, line)
+		}
+	} else {
+		logger.Log().Debugf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
+	}
+}
+
 func listenAndServe(addr string, handler MsgIDHandler, authHandler AuthHandler) error {
 
 	socketAddr, perm, isSocket := tools.UnixSocket(addr)
@@ -270,20 +323,8 @@ func listenAndServe(addr string, handler MsgIDHandler, authHandler AuthHandler) 
 		MaxRecipients:            config.SMTPMaxRecipients,
 		IgnoreRejectedRecipients: config.SMTPIgnoreRejectedRecipients,
 		DisableReverseDNS:        DisableReverseDNS,
-		LogRead: func(remoteIP, verb, line string) {
-			logger.Log().Debugf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
-		},
-		LogWrite: func(remoteIP, verb, line string) {
-			if warningResponse.MatchString(line) {
-				logger.Log().Warnf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
-				storage.BroadcastClientError("warning", "smtpd", remoteIP, line)
-			} else if errorResponse.MatchString(line) {
-				logger.Log().Errorf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
-				storage.BroadcastClientError("error", "smtpd", remoteIP, line)
-			} else {
-				logger.Log().Debugf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
-			}
-		},
+		LogRead:                  logSMTPRead,
+		LogWrite:                 logSMTPWrite,
 	}
 
 	if config.Label != "" {

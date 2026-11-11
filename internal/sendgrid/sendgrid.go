@@ -247,11 +247,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				id, err = storage.Store(&mimeBytes, &username)
 			}
 			if err != nil {
-				logger.Log().Errorf("[sendgrid] failed to store email for %s: %s", to.Email, err)
 				if environmentID != "" {
+					logger.Log().Error("[sendgrid] failed to store scoped email")
 					jsonError(w, http.StatusInternalServerError, "failed to store email")
 					return
 				}
+				logger.Log().Errorf("[sendgrid] failed to store email for %s: %s", to.Email, err)
+			} else if environmentID != "" {
+				logger.Log().Debugf("[sendgrid] stored scoped email %s", id)
 			} else {
 				logger.Log().Debugf("[sendgrid] stored email %s for %s", id, to.Email)
 			}

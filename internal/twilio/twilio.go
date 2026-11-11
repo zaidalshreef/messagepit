@@ -95,7 +95,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	// Twilio rejects its reserved magic test numbers before queueing, so no
 	// message is stored and no status callback ever fires.
 	if e := magicAPIError(from, to); e != nil {
-		logger.Log().Debugf("[twilio] magic number rejection %d for %s -> %s", e.Code, from, to)
+		if environmentID != "" {
+			logger.Log().Debugf("[twilio] scoped magic number rejection %d", e.Code)
+		} else {
+			logger.Log().Debugf("[twilio] magic number rejection %d for %s -> %s", e.Code, from, to)
+		}
 		twilioError(w, http.StatusBadRequest, e.Code, e.Message)
 		return
 	}

@@ -305,7 +305,7 @@ Open `http://127.0.0.1:8025` and sign in as `admin`. The administrator can creat
 
 The default local public origin is `http://127.0.0.1:8025`. Set `MP_LOCAL_PUBLIC_URL` to the exact public origin when using a different host or port. Remote origins require HTTPS; when TLS terminates at a proxy, connect the proxy to a loopback-bound MIM DevLab listener. Local authentication cannot be combined with the existing UI, Send API, SMTP, or POP3 password-file options. The normal standalone mode remains available when shared authentication is not enabled.
 
-For offline administrator recovery, stop MIM DevLab, set `MP_LOCAL_ADMIN_PASSWORD` to a new password, and run `messagepit reset-local-admin /path/to/messagepit.db`. If the initial administrator had a custom username, add `--username <name>`; if the database uses a tenant prefix, add `--tenant-id <id>`. The command updates the existing account and invalidates its old sessions. Unset the password environment variable afterward.
+For offline administrator recovery, stop MIM DevLab, set `MP_LOCAL_ADMIN_PASSWORD` to a new password, and run `messagepit reset-local-admin /path/to/messagepit.db`. If the initial administrator had a custom username, add `--username <name>`; if the database uses a tenant prefix, add `--tenant-id <id>`. The command updates the existing account and invalidates its old sessions without initializing another tenant or applying schema migrations. It does not stop the server for you. Unset the password environment variable afterward.
 
 ### Shared access
 

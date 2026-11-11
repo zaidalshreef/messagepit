@@ -5,9 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
+	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/websession"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -167,7 +171,32 @@ func ResetLocalAdministrator(ctx context.Context, username, password string) err
 	return resetLocalPassword(ctx, username, password, true)
 }
 
+// ResetLocalAdministratorInDatabase updates an existing SQLite database without
+// applying migrations or creating tables. The caller must stop the server first.
+func ResetLocalAdministratorInDatabase(ctx context.Context, path, tenantID, username, password string) error {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	filePath := filepath.ToSlash(absolute)
+	if !strings.HasPrefix(filePath, "/") {
+		filePath = "/" + filePath
+	}
+	uri := url.URL{Scheme: "file", Path: filePath}
+	conn, err := sql.Open("sqlite", uri.String()+"?mode=rw")
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	table := config.DBTenantID(tenantID) + "local_users"
+	return resetLocalPasswordIn(ctx, conn, table, username, password, true)
+}
+
 func resetLocalPassword(ctx context.Context, username, password string, admin bool) error {
+	return resetLocalPasswordIn(ctx, db, tenant("local_users"), username, password, admin)
+}
+
+func resetLocalPasswordIn(ctx context.Context, conn *sql.DB, table, username, password string, admin bool) error {
 	if !validLocalCredentials(username, password) {
 		return ErrInvalidLocalUser
 	}
@@ -175,12 +204,12 @@ func resetLocalPassword(ctx context.Context, username, password string, admin bo
 	if err != nil {
 		return err
 	}
-	query := fmt.Sprintf(`UPDATE %s SET PasswordHash = ?, Version = Version + 1 WHERE Username = ? AND Admin = ? AND Disabled = 0`, tenant("local_users"))
+	query := fmt.Sprintf(`UPDATE %s SET PasswordHash = ?, Version = Version + 1 WHERE Username = ? AND Admin = ? AND Disabled = 0`, table)
 	adminValue := 0
 	if admin {
 		adminValue = 1
 	}
-	result, err := db.ExecContext(ctx, query, string(hash), username, adminValue)
+	result, err := conn.ExecContext(ctx, query, string(hash), username, adminValue)
 	if err != nil {
 		return err
 	}

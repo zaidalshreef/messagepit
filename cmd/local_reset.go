@@ -22,15 +22,13 @@ var localResetCmd = &cobra.Command{
 		if err != nil || !info.Mode().IsRegular() {
 			return errors.New("an existing SQLite database file is required")
 		}
-		config.Database, config.TenantID, config.LocalAuth = file, config.DBTenantID(config.TenantID), true
-		if err := storage.InitDB(); err != nil {
-			return err
-		}
-		defer storage.Close()
 		password := config.LocalAdminPassword
 		config.LocalAdminPassword = ""
-		if err := storage.ResetLocalAdministrator(context.Background(), config.LocalAdminUsername, password); err != nil {
-			return fmt.Errorf("could not reset local administrator; set MP_LOCAL_ADMIN_PASSWORD to a new 12–72 byte password: %w", err)
+		if err := storage.ResetLocalAdministratorInDatabase(context.Background(), file, config.TenantID, config.LocalAdminUsername, password); err != nil {
+			if errors.Is(err, storage.ErrInvalidLocalUser) {
+				return fmt.Errorf("could not reset local administrator; check the username and set MP_LOCAL_ADMIN_PASSWORD to a new 12–72 byte password: %w", err)
+			}
+			return fmt.Errorf("could not reset local administrator; check the database, username and tenant: %w", err)
 		}
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), "Local administrator password updated. Existing sessions will require a new sign-in.")
 		return err

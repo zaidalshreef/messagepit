@@ -40,7 +40,20 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 		t.Fatalf("environments: %+v %v", envs, err)
 	}
 	env := envs[0].ID
+	otherProject, err := storage.CreateProject(ctx, group.ID, "Project B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherEnvs, err := storage.ListProjectEnvironments(ctx, otherProject.ID)
+	if err != nil || len(otherEnvs) != 1 {
+		t.Fatalf("other environments: %+v %v", otherEnvs, err)
+	}
+	otherEnv := otherEnvs[0].ID
 	issued, secret, err := storage.IssueServiceToken(ctx, env, "CI", access.Developer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, otherSecret, err := storage.IssueServiceToken(ctx, otherEnv, "Other CI", access.Developer, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +80,8 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 		r.RemoteAddr = remote
 		r.Header.Set("Content-Type", a.contentType)
 		r.Header.Set(storage.CorrelationHeader, "workflow-123")
+		// The credential, not a client-supplied environment claim, owns the capture.
+		r.Header.Set("X-MessagePit-Environment-ID", env)
 		if a.basic {
 			r.SetBasicAuth("ACtest", credential)
 			r = mux.SetURLVars(r, map[string]string{"AccountSid": "ACtest"})
@@ -89,6 +104,9 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 		if w := call(a, secret, "127.0.0.1:1234"); w.Code != a.want {
 			t.Errorf("%s scoped capture failed: %d %s", a.name, w.Code, w.Body.String())
 		}
+		if w := call(a, otherSecret, "127.0.0.1:1234"); w.Code != a.want {
+			t.Errorf("%s other-project capture failed: %d %s", a.name, w.Code, w.Body.String())
+		}
 	}
 	tooLarge := httptest.NewRequest(http.MethodPost, "/capture", strings.NewReader(strings.Repeat("x", (10<<20)+1)))
 	tooLarge.RemoteAddr = "127.0.0.1:1234"
@@ -103,6 +121,12 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 	hooks, e3 := storage.ListEnvironmentWebhooks(env, 0, 10)
 	if e1 != nil || e2 != nil || e3 != nil || len(emails) != 1 || len(smsMessages) != 1 || len(hooks) != 1 {
 		t.Fatalf("captured records: email=%+v sms=%+v webhook=%+v errors=%v %v %v", emails, smsMessages, hooks, e1, e2, e3)
+	}
+	otherEmails, e1 := storage.ListEnvironmentMessages(otherEnv, 0, 0, 10)
+	otherSMS, e2 := storage.ListEnvironmentSMS(otherEnv, 0, 10)
+	otherHooks, e3 := storage.ListEnvironmentWebhooks(otherEnv, 0, 10)
+	if e1 != nil || e2 != nil || e3 != nil || len(otherEmails) != 1 || len(otherSMS) != 1 || len(otherHooks) != 1 {
+		t.Fatalf("other-project capture counts: email=%d sms=%d webhook=%d errors=%v %v %v", len(otherEmails), len(otherSMS), len(otherHooks), e1, e2, e3)
 	}
 	legacyMail, _ := storage.ListEnvironmentMessages(storage.LegacyEnvironmentID, 0, 0, 10)
 	legacySMS, _ := storage.ListEnvironmentSMS(storage.LegacyEnvironmentID, 0, 10)
@@ -135,6 +159,9 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 	if w := correlationRequest(storage.LegacyEnvironmentID); w.Code != http.StatusNotFound {
 		t.Fatalf("service token searched another environment: %d", w.Code)
 	}
+	if w := correlationRequest(otherEnv); w.Code != http.StatusNotFound {
+		t.Fatalf("service token searched the other project: %d", w.Code)
+	}
 	searchRequest := func(environmentID string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+environmentID+"/search?query=Scoped", nil)
 		r = r.WithContext(websession.WithServicePrincipal(r.Context(), service))
@@ -158,6 +185,9 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 	}
 	if w := searchRequest(storage.LegacyEnvironmentID); w.Code != http.StatusNotFound {
 		t.Fatalf("cross-channel search crossed environments: %d", w.Code)
+	}
+	if w := searchRequest(otherEnv); w.Code != http.StatusNotFound {
+		t.Fatalf("cross-channel search crossed projects: %d", w.Code)
 	}
 	hook, err := storage.GetWebhook(hooks[0].ID)
 	if err != nil {

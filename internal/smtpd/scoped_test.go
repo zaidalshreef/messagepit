@@ -58,6 +58,9 @@ func TestScopedSMTPAuthenticationAndRevocation(t *testing.T) {
 	if ok, _ := authHandler(nil, "PLAIN", []byte("wrong"), []byte(secret), nil); ok {
 		t.Fatal("token authenticated with an unrelated username")
 	}
+	if ok, _ := authHandler(nil, "PLAIN", []byte(username), []byte("invalid-token"), nil); ok {
+		t.Fatal("invalid token authenticated for SMTP capture")
+	}
 	var mu sync.Mutex
 	var lines []string
 	server := &Server{
@@ -120,5 +123,94 @@ func TestScopedSMTPAuthenticationAndRevocation(t *testing.T) {
 	encodedAuth := base64.StdEncoding.EncodeToString([]byte("\x00" + username + "\x00" + secret))
 	if strings.Contains(logs, secret) || strings.Contains(logs, encodedAuth) {
 		t.Fatal("SMTP debug logs exposed the service token")
+	}
+}
+
+func TestScopedSMTPCredentialsSelectTheirOwnEnvironment(t *testing.T) {
+	previousLocal, previousDB, previousTenant, previousLogging := config.LocalAuth, config.Database, config.TenantID, logger.NoLogging
+	config.LocalAuth, config.Database, config.TenantID = true, filepath.Join(t.TempDir(), "smtp-projects.db"), ""
+	logger.NoLogging = true
+	t.Cleanup(func() {
+		config.LocalAuth, config.Database, config.TenantID, logger.NoLogging = previousLocal, previousDB, previousTenant, previousLogging
+	})
+	if err := storage.InitDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	ctx := context.Background()
+	group, err := storage.CreateGroup(ctx, "SMTP projects")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type credential struct {
+		environment, username, secret string
+	}
+	var credentials []credential
+	for _, name := range []string{"Project A", "Project B"} {
+		project, err := storage.CreateProject(ctx, group.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		envs, err := storage.ListProjectEnvironments(ctx, project.ID)
+		if err != nil || len(envs) != 1 {
+			t.Fatal("project fixture has no default environment")
+		}
+		token, secret, err := storage.IssueServiceToken(ctx, envs[0].ID, "SMTP", access.Developer, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		credentials = append(credentials, credential{envs[0].ID, "mpt_" + token.ID, secret})
+	}
+	server := &Server{
+		Hostname: "localhost", DisableReverseDNS: true, AuthHandler: authHandler,
+		AuthMechs: map[string]bool{"PLAIN": true, "CRAM-MD5": false}, AuthRequired: true,
+		MsgIDHandler: mailHandler,
+	}
+	for _, credential := range credentials {
+		clientConn, serverConn := net.Pipe()
+		go server.newSession(serverConn).serve()
+		client, err := smtp.NewClient(clientConn, "localhost")
+		if err != nil {
+			clientConn.Close()
+			t.Fatal(err)
+		}
+		if err := client.Auth(smtp.PlainAuth("", credential.username, credential.secret, "localhost")); err != nil {
+			client.Close()
+			t.Fatal("scoped SMTP authentication failed")
+		}
+		if err := client.Mail("sender@example.test"); err != nil {
+			client.Close()
+			t.Fatal(err)
+		}
+		if err := client.Rcpt("recipient@example.test"); err != nil {
+			client.Close()
+			t.Fatal(err)
+		}
+		writer, err := client.Data()
+		if err != nil {
+			client.Close()
+			t.Fatal(err)
+		}
+		message := "From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: SMTP scope\r\n" +
+			"X-MessagePit-Environment-ID: " + credentials[0].environment + "\r\n\r\nSynthetic message\r\n"
+		if _, err := io.WriteString(writer, message); err != nil {
+			client.Close()
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			client.Close()
+			t.Fatal(err)
+		}
+		_ = client.Quit()
+	}
+	for _, credential := range credentials {
+		messages, err := storage.ListEnvironmentMessages(credential.environment, 0, 0, 10)
+		if err != nil || len(messages) != 1 {
+			t.Fatalf("scoped SMTP capture count: %d, error %v", len(messages), err)
+		}
+	}
+	legacy, err := storage.ListEnvironmentMessages(storage.LegacyEnvironmentID, 0, 0, 10)
+	if err != nil || len(legacy) != 0 {
+		t.Fatal("scoped SMTP capture entered the legacy mailbox")
 	}
 }

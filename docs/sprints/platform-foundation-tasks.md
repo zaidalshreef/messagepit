@@ -40,7 +40,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 
 ## M2 — Storage, build and operations
 
-- [ ] **M2.1 — Test supported database migrations.** Depends: M1.6. Accept: supported old schemas upgrade without losing ownership or captures; unsupported paths fail clearly. Verify: versioned synthetic fixtures and migration rollback/error tests. Areas: `internal/storage/schemas.go`, storage tests.
+- [ ] **M2.1 — Test supported database migrations.** Depends: M1.6. Accept: supported old schemas upgrade without losing ownership or captures; unsupported paths fail clearly. Verify: versioned synthetic fixtures and migration rollback/error tests. [Migration evidence](sqlite-migration-verification.md) records initial partial-schema failures, transactional reruns and a local restart drill on `fb9fdde`; older schemas, crash/disk failures and live rqlite remain open. Areas: `internal/storage/schemas.go`, storage tests.
 - [ ] **M2.2 — Demonstrate backup and restore.** Depends: M2.1. Accept: a restored copy retains users, grants, environment ownership, messages and attachments, with documented session behavior. Verify: isolated backup/restore and permission checks. Areas: storage tooling and operator docs.
 - [ ] **M2.3 — Verify retention and storage failure behavior.** Depends: M2.1. Accept: cleanup is environment-scoped and bounded; disk-full or interrupted cleanup does not cross scope or silently corrupt data. Verify: retention, restart and fault tests. Areas: `internal/storage/retention*`.
 

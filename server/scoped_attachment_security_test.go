@@ -1,0 +1,68 @@
+package server
+
+import (
+	"context"
+	"mime"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/coreydaley/messagepit/internal/access"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
+)
+
+func TestScopedActiveAttachmentIsDownloadedWithoutContentSniffing(t *testing.T) {
+	setup()
+	defer storage.Close()
+	ctx := context.Background()
+	group, err := storage.CreateGroup(ctx, "Attachment security")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const issuer, subject = "https://id.example", "viewer"
+	if err := storage.AddGroupMember(ctx, group.ID, issuer, subject); err != nil {
+		t.Fatal(err)
+	}
+	project, err := storage.CreateProject(ctx, group.ID, "Project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.GrantProjectRole(ctx, project.ID, issuer, subject, access.Viewer); err != nil {
+		t.Fatal(err)
+	}
+	envs, err := storage.ListProjectEnvironments(ctx, project.ID)
+	if err != nil || len(envs) != 1 {
+		t.Fatal("project fixture has no default environment")
+	}
+	message := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic attachment\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nmessage\r\n--fixture\r\nContent-Type: text/html; name=payload.html\r\nContent-Disposition: attachment; filename=payload.html\r\n\r\n<html><body>synthetic active content</body></html>\r\n--fixture--\r\n")
+	id, err := storage.StoreInEnvironment(ctx, envs[0].ID, &message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := storage.ReadMessage(id)
+	if err != nil || len(stored.Attachments) != 1 {
+		t.Fatal("synthetic attachment was not stored")
+	}
+	part := stored.Attachments[0].PartID
+	router := apiRoutes()
+	request := func(path string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: issuer, Subject: subject}))
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		return w
+	}
+	scoped := request("/api/v1/environments/" + envs[0].ID + "/messages/" + id + "/part/" + part)
+	disposition, params, err := mime.ParseMediaType(scoped.Header().Get("Content-Disposition"))
+	if scoped.Code != http.StatusOK || err != nil || disposition != "attachment" || params["filename"] != "payload.html" || scoped.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(scoped.Body.String(), "synthetic active content") {
+		t.Fatalf("scoped attachment was not served as a protected download: status=%d disposition=%q", scoped.Code, scoped.Header().Get("Content-Disposition"))
+	}
+	legacy := request("/api/v1/message/" + id + "/part/" + part)
+	legacyDisposition, _, err := mime.ParseMediaType(legacy.Header().Get("Content-Disposition"))
+	if legacy.Code != http.StatusOK || err != nil || legacyDisposition != "inline" {
+		t.Fatal("legacy standalone attachment behavior changed")
+	}
+}

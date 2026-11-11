@@ -132,7 +132,10 @@ func DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 	//	  200: BinaryResponse
 	//    400: ErrorResponse
 	//    404: NotFoundResponse
+	downloadAttachment(w, r, false)
+}
 
+func downloadAttachment(w http.ResponseWriter, r *http.Request, forceDownload bool) {
 	vars := mux.Vars(r)
 
 	id := vars["id"]
@@ -158,8 +161,13 @@ func DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 		fileName = a.ContentID
 	}
 
+	disposition := "inline"
+	if forceDownload {
+		disposition = "attachment"
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+	}
 	w.Header().Add("Content-Type", a.ContentType)
-	w.Header().Set("Content-Disposition", "inline; filename=\""+url.PathEscape(fileName)+"\"")
+	w.Header().Set("Content-Disposition", disposition+"; filename=\""+url.PathEscape(fileName)+"\"")
 	_, _ = w.Write(a.Content)
 }
 

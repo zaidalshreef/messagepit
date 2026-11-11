@@ -629,5 +629,5 @@ func EnvironmentAttachment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	DownloadAttachment(w, mux.SetURLVars(r, map[string]string{"id": id, "partID": mux.Vars(r)["partID"]}))
+	downloadAttachment(w, mux.SetURLVars(r, map[string]string{"id": id, "partID": mux.Vars(r)["partID"]}), true)
 }

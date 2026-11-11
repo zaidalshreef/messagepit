@@ -1,0 +1,9 @@
+# Local SQLite backup and restore verification
+
+Snapshot: 12 November 2026. Application source `fb9fdde5fadd8f4cc6790108e692868e1288064a` on `feature/platform-foundation`. This is a bounded synthetic local drill, not production backup or disaster-recovery acceptance.
+
+- **PASS — online backup:** while the local server was running against a synthetic SQLite database in WAL mode, Python's [SQLite online backup API](https://docs.python.org/3/library/sqlite3.html#sqlite3.Connection.backup) created a consistent separate backup. The backup file was pre-created with owner-only `0600` permissions. No concurrent writes were intentionally generated during the backup.
+- **PASS — restore:** after stopping the server, a separate copy of that backup was started as the restored database. A local administrator and an explicitly granted viewer could sign in again; the viewer retained the permitted project and remained denied from a second project. The original captured email, its binary attachment, a synthetic SMS and webhook were present, and an existing scoped service credential could capture another webhook.
+- **PASS — session and cleanup:** a browser session from before restart was rejected. The retained backup's SHA-256 did not change during the restore test. Temporary processes, databases, backup copies, attachments and synthetic credentials were cleaned up; the tested application log did not contain the synthetic credentials.
+
+The loopback-only SMTP setup explicitly allowed insecure authentication for this isolated fixture. This drill does not establish concurrent-write, large-database, disk-full, encrypted/off-host backup, production permission/ownership, rqlite, or crash-recovery behavior. M2.2 remains open while those applicable cases and its migration prerequisite are assessed. Operators must protect backups because they contain captured data, grants and password/token hashes.

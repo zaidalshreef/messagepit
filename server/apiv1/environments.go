@@ -602,6 +602,7 @@ func EnvironmentMessageRaw(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	DownloadRaw(w, mux.SetURLVars(r, map[string]string{"id": id}))
 }
 

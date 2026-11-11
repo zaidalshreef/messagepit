@@ -60,6 +60,11 @@ func TestScopedActiveAttachmentIsDownloadedWithoutContentSniffing(t *testing.T) 
 	if scoped.Code != http.StatusOK || err != nil || disposition != "attachment" || params["filename"] != "payload.html" || scoped.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(scoped.Body.String(), "synthetic active content") {
 		t.Fatalf("scoped attachment was not served as a protected download: status=%d disposition=%q", scoped.Code, scoped.Header().Get("Content-Disposition"))
 	}
+	raw := request("/api/v1/environments/" + envs[0].ID + "/messages/" + id + "/raw?dl=1")
+	rawDisposition, _, err := mime.ParseMediaType(raw.Header().Get("Content-Disposition"))
+	if raw.Code != http.StatusOK || err != nil || rawDisposition != "attachment" || raw.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("scoped raw email was not served as a protected download: status=%d disposition=%q", raw.Code, raw.Header().Get("Content-Disposition"))
+	}
 	legacy := request("/api/v1/message/" + id + "/part/" + part)
 	legacyDisposition, _, err := mime.ParseMediaType(legacy.Header().Get("Content-Disposition"))
 	if legacy.Code != http.StatusOK || err != nil || legacyDisposition != "inline" {

@@ -533,7 +533,7 @@ onBeforeUnmount(() => {
 							<p class="small text-muted text-break">From: {{ detail.From?.Address || "Unknown" }}</p>
 							<pre class="text-wrap text-break">{{ detail.Text || detail.HTML || "(No body)" }}</pre>
 							<a
-								:href="path(`/${encodeURIComponent(detail.ID)}/raw`, detailKind)"
+								:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"
 								class="btn btn-sm btn-outline-primary"
 								>Download raw email</a
 							>

@@ -323,6 +323,8 @@ In shared mode, SMTP and webhook capture reject bodies over 10 MiB; SendGrid use
 
 Legacy mailbox attachments can still display inline, but their response is sandboxed and cannot load remote resources. Scoped attachments are served as downloads.
 
+In shared mode, SMTP protocol log details are redacted and SMTP client errors are not sent through legacy instance-wide broadcasts. Selected scoped capture logs omit message details; broader log redaction is still under review. Standalone verbose logging can include message details.
+
 Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding, relay, or delivery callbacks. The project inbox receives environment-scoped live change notifications and refreshes its list; while inspecting a record or viewing a later page, it offers a refresh button instead. Notifications contain no message content, and access is rechecked throughout the connection. Live notifications are local to one MIM DevLab process; reconnecting refreshes the list. Environment administrators can optionally set an age limit from one hour to 365 days; a background task removes older email, SMS, and webhook records in bounded batches. Cleanup is disabled by default. With shared authentication enabled, the existing instance-wide mailbox limits apply to the legacy environment only. Scoped delivery callbacks are not yet implemented.
 
 System administrators can view recent sign-ins, sign-outs, and authenticated management actions in the project workspace or through `GET /api/v1/audit`. Audit entries omit request bodies and token secrets. Recording is best effort and occurs separately from the action; failed sign-ins and individual capture requests are not currently recorded, and the log is not tamper-evident.

@@ -1,0 +1,10 @@
+# Scoped capture verification
+
+Snapshot: 12 November 2026. The repeatable Go tests are in test-only commit `c95f431`; the separately exercised application binary was built from `2634e7794b857cc08e66edd4f842c671de2d10c7`, with no later application-code changes. All identities, messages and destinations were synthetic, using isolated SQLite and loopback listeners.
+
+- **PASS:** `TestScopedProviderIngestRequiresWriteCredential` covers SendGrid, Twilio-compatible SMS and webhook handlers in two project environments. Missing, invalid, viewer, remote-plaintext and revoked credentials are rejected; developer credentials capture into their own environment even when an unrecognized client header claims another environment. Scoped searches and correlation requests do not cross projects.
+- **PASS:** `TestScopedSMTPAuthenticationAndRevocation` and `TestScopedSMTPCredentialsSelectTheirOwnEnvironment` exercise SMTP protocol sessions, wrong-role/invalid credentials, two environment-scoped developer credentials, legacy-mailbox isolation and revocation on an open session.
+- **PASS:** A separate local binary smoke used actual loopback SMTP and HTTP listeners for all four channels and two projects. Missing, invalid, viewer and revoked credentials were rejected; each project's developer credential captured only into its environment, viewer reads did not cross projects, and the legacy mailbox remained empty. Its temporary server, SQLite database and synthetic credentials were cleaned up. The local scratch harness is `../messagepit-local-e2e/scoped_protocol_smoke.py` and is not part of the distributed repository.
+- **PASS:** `go test -count=1 ./...` and `go vet ./...` passed with the new tests.
+
+The socket smoke explicitly enabled insecure SMTP authentication for loopback testing. It does not establish remote TLS/proxy deployment behavior, every MIME/provider contract, comprehensive attachment/search isolation, or all expiry and long-lived-connection cases; those remain M1.6–M1.9 and M3–M4.

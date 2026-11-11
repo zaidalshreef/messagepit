@@ -23,7 +23,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
-- Test-only commit `003151e` adds multi-user, multi-project and service-credential management authorization checks; the full Go suite passed with it. The [management evidence](../docs/sprints/management-authorization-verification.md) separates this from the still-open capture and content audits.
+- Test-only commits `003151e` and `c95f431` add multi-user management and two-project capture isolation checks. The [management evidence](../docs/sprints/management-authorization-verification.md) and [capture evidence](../docs/sprints/scoped-capture-verification.md) identify the checks and remaining content, transport and connection audits.
 - Commit `2634e77` fixes post-login return-path validation and passes local session/TLS-proxy tests, the Go suite and a repeated browser simulation of background OTP alerts. Browser testing through HTTPS proxy and actual mobile push delivery remain open.
 - Commit `9efebf6` fixes offline local-administrator recovery after a wrong-tenant test exposed unintended schema creation. The focused regression, synthetic local binary recovery, full Go suite and Go vet passed; the original failure remains recorded in the account verification.
 - Commit `ead2ba8` adds the MIM redesign and opt-in PWA OTP notifications. Local browser simulation and bounded non-root, read-only Docker and Podman smokes passed. Physical device installation and delivery through actual push services remain unverified.

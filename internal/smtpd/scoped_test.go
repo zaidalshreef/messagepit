@@ -2,6 +2,7 @@ package smtpd
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"io"
 	"net"
@@ -202,6 +203,51 @@ func TestScopedSMTPCredentialsSelectTheirOwnEnvironment(t *testing.T) {
 			t.Fatal(err)
 		}
 		_ = client.Quit()
+	}
+	clientConn, serverConn := net.Pipe()
+	go server.newSession(serverConn).serve()
+	client, err := smtp.NewClient(clientConn, "localhost")
+	if err != nil {
+		clientConn.Close()
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if err := client.Auth(smtp.PlainAuth("", credentials[0].username, credentials[0].secret, "localhost")); err != nil {
+		t.Fatal("scoped SMTP authentication failed before expiry")
+	}
+	db, err := sql.Open("sqlite", "file:"+config.Database+"?mode=rw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokenID := strings.TrimPrefix(credentials[0].username, "mpt_")
+	if _, err := db.Exec(`UPDATE service_tokens SET Expires = ? WHERE ID = ?`, time.Now().Add(-time.Second).UnixMilli(), tokenID); err != nil {
+		db.Close()
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := authHandler(nil, "PLAIN", []byte(credentials[0].username), []byte(credentials[0].secret), nil); ok {
+		t.Fatal("expired token authenticated a new SMTP session")
+	}
+	sendAfterExpiry := func() error {
+		if err := client.Mail("sender@example.test"); err != nil {
+			return err
+		}
+		if err := client.Rcpt("recipient@example.test"); err != nil {
+			return err
+		}
+		writer, err := client.Data()
+		if err != nil {
+			return err
+		}
+		if _, err := io.WriteString(writer, "From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Expired\r\n\r\nSynthetic message\r\n"); err != nil {
+			return err
+		}
+		return writer.Close()
+	}
+	if err := sendAfterExpiry(); err == nil {
+		t.Fatal("expired token captured a message on an open SMTP connection")
 	}
 	for _, credential := range credentials {
 		messages, err := storage.ListEnvironmentMessages(credential.environment, 0, 0, 10)

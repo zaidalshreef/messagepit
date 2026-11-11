@@ -1,4 +1,4 @@
-# MessagePit implementation backlog
+# MIM DevLab implementation backlog
 
 Updated 2026-11-11. This is the task-status source of truth for the comprehensive plan in `tasks/plan.md`. The sprint index remains `docs/sprints/sprints.tsv`. All unchecked tasks remain open even if part of the functionality exists. The AI slice below is verified locally on candidate `d2c1773`; retain its original failure and rerun evidence.
 
@@ -63,6 +63,7 @@ Updated 2026-11-11. This is the task-status source of truth for the comprehensiv
 - [ ] **M3.4 — Verify scoped search and pagination.** Depends: M1.6, M3.2. Accept: authorized records remain searchable across pages with Unicode and relevant filters; counts and sorting are consistent. Verify: real SQLite and API integration cases. Areas: `internal/storage/search*`, search API.
 - [ ] **M3.5 — Establish a Mailpit compatibility matrix.** Depends: M3.1–M3.4. Accept: selected upstream version, routes, protocols and deliberate standalone/shared differences are documented. Verify: run comparable fixtures against both implementations. Areas: compatibility tests and docs.
 - [ ] **M3.6 — Decide mailbox protocol integration.** Depends: M3.5. Accept: standalone POP3 behavior is verified and shared POP3/IMAP remains unavailable unless scope/revocation can be enforced; evaluate smtp4dev/GreenMail integration for IMAP. Verify: protocol tests and documented decision. Areas: `internal/pop3/`, integration docs.
+- [ ] **M3.7 — Prove runtime-only application SMTP integration.** Depends: M1.5, M3.1–M3.3. Accept: an isolated Laravel-compatible deployment captures synthetic email in its assigned environment using runtime configuration, with application source unchanged. Verify: selected transport, configuration cache, worker restart, SMTP auth/TLS, isolation and cleanup; record exact candidate identities. See `docs/sprints/external-app-integrations.md`.
 
 **Checkpoint C3b:** claims of Mailpit or email-provider compatibility are backed by versioned evidence, not assumed parity.
 
@@ -77,6 +78,7 @@ Updated 2026-11-11. This is the task-status source of truth for the comprehensiv
 - [ ] **M4.4 — Design scoped callback destination policy.** Depends: M1.9. Accept: administrator-approved targets, local-test exception, DNS resolution, redirect policy and limits have an explicit contract. Verify: design review with rebinding, link-local, loopback and redirect cases. Areas: callback design docs.
 - [ ] **M4.5 — Implement scoped callback delivery.** Depends: M4.4. Accept: eligible delivery events stay in their environment and reach only permitted targets with applicable signatures and bounded retries. Verify: local receivers, denied targets, timeout/retry and revocation tests. Areas: callback handlers/storage.
 - [ ] **M4.6 — Add deterministic inbound/failure scenarios.** Depends: M4.2, M4.5. Accept: selected inbound SMS and failure/delay cases are reproducible and clearly labeled as simulator behavior. Verify: end-to-end client and callback assertions. Areas: provider scenario handlers.
+- [ ] **M4.7 — Implement the observed Senaei SMS contract.** Depends: M1.5 and a confirmed request/response contract. Accept: a bearer-authenticated JSON adapter captures only into its assigned environment without forwarding messages. Verify: synthetic client, success/error/retry/limits, wrong credentials, cross-environment denial and cleanup. See `docs/sprints/external-app-integrations.md`.
 
 **Checkpoint C4b:** callback egress, signatures, failure handling and cleanup are evidenced; unsupported provider behavior remains explicit.
 
@@ -105,6 +107,11 @@ Updated 2026-11-11. This is the task-status source of truth for the comprehensiv
 - [ ] **M6.4 — Verify accessibility and responsive behavior.** Depends: M6.3. Accept: core flows have usable keyboard focus, labels, contrast and layouts at agreed sizes. Verify: automated checks plus manual keyboard/screen-reader-oriented inspection. Areas: UI components/styles.
 - [ ] **M6.5 — Review MIM branding.** Depends: M6.2. Accept: applied assets match supplied official guidance or outstanding approval is clearly documented. Verify: visual review against provided brand references. Areas: UI assets/styles.
 - [ ] **M6.6 — Add timeline and focused usability fixes.** Depends: M5.1, M6.2. Accept: related scoped captures can be inspected without misleading ordering or leaking another environment. Verify: browser and multi-project integration tests. Areas: timeline API/UI.
+- [ ] **M6.7 — Harden AI data boundaries.** Depends: M1.6, M6.1. Accept: each summary uses only disclosed fields from an authorized selection, treats content as untrusted, and works safely when AI is disabled. Verify: synthetic prompt-injection, cross-project, provider-failure and no-unapproved-egress cases.
+- [ ] **M6.8 — Establish repeatable AI evaluation.** Depends: M6.7. Accept: versioned synthetic cases and per-case evidence compare the approved mock and permitted MIM model without treating plausible output as a pass. Verify: schema, disclosure, failure and human-reviewed quality criteria.
+- [ ] **M6.9 — Deliver one scoped AI developer workflow.** Depends: M6.7–M6.8 and a demonstrated user task. Accept: test-case generation or failure explanation produces reviewable suggestions from selected inputs without automatic code or infrastructure changes. Verify: authorization, output validation, failure and disabled-provider cases.
+- [ ] **M6.10 — Verify installable PWA behavior.** Depends: M1.2, M6.4. Accept: supported browsers install the app at its configured webroot, with a safe offline state and no cached captured content. Verify: local browser and actual supported mobile devices, secure-origin and signed-out cases.
+- [ ] **M6.11 — Verify scoped background OTP notifications.** Depends: M1.1, M1.4, M1.7, M6.10. Accept: explicit device opt-in can show unique OTPs for the authorized environment while the app is closed; disable, sign-out, expiry and revocation stop new sends. Verify: synthetic Web Push receiver, denied destinations, malformed/ambiguous OTP, cross-project, lifecycle and actual mobile delivery. Record the in-memory and best-effort limitations.
 
 **Checkpoint C6b:** keyboard, responsive, localization and branding evidence is recorded with unresolved items identified.
 

@@ -1,4 +1,6 @@
-# MessagePit: comprehensive development plan
+# MIM DevLab: comprehensive development plan
+
+The product is being renamed MIM DevLab. Historical candidate names and existing protocol, binary and configuration identifiers remain as recorded until a compatibility-safe migration. The [local application integration review](../docs/sprints/external-app-integrations.md) documents the read-only inventory and the planned Senaei runtime-only connection.
 
 **Planning baseline:** 11 November 2026. **Status:** active development; not release-ready.
 
@@ -13,7 +15,7 @@ The following decisions are already made:
 - **Human sign-in:** local username and password accounts only. No SSO, Dex or MIM STS integration is planned. Administrator-created accounts, secure recovery and explicit access grants are required. GitLab workload credentials, if added, authenticate automation and do not introduce human SSO.
 - **Authorization:** group membership alone never grants project access. Users require explicit project roles; environments and service credentials further limit access. The current project roles are viewer, developer and admin. Document system administrator privileges separately.
 - **AI:** administrators approve providers and model IDs; users explicitly choose an approved model when requesting assistance. Support a local OpenAI-compatible model and approved API-backed endpoints. Credentials stay server-side, and captured content is never sent automatically.
-- **Product shape:** build the messaging and testing core into MessagePit; integrate specialized tools where that is simpler and safer than recreating them. The broader developer and QA platform remains a future direction after the messaging foundation, not a condition for claiming unsupported features today.
+- **Product shape:** build the messaging and testing core into MIM DevLab; integrate specialized tools where that is simpler and safer than recreating them. The broader developer and QA platform remains a future direction after the messaging foundation, not a condition for claiming unsupported features today.
 - **Scope:** no real email/SMS delivery by default, exact Mailtrap API parity, external production deployment, public release or repository publication in the initial scope. Preserve the user's existing environment draft and unrelated work. Use synthetic data in tests.
 - **Execution:** Docker or Podman may be used locally. The supplied MIM model endpoint may be exercised with synthetic input. Any future GitLab pipeline result must be recorded separately from local and container results.
 
@@ -65,7 +67,7 @@ Treat incoming messages, HTML, MIME, attachments, webhook content, model output,
 - Cover SMTP ingest, authentication, STARTTLS/TLS, envelope handling, MIME/encodings, attachments, international text, SMTPUTF8 where supported, raw source, HTML and searchable fields. Clearly identify unsupported extensions and limits.
 - Test SendGrid v3's implemented endpoint with official SDKs and contract fixtures: accepted fields, authentication, response and failure shapes, attachments and callbacks where supported. A captured subset is not full provider compatibility.
 - Preserve useful Mailpit standalone paths, including SMTP, API, search, POP3 where supported, HTML checks and relevant configuration. Shared-mode POP3/IMAP remains disabled or unavailable until environment-scoped authentication and revocation are proven. Evaluate IMAP through a specialized integration before implementing a server.
-- Simulate predictable SMTP and delivery failures, delays and throttling; distinguish actual provider behavior from MessagePit-specific testing extensions.
+- Simulate predictable SMTP and delivery failures, delays and throttling; distinguish actual provider behavior from MIM DevLab-specific testing extensions.
 
 ### SMS, verification and webhooks
 
@@ -83,7 +85,9 @@ Treat incoming messages, HTML, MIME, attachments, webhook content, model output,
 
 ### AI assistance
 
-- Complete the in-progress administrator-managed provider catalog and selection API/UI. First configuration may be an operator-managed file; an in-product administration screen is a later slice. Fail startup on unsafe or ambiguous configuration and preserve the documented legacy single-model path.
+The [AI platform plan](../docs/sprints/ai-platform-plan.md) maps use cases across development, QA and testing AI-enabled applications, with current capabilities, data boundaries and an ordered delivery path.
+
+- Maintain the administrator-managed provider catalog and selection API/UI established in M0. First configuration may be an operator-managed file; an in-product administration screen is a later slice. Fail startup on unsafe or ambiguous configuration and preserve the documented legacy single-model path.
 - Expose only safe provider/model labels and destination origins to authorized project users. Never expose credential values or secret environment-variable references. Reject arbitrary user-supplied endpoints, unapproved models, unsafe redirects and cross-project requests before any provider is contacted.
 - Before each request, show the destination and exact classes of data sent; require an explicit user action and model choice. Summaries use only selected fields, excluding attachments, webhook headers and query strings. Treat prompt content and responses as untrusted and never execute suggested actions automatically.
 - Bound inputs, responses, concurrency, request time and errors. An unavailable provider, timeout, truncated completion or malformed response must fail clearly without affecting ordinary capture/search workflows. Add explicit per-model options only when required, such as the Qwen vLLM thinking switch.
@@ -93,6 +97,7 @@ Treat incoming messages, HTML, MIME, attachments, webhook content, model output,
 
 - Build clear project/environment selection, connection instructions, permissions, empty and failure states, destructive confirmations, credential handling and a correlation timeline. Keep operator and user guidance accurate for both standalone and shared modes.
 - Support English and Arabic, RTL, responsive desktop/mobile layouts, keyboard navigation, clear focus, labels and contrast. Validate branding against official MIM guidelines when supplied; do not claim official approval without them.
+- Support an installable PWA and explicitly enabled, environment-scoped OTP notifications, including Web Push when the app is closed. Keep captured content out of offline caches; test device permission, secure origins, notification privacy, subscription revocation and real-device delivery separately.
 - Pin toolchains and container inputs where practicable, use lockfile-based installs, produce a small non-root image, restrict exposed ports, and verify read-only runtime behavior. Document Docker and Podman differences that are actually tested.
 - Exercise supported database upgrades, backups and restore with ownership, tokens and attachments intact; document rollback compatibility. Establish retention, storage limits, disk-full behavior, health/readiness, useful metrics and privacy-conscious audit events.
 - Review dependencies, licenses and security findings; capture risk, fix and verification for each applicable finding. Benchmark representative load, set resource limits from measured requirements, and document single-instance constraints rather than inventing throughput targets.
@@ -114,7 +119,7 @@ Each integration needs an owner, supported version, permission boundary, data/se
 
 Each milestone comprises smaller tasks in the sprint tracker. A milestone gate requires its tests and evidence; an unavailable environment is recorded as missing evidence, never as a pass.
 
-1. **M0 — Restore a verifiable working baseline.** Finish the currently failing AI selection slice in small increments, preserve the original failed result, rerun it and the relevant suites. Inventory modes, paths, test fixtures and known gaps.
+1. **M0 — Restore a verifiable working baseline.** The AI selection slice passed its focused rerun and baseline checks on `d2c1773`; preserve both the original failure and passing evidence. Finish the inventory of modes, paths, test fixtures and known gaps.
 2. **M1 — Secure shared foundations.** Complete the local-account lifecycle and permission matrix across every released path, including long-lived connections. Gate: multi-user and multi-project deny tests plus documented limits pass.
 3. **M2 — Reliable storage and packaging.** Prove supported migrations, backup/restore, retention, pinned builds, hardened runtime and recovery. Gate: restore and upgrade drills plus local/container checks pass.
 4. **M3 — Email and inspection.** Validate SMTP, SendGrid, search, MIME, attachments, Unicode and practical upstream compatibility in standalone and shared modes. Gate: documented contract tests and scoped end-to-end flows pass.
@@ -124,7 +129,7 @@ Each milestone comprises smaller tasks in the sprint tracker. A milestone gate r
 8. **M7 — Release readiness.** Complete end-to-end, privacy, dependency, performance, recovery and operator documentation review; record limitations and supported versions. Gate: all required release criteria in section 8 are evidenced.
 9. **M8 — Broader platform expansion.** Add focused API mocking, fixtures, contract testing, CI report or observability integrations only after a concrete need, ownership boundary, license review and isolated test plan are established.
 
-M0's AI work is first because it is already in progress and currently leaves a focused test red; it does not bypass M1's full security audit. Other independent documentation and tests may proceed without violating dependencies or sharing mutable test data.
+The completed M0 AI work does not bypass M1's full security audit. Other independent documentation and tests may proceed without violating dependencies or sharing mutable test data.
 
 ## 6. Reference products and adoption approach
 

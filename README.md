@@ -13,7 +13,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 ## Features
 
 - **Email**: SMTP server, SendGrid v3 API stub, web UI, REST API, WebSocket live updates, search, tagging, POP3 server
-- **SMS**: Twilio-compatible HTTP ingest, SMS inbox with read/unread tracking, live WebSocket updates
+- **SMS**: Twilio-compatible HTTP ingest, a scoped adapter for Senaei's observed SMS request shape, SMS inbox and live updates
 - **Webhook capture**: Dedicated HTTP server that captures any incoming request on any path/method and displays it in the UI — useful for inspecting outbound webhook calls from your app in development
 - **Delivery callbacks**: Signed SMS status progressions (`queued` → `sent` → `delivered`) and full SendGrid event lifecycles, with magic numbers and scenario triggers for the failure branches
 - **Shared**: Multi-arch Docker image, optional HTTP basic auth, Prometheus metrics
@@ -27,6 +27,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 | 8025 | HTTP | Web UI and management API |
 | 8100 | HTTP | SendGrid v3 Mail Send stub — `POST /v3/mail/send` |
 | 8200 | HTTP | SMS ingest — Twilio-compatible |
+| 8201 | HTTP | Scoped OurSMS-shaped SMS adapter, loopback by default and shared mode only |
 | 8300 | HTTP | Webhook capture — accepts any request on any path/method |
 
 ## Quick Start
@@ -57,6 +58,14 @@ POST /2010-04-01/Accounts/{AccountSid}/Messages.json
 ```
 
 Required form fields: `From`, `To`, `Body`. Authentication uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
+
+### Senaei-style SMS capture
+
+With local shared accounts enabled, the adapter accepts the JSON request shape observed in Senaei's QA SMS service. Create an environment-scoped **developer** service token, then configure the application's test runtime with `SMS_BASE_URL=http://127.0.0.1:8201/msgs/sms`, `SMS_TOKEN` set to that token, and the test sender value in `SMS_SRC`. Confirm the application is using its HTTP SMS driver and reload its configuration/workers as needed. No application source changes are required to supply these settings.
+
+The request contains `src`, `dests` (an array), `body`, and optional integer `priority`. The adapter captures one SMS per destination in one atomic batch and returns HTTP 202 with an accepted count. The priority is accepted but does not simulate delivery. Requests are limited to 1 MiB and 100 destinations, with source and destination values up to 128 UTF-8 bytes. Repeated accepted requests produce new captures: a retry after an ambiguous network failure can create duplicates because the observed client sends no idempotency key. The adapter does not forward SMS or issue delivery callbacks, and this is not a claim of full OurSMS API compatibility.
+
+The listener starts only in shared local-account mode and binds to loopback by default. For an application in another container or host, put an authorized TLS-terminating proxy in front of the listener and set `SMS_BASE_URL` to the proxy's verified HTTPS URL. The proxy must connect to the adapter over loopback; forwarded headers alone do not make a plaintext remote request trusted. Configure `MP_OURSMS_BIND_ADDR` only when the deployment needs a different bind address. The actual Senaei runtime integration is still to be verified separately.
 
 ### SMS status callbacks
 
@@ -272,6 +281,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--sendgrid` | `MP_SENDGRID_BIND_ADDR` | `127.0.0.1:8100` | SendGrid v3 Mail Send API bind address (`--sendgrid ""` to disable) |
 | `--sendgrid-api-key` | `MP_SENDGRID_API_KEY` | | Expected Bearer token for `/v3/mail/send` (skipped when empty) |
 | `--twilio` | `MP_TWILIO_BIND_ADDR` | `[::]:8200` | Twilio SMS ingest bind address |
+| `--oursms` | `MP_OURSMS_BIND_ADDR` | `127.0.0.1:8201` | Scoped OurSMS-shaped adapter bind address; empty flag disables it |
 | `--twilio-auth-token` | `MP_TWILIO_AUTH_TOKEN` | | Twilio auth token — validates Basic Auth on inbound SMS; signs outgoing delivery callbacks |
 | `--twilio-webhook-url` | `MP_TWILIO_WEBHOOK_URL` | | URL to POST SMS status callbacks to (fallback when no per-request `StatusCallback`) |
 | `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Delay between callbacks in the `queued`/`sent`/`delivered` progression |

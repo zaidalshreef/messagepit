@@ -25,6 +25,7 @@ run: all
 		--smtp 0.0.0.0:1025 \
 		--sendgrid 0.0.0.0:8100 \
 		--twilio 0.0.0.0:8200 \
+		--oursms 0.0.0.0:8201 \
 		--webhook 0.0.0.0:8300 \
 		--listen 0.0.0.0:8025 \
 		--disable-version-check
@@ -35,6 +36,7 @@ dev:
 		--smtp 0.0.0.0:1025 \
 		--sendgrid 0.0.0.0:8100 \
 		--twilio 0.0.0.0:8200 \
+		--oursms 0.0.0.0:8201 \
 		--webhook 0.0.0.0:8300 \
 		--listen 0.0.0.0:8025 \
 		--disable-version-check

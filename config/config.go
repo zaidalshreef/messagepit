@@ -48,6 +48,9 @@ var (
 	// TwilioListen is the bind address for the Twilio SMS ingest server.
 	TwilioListen = "[::]:8200"
 
+	// OurSMSListen is the bind address for the scoped OurSMS-shaped adapter.
+	OurSMSListen = "127.0.0.1:8201"
+
 	// WebhookCaptureListen is the bind address for the HTTP webhook capture server.
 	// When empty, the webhook capture server is disabled.
 	WebhookCaptureListen = "[::]:8300"
@@ -407,6 +410,9 @@ func VerifyConfig() error {
 		if !re.MatchString(TwilioListen) {
 			return errors.New("[twilio] bind should be in the format of <ip>:<port>")
 		}
+	}
+	if OurSMSListen != "" && !re.MatchString(OurSMSListen) {
+		return errors.New("[oursms] bind should be in the format of <ip>:<port>")
 	}
 	if SendGridListen != "" {
 		if !re.MatchString(SendGridListen) {

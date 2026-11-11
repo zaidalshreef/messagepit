@@ -19,6 +19,7 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/oursms"
 	"github.com/coreydaley/messagepit/internal/pop3"
 	"github.com/coreydaley/messagepit/internal/prometheus"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
@@ -236,6 +237,27 @@ func ListenTwilio() {
 	}
 
 	logger.Log().Infof("[twilio] starting on %s", config.TwilioListen)
+	if err := server.ListenAndServe(); err != nil {
+		storage.Close()
+		logger.Log().Fatal(err)
+	}
+}
+
+// ListenOurSMS starts the observed-client SMS adapter in shared local-account mode.
+func ListenOurSMS() {
+	if config.OurSMSListen == "" || !config.SharedAuthEnabled() {
+		return
+	}
+
+	r := mux.NewRouter()
+	r.HandleFunc("/msgs/sms", oursms.CreateMessage).Methods("POST")
+	server := &http.Server{
+		Addr:         config.OurSMSListen,
+		ReadTimeout:  30 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		Handler:      r,
+	}
+	logger.Log().Infof("[oursms] starting on %s", config.OurSMSListen)
 	if err := server.ListenAndServe(); err != nil {
 		storage.Close()
 		logger.Log().Fatal(err)

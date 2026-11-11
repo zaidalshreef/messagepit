@@ -65,6 +65,7 @@ Documentation:
 		go server.Listen()
 		go server.ListenSendGrid()
 		go server.ListenTwilio()
+		go server.ListenOurSMS()
 		go server.ListenWebhookCapture()
 
 		if err := smtpd.Listen(); err != nil {
@@ -154,6 +155,7 @@ func init() {
 
 	// Twilio SMS ingest server
 	rootCmd.Flags().StringVar(&config.TwilioListen, "twilio", config.TwilioListen, "Twilio SMS ingest bind interface and port")
+	rootCmd.Flags().StringVar(&config.OurSMSListen, "oursms", config.OurSMSListen, "Scoped OurSMS-shaped SMS ingest bind interface and port (empty to disable)")
 	rootCmd.Flags().StringVar(&config.TwilioAuthToken, "twilio-auth-token", config.TwilioAuthToken, "Twilio auth token to validate X-Twilio-Signature on incoming SMS webhooks")
 	rootCmd.Flags().StringVar(&config.TwilioWebhookURL, "twilio-webhook-url", config.TwilioWebhookURL, "POST Twilio-style status callbacks to this URL after capturing SMS")
 	rootCmd.Flags().DurationVar(&config.TwilioCallbackDelay, "twilio-callback-delay", config.TwilioCallbackDelay, "Delay between SMS status callbacks in the queued/sent/delivered progression")
@@ -356,6 +358,9 @@ func initConfigFromEnv() {
 	// Twilio SMS ingest server
 	if len(os.Getenv("MP_TWILIO_BIND_ADDR")) > 0 {
 		config.TwilioListen = os.Getenv("MP_TWILIO_BIND_ADDR")
+	}
+	if len(os.Getenv("MP_OURSMS_BIND_ADDR")) > 0 {
+		config.OurSMSListen = os.Getenv("MP_OURSMS_BIND_ADDR")
 	}
 	if len(os.Getenv("MP_TWILIO_AUTH_TOKEN")) > 0 {
 		config.TwilioAuthToken = os.Getenv("MP_TWILIO_AUTH_TOKEN")

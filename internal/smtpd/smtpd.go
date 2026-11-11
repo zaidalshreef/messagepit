@@ -34,8 +34,11 @@ var (
 	mailFromRE = regexp.MustCompile(`(?i)FROM: ?<(|[^<>\v]+)>( |$)(.*)?`) // Delivery Status Notifications are sent with "MAIL FROM:<>"
 
 	// extract mail size from 'MAIL FROM' parameter
-	mailFromSizeRE = regexp.MustCompile(`(?U)(^| |,)[Ss][Ii][Zz][Ee]=(.*)($|,| )`)
+	mailFromSizeRE        = regexp.MustCompile(`(?U)(^| |,)[Ss][Ii][Zz][Ee]=(.*)($|,| )`)
+	errCommandLineTooLong = errors.New("500 5.5.2 Command line too long")
 )
+
+const maxCommandLineBytes = 16 << 10
 
 // Handler function called upon successful receipt of an email.
 // Results in a "250 2.0.0 Ok: queued" response.
@@ -385,6 +388,10 @@ loop:
 		// On error, assume the client has gone away i.e. return from serve().
 		line, err := s.readLine()
 		if err != nil {
+			if errors.Is(err, errCommandLineTooLong) {
+				s.writef("%s", err.Error())
+				break
+			}
 			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
 				s.writef("421 4.4.2 %s %s ESMTP Service closing transmission channel after timeout exceeded", s.srv.Hostname, s.srv.AppName)
 			}
@@ -767,6 +774,10 @@ loop:
 			s.authInProgress = false
 
 			if err != nil {
+				if errors.Is(err, errCommandLineTooLong) {
+					s.writef("%s", err.Error())
+					break loop
+				}
 				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
 					s.writef("421 4.4.2 %s %s ESMTP Service closing transmission channel after timeout exceeded", s.srv.Hostname, s.srv.AppName)
 					break loop
@@ -814,11 +825,21 @@ func (s *session) readLine() (string, error) {
 		_ = s.conn.SetReadDeadline(time.Now().Add(s.srv.Timeout))
 	}
 
-	line, err := s.br.ReadString('\n')
-	if err != nil {
-		return "", err
+	var data []byte
+	for {
+		fragment, err := s.br.ReadSlice('\n')
+		if len(data)+len(fragment) > maxCommandLineBytes {
+			return "", errCommandLineTooLong
+		}
+		data = append(data, fragment...)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return "", err
+		}
 	}
-	line = strings.TrimSpace(line) // Strip trailing \r\n
+	line := strings.TrimSpace(string(data)) // Strip trailing \r\n
 
 	if Debug {
 		verb := "READ"
@@ -843,7 +864,7 @@ func (s *session) readLine() (string, error) {
 		}
 	}
 
-	return line, err
+	return line, nil
 }
 
 // Parse a line read from the socket.

@@ -137,11 +137,7 @@ func dbApplySchemas() error {
 			return err
 		}
 
-		if _, err := db.Exec(buf.String()); err != nil {
-			return err
-		}
-
-		if _, err := db.Exec(`INSERT INTO `+tenant("schemas")+` (Version) VALUES (?)`, s.Semver); err != nil {
+		if err := applySchema(s.Semver, buf.String()); err != nil {
 			return err
 		}
 
@@ -149,6 +145,32 @@ func dbApplySchemas() error {
 	}
 
 	return nil
+}
+
+// applySchema commits shared-era SQLite migrations with their version marker.
+// Older migrations retain their existing behavior because some change PRAGMAs
+// that cannot take effect inside a transaction. Rqlite lacks transactions.
+func applySchema(version, script string) error {
+	marker := `INSERT INTO ` + tenant("schemas") + ` (Version) VALUES (?)`
+	if sqlDriver != "sqlite" || semver.Compare(version, "4.0.0") < 0 {
+		if _, err := db.Exec(script); err != nil {
+			return err
+		}
+		_, err := db.Exec(marker, version)
+		return err
+	}
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(script); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(marker, version); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // These functions are used to migrate data formats/structure on startup.

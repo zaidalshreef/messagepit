@@ -32,7 +32,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 
 **Checkpoint C1b:** management and message access paths pass positive and denial tests for the documented role matrix.
 
-- [ ] **M1.7 — Verify token lifecycle and open connections.** Depends: M1.5. Accept: expiration/revocation blocks new use and existing SMTP/WebSocket operations; tokens cannot gain additional scope. Verify: real protocol and live-connection tests. Areas: `internal/serviceauth/`, `internal/smtpd/`, `server/websockets/`.
+- [x] **M1.7 — Verify token lifecycle and open connections.** Depends: M1.5. Accept: expiration/revocation blocks new use and existing SMTP/WebSocket operations; tokens cannot gain additional scope. Verify: [token lifecycle evidence](token-lifecycle-verification.md) records local protocol, real WebSocket and focused race tests on `34494de`, including the idle recheck limit. Areas: `internal/serviceauth/`, `internal/smtpd/`, `server/websockets/`.
 - [ ] **M1.8 — Harden content and resource boundaries.** Depends: M1.6. Accept: input limits, safe rendering and redacted logs hold for malformed MIME, HTML, webhook bodies and credentials. Verify: injection/oversize tests and browser inspection with synthetic payloads. Areas: `server/`, `internal/transport/`, UI.
 - [ ] **M1.9 — Review listener transport defaults.** Depends: M1.5. Accept: shared remote paths require appropriate TLS/proxy configuration, and unsafe configurations fail or are explicitly limited to local testing. Verify: startup and TLS/proxy integration cases. Areas: `config/`, `server/`, protocol handlers.
 

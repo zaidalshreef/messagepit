@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestProjectAPIRequiresExplicitGrantsAndRoles(t *testing.T) {
@@ -45,14 +45,14 @@ func TestProjectAPIRequiresExplicitGrantsAndRoles(t *testing.T) {
 	}
 
 	router := apiRoutes()
-	admin := oidcauth.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
-	alice := oidcauth.Principal{Issuer: "https://id.example", Subject: "alice"}
-	bob := oidcauth.Principal{Issuer: "https://id.example", Subject: "bob"}
-	manager := oidcauth.Principal{Issuer: "https://id.example", Subject: "manager"}
-	request := func(method, path, body string, principal oidcauth.Principal) *httptest.ResponseRecorder {
+	admin := websession.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
+	alice := websession.Principal{Issuer: "https://id.example", Subject: "alice"}
+	bob := websession.Principal{Issuer: "https://id.example", Subject: "bob"}
+	manager := websession.Principal{Issuer: "https://id.example", Subject: "manager"}
+	request := func(method, path, body string, principal websession.Principal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, bytes.NewBufferString(body))
-		r = r.WithContext(oidcauth.WithPrincipal(r.Context(), principal))
+		r = r.WithContext(websession.WithPrincipal(r.Context(), principal))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w

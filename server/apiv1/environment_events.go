@@ -6,14 +6,14 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/websocket"
 )
 
 var environmentUpgrader = websocket.Upgrader{
-	// Browser sessions are subject to the OIDC middleware's public-origin check.
+	// Browser sessions are subject to the public-origin check.
 	// Bearer credentials are explicit and do not rely on ambient browser cookies.
 	CheckOrigin: func(*http.Request) bool { return true },
 }
@@ -25,9 +25,9 @@ func EnvironmentEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	principal, hasPrincipal := oidcauth.CurrentPrincipal(r.Context())
-	service, hasService := oidcauth.CurrentServicePrincipal(r.Context())
-	lifetime := oidcauth.Lifetime(r.Context())
+	principal, hasPrincipal := websession.CurrentPrincipal(r.Context())
+	service, hasService := websession.CurrentServicePrincipal(r.Context())
+	lifetime := websession.Lifetime(r.Context())
 	authorized := func() bool {
 		if lifetime != nil && lifetime.Err() != nil {
 			return false
@@ -41,7 +41,7 @@ func EnvironmentEvents(w http.ResponseWriter, r *http.Request) {
 		if !hasPrincipal {
 			return false
 		}
-		if principal.Issuer == oidcauth.LocalIssuer && !storage.LocalUserActive(ctx, principal) {
+		if principal.Issuer == websession.LocalIssuer && !storage.LocalUserActive(ctx, principal) {
 			return false
 		}
 		if principal.Admin {

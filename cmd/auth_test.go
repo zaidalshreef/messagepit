@@ -12,6 +12,25 @@ import (
 
 var authEnvironmentVariables = []string{"MP_UI_AUTH", "MP_SEND_API_AUTH", "MP_SMTP_AUTH", "MP_POP3_AUTH"}
 
+func TestObsoleteOIDCEnvironmentIsRejected(t *testing.T) {
+	variables := []string{
+		"MP_OIDC_ISSUER", "MP_OIDC_CLIENT_ID", "MP_OIDC_CLIENT_SECRET",
+		"MP_OIDC_PUBLIC_URL", "MP_OIDC_ALLOWED_SUBJECTS", "MP_OIDC_ADMIN_SUBJECTS",
+	}
+	for _, name := range variables {
+		t.Setenv(name, "")
+	}
+	for _, name := range variables {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, "private-test-value")
+			err := rejectUnsupportedOIDCEnv()
+			if err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "private-test-value") {
+				t.Fatalf("obsolete identity configuration was not safely rejected: %v", err)
+			}
+		})
+	}
+}
+
 func environmentWithoutAuthentication() []string {
 	var result []string
 	for _, value := range os.Environ() {

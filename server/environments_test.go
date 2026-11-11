@@ -13,8 +13,8 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
@@ -70,12 +70,12 @@ func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
 	}
 
 	router := apiRoutes()
-	alice := oidcauth.Principal{Issuer: issuer, Subject: "alice"}
-	bob := oidcauth.Principal{Issuer: issuer, Subject: "bob"}
-	request := func(path string, principal oidcauth.Principal) *httptest.ResponseRecorder {
+	alice := websession.Principal{Issuer: issuer, Subject: "alice"}
+	bob := websession.Principal{Issuer: issuer, Subject: "bob"}
+	request := func(path string, principal websession.Principal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, path, nil)
-		r = r.WithContext(oidcauth.WithPrincipal(r.Context(), principal))
+		r = r.WithContext(websession.WithPrincipal(r.Context(), principal))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w
@@ -187,7 +187,7 @@ func TestScopedLatestShortcutCannotReadAnotherEnvironment(t *testing.T) {
 	router := apiRoutes()
 	for _, suffix := range []string{"", "/raw", "/headers", "/html-check", "/part/" + message.Attachments[0].PartID} {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+storage.LegacyEnvironmentID+"/messages/latest"+suffix, nil)
-		r = r.WithContext(oidcauth.WithPrincipal(r.Context(), oidcauth.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}))
+		r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		if w.Code != http.StatusNotFound {

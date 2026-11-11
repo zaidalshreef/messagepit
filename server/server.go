@@ -19,7 +19,6 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/pop3"
 	"github.com/coreydaley/messagepit/internal/prometheus"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
@@ -29,6 +28,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/tools"
 	"github.com/coreydaley/messagepit/internal/twilio"
 	"github.com/coreydaley/messagepit/internal/webhookd"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/coreydaley/messagepit/server/apiv1"
 	"github.com/coreydaley/messagepit/server/handlers"
 	"github.com/coreydaley/messagepit/server/webhook"
@@ -40,38 +40,32 @@ import (
 var (
 	// htmlPreviewRouteRe is a regexp to match the HTML preview route
 	htmlPreviewRouteRe *regexp.Regexp
-	oidcManager        *oidcauth.Manager
+	sessionManager     *websession.Manager
 )
 
-// InitSharedAuth prepares local accounts or discovers the configured identity provider.
+// InitSharedAuth prepares local accounts for shared access.
 func InitSharedAuth(ctx context.Context) error {
 	if !config.SharedAuthEnabled() {
-		oidcManager = nil
+		sessionManager = nil
 		return nil
 	}
-	var manager *oidcauth.Manager
-	var err error
-	if config.LocalAuth {
-		err = storage.BootstrapLocalAdmin(ctx, config.LocalAdminUsername, config.LocalAdminPassword)
-		config.LocalAdminPassword = ""
-		if err != nil {
-			return fmt.Errorf("local account setup: set MP_LOCAL_ADMIN_PASSWORD to at least 12 characters for the first start: %w", err)
-		}
-		manager, err = oidcauth.NewLocal(config.LocalPublicURL, config.Webroot, storage.AuthenticateLocalUser, storage.LocalUserActive)
-	} else {
-		manager, err = oidcauth.New(ctx, config.OIDC)
+	err := storage.BootstrapLocalAdmin(ctx, config.LocalAdminUsername, config.LocalAdminPassword)
+	config.LocalAdminPassword = ""
+	if err != nil {
+		return fmt.Errorf("local account setup: set MP_LOCAL_ADMIN_PASSWORD to at least 12 characters for the first start: %w", err)
 	}
+	manager, err := websession.NewLocal(config.LocalPublicURL, config.Webroot, storage.AuthenticateLocalUser, storage.LocalUserActive)
 	if err != nil {
 		return err
 	}
-	manager.SetTokenValidator(func(ctx context.Context, value string) (oidcauth.ServicePrincipal, error) {
+	manager.SetTokenValidator(func(ctx context.Context, value string) (websession.ServicePrincipal, error) {
 		token, err := storage.AuthenticateServiceToken(ctx, value)
-		return oidcauth.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}, err
+		return websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}, err
 	})
-	manager.SetAuditHook(func(principal oidcauth.Principal, action string) {
+	manager.SetAuditHook(func(principal websession.Principal, action string) {
 		writeAuditEvent(storage.AuditEvent{Issuer: principal.Issuer, Subject: principal.Subject, Action: action, Status: http.StatusOK})
 	})
-	oidcManager = manager
+	sessionManager = manager
 	return nil
 }
 
@@ -155,8 +149,8 @@ func Listen() {
 	isReady.Store(true)
 
 	var handler http.Handler = r
-	if oidcManager != nil {
-		handler = oidcManager.Wrap(handler)
+	if sessionManager != nil {
+		handler = sessionManager.Wrap(handler)
 	}
 	server := &http.Server{
 		Addr:         config.HTTPListen,
@@ -523,7 +517,7 @@ func addSlashToWebroot(w http.ResponseWriter, r *http.Request) {
 // Websocket to broadcast changes.
 // Authentication and CORS are handled by middleWareFunc before this is reached.
 func apiWebsocket(w http.ResponseWriter, r *http.Request) {
-	websockets.ServeWs(websockets.MessageHub, w, r, oidcauth.Lifetime(r.Context()))
+	websockets.ServeWs(websockets.MessageHub, w, r, websession.Lifetime(r.Context()))
 	storage.BroadcastMailboxStats()
 }
 
@@ -562,7 +556,7 @@ func index(w http.ResponseWriter, r *http.Request) {
 </head>
 
 <body class="h-100">
-	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-oidc="{{ .OIDCEnabled }}" data-mailbox-access="{{ .MailboxAccess }}">
+	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-mailbox-access="{{ .MailboxAccess }}">
 		<noscript class="alert alert-warning position-absolute top-50 start-50 translate-middle">
 			You need a browser with JavaScript enabled to use MessagePit
 		</noscript>
@@ -579,19 +573,19 @@ func index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data := struct {
-		Webroot       string
-		Version       string
-		Nonce         string
-		OIDCEnabled   bool
-		MailboxAccess bool
+		Webroot           string
+		Version           string
+		Nonce             string
+		SharedAuthEnabled bool
+		MailboxAccess     bool
 	}{
-		Webroot:       config.Webroot,
-		Version:       config.Version,
-		Nonce:         r.Header.Get("mp-nonce"),
-		OIDCEnabled:   oidcManager != nil,
-		MailboxAccess: oidcManager == nil,
+		Webroot:           config.Webroot,
+		Version:           config.Version,
+		Nonce:             r.Header.Get("mp-nonce"),
+		SharedAuthEnabled: sessionManager != nil,
+		MailboxAccess:     sessionManager == nil,
 	}
-	if principal, ok := oidcauth.CurrentPrincipal(r.Context()); ok {
+	if principal, ok := websession.CurrentPrincipal(r.Context()); ok {
 		data.MailboxAccess = principal.Admin
 	}
 

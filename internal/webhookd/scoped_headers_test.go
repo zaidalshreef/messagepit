@@ -11,16 +11,15 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 func TestScopedCaptureRedactsAuthorizationRegardlessOfCase(t *testing.T) {
 	setup()
 	defer storage.Close()
-	previous := config.OIDC
-	config.OIDC = oidcauth.Config{Issuer: "https://id.example"}
-	defer func() { config.OIDC = previous }()
+	previous := config.LocalAuth
+	config.LocalAuth = true
+	defer func() { config.LocalAuth = previous }()
 	ctx := context.Background()
 	group, err := storage.CreateGroup(ctx, "Webhook headers")
 	if err != nil {
@@ -78,7 +77,7 @@ func TestScopedCaptureRedactsAuthorizationRegardlessOfCase(t *testing.T) {
 
 	// Preserve the existing standalone behavior, where request headers are
 	// captured for a user who has chosen not to enable shared authentication.
-	config.OIDC = oidcauth.Config{}
+	config.LocalAuth = false
 	standalone := httptest.NewRequest(http.MethodPost, "/standalone", strings.NewReader("payload"))
 	standalone.Header.Set("Authorization", "Bearer standalone-test-value")
 	standaloneResponse := httptest.NewRecorder()

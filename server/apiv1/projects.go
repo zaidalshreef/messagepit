@@ -4,26 +4,26 @@ import (
 	"net/http"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
 )
 
-func projectPrincipal(w http.ResponseWriter, r *http.Request, permission access.Permission) (oidcauth.Principal, string, bool) {
+func projectPrincipal(w http.ResponseWriter, r *http.Request, permission access.Permission) (websession.Principal, string, bool) {
 	principal, ok := groupPrincipal(w, r, false)
 	if !ok {
-		return oidcauth.Principal{}, "", false
+		return websession.Principal{}, "", false
 	}
 	id := mux.Vars(r)["id"]
 	if !principal.Admin {
 		role, err := storage.ProjectRole(r.Context(), id, principal.Issuer, principal.Subject)
 		if err != nil {
 			groupError(w, err)
-			return oidcauth.Principal{}, "", false
+			return websession.Principal{}, "", false
 		}
 		if !role.Allows(permission) {
 			groupError(w, storage.ErrProjectNotFound)
-			return oidcauth.Principal{}, "", false
+			return websession.Principal{}, "", false
 		}
 	}
 	return principal, id, true

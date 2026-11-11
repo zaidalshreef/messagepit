@@ -13,20 +13,19 @@ import (
 	"testing"
 
 	"github.com/coreydaley/messagepit/config"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 func TestLocalSignInAndProjectIsolation(t *testing.T) {
 	oldLocal, oldURL, oldAdmin, oldPassword := config.LocalAuth, config.LocalPublicURL, config.LocalAdminUsername, config.LocalAdminPassword
-	oldOIDC, oldDB, oldTenant, oldManager := config.OIDC, config.Database, config.TenantID, oidcManager
+	oldDB, oldTenant, oldManager := config.Database, config.TenantID, sessionManager
 	t.Cleanup(func() {
 		config.LocalAuth, config.LocalPublicURL, config.LocalAdminUsername, config.LocalAdminPassword = oldLocal, oldURL, oldAdmin, oldPassword
-		config.OIDC, config.Database, config.TenantID, oidcManager = oldOIDC, oldDB, oldTenant, oldManager
+		config.Database, config.TenantID, sessionManager = oldDB, oldTenant, oldManager
 	})
 	config.LocalAuth, config.LocalAdminUsername, config.LocalAdminPassword = true, "admin", "admin-password-for-test"
-	config.OIDC, config.Database, config.TenantID = oidcauth.Config{}, filepath.Join(t.TempDir(), "local.db"), ""
+	config.Database, config.TenantID = filepath.Join(t.TempDir(), "local.db"), ""
 	if err := storage.InitDB(); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +38,7 @@ func TestLocalSignInAndProjectIsolation(t *testing.T) {
 	if config.LocalAdminPassword != "" {
 		t.Fatal("bootstrap password remained in configuration")
 	}
-	app.Config.Handler = oidcManager.Wrap(apiRoutes())
+	app.Config.Handler = sessionManager.Wrap(apiRoutes())
 	app.Start()
 	defer app.Close()
 	newClient := func() *http.Client {

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 )
 
 func TestEnvironmentRetentionOnlyPrunesExpiredOwnedRecords(t *testing.T) {
@@ -101,9 +100,9 @@ func TestEnvironmentRetentionOnlyPrunesExpiredOwnedRecords(t *testing.T) {
 func TestLegacyMailboxLimitDoesNotPruneProjectMail(t *testing.T) {
 	setup("retention_legacy_limit")
 	defer Close()
-	previousOIDC, previousMax := config.OIDC, config.MaxMessages
-	defer func() { config.OIDC, config.MaxMessages = previousOIDC, previousMax }()
-	config.OIDC = oidcauth.Config{Issuer: "https://id.example"}
+	previousLocal, previousMax := config.LocalAuth, config.MaxMessages
+	defer func() { config.LocalAuth, config.MaxMessages = previousLocal, previousMax }()
+	config.LocalAuth = true
 	config.MaxMessages = 1
 	ctx := context.Background()
 	group, err := CreateGroup(ctx, "A")

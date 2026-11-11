@@ -5,7 +5,7 @@ import { mailbox } from "../stores/mailbox";
 import { smsStore } from "../stores/sms";
 import { webhooksStore } from "../stores/webhooks";
 
-const oidcEnabled = document.getElementById("app")?.dataset.oidc === "true";
+const sharedAuthEnabled = document.getElementById("app")?.dataset.sharedAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
 
 defineProps({
@@ -71,7 +71,7 @@ function formatNumber(nr) {
 					</span>
 				</RouterLink>
 				<RouterLink
-					v-if="oidcEnabled"
+					v-if="sharedAuthEnabled"
 					to="/projects"
 					class="nav-link text-white px-3"
 					:class="activeTab === 'projects' ? 'active bg-white bg-opacity-25' : 'opacity-75'"
@@ -80,7 +80,7 @@ function formatNumber(nr) {
 					Projects
 				</RouterLink>
 				<RouterLink
-					v-if="oidcEnabled"
+					v-if="sharedAuthEnabled"
 					to="/groups"
 					class="nav-link text-white px-3"
 					:class="activeTab === 'groups' ? 'active bg-white bg-opacity-25' : 'opacity-75'"

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,8 +14,8 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
@@ -75,17 +76,17 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 	storeEmail(env.ID, "html-run", "text/html", "<p>Your verification code is <strong>112233</strong></p>")
 
 	router := apiRoutes()
-	alice := oidcauth.Principal{Issuer: issuer, Subject: "alice"}
-	bob := oidcauth.Principal{Issuer: issuer, Subject: "bob"}
-	viewer := oidcauth.ServicePrincipal{ID: "viewer", EnvironmentID: env.ID, Role: access.Viewer}
-	request := func(environmentID, correlation, kind string, principal *oidcauth.Principal, service *oidcauth.ServicePrincipal) *httptest.ResponseRecorder {
+	alice := websession.Principal{Issuer: issuer, Subject: "alice"}
+	bob := websession.Principal{Issuer: issuer, Subject: "bob"}
+	viewer := websession.ServicePrincipal{ID: "viewer", EnvironmentID: env.ID, Role: access.Viewer}
+	request := func(environmentID, correlation, kind string, principal *websession.Principal, service *websession.ServicePrincipal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+environmentID+"/correlations/"+correlation+"/otp?kind="+kind, nil)
 		if principal != nil {
-			r = r.WithContext(oidcauth.WithPrincipal(r.Context(), *principal))
+			r = r.WithContext(websession.WithPrincipal(r.Context(), *principal))
 		}
 		if service != nil {
-			r = r.WithContext(oidcauth.WithServicePrincipal(r.Context(), *service))
+			r = r.WithContext(websession.WithServicePrincipal(r.Context(), *service))
 		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -108,33 +109,25 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 	check(request(env.ID, "test-run", "", &alice, nil), http.StatusBadRequest, "")
 	check(request(env.ID, "bad%20id", "sms", &alice, nil), http.StatusBadRequest, "")
 
-	// Exercise the documented CI flow through the real OIDC/service-token boundary.
+	// Exercise the documented CI flow through the service-token boundary.
 	t.Run("CI viewer credentials", func(t *testing.T) {
 		for _, tool := range []string{"bash", "curl", "jq"} {
 			if _, err := exec.LookPath(tool); err != nil {
 				t.Skipf("%s is required to test the CI workflow", tool)
 			}
 		}
-		var providerURL string
-		provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/.well-known/openid-configuration" {
-				http.NotFound(w, r)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = fmt.Fprintf(w, `{"issuer":%q,"authorization_endpoint":%q,"token_endpoint":%q,"jwks_uri":%q,"id_token_signing_alg_values_supported":["RS256"]}`, providerURL, providerURL+"/authorize", providerURL+"/token", providerURL+"/jwks")
-		}))
-		defer provider.Close()
-		providerURL = provider.URL
-		manager, err := oidcauth.New(ctx, oidcauth.Config{
-			Issuer: providerURL, ClientID: "test-client", PublicURL: "http://127.0.0.1:8025", AllowedSubjects: "alice", Webroot: "/",
-		})
+		manager, err := websession.NewLocal("http://127.0.0.1:8025", "/",
+			func(context.Context, string, string) (websession.Principal, error) {
+				return websession.Principal{}, errors.New("local login is not used by this test")
+			},
+			func(context.Context, websession.Principal) bool { return false },
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		manager.SetTokenValidator(func(ctx context.Context, value string) (oidcauth.ServicePrincipal, error) {
+		manager.SetTokenValidator(func(ctx context.Context, value string) (websession.ServicePrincipal, error) {
 			token, err := storage.AuthenticateServiceToken(ctx, value)
-			return oidcauth.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}, err
+			return websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}, err
 		})
 		app := httptest.NewServer(manager.Wrap(router))
 		defer app.Close()

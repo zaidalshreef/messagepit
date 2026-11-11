@@ -21,11 +21,11 @@ import (
 	"github.com/coreydaley/messagepit/internal/ai"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/smtpd/chaos"
 	"github.com/coreydaley/messagepit/internal/snakeoil"
 	"github.com/coreydaley/messagepit/internal/spamassassin"
 	"github.com/coreydaley/messagepit/internal/tools"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 var (
@@ -101,9 +101,6 @@ var (
 
 	// UIAuthFile for UI & API authentication
 	UIAuthFile string
-
-	// OIDC configures optional single sign-on for the UI and management API.
-	OIDC oidcauth.Config
 
 	// LocalAuth enables shared access with locally managed username/password accounts.
 	LocalAuth          bool
@@ -647,18 +644,11 @@ func VerifyConfig() error {
 
 	s := strings.TrimRight(path.Join("/", Webroot, "/"), "/") + "/"
 	Webroot = s
-	OIDC.Webroot = Webroot
-	if err := OIDC.Validate(); err != nil {
-		return err
-	}
-	if LocalAuth && OIDC.Enabled() {
-		return errors.New("local authentication cannot be combined with OIDC")
-	}
 	if !LocalAuth && LocalAdminPassword != "" {
 		return errors.New("MP_LOCAL_ADMIN_PASSWORD requires local authentication")
 	}
 	if LocalAuth {
-		if err := oidcauth.ValidateLocalConfig(LocalPublicURL, Webroot); err != nil {
+		if err := websession.ValidateLocalConfig(LocalPublicURL, Webroot); err != nil {
 			return err
 		}
 	}
@@ -820,7 +810,7 @@ func VerifyConfig() error {
 
 // SharedAuthEnabled reports whether the isolated shared platform is active.
 func SharedAuthEnabled() bool {
-	return LocalAuth || OIDC.Enabled()
+	return LocalAuth
 }
 
 // VerifySharedDatabase requires real transactions for project isolation.

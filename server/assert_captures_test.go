@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestCaptureAssertionScriptScopesAndMatchesRecords(t *testing.T) {
@@ -91,24 +91,24 @@ func TestCaptureAssertionScriptScopesAndMatchesRecords(t *testing.T) {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		principal := oidcauth.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}
+		principal := websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}
 		if strings.HasSuffix(r.URL.Path, "/correlations/revoked-flow") {
-			router.ServeHTTP(w, r.WithContext(oidcauth.WithServicePrincipal(r.Context(), principal)))
+			router.ServeHTTP(w, r.WithContext(websession.WithServicePrincipal(r.Context(), principal)))
 			revocationOnce.Do(func() { close(revocationStarted) })
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/correlations/forbidden-flow") {
-			router.ServeHTTP(w, r.WithContext(oidcauth.WithServicePrincipal(r.Context(), principal)))
+			router.ServeHTTP(w, r.WithContext(websession.WithServicePrincipal(r.Context(), principal)))
 			absenceOnce.Do(func() { close(absenceStarted) })
 			return
 		}
 		if strings.HasSuffix(r.URL.Path, "/correlations/delayed-flow") {
-			router.ServeHTTP(w, r.WithContext(oidcauth.WithServicePrincipal(r.Context(), principal)))
+			router.ServeHTTP(w, r.WithContext(websession.WithServicePrincipal(r.Context(), principal)))
 			pollCount.Add(1)
 			pollOnce.Do(func() { close(pollStarted) })
 			return
 		}
-		router.ServeHTTP(w, r.WithContext(oidcauth.WithServicePrincipal(r.Context(), principal)))
+		router.ServeHTTP(w, r.WithContext(websession.WithServicePrincipal(r.Context(), principal)))
 	}))
 	defer app.Close()
 

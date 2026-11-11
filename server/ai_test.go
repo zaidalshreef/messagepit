@@ -12,8 +12,8 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/ai"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestAISummaryRequiresProjectAccessAndSendsOnlySelectedContent(t *testing.T) {
@@ -61,7 +61,7 @@ func TestAISummaryRequiresProjectAccessAndSendsOnlySelectedContent(t *testing.T)
 	request := func(env, subject string) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/environments/"+env+"/webhooks/"+id+"/summary", nil)
-		r = r.WithContext(oidcauth.WithPrincipal(r.Context(), oidcauth.Principal{Issuer: "https://id.example", Subject: subject}))
+		r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: "https://id.example", Subject: subject}))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w

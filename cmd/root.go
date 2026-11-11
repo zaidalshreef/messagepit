@@ -3,6 +3,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -32,6 +33,10 @@ It acts as an SMTP server, and provides a web interface to view all captured ema
 Documentation:
   https://github.com/coreydaley/messagepit`,
 	Run: func(_ *cobra.Command, _ []string) {
+		if err := rejectUnsupportedOIDCEnv(); err != nil {
+			logger.Log().Error(err.Error())
+			os.Exit(1)
+		}
 		if err := config.VerifyConfig(); err != nil {
 			logger.Log().Error(err.Error())
 			os.Exit(1)
@@ -79,6 +84,19 @@ func Execute() {
 	}
 }
 
+// Reject old SSO configuration rather than silently starting without it.
+func rejectUnsupportedOIDCEnv() error {
+	for _, name := range []string{
+		"MP_OIDC_ISSUER", "MP_OIDC_CLIENT_ID", "MP_OIDC_CLIENT_SECRET",
+		"MP_OIDC_PUBLIC_URL", "MP_OIDC_ALLOWED_SUBJECTS", "MP_OIDC_ADMIN_SUBJECTS",
+	} {
+		if os.Getenv(name) != "" {
+			return fmt.Errorf("%s is no longer supported; use local authentication for shared access", name)
+		}
+	}
+	return nil
+}
+
 func init() {
 	// hide autocompletion
 	rootCmd.CompletionOptions.HiddenDefaultCmd = true
@@ -117,11 +135,6 @@ func init() {
 	rootCmd.Flags().BoolVar(&config.LocalAuth, "local-auth", config.LocalAuth, "Enable local username/password accounts for shared projects")
 	rootCmd.Flags().StringVar(&config.LocalPublicURL, "local-public-url", config.LocalPublicURL, "Public origin for local sign-in")
 	rootCmd.Flags().StringVar(&config.LocalAdminUsername, "local-admin-username", config.LocalAdminUsername, "Initial local administrator username")
-	rootCmd.Flags().StringVar(&config.OIDC.Issuer, "oidc-issuer", config.OIDC.Issuer, "OIDC issuer URL")
-	rootCmd.Flags().StringVar(&config.OIDC.ClientID, "oidc-client-id", config.OIDC.ClientID, "OIDC client ID")
-	rootCmd.Flags().StringVar(&config.OIDC.PublicURL, "oidc-public-url", config.OIDC.PublicURL, "Public origin of the web UI")
-	rootCmd.Flags().StringVar(&config.OIDC.AllowedSubjects, "oidc-allowed-subjects", config.OIDC.AllowedSubjects, "Comma-separated OIDC subject IDs allowed access")
-	rootCmd.Flags().StringVar(&config.OIDC.AdminSubjects, "oidc-admin-subjects", config.OIDC.AdminSubjects, "Comma-separated OIDC subject IDs allowed to administer groups")
 	rootCmd.Flags().StringVar(&config.AI.BaseURL, "ai-base-url", config.AI.BaseURL, "OpenAI-compatible API base URL")
 	rootCmd.Flags().StringVar(&config.AI.Model, "ai-model", config.AI.Model, "Model for optional message summaries")
 	rootCmd.Flags().StringVar(&config.UITLSCert, "ui-tls-cert", config.UITLSCert, "TLS certificate for web UI (HTTPS) - requires ui-tls-key")
@@ -301,12 +314,6 @@ func initConfigFromEnv() {
 	}
 	config.LocalAdminPassword = os.Getenv("MP_LOCAL_ADMIN_PASSWORD")
 	_ = os.Unsetenv("MP_LOCAL_ADMIN_PASSWORD")
-	config.OIDC.Issuer = os.Getenv("MP_OIDC_ISSUER")
-	config.OIDC.ClientID = os.Getenv("MP_OIDC_CLIENT_ID")
-	config.OIDC.ClientSecret = os.Getenv("MP_OIDC_CLIENT_SECRET")
-	config.OIDC.PublicURL = os.Getenv("MP_OIDC_PUBLIC_URL")
-	config.OIDC.AllowedSubjects = os.Getenv("MP_OIDC_ALLOWED_SUBJECTS")
-	config.OIDC.AdminSubjects = os.Getenv("MP_OIDC_ADMIN_SUBJECTS")
 	config.AI.BaseURL = os.Getenv("MP_AI_BASE_URL")
 	config.AI.Model = os.Getenv("MP_AI_MODEL")
 	config.AI.APIKey = os.Getenv("MP_AI_API_KEY")

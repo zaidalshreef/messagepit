@@ -4,8 +4,8 @@ import (
 	"net/http"
 
 	"github.com/coreydaley/messagepit/config"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
 )
 
@@ -91,7 +91,7 @@ func LocalPassword(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if principal.Issuer != oidcauth.LocalIssuer {
+	if principal.Issuer != websession.LocalIssuer {
 		http.NotFound(w, r)
 		return
 	}

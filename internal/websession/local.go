@@ -1,4 +1,4 @@
-package oidcauth
+package websession
 
 import (
 	"context"
@@ -25,9 +25,9 @@ type localAttempt struct {
 	last    time.Time
 }
 
-// ValidateLocalConfig applies the same secure-origin policy as OIDC sessions.
+// ValidateLocalConfig validates the public origin and webroot for local sign-in.
 func ValidateLocalConfig(publicURL, webroot string) error {
-	if _, err := secureURL(publicURL, false); err != nil {
+	if _, err := secureOrigin(publicURL); err != nil {
 		return fmt.Errorf("local authentication public URL: %w", err)
 	}
 	if !strings.HasPrefix(webroot, "/") || !strings.HasSuffix(webroot, "/") || strings.HasPrefix(webroot, "//") {
@@ -36,7 +36,7 @@ func ValidateLocalConfig(publicURL, webroot string) error {
 	return nil
 }
 
-// NewLocal creates the existing session manager with a local password boundary.
+// NewLocal creates a session manager with a local password boundary.
 func NewLocal(publicURL, webroot string, login LocalLogin, validate LocalValidate) (*Manager, error) {
 	if err := ValidateLocalConfig(publicURL, webroot); err != nil {
 		return nil, err
@@ -44,11 +44,11 @@ func NewLocal(publicURL, webroot string, login LocalLogin, validate LocalValidat
 	if login == nil || validate == nil {
 		return nil, errors.New("local authentication requires account checks")
 	}
-	origin, _ := secureURL(publicURL, false)
+	origin, _ := secureOrigin(publicURL)
 	return &Manager{
-		config: Config{PublicURL: publicURL, Webroot: webroot}, origin: origin, secure: origin.Scheme == "https",
+		webroot: webroot, origin: origin, secure: origin.Scheme == "https",
 		localLogin: login, localValidate: validate, localAttempts: make(map[string]*localAttempt), loginSlots: make(chan struct{}, 4),
-		flows: make(map[string]flow), sessions: make(map[[32]byte]*session),
+		sessions: make(map[[32]byte]*session),
 	}, nil
 }
 
@@ -138,5 +138,5 @@ func (m *Manager) localLoginPage(w http.ResponseWriter, status int, returnTo str
 	}
 	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in · MessagePit</title><style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f5f3f7;color:#241c33;font:16px system-ui,sans-serif}main{box-sizing:border-box;width:min(92%%,420px);background:white;border-top:5px solid #25935f;border-radius:8px;padding:2rem;box-shadow:0 8px 28px #241c3320}h1{margin:0 0 .4rem;font-size:1.75rem}p{line-height:1.5}label{display:block;font-weight:600;margin:1rem 0 .4rem}input,button{box-sizing:border-box;width:100%%;font:inherit;padding:.7rem;border-radius:5px}input{border:1px solid #8b8294}button{margin-top:1.4rem;border:0;background:#413258;color:white;font-weight:700;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid #25935f;outline-offset:2px}.error{color:#a21c24}
-</style></head><body><main><h1>MessagePit</h1><p>Sign in to your developer sandbox.</p>%s<form method="post" action="%s"><input type="hidden" name="return_to" value="%s"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="64"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="72"><button type="submit">Sign in</button></form></main></body></html>`, message, html.EscapeString(m.config.Webroot+"auth/login"), html.EscapeString(returnTo))
+</style></head><body><main><h1>MessagePit</h1><p>Sign in to your developer sandbox.</p>%s<form method="post" action="%s"><input type="hidden" name="return_to" value="%s"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="64"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="72"><button type="submit">Sign in</button></form></main></body></html>`, message, html.EscapeString(m.webroot+"auth/login"), html.EscapeString(returnTo))
 }

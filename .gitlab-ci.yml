@@ -42,8 +42,8 @@ go-tests:
     - test -z "$(gofmt -s -l $(git ls-files '*.go'))"
     - go test ./...
     - go vet ./...
-    - bash -n scripts/assert-captures.sh scripts/dev-sso.sh
-    - shellcheck scripts/assert-captures.sh scripts/dev-sso.sh
+    - bash -n scripts/assert-captures.sh
+    - shellcheck scripts/assert-captures.sh
     - go test ./internal/storage -run '^$' -bench BenchmarkScopedEmailCapture -benchtime=20x
 
 binary:

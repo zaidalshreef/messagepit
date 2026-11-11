@@ -1,12 +1,10 @@
-package oidcauth
+package websession
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"html"
 	"net"
@@ -16,24 +14,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/transport"
-	"golang.org/x/oauth2"
 )
 
 const (
-	stateCookie   = "messagepit_oidc_state"
-	sessionCookie = "messagepit_oidc_session"
-	flowLifetime  = 10 * time.Minute
+	sessionCookie = "messagepit_session"
 	sessionLife   = 8 * time.Hour
 	maxEntries    = 4096
 )
-
-type flow struct {
-	nonce, verifier, returnTo string
-	expires                   time.Time
-}
 
 type session struct {
 	principal Principal
@@ -84,14 +73,9 @@ func CurrentServicePrincipal(ctx context.Context) (ServicePrincipal, bool) {
 	return principal, ok
 }
 
-// Manager handles OIDC sign-in and short-lived in-memory browser sessions.
+// Manager handles local sign-in and short-lived in-memory browser sessions.
 type Manager struct {
-	config        Config
-	oauth         oauth2.Config
-	verifier      *oidc.IDTokenVerifier
-	client        *http.Client
-	allowed       map[string]struct{}
-	admins        map[string]struct{}
+	webroot       string
 	origin        *url.URL
 	secure        bool
 	validateToken func(context.Context, string) (ServicePrincipal, error)
@@ -102,7 +86,6 @@ type Manager struct {
 	loginSlots    chan struct{}
 
 	mu       sync.Mutex
-	flows    map[string]flow
 	sessions map[[sha256.Size]byte]*session
 }
 
@@ -116,82 +99,29 @@ func (m *Manager) SetAuditHook(hook func(Principal, string)) {
 	m.audit = hook
 }
 
-// New discovers the provider before the server starts, so failures cannot disable authentication.
-func New(ctx context.Context, cfg Config) (*Manager, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-	if !cfg.Enabled() {
-		return nil, errors.New("OIDC is not configured")
-	}
-	origin, _ := secureURL(cfg.PublicURL, false)
-	client := &http.Client{Timeout: 10 * time.Second}
-	providerContext := oidc.ClientContext(ctx, client)
-	provider, err := oidc.NewProvider(providerContext, cfg.Issuer)
-	if err != nil {
-		return nil, fmt.Errorf("discover OIDC provider: %w", err)
-	}
-	endpoint := provider.Endpoint()
-	var metadata struct {
-		JWKSURL string `json:"jwks_uri"`
-	}
-	if err := provider.Claims(&metadata); err != nil {
-		return nil, fmt.Errorf("read OIDC provider metadata: %w", err)
-	}
-	for name, address := range map[string]string{
-		"authorization endpoint": endpoint.AuthURL,
-		"token endpoint":         endpoint.TokenURL,
-		"JWKS endpoint":          metadata.JWKSURL,
-	} {
-		if _, err := secureURL(address, true); err != nil {
-			return nil, fmt.Errorf("OIDC %s: %w", name, err)
-		}
-	}
-
-	return &Manager{
-		config: cfg,
-		oauth: oauth2.Config{
-			ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret,
-			Endpoint: endpoint, RedirectURL: strings.TrimRight(cfg.PublicURL, "/") + cfg.Webroot + "auth/callback",
-			Scopes: []string{oidc.ScopeOpenID, "profile"},
-		},
-		verifier: provider.VerifierContext(oidc.ClientContext(context.Background(), client), &oidc.Config{ClientID: cfg.ClientID}),
-		client:   client, allowed: cfg.subjects(), admins: parseSubjects(cfg.AdminSubjects), origin: origin, secure: origin.Scheme == "https",
-		flows: make(map[string]flow), sessions: make(map[[sha256.Size]byte]*session),
-	}, nil
-}
-
 // Wrap protects the UI and API, while leaving health and sign-in routes available.
 func (m *Manager) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		switch r.URL.Path {
-		case m.config.Webroot + "auth/login":
-			if m.localLogin != nil {
-				m.handleLocalLogin(w, r)
-			} else {
-				m.login(w, r)
-			}
+		case m.webroot + "auth/login":
+			m.handleLocalLogin(w, r)
 			return
-		case m.config.Webroot + "auth/callback":
-			if m.localLogin != nil {
-				http.NotFound(w, r)
-				return
-			}
-			m.callback(w, r)
+		case m.webroot + "auth/callback":
+			http.NotFound(w, r)
 			return
-		case m.config.Webroot + "auth/logout":
+		case m.webroot + "auth/logout":
 			m.logout(w, r)
 			return
-		case m.config.Webroot + "auth/signed-out":
+		case m.webroot + "auth/signed-out":
 			m.signedOut(w, r)
 			return
-		case m.config.Webroot + "livez", m.config.Webroot + "readyz":
+		case m.webroot + "livez", m.webroot + "readyz":
 			next.ServeHTTP(w, r)
 			return
 		}
 		if value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-			if m.validateToken == nil || !transport.SecureOrLoopback(r) || !strings.HasPrefix(r.URL.Path, m.config.Webroot+"api/v1/environments/") {
+			if m.validateToken == nil || !transport.SecureOrLoopback(r) || !strings.HasPrefix(r.URL.Path, m.webroot+"api/v1/environments/") {
 				http.Error(w, "Invalid service token", http.StatusUnauthorized)
 				return
 			}
@@ -211,8 +141,8 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 			s = nil
 		}
 		if s == nil {
-			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") && !strings.HasPrefix(r.URL.Path, m.config.Webroot+"api/") {
-				target := m.config.Webroot + "auth/login?return_to=" + url.QueryEscape(r.URL.RequestURI())
+			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") && !strings.HasPrefix(r.URL.Path, m.webroot+"api/") {
+				target := m.webroot + "auth/login?return_to=" + url.QueryEscape(r.URL.RequestURI())
 				http.Redirect(w, r, target, http.StatusFound)
 				return
 			}
@@ -224,8 +154,8 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 			return
 		}
 		if !s.principal.Admin && !m.memberPath(r.URL.Path) {
-			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") && !strings.HasPrefix(r.URL.Path, m.config.Webroot+"api/") {
-				http.Redirect(w, r, m.config.Webroot+"groups", http.StatusFound)
+			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") && !strings.HasPrefix(r.URL.Path, m.webroot+"api/") {
+				http.Redirect(w, r, m.webroot+"groups", http.StatusFound)
 				return
 			}
 			http.Error(w, "Access to the shared mailbox is restricted", http.StatusForbidden)
@@ -237,7 +167,7 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 }
 
 func (m *Manager) memberPath(path string) bool {
-	root := m.config.Webroot
+	root := m.webroot
 	if path == root+"groups" || path == root+"projects" || path == root+"api/v1/me" || path == root+"api/v1/local-password" || strings.HasPrefix(path, root+"dist/") {
 		return true
 	}
@@ -260,100 +190,6 @@ func Lifetime(ctx context.Context) context.Context {
 		return s.ctx
 	}
 	return nil
-}
-
-func (m *Manager) login(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	state, err := randomToken()
-	if err != nil {
-		http.Error(w, "Unable to start sign-in", http.StatusInternalServerError)
-		return
-	}
-	nonce, err := randomToken()
-	if err != nil {
-		http.Error(w, "Unable to start sign-in", http.StatusInternalServerError)
-		return
-	}
-	verifier, err := randomToken()
-	if err != nil {
-		http.Error(w, "Unable to start sign-in", http.StatusInternalServerError)
-		return
-	}
-
-	now := time.Now()
-	m.mu.Lock()
-	m.prune(now)
-	if len(m.flows) >= maxEntries {
-		m.mu.Unlock()
-		http.Error(w, "Too many sign-in attempts", http.StatusServiceUnavailable)
-		return
-	}
-	m.flows[state] = flow{nonce: nonce, verifier: verifier, returnTo: m.safeReturnTo(r.URL.Query().Get("return_to")), expires: now.Add(flowLifetime)}
-	m.mu.Unlock()
-	m.cookie(w, stateCookie, state, int(flowLifetime.Seconds()), http.SameSiteLaxMode)
-	http.Redirect(w, r, m.oauth.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
-}
-
-func (m *Manager) callback(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	m.cookie(w, stateCookie, "", -1, http.SameSiteLaxMode)
-	states, codes := r.URL.Query()["state"], r.URL.Query()["code"]
-	cookie, err := r.Cookie(stateCookie)
-	if err != nil || len(states) != 1 || len(codes) != 1 || !hmac.Equal([]byte(cookie.Value), []byte(states[0])) {
-		http.Error(w, "Invalid sign-in response", http.StatusUnauthorized)
-		return
-	}
-	m.mu.Lock()
-	f, found := m.flows[states[0]]
-	delete(m.flows, states[0])
-	m.mu.Unlock()
-	if !found || !time.Now().Before(f.expires) {
-		http.Error(w, "Sign-in expired", http.StatusUnauthorized)
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(oidc.ClientContext(r.Context(), m.client), 10*time.Second)
-	defer cancel()
-	token, err := m.oauth.Exchange(ctx, codes[0], oauth2.VerifierOption(f.verifier))
-	if err != nil {
-		http.Error(w, "Unable to complete sign-in", http.StatusUnauthorized)
-		return
-	}
-	raw, ok := token.Extra("id_token").(string)
-	if !ok {
-		http.Error(w, "Invalid identity token", http.StatusUnauthorized)
-		return
-	}
-	id, err := m.verifier.Verify(ctx, raw)
-	if err != nil || id.Subject == "" || !hmac.Equal([]byte(id.Nonce), []byte(f.nonce)) {
-		http.Error(w, "Invalid identity token", http.StatusUnauthorized)
-		return
-	}
-	var claims struct {
-		AuthorizedParty string `json:"azp"`
-	}
-	if err := id.Claims(&claims); err != nil || (len(id.Audience) > 1 && claims.AuthorizedParty == "") || (claims.AuthorizedParty != "" && claims.AuthorizedParty != m.config.ClientID) {
-		http.Error(w, "Invalid identity token", http.StatusUnauthorized)
-		return
-	}
-	if _, allowed := m.allowed[id.Subject]; !allowed {
-		http.Error(w, "Account is not authorized", http.StatusForbidden)
-		return
-	}
-	now := time.Now()
-	expires := now.Add(sessionLife)
-	if id.Expiry.Before(expires) {
-		expires = id.Expiry
-	}
-	_, admin := m.admins[id.Subject]
-	principal := Principal{Issuer: m.config.Issuer, Subject: id.Subject, Admin: admin}
-	m.startSession(w, r, principal, expires, f.returnTo)
 }
 
 func (m *Manager) startSession(w http.ResponseWriter, r *http.Request, principal Principal, expires time.Time, returnTo string) {
@@ -432,7 +268,7 @@ func (m *Manager) signedOut(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"en\"><title>Signed out</title><body><h1>Signed out</h1><a href=\"%s\">Sign in</a></body></html>", html.EscapeString(m.config.Webroot+"auth/login"))
+	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"en\"><title>Signed out</title><body><h1>Signed out</h1><a href=\"%s\">Sign in</a></body></html>", html.EscapeString(m.webroot+"auth/login"))
 }
 
 func (m *Manager) currentSession(r *http.Request) *session {
@@ -454,11 +290,6 @@ func (m *Manager) currentSession(r *http.Request) *session {
 
 // prune must be called with m.mu held.
 func (m *Manager) prune(now time.Time) {
-	for key, f := range m.flows {
-		if !now.Before(f.expires) {
-			delete(m.flows, key)
-		}
-	}
 	for key, s := range m.sessions {
 		if !now.Before(s.expires) {
 			s.cancel()
@@ -468,7 +299,7 @@ func (m *Manager) prune(now time.Time) {
 }
 
 func (m *Manager) cookie(w http.ResponseWriter, name, value string, age int, site http.SameSite) {
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: m.config.Webroot, HttpOnly: true, Secure: m.secure, SameSite: site, MaxAge: age})
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: m.webroot, HttpOnly: true, Secure: m.secure, SameSite: site, MaxAge: age})
 }
 
 func (m *Manager) sameOrigin(r *http.Request) bool {
@@ -493,8 +324,8 @@ func originHost(u *url.URL) string {
 
 func (m *Manager) safeReturnTo(raw string) string {
 	u, err := url.ParseRequestURI(raw)
-	if err != nil || u.IsAbs() || u.Host != "" || strings.HasPrefix(raw, "//") || strings.Contains(raw, "\\") || !strings.HasPrefix(u.Path, m.config.Webroot) || strings.HasPrefix(u.Path, m.config.Webroot+"auth/") {
-		return m.config.Webroot
+	if err != nil || u.IsAbs() || u.Host != "" || strings.HasPrefix(raw, "//") || strings.Contains(raw, "\\") || !strings.HasPrefix(u.Path, m.webroot) || strings.HasPrefix(u.Path, m.webroot+"auth/") {
+		return m.webroot
 	}
 	return u.RequestURI()
 }

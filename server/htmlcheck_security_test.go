@@ -10,8 +10,8 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestScopedHTMLCheckRespectsNetworkPolicy(t *testing.T) {
@@ -47,7 +47,7 @@ func TestScopedHTMLCheckRespectsNetworkPolicy(t *testing.T) {
 	router := apiRoutes()
 	request := func(subject string) int {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+storage.LegacyEnvironmentID+"/messages/"+id+"/html-check", nil)
-		r = r.WithContext(oidcauth.WithPrincipal(r.Context(), oidcauth.Principal{Issuer: issuer, Subject: subject}))
+		r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: issuer, Subject: subject}))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w.Code

@@ -14,16 +14,16 @@ import (
 	"github.com/coreydaley/messagepit/internal/ai"
 	"github.com/coreydaley/messagepit/internal/html2text"
 	"github.com/coreydaley/messagepit/internal/mailevents"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/twilio"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
 )
 
 func environmentForRequest(w http.ResponseWriter, r *http.Request, permission access.Permission) (storage.ProjectEnvironment, bool) {
-	principal, hasPrincipal := oidcauth.CurrentPrincipal(r.Context())
-	service, hasService := oidcauth.CurrentServicePrincipal(r.Context())
+	principal, hasPrincipal := websession.CurrentPrincipal(r.Context())
+	service, hasService := websession.CurrentServicePrincipal(r.Context())
 	if !hasPrincipal && !hasService {
 		http.NotFound(w, r)
 		return storage.ProjectEnvironment{}, false

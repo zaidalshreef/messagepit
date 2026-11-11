@@ -12,20 +12,20 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/twilio"
 	"github.com/coreydaley/messagepit/internal/webhookd"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
 )
 
 func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 	setup()
 	defer storage.Close()
-	previous := config.OIDC
-	config.OIDC = oidcauth.Config{Issuer: "https://id.example"}
-	defer func() { config.OIDC = previous }()
+	previous := config.LocalAuth
+	config.LocalAuth = true
+	defer func() { config.LocalAuth = previous }()
 	ctx := context.Background()
 	group, err := storage.CreateGroup(ctx, "Capture")
 	if err != nil {
@@ -118,10 +118,10 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 	if err != nil || len(legacyRecords) != 0 {
 		t.Fatalf("correlation crossed environments: %+v %v", legacyRecords, err)
 	}
-	service := oidcauth.ServicePrincipal{ID: issued.ID, EnvironmentID: env, Role: access.Developer}
+	service := websession.ServicePrincipal{ID: issued.ID, EnvironmentID: env, Role: access.Developer}
 	correlationRequest := func(environmentID string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+environmentID+"/correlations/workflow-123", nil)
-		r = r.WithContext(oidcauth.WithServicePrincipal(r.Context(), service))
+		r = r.WithContext(websession.WithServicePrincipal(r.Context(), service))
 		w := httptest.NewRecorder()
 		apiRoutes().ServeHTTP(w, r)
 		return w
@@ -137,7 +137,7 @@ func TestScopedProviderIngestRequiresWriteCredential(t *testing.T) {
 	}
 	searchRequest := func(environmentID string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+environmentID+"/search?query=Scoped", nil)
-		r = r.WithContext(oidcauth.WithServicePrincipal(r.Context(), service))
+		r = r.WithContext(websession.WithServicePrincipal(r.Context(), service))
 		w := httptest.NewRecorder()
 		apiRoutes().ServeHTTP(w, r)
 		return w

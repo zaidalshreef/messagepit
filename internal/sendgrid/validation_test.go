@@ -15,7 +15,6 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
@@ -167,9 +166,9 @@ func TestCreateMessagePreservesMultipartContentTypes(t *testing.T) {
 func TestScopedSendGridRejectsUnsafeInputWithoutCapture(t *testing.T) {
 	setup()
 	defer storage.Close()
-	previous := config.OIDC
-	config.OIDC = oidcauth.Config{Issuer: "https://id.example"}
-	defer func() { config.OIDC = previous }()
+	previous := config.LocalAuth
+	config.LocalAuth = true
+	defer func() { config.LocalAuth = previous }()
 	ctx := context.Background()
 	group, err := storage.CreateGroup(ctx, "Validation")
 	if err != nil {

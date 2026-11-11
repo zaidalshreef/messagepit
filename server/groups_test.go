@@ -7,24 +7,24 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestGroupsEnforceMembershipAndAdministratorAccess(t *testing.T) {
 	setup()
 	defer storage.Close()
 	router := apiRoutes()
-	admin := oidcauth.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
-	alice := oidcauth.Principal{Issuer: "https://id.example", Subject: "alice"}
-	bob := oidcauth.Principal{Issuer: "https://id.example", Subject: "bob"}
-	otherIssuer := oidcauth.Principal{Issuer: "https://other.example", Subject: "alice"}
+	admin := websession.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
+	alice := websession.Principal{Issuer: "https://id.example", Subject: "alice"}
+	bob := websession.Principal{Issuer: "https://id.example", Subject: "bob"}
+	otherIssuer := websession.Principal{Issuer: "https://other.example", Subject: "alice"}
 
-	request := func(method, path, body string, principal *oidcauth.Principal) *httptest.ResponseRecorder {
+	request := func(method, path, body string, principal *websession.Principal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 		if principal != nil {
-			r = r.WithContext(oidcauth.WithPrincipal(r.Context(), *principal))
+			r = r.WithContext(websession.WithPrincipal(r.Context(), *principal))
 		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -60,7 +60,7 @@ func TestGroupsEnforceMembershipAndAdministratorAccess(t *testing.T) {
 		t.Fatalf("member from another issuer was added: %d", w.Code)
 	}
 
-	list := func(principal oidcauth.Principal) []storage.Group {
+	list := func(principal websession.Principal) []storage.Group {
 		t.Helper()
 		w := request(http.MethodGet, "/api/v1/groups", "", &principal)
 		if w.Code != http.StatusOK {

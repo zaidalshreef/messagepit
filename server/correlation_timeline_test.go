@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestCorrelationTimelineRequiresExplicitProjectAccess(t *testing.T) {
@@ -48,21 +48,21 @@ func TestCorrelationTimelineRequiresExplicitProjectAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := apiRoutes()
-	request := func(path, subject string, service *oidcauth.ServicePrincipal) *httptest.ResponseRecorder {
+	request := func(path, subject string, service *websession.ServicePrincipal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, path, nil)
 		if subject != "" {
-			r = r.WithContext(oidcauth.WithPrincipal(r.Context(), oidcauth.Principal{Issuer: issuer, Subject: subject}))
+			r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: issuer, Subject: subject}))
 		}
 		if service != nil {
-			r = r.WithContext(oidcauth.WithServicePrincipal(r.Context(), *service))
+			r = r.WithContext(websession.WithServicePrincipal(r.Context(), *service))
 		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w
 	}
 	base := "/api/v1/environments/" + env + "/correlations/flow-42/timeline"
-	viewer := oidcauth.ServicePrincipal{ID: "viewer", EnvironmentID: env, Role: access.Viewer}
+	viewer := websession.ServicePrincipal{ID: "viewer", EnvironmentID: env, Role: access.Viewer}
 	seen := make(map[string]bool)
 	for _, query := range []string{"?limit=2", "?start=2&limit=2"} {
 		w := request(base+query, "alice", nil)

@@ -44,7 +44,7 @@ type ProjectEnvironment struct {
 	Created   time.Time `json:"created_at"`
 }
 
-// ProjectMember represents an explicit role grant to an OIDC identity.
+// ProjectMember represents an explicit role grant to a user.
 type ProjectMember struct {
 	Issuer  string      `json:"issuer"`
 	Subject string      `json:"subject"`

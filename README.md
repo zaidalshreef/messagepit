@@ -299,19 +299,15 @@ Open `http://127.0.0.1:8025` and sign in as `admin`. The administrator can creat
 
 `MP_LOCAL_ADMIN_USERNAME` changes the initial administrator username. The bootstrap password is used only when the local account table is empty; changing it later does not replace an existing password. The application stores bcrypt password hashes rather than passwords. Sign-in attempts are rate-limited, and browser sessions expire after eight hours or on sign-out or restart. Service credentials belong to an environment rather than the person who issued them, so revoke any credentials that should stop working when an account is disabled.
 
-The default local public origin is `http://127.0.0.1:8025`. Set `MP_LOCAL_PUBLIC_URL` to the exact public origin when using a different host or port. Remote origins require HTTPS; when TLS terminates at a proxy, connect the proxy to a loopback-bound MessagePit listener. Local authentication cannot be combined with OIDC or the existing UI, Send API, SMTP, or POP3 password-file options. The normal standalone mode remains available when shared authentication is not enabled.
+The default local public origin is `http://127.0.0.1:8025`. Set `MP_LOCAL_PUBLIC_URL` to the exact public origin when using a different host or port. Remote origins require HTTPS; when TLS terminates at a proxy, connect the proxy to a loopback-bound MessagePit listener. Local authentication cannot be combined with the existing UI, Send API, SMTP, or POP3 password-file options. The normal standalone mode remains available when shared authentication is not enabled.
 
 For offline administrator recovery, stop MessagePit, set `MP_LOCAL_ADMIN_PASSWORD` to a new password, and run `messagepit reset-local-admin /path/to/messagepit.db`. If the initial administrator had a custom username, add `--username <name>`; if the database uses a tenant prefix, add `--tenant-id <id>`. The command updates the existing account and invalidates its old sessions. Unset the password environment variable afterward.
 
-### Optional OIDC sign-in
-
-OIDC sign-in is optional. Configure an issuer, client ID, public origin, and a comma-separated allowlist of OIDC `sub` values using `MP_OIDC_ISSUER`, `MP_OIDC_CLIENT_ID`, `MP_OIDC_PUBLIC_URL`, and `MP_OIDC_ALLOWED_SUBJECTS`. Set `MP_OIDC_CLIENT_SECRET` securely if the provider requires a confidential client. Register `<public-origin><webroot>auth/callback` as the redirect URI. The provider must support the authorization-code flow with PKCE.
-
-The issuer, public origin, and provider endpoints require HTTPS; HTTP is accepted only for localhost development. OIDC cannot be combined with UI, Send API, SMTP, or POP3 password-file authentication. Browser sessions expire at the identity token's expiry or after eight hours, whichever comes first; they also end on sign-out or process restart. Sign-out ends the MessagePit session but does not sign the user out of the identity provider. Allowed subjects must be maintained in the configuration even after they are added to a group.
-
 ### Shared access
 
-Shared local-account or OIDC mode requires a local SQLite database. The existing rqlite driver does not provide transactional commits or rollbacks, so it is rejected in shared mode to protect project isolation. Standalone rqlite use remains available. New shared database files are created with owner-only permissions; restrict access to existing database files and backups as well.
+Shared local-account mode requires a local SQLite database. The existing rqlite driver does not provide transactional commits or rollbacks, so it is rejected in shared mode to protect project isolation. Standalone rqlite use remains available. New shared database files are created with owner-only permissions; restrict access to existing database files and backups as well.
+
+Old `MP_OIDC_*` settings are rejected at startup. Existing external identities do not become local accounts: create local users and explicitly grant their group and project access.
 
 Only system administrators can access the existing instance-wide mailbox. Existing captures are associated with a reserved default environment; grant access to that project explicitly if a user needs it. System administrators can see all captures through the existing mailbox. Other users can inspect only the projects explicitly shared with them through the Projects page and environment APIs.
 
@@ -325,28 +321,15 @@ Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding
 
 System administrators can view recent sign-ins, sign-outs, and authenticated management actions in the project workspace or through `GET /api/v1/audit`. Audit entries omit request bodies and token secrets. Recording is best effort and occurs separately from the action; failed sign-ins and individual capture requests are not currently recorded, and the log is not tamper-evident.
 
-### Test shared sign-in locally with Dex
-
-A temporary Dex identity provider can exercise shared access before an external SSO provider is available. Install Go 1.25, Docker, Node.js, and the frontend dependencies, then run:
-
-```sh
-npm ci
-bash scripts/dev-sso.sh
-```
-
-The script builds MessagePit, starts Dex 2.46.1, and prints the local UI URL and the path to a private credentials file. It creates separate administrator and developer accounts with fresh random passwords. The credentials file also contains each account's OIDC subject; use the developer's subject to add that account to a group and explicitly grant it access to a project. Dex listens on `127.0.0.1:18880` and the UI, SMTP, SendGrid, Twilio, and webhook listeners use loopback ports `18825`–`18829`. This local test permits SMTP authentication without TLS; do not expose these listeners to a network. Press Ctrl-C to stop the script, or send SIGTERM to the process ID in the printed `session.pid` file. The temporary database, credentials, and Dex container are removed when the script stops.
-
-To switch to MIM STS later, obtain its exact OIDC issuer URL, register the MessagePit callback URL with the provider, and configure the `MP_OIDC_*` values described above. User identities and project grants are keyed by issuer and subject, so grants made for the Dex test accounts do not automatically transfer to MIM identities; administrators must verify identities and assign access again.
-
 ### Optional AI summaries
 
-To enable user-requested summaries, configure `MP_AI_BASE_URL` and `MP_AI_MODEL`; set `MP_AI_API_KEY` securely if the inference server requires it. The base URL can be an OpenAI-compatible API base such as `https://vllm-mimai-beta.mim.gov.sa/v1` or its `/v1/models` URL. Shared local or OIDC authentication must also be enabled. Remote endpoints require HTTPS with certificate verification; HTTP is accepted only for localhost, and redirects are refused.
+To enable user-requested summaries, configure `MP_AI_BASE_URL` and `MP_AI_MODEL`; set `MP_AI_API_KEY` securely if the inference server requires it. The base URL can be an OpenAI-compatible API base such as `https://vllm-mimai-beta.mim.gov.sa/v1` or its `/v1/models` URL. Shared local authentication must also be enabled. Remote endpoints require HTTPS with certificate verification; HTTP is accepted only for localhost, and redirects are refused.
 
 The project inbox shows a **Summarize with AI** action only when configured. Selecting it sends the selected email body and subject, SMS body, or webhook method, path, and body to the configured service; webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information, and generated summaries can be inaccurate. Data is not sent to AI automatically.
 
 ### Groups
 
-Local administrators can create groups and manage members in the Groups page. If optional OIDC is configured, set `MP_OIDC_ADMIN_SUBJECTS` to a comma-separated subset of the allowed OIDC subject IDs to grant group administration. Other users can see only their own groups. Group membership does not grant project access.
+Local administrators can create groups and manage members in the Groups page. Other users can see only their own groups. Group membership does not grant project access.
 
 ## API
 

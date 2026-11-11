@@ -10,7 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/coreydaley/messagepit/internal/oidcauth"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/lithammer/shortuuid/v4"
 )
 
@@ -28,7 +28,7 @@ type Group struct {
 	Created time.Time `json:"created_at"`
 }
 
-// GroupMember identifies an OIDC subject at a particular issuer.
+// GroupMember identifies a user in the membership store.
 type GroupMember struct {
 	Issuer  string `json:"issuer"`
 	Subject string `json:"subject"`
@@ -154,7 +154,7 @@ func AddGroupMember(ctx context.Context, groupID, issuer, subject string) error 
 	if err := requireGroup(ctx, tx, groupID); err != nil {
 		return err
 	}
-	if issuer == oidcauth.LocalIssuer {
+	if issuer == websession.LocalIssuer {
 		var active int
 		query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE Username = ? AND Disabled = 0)`, tenant("local_users"))
 		if err := tx.QueryRowContext(ctx, query, subject).Scan(&active); err != nil {

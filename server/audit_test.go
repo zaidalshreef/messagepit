@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestAuditRecordsActionsWithoutSecretsAndIsAdministratorOnly(t *testing.T) {
@@ -18,12 +18,12 @@ func TestAuditRecordsActionsWithoutSecretsAndIsAdministratorOnly(t *testing.T) {
 	defer storage.Close()
 	ctx := context.Background()
 	router := apiRoutes()
-	admin := oidcauth.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
-	viewer := oidcauth.Principal{Issuer: "https://id.example", Subject: "viewer"}
-	request := func(method, path, body string, principal oidcauth.Principal) *httptest.ResponseRecorder {
+	admin := websession.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
+	viewer := websession.Principal{Issuer: "https://id.example", Subject: "viewer"}
+	request := func(method, path, body string, principal websession.Principal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, bytes.NewBufferString(body))
-		r = r.WithContext(oidcauth.WithPrincipal(r.Context(), principal))
+		r = r.WithContext(websession.WithPrincipal(r.Context(), principal))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
 		return w

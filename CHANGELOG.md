@@ -18,7 +18,7 @@ Notable MessagePit changes are listed here. Changes inherited from Mailpit upstr
 - Search a test run's correlated email, SMS, and webhooks together in a paginated project timeline
 - Add local username/password sign-in and administrator-managed accounts for shared projects
 - Retrieve an unambiguous email or SMS verification code for a correlated test run
-- Add optional OIDC sign-in, groups, explicit project roles, and environment-scoped service credentials for shared sandboxes
+- Add local-account sign-in, groups, explicit project roles, and environment-scoped service credentials for shared sandboxes
 - Capture SMTP, SendGrid, Twilio SMS, and webhooks into authorized environments, with scoped inspection and search
 - Add a project workspace with MIM-inspired styling and a GitLab CI build and test pipeline
 - Add scoped verification-code extraction and optional, explicitly requested AI summaries for QA

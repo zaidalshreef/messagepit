@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestEnvironmentServiceTokens(t *testing.T) {
@@ -30,15 +30,15 @@ func TestEnvironmentServiceTokens(t *testing.T) {
 	if err != nil || len(envs) != 1 {
 		t.Fatalf("environments: %+v %v", envs, err)
 	}
-	admin := oidcauth.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
+	admin := websession.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}
 	router := apiRoutes()
-	request := func(method, path, body string, principal oidcauth.Principal, service *oidcauth.ServicePrincipal) *httptest.ResponseRecorder {
+	request := func(method, path, body string, principal websession.Principal, service *websession.ServicePrincipal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 		if service != nil {
-			r = r.WithContext(oidcauth.WithServicePrincipal(r.Context(), *service))
+			r = r.WithContext(websession.WithServicePrincipal(r.Context(), *service))
 		} else {
-			r = r.WithContext(oidcauth.WithPrincipal(r.Context(), principal))
+			r = r.WithContext(websession.WithPrincipal(r.Context(), principal))
 		}
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -61,7 +61,7 @@ func TestEnvironmentServiceTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := oidcauth.ServicePrincipal{EnvironmentID: token.EnvironmentID, Role: token.Role}
+	service := websession.ServicePrincipal{EnvironmentID: token.EnvironmentID, Role: token.Role}
 	if w := request(http.MethodGet, base+"/messages", "", admin, &service); w.Code != http.StatusOK {
 		t.Fatalf("viewer could not read its environment: %d", w.Code)
 	}
@@ -73,7 +73,7 @@ func TestEnvironmentServiceTokens(t *testing.T) {
 			t.Fatalf("service token managed credentials: %d", w.Code)
 		}
 	}
-	developer := oidcauth.ServicePrincipal{EnvironmentID: envs[0].ID, Role: access.Developer}
+	developer := websession.ServicePrincipal{EnvironmentID: envs[0].ID, Role: access.Developer}
 	ownedSMS, err := storage.StoreSMSInEnvironment(ctx, envs[0].ID, "a", "b", "scoped", "", "")
 	if err != nil {
 		t.Fatal(err)

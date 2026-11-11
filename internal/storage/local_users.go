@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/coreydaley/messagepit/internal/oidcauth"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -94,14 +94,14 @@ func CreateLocalUser(ctx context.Context, username, password string) error {
 }
 
 // AuthenticateLocalUser verifies credentials and returns the corresponding principal.
-func AuthenticateLocalUser(ctx context.Context, username, password string) (oidcauth.Principal, error) {
+func AuthenticateLocalUser(ctx context.Context, username, password string) (websession.Principal, error) {
 	var hash string
 	var admin, disabled int
 	var version int64
 	query := fmt.Sprintf(`SELECT PasswordHash, Admin, Disabled, Version FROM %s WHERE Username = ?`, tenant("local_users"))
 	err := db.QueryRowContext(ctx, query, username).Scan(&hash, &admin, &disabled, &version)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return oidcauth.Principal{}, err
+		return websession.Principal{}, err
 	}
 	if err != nil {
 		hash = dummyLocalPasswordHash
@@ -113,14 +113,14 @@ func AuthenticateLocalUser(ctx context.Context, username, password string) (oidc
 	}
 	match := bcrypt.CompareHashAndPassword([]byte(hash), passwordBytes) == nil
 	if err != nil || disabled != 0 || !validLength || !match {
-		return oidcauth.Principal{}, ErrLocalCredentials
+		return websession.Principal{}, ErrLocalCredentials
 	}
-	return oidcauth.Principal{Issuer: oidcauth.LocalIssuer, Subject: username, Admin: admin != 0, LocalVersion: version}, nil
+	return websession.Principal{Issuer: websession.LocalIssuer, Subject: username, Admin: admin != 0, LocalVersion: version}, nil
 }
 
 // LocalUserActive rechecks a local identity when its session is used.
-func LocalUserActive(ctx context.Context, principal oidcauth.Principal) bool {
-	if principal.Issuer != oidcauth.LocalIssuer {
+func LocalUserActive(ctx context.Context, principal websession.Principal) bool {
+	if principal.Issuer != websession.LocalIssuer {
 		return false
 	}
 	var admin, disabled int
@@ -130,8 +130,8 @@ func LocalUserActive(ctx context.Context, principal oidcauth.Principal) bool {
 }
 
 // ChangeLocalPassword invalidates all previously issued sessions for the account.
-func ChangeLocalPassword(ctx context.Context, principal oidcauth.Principal, current, replacement string) error {
-	if principal.Issuer != oidcauth.LocalIssuer || !validLocalCredentials(principal.Subject, replacement) {
+func ChangeLocalPassword(ctx context.Context, principal websession.Principal, current, replacement string) error {
+	if principal.Issuer != websession.LocalIssuer || !validLocalCredentials(principal.Subject, replacement) {
 		return ErrInvalidLocalUser
 	}
 	verified, err := AuthenticateLocalUser(ctx, principal.Subject, current)
@@ -237,7 +237,7 @@ func DisableLocalUser(ctx context.Context, username string) error {
 	}
 	for _, table := range []string{"project_memberships", "group_memberships"} {
 		query := fmt.Sprintf(`DELETE FROM %s WHERE Issuer = ? AND Subject = ?`, tenant(table))
-		if _, err := tx.ExecContext(ctx, query, oidcauth.LocalIssuer, username); err != nil {
+		if _, err := tx.ExecContext(ctx, query, websession.LocalIssuer, username); err != nil {
 			return err
 		}
 	}

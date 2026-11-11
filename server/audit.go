@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/internal/logger"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
 )
 
@@ -38,8 +38,8 @@ func auditMutation(action string, handler http.HandlerFunc) http.HandlerFunc {
 			handler(w, r)
 			return
 		}
-		principal, user := oidcauth.CurrentPrincipal(r.Context())
-		service, client := oidcauth.CurrentServicePrincipal(r.Context())
+		principal, user := websession.CurrentPrincipal(r.Context())
+		service, client := websession.CurrentServicePrincipal(r.Context())
 		if !user && !client {
 			handler(w, r)
 			return

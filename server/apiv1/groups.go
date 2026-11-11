@@ -6,20 +6,20 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
 )
 
-func groupPrincipal(w http.ResponseWriter, r *http.Request, admin bool) (oidcauth.Principal, bool) {
-	principal, ok := oidcauth.CurrentPrincipal(r.Context())
+func groupPrincipal(w http.ResponseWriter, r *http.Request, admin bool) (websession.Principal, bool) {
+	principal, ok := websession.CurrentPrincipal(r.Context())
 	if !ok {
 		http.NotFound(w, r)
-		return oidcauth.Principal{}, false
+		return websession.Principal{}, false
 	}
 	if admin && !principal.Admin {
 		http.Error(w, "Administrator access required", http.StatusForbidden)
-		return oidcauth.Principal{}, false
+		return websession.Principal{}, false
 	}
 	return principal, true
 }
@@ -91,7 +91,7 @@ func decodeGroupJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	return true
 }
 
-// CurrentUser returns the identity associated with the active OIDC session.
+// CurrentUser returns the identity associated with the active session.
 func CurrentUser(w http.ResponseWriter, r *http.Request) {
 	principal, ok := groupPrincipal(w, r, false)
 	if ok {

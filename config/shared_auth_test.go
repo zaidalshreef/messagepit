@@ -5,10 +5,9 @@ import (
 	"testing"
 
 	"github.com/coreydaley/messagepit/internal/auth"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 )
 
-func TestOIDCRejectsConflictingAuthentication(t *testing.T) {
+func TestLocalAuthRejectsConflictingAuthentication(t *testing.T) {
 	tests := []struct {
 		name  string
 		setup func(*testing.T)
@@ -40,9 +39,9 @@ func TestOIDCRejectsConflictingAuthentication(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			resetAuthentication(t)
-			previous := OIDC
-			t.Cleanup(func() { OIDC = previous })
-			OIDC = oidcauth.Config{Issuer: "https://identity.example", ClientID: "client", PublicURL: "https://app.example", AllowedSubjects: "user-1"}
+			previousLocal, previousURL := LocalAuth, LocalPublicURL
+			t.Cleanup(func() { LocalAuth, LocalPublicURL = previousLocal, previousURL })
+			LocalAuth, LocalPublicURL = true, "http://127.0.0.1:8025"
 			tt.setup(t)
 			if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "cannot be combined") {
 				t.Fatalf("conflicting authentication was accepted: %v", err)
@@ -51,16 +50,16 @@ func TestOIDCRejectsConflictingAuthentication(t *testing.T) {
 	}
 }
 
-func TestOIDCRejectsNonTransactionalRqlite(t *testing.T) {
+func TestLocalAuthRejectsNonTransactionalRqlite(t *testing.T) {
 	resetAuthentication(t)
-	previousOIDC, previousDatabase := OIDC, Database
-	t.Cleanup(func() { OIDC, Database = previousOIDC, previousDatabase })
-	OIDC = oidcauth.Config{Issuer: "https://identity.example", ClientID: "client", PublicURL: "https://app.example", AllowedSubjects: "user-1"}
+	previousLocal, previousURL, previousDatabase := LocalAuth, LocalPublicURL, Database
+	t.Cleanup(func() { LocalAuth, LocalPublicURL, Database = previousLocal, previousURL, previousDatabase })
+	LocalAuth, LocalPublicURL = true, "http://127.0.0.1:8025"
 	Database = "https://rqlite.example:4001"
 	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "requires SQLite") {
 		t.Fatalf("shared mode accepted non-transactional rqlite: %v", err)
 	}
-	OIDC = oidcauth.Config{}
+	LocalAuth = false
 	if err := VerifySharedDatabase(); err != nil {
 		t.Fatalf("standalone rqlite was rejected: %v", err)
 	}

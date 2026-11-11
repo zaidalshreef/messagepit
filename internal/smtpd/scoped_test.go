@@ -15,17 +15,16 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/logger"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 func TestScopedSMTPAuthenticationAndRevocation(t *testing.T) {
-	previousOIDC, previousDB, previousLogging, previousDebug := config.OIDC, config.Database, logger.NoLogging, Debug
-	config.OIDC = oidcauth.Config{Issuer: "https://id.example"}
+	previousLocal, previousDB, previousLogging, previousDebug := config.LocalAuth, config.Database, logger.NoLogging, Debug
+	config.LocalAuth = true
 	config.Database = filepath.Join(t.TempDir(), "smtp.db")
 	logger.NoLogging, Debug = true, true
 	t.Cleanup(func() {
-		config.OIDC, config.Database, logger.NoLogging, Debug = previousOIDC, previousDB, previousLogging, previousDebug
+		config.LocalAuth, config.Database, logger.NoLogging, Debug = previousLocal, previousDB, previousLogging, previousDebug
 	})
 	if err := storage.InitDB(); err != nil {
 		t.Fatal(err)

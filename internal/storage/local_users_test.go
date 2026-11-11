@@ -10,7 +10,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestLocalAccountsAndGrantRevocation(t *testing.T) {
@@ -65,10 +65,10 @@ func TestLocalAccountsAndGrantRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := AddGroupMember(ctx, group.ID, oidcauth.LocalIssuer, "missing"); !errors.Is(err, ErrLocalUserNotFound) {
+	if err := AddGroupMember(ctx, group.ID, websession.LocalIssuer, "missing"); !errors.Is(err, ErrLocalUserNotFound) {
 		t.Fatal("a nonexistent local account was added to a group")
 	}
-	if err := AddGroupMember(ctx, group.ID, oidcauth.LocalIssuer, "alice"); err != nil {
+	if err := AddGroupMember(ctx, group.ID, websession.LocalIssuer, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	if role, err := ProjectRole(ctx, project.ID, user.Issuer, user.Subject); err != nil || role.Valid() {
@@ -133,7 +133,7 @@ func TestLocalAccountsAndGrantRevocation(t *testing.T) {
 	if err := CreateLocalUser(ctx, "alice", "a-new-user-password"); !errors.Is(err, ErrLocalUserExists) {
 		t.Fatal("disabled username was reused")
 	}
-	if err := AddGroupMember(ctx, group.ID, oidcauth.LocalIssuer, "alice"); !errors.Is(err, ErrLocalUserNotFound) {
+	if err := AddGroupMember(ctx, group.ID, websession.LocalIssuer, "alice"); !errors.Is(err, ErrLocalUserNotFound) {
 		t.Fatal("disabled account was added back to a group")
 	}
 }

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/oidcauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/websocket"
 )
 
@@ -60,9 +60,9 @@ func TestEnvironmentEventsAreScopedAndRecheckAccess(t *testing.T) {
 		defer handlers.Done()
 		switch r.Header.Get("X-Test-Actor") {
 		case "alice", "bob":
-			r = r.WithContext(oidcauth.WithPrincipal(r.Context(), oidcauth.Principal{Issuer: issuer, Subject: r.Header.Get("X-Test-Actor")}))
+			r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: issuer, Subject: r.Header.Get("X-Test-Actor")}))
 		case "token":
-			r = r.WithContext(oidcauth.WithServicePrincipal(r.Context(), oidcauth.ServicePrincipal{ID: token.ID, EnvironmentID: envA, Role: access.Viewer}))
+			r = r.WithContext(websession.WithServicePrincipal(r.Context(), websession.ServicePrincipal{ID: token.ID, EnvironmentID: envA, Role: access.Viewer}))
 		}
 		router.ServeHTTP(w, r)
 	}))

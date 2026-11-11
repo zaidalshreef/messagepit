@@ -1,6 +1,6 @@
 # MIM DevLab: comprehensive development plan
 
-The product is being renamed MIM DevLab. Historical candidate names and existing protocol, binary and configuration identifiers remain as recorded until a compatibility-safe migration. The [local application integration review](../docs/sprints/external-app-integrations.md) documents the read-only inventory and the planned Senaei runtime-only connection.
+The product is being renamed MIM DevLab. Historical candidate names and existing protocol, binary and configuration identifiers remain as recorded until a compatibility-safe migration. The [local application integration review](../docs/sprints/external-app-integrations.md) documents the read-only inventory and the planned Senaei runtime-only connection. The [runtime surface inventory](../docs/sprints/runtime-surface-inventory.md) records current boundaries and their planned verification.
 
 **Planning baseline:** 11 November 2026. **Status:** active development; not release-ready.
 
@@ -119,7 +119,7 @@ Each integration needs an owner, supported version, permission boundary, data/se
 
 Each milestone comprises smaller tasks in the sprint tracker. A milestone gate requires its tests and evidence; an unavailable environment is recorded as missing evidence, never as a pass.
 
-1. **M0 — Restore a verifiable working baseline.** The AI selection slice passed its focused rerun and baseline checks on `d2c1773`; preserve both the original failure and passing evidence. Finish the inventory of modes, paths, test fixtures and known gaps.
+1. **M0 — Restore a verifiable working baseline.** The AI selection slice passed its focused rerun and baseline checks on `d2c1773`; preserve both the original failure and passing evidence. The runtime inventory covers source candidate `ead2ba8`; later milestones own the behavioral checks and unresolved gaps.
 2. **M1 — Secure shared foundations.** Complete the local-account lifecycle and permission matrix across every released path, including long-lived connections. Gate: multi-user and multi-project deny tests plus documented limits pass.
 3. **M2 — Reliable storage and packaging.** Prove supported migrations, backup/restore, retention, pinned builds, hardened runtime and recovery. Gate: restore and upgrade drills plus local/container checks pass.
 4. **M3 — Email and inspection.** Validate SMTP, SendGrid, search, MIME, attachments, Unicode and practical upstream compatibility in standalone and shared modes. Gate: documented contract tests and scoped end-to-end flows pass.

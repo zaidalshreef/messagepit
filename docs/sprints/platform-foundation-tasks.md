@@ -1,6 +1,6 @@
 # MIM DevLab implementation backlog
 
-Updated 2026-11-11. This is the task-status source of truth for the comprehensive plan in `tasks/plan.md`. The sprint index remains `docs/sprints/sprints.tsv`. All unchecked tasks remain open even if part of the functionality exists. The AI slice below is verified locally on candidate `d2c1773`; retain its original failure and rerun evidence.
+Updated 2026-11-12. This is the task-status source of truth for the comprehensive plan in `tasks/plan.md`. The sprint index remains `docs/sprints/sprints.tsv`. All unchecked tasks remain open even if part of the functionality exists. The AI slice below is verified locally on candidate `d2c1773`; retain its original failure and rerun evidence.
 
 **How to use:** perform one focused task at a time; split any item that exceeds a small reviewable change. Each item names dependencies, observable acceptance and verification. Record candidate/ref, commands, PASS/FAIL/BLOCKED, limits and cleanup when executing. Areas are starting points, not a promise about exact files. A checkpoint requires its named tests and does not establish unrelated release evidence.
 
@@ -14,7 +14,7 @@ Updated 2026-11-11. This is the task-status source of truth for the comprehensiv
 
 - [x] **M0.4 — Exercise real and unavailable AI providers.** Depends: M0.2–M0.3. Accept: two mock choices and the approved MIM model return complete synthetic summaries; timeout, bad response and truncation fail safely. Verify: focused tests and a synthetic MIM request passed; a hanging test fixture was corrected and rerun. Areas: `internal/ai/`, AI documentation.
 - [x] **M0.5 — Re-establish the full local baseline.** Depends: M0.1–M0.4. Accept: Go, frontend, shell and binary checks run on the same local candidate, with failures or skips reported. Verify: Go 1.25.14 tests/vet/benchmark and shell checks, frontend lint/package, local binary and Docker build passed; the first frontend dependency-path setup failed and its rerun passed. Areas: existing tests and build configuration.
-- [ ] **M0.6 — Inventory runtime surfaces.** Depends: M0.5. Accept: each listener, route, mode, role, storage backend and user-data path has an owner and a planned verification. Verify: compare route/config inventory with source and tests. Areas: `server/`, `cmd/`, `config/`.
+- [x] **M0.6 — Inventory runtime surfaces.** Depends: M0.5. Accept: each listener, route, mode, role, storage backend and user-data path has an owner and a planned verification. Verify: [runtime inventory](runtime-surface-inventory.md) compared with candidate `ead2ba815b7f511d95cca2a21aebb45264813a5f`; all 69 declared management route/method entries matched. This inventory records planned checks, not authorization or deployment acceptance. Areas: `server/`, `cmd/`, `config/`.
 
 **Checkpoint C0b:** the exact candidate and reproducible baseline are recorded; untested areas remain open in this backlog.
 

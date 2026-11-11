@@ -89,7 +89,7 @@ onUnmounted(() => {
 	<AppLayout
 		active-tab=""
 		offcanvas-id="offcanvas"
-		offcanvas-title="MessagePit"
+		offcanvas-title="MIM DevLab"
 		:loading="loading"
 		@brand-click="pagination.start = 0"
 	>

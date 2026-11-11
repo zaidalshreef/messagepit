@@ -21,6 +21,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/ai"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/push"
 	"github.com/coreydaley/messagepit/internal/smtpd/chaos"
 	"github.com/coreydaley/messagepit/internal/snakeoil"
 	"github.com/coreydaley/messagepit/internal/spamassassin"
@@ -63,6 +64,8 @@ var (
 	AIProvidersFile string
 	// AICatalog holds the validated providers available to shared users.
 	AICatalog ai.Catalog
+	// WebPush configures optional, explicitly enabled background OTP alerts.
+	WebPush push.Config
 
 	// DisableWAL will disable Write-Ahead Logging in SQLite
 	// @see https://sqlite.org/wal.html
@@ -373,7 +376,7 @@ func VerifyConfig() error {
 	// with a random nonce ID to prevent XSS. This applies to the MessagePit app & API.
 	// See server.middleWareFunc()
 	ContentSecurityPolicy = fmt.Sprintf(
-		"default-src 'self'; script-src 'self'; style-src %s 'unsafe-inline'; frame-src 'self'; img-src * data: blob:; font-src %s data:; media-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self';",
+		"default-src 'self'; script-src 'self'; worker-src 'self'; style-src %s 'unsafe-inline'; frame-src 'self'; img-src * data: blob:; font-src %s data:; media-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self';",
 		cssFontRestriction, cssFontRestriction,
 	)
 
@@ -673,6 +676,12 @@ func VerifyConfig() error {
 		return errors.New("AI summaries require shared authentication and project access controls")
 	}
 	AICatalog = catalog
+	if err := WebPush.Validate(); err != nil {
+		return err
+	}
+	if WebPush.Enabled() && !SharedAuthEnabled() {
+		return errors.New("web push requires local authentication and project access controls")
+	}
 
 	if WebhookURL != "" && !isValidURL(WebhookURL) {
 		return fmt.Errorf("webhook URL does not appear to be a valid URL (%s)", WebhookURL)

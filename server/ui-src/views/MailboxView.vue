@@ -125,7 +125,7 @@ onUnmounted(() => {
 	<AppLayout
 		active-tab="email"
 		offcanvas-id="offcanvas"
-		offcanvas-title="MessagePit"
+		offcanvas-title="MIM DevLab"
 		:loading="loading"
 		@brand-click="reloadMailbox"
 	>

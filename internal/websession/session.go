@@ -119,6 +119,11 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 		case m.webroot + "livez", m.webroot + "readyz":
 			next.ServeHTTP(w, r)
 			return
+		case m.webroot + "mim-logo.png", m.webroot + "favicon.svg", m.webroot + "manifest.webmanifest", m.webroot + "service-worker.js", m.webroot + "pwa-icon-192.png", m.webroot + "pwa-icon-512.png":
+			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
 		if value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 			if m.validateToken == nil || !transport.SecureOrLoopback(r) || !strings.HasPrefix(r.URL.Path, m.webroot+"api/v1/environments/") {
@@ -267,8 +272,11 @@ func (m *Manager) signedOut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-	_, _ = fmt.Fprintf(w, "<!doctype html><html lang=\"en\"><title>Signed out</title><body><h1>Signed out</h1><a href=\"%s\">Sign in</a></body></html>", html.EscapeString(m.webroot+"auth/login"))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+	_, _ = fmt.Fprintf(w, `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signed out · MIM DevLab</title><link rel="icon" href="%s"><style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f7;color:#1a1a1a;font:16px system-ui,sans-serif}header{background:#fff;border-bottom:1px solid #e6e6e6;padding:1rem clamp(1rem,4vw,3rem)}header img{display:block;width:160px;height:auto}main{max-width:480px;margin:clamp(3rem,12vh,7rem) auto;padding:2rem;background:#fff;border:1px solid #e1e1e5;border-radius:12px}h1{margin:0 0 .5rem;font-size:1.5rem}p{color:#5c5c64;line-height:1.5}a{display:inline-block;margin-top:1rem;padding:.7rem 1.1rem;border-radius:7px;background:#413258;color:#fff;text-decoration:none;font-weight:600}a:focus-visible{outline:3px solid #0e8e9a;outline-offset:2px}@media(max-width:520px){main{margin:2rem 1rem}}
+</style></head><body><header><img src="%s" alt="Ministry of Industry and Mineral Resources"></header><main><h1>Signed out</h1><p>You have signed out of MIM DevLab.</p><a href="%s">Sign in</a></main></body></html>`, html.EscapeString(m.webroot+"favicon.svg"), html.EscapeString(m.webroot+"mim-logo.png"), html.EscapeString(m.webroot+"auth/login"))
 }
 
 func (m *Manager) currentSession(r *http.Request) *session {

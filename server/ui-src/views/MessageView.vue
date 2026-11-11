@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted, inject, nextTick } from "
 import { useRoute, useRouter } from "vue-router";
 import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
+import DevLabBrand from "../components/DevLabBrand.vue";
 import Message from "../components/message/MessageItem.vue";
 import Release from "../components/message/MessageRelease.vue";
 import Screenshot from "../components/message/MessageScreenshot.vue";
@@ -367,16 +368,9 @@ onUnmounted(() => {
 
 <template>
 	<!-- tick drives relative time updates without $forceUpdate -->
-	<div
-		class="navbar navbar-expand-lg row flex-shrink-0 bg-primary text-white d-print-none"
-		data-bs-theme="dark"
-		:data-tick="tick"
-	>
-		<div class="d-none d-xl-block col-xl-3 col-auto pe-0">
-			<RouterLink to="/" class="navbar-brand text-white me-0" @click="pagination.start = 0">
-				<i class="bi bi-funnel-fill"></i>
-				<span class="ms-2 d-none d-sm-inline">MessagePit</span>
-			</RouterLink>
+	<div class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none" :data-tick="tick">
+		<div class="col-12 col-xl-3 devlab-detail-brand pe-0">
+			<DevLabBrand to="/" @click="pagination.start = 0" />
 		</div>
 		<div v-if="!errorMessage" class="col col-xl-5">
 			<button class="btn btn-outline-light me-3 d-xl-none" title="Return to messages" @click="goBack()">

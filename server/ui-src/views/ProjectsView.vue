@@ -7,10 +7,8 @@ import EnvironmentCredentials from "../components/EnvironmentCredentials.vue";
 import EnvironmentRetention from "../components/EnvironmentRetention.vue";
 import ProjectInbox from "../components/ProjectInbox.vue";
 import { useCommon } from "../composables/useCommon";
-import mimLogo from "../assets/mim-logo.png";
 
 const { resolve } = useCommon();
-const mimLogoURL = resolve(`/dist/${mimLogo.replace(/^\.\//, "")}`);
 const user = ref(null);
 const groups = ref([]);
 const groupID = ref("");
@@ -191,19 +189,17 @@ onMounted(async () => {
 
 <template>
 	<AppLayout active-tab="projects" offcanvas-id="projectsOffcanvas" :show-sidebar="false" :loading="busy ? 1 : 0">
-		<main class="container py-4 overflow-y-auto">
-			<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+		<main class="container-fluid devlab-workspace overflow-y-auto">
+			<div class="devlab-page-heading">
 				<div>
-					<p class="text-uppercase text-muted small fw-semibold mb-1">Developer sandbox</p>
-					<h1 class="h3 mb-1">Projects</h1>
-					<p class="text-muted mb-0">Explore the environments shared with you.</p>
+					<h1>Projects</h1>
+					<p>Choose a project and environment to inspect captured activity.</p>
 				</div>
-				<img :src="mimLogoURL" alt="Ministry of Industry and Mineral Resources" class="mim-logo" width="190" />
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
-			<div class="row g-4">
-				<div class="col-lg-4">
-					<section class="card shadow-sm">
+			<div class="row g-3 g-xl-4">
+				<div class="col-lg-3">
+					<section class="card devlab-project-sidebar" aria-labelledby="project-list-title">
 						<div class="card-body">
 							<label for="project-group" class="form-label fw-semibold">Group</label>
 							<select
@@ -219,21 +215,27 @@ onMounted(async () => {
 								</option>
 							</select>
 							<div class="d-flex justify-content-between align-items-center mb-2">
-								<h2 class="h6 mb-0">Projects</h2>
-								<span class="badge text-bg-light">{{ projects.length }}</span>
+								<h2 id="project-list-title" class="h6 mb-0">Projects</h2>
+								<span class="devlab-project-count">{{ projects.length }}</span>
 							</div>
 							<p v-if="!projects.length" class="text-muted small">
 								No projects have been shared with you in this group.
 							</p>
-							<div v-else class="list-group mb-3">
+							<div v-else class="list-group devlab-project-list mb-3">
 								<button
 									v-for="item in projects"
 									:key="item.id"
 									class="list-group-item list-group-item-action text-start"
 									:class="{ active: project?.id === item.id }"
+									:aria-pressed="project?.id === item.id"
 									@click="selectProject(item)"
 								>
-									{{ item.name }}
+									<i class="bi bi-folder2" aria-hidden="true"></i><span>{{ item.name }}</span>
+									<i
+										v-if="project?.id === item.id"
+										class="bi bi-chevron-right ms-auto"
+										aria-hidden="true"
+									></i>
 								</button>
 							</div>
 							<form v-if="user?.admin && groupID" class="d-flex gap-2" @submit.prevent="createProject">
@@ -250,32 +252,43 @@ onMounted(async () => {
 						</div>
 					</section>
 				</div>
-				<div class="col-lg-8">
+				<div class="col-lg-9">
 					<template v-if="project">
-						<section class="card shadow-sm">
+						<section class="card devlab-project-overview">
 							<div class="card-body">
-								<h2 class="h5">{{ project.name }}</h2>
-								<label for="project-environment" class="form-label">Environment</label>
-								<select id="project-environment" v-model="environmentID" class="form-select">
-									<option v-for="item in environments" :key="item.id" :value="item.id">
-										{{ item.name }}
-									</option>
-								</select>
-								<form v-if="canManage" class="d-flex gap-2 mt-3" @submit.prevent="createEnvironment">
-									<label class="visually-hidden" for="new-environment">New environment</label
-									><input
-										id="new-environment"
-										v-model="environmentName"
-										class="form-control"
-										maxlength="100"
-										placeholder="Environment name"
-										required
-									/><button class="btn btn-outline-primary text-nowrap" :disabled="busy">
-										Add environment
-									</button>
-								</form>
-								<details class="mt-3">
-									<summary class="fw-semibold">Project access</summary>
+								<div class="devlab-project-heading">
+									<div>
+										<h2>{{ project.name }}</h2>
+										<p>Captured data and test settings for this project.</p>
+									</div>
+									<div class="devlab-environment-picker">
+										<label for="project-environment" class="form-label">Environment</label>
+										<select id="project-environment" v-model="environmentID" class="form-select">
+											<option v-for="item in environments" :key="item.id" :value="item.id">
+												{{ item.name }}
+											</option>
+										</select>
+									</div>
+								</div>
+								<details class="devlab-project-access">
+									<summary>Project access and environments</summary>
+									<form
+										v-if="canManage"
+										class="d-flex gap-2 mt-3"
+										@submit.prevent="createEnvironment"
+									>
+										<label class="visually-hidden" for="new-environment">New environment</label
+										><input
+											id="new-environment"
+											v-model="environmentName"
+											class="form-control"
+											maxlength="100"
+											placeholder="Environment name"
+											required
+										/><button class="btn btn-outline-primary text-nowrap" :disabled="busy">
+											Add environment
+										</button>
+									</form>
 									<p class="small text-muted mt-2">Group members need a separate project role.</p>
 									<ul class="list-group list-group-flush">
 										<li
@@ -333,11 +346,18 @@ onMounted(async () => {
 							</div>
 						</section>
 						<ProjectInbox v-if="environment" :environment="environment" :can-delete="canWrite" />
-						<EnvironmentCredentials v-if="environment && canManage" :environment="environment" />
-						<EnvironmentRetention v-if="environment && canManage" :environment="environment" />
+						<details v-if="environment && canManage" class="devlab-environment-settings mt-3">
+							<summary>Environment settings</summary>
+							<EnvironmentCredentials :environment="environment" />
+							<EnvironmentRetention :environment="environment" />
+						</details>
 					</template>
-					<div v-else class="card shadow-sm">
-						<div class="card-body py-5 text-center text-muted">Select a project to open its sandbox.</div>
+					<div v-else class="card devlab-empty-project">
+						<div class="card-body">
+							<i class="bi bi-folder2-open" aria-hidden="true"></i>
+							<h2>Select a project</h2>
+							<p>Choose a project from the list to open its environments and captured data.</p>
+						</div>
 					</div>
 				</div>
 			</div>

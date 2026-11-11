@@ -16,7 +16,7 @@ var reindexCmd = &cobra.Command{
 	Long: `This will reindex all messages in the entire database.
 
 If you have several thousand messages in your mailbox, then it is advised to shut down
-MessagePit while you reindex as this process will likely result in database locking issues.`,
+MIM DevLab while you reindex as this process will likely result in database locking issues.`,
 	Args: cobra.ExactArgs(1),
 	Run: func(_ *cobra.Command, args []string) {
 		config.Database = args[0]

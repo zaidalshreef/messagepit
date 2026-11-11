@@ -363,8 +363,8 @@ onMounted(() => {
 								<div class="accordion-body">
 									<p>This may be due to various reasons, for instance:</p>
 									<ul>
-										<li>The MessagePit server cannot resolve (DNS) the hostname of the URL.</li>
-										<li>MessagePit is not allowed to access the URL.</li>
+										<li>The MIM DevLab server cannot resolve (DNS) the hostname of the URL.</li>
+										<li>MIM DevLab is not allowed to access the URL.</li>
 										<li>
 											The webserver is blocking requests that don't come from authenticated web
 											browsers.

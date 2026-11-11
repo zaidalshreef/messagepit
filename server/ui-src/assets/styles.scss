@@ -156,7 +156,6 @@
 
 #responsive-view {
 	margin: auto;
-	transition: width 0.5s;
 	position: relative;
 
 	&.tablet,
@@ -435,25 +434,463 @@ pre[class*="language-"] {
 	}
 }
 
-// ── MessagePit Design System ──────────────────────────────────────────────────
+// MIM DevLab application surfaces
 
 :root {
-	--mp-accent: #25935f;
-	--mp-accent-subtle: rgba(37, 147, 95, 0.12);
+	--mp-accent: #1ad9c7;
+	--mp-accent-subtle: rgba(26, 217, 199, 0.12);
+	--devlab-ink: #1a1a1a;
+	--devlab-muted: #5c5c64;
+	--devlab-border: #e1e1e5;
+	--devlab-canvas: #f6f6f7;
+	--devlab-surface: #fff;
+	--devlab-purple: #413258;
+	--devlab-purple-soft: #f5f3ff;
+}
+
+body {
+	background: var(--devlab-canvas);
+	color: var(--devlab-ink);
+	font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif;
+}
+
+::selection {
+	background: #c9f8ef;
+	color: #1a1a1a;
+}
+
+:focus-visible {
+	outline: 3px solid #0e8e9a;
+	outline-offset: 2px;
+}
+
+.devlab-header {
+	position: relative;
+	z-index: 99;
+	margin-inline: calc(var(--bs-gutter-x, 1.5rem) / -2);
+	background: var(--devlab-surface);
+	border-bottom: 1px solid var(--devlab-border);
+}
+
+.devlab-header-main,
+.devlab-nav-row {
+	display: flex;
+	align-items: center;
+	gap: 1.5rem;
+	padding-inline: clamp(1rem, 2.5vw, 2.25rem);
+}
+
+.devlab-header-main {
+	min-height: 5.5rem;
+	justify-content: space-between;
+}
+
+.devlab-brand {
+	display: inline-flex;
+	align-items: center;
+	gap: 1.25rem;
+	min-width: 0;
+	color: var(--devlab-ink);
+	text-decoration: none;
+}
+
+.devlab-brand:hover {
+	color: var(--devlab-ink);
+}
+
+.devlab-logo {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+	background: #fff;
+	padding: 0.35rem;
+}
+
+.devlab-logo img {
+	display: block;
+	width: 148px;
+	height: auto;
+}
+
+.devlab-brand-divider {
+	width: 1px;
+	height: 2.75rem;
+	background: var(--devlab-border);
+}
+
+.devlab-product {
+	display: grid;
+	gap: 0.1rem;
+	font-size: 1.15rem;
+	font-weight: 600;
+	line-height: 1.2;
+	white-space: nowrap;
+}
+
+.devlab-product span {
+	color: var(--devlab-muted);
+	font-size: 0.75rem;
+	font-weight: 400;
+}
+
+.devlab-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+	flex-shrink: 0;
+}
+
+.devlab-header-actions .btn.text-white {
+	color: var(--devlab-ink) !important;
+	opacity: 1 !important;
+}
+
+.devlab-header-actions .btn:hover,
+.devlab-sidebar-toggle:hover {
+	background: var(--devlab-purple-soft);
+}
+
+.devlab-detail-navbar {
+	row-gap: 0.65rem;
+	min-height: 5.5rem;
+	padding: 0.65rem clamp(1rem, 2.5vw, 2.25rem);
+	border-bottom: 1px solid var(--devlab-border);
+	background: var(--devlab-surface);
+}
+
+.devlab-detail-navbar .btn-outline-light {
+	border-color: var(--devlab-border);
+	color: var(--devlab-ink);
+}
+
+.devlab-detail-navbar .btn-outline-light:hover {
+	border-color: var(--devlab-border);
+	background: var(--devlab-purple-soft);
+	color: var(--devlab-purple);
+}
+
+.devlab-detail-navbar .btn.text-white {
+	color: var(--devlab-ink) !important;
+	opacity: 1 !important;
+}
+
+.devlab-detail-navbar .btn.text-white:hover {
+	background: var(--devlab-purple-soft);
+}
+
+.devlab-sidebar-toggle {
+	color: var(--devlab-ink);
+	font-size: 1.25rem;
+}
+
+.devlab-nav-row {
+	min-height: 3.35rem;
+	justify-content: space-between;
+	border-top: 1px solid var(--devlab-border);
+}
+
+.devlab-nav {
+	display: flex;
+	align-items: stretch;
+	gap: 0.25rem;
+	min-width: 0;
+	overflow-x: auto;
+	scrollbar-width: thin;
+}
+
+.devlab-nav-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.9rem 0.8rem 0.8rem;
+	border-bottom: 3px solid transparent;
+	color: var(--devlab-muted);
+	font-size: 0.875rem;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.devlab-nav-link:hover,
+.devlab-nav-link.active {
+	color: var(--devlab-purple);
+}
+
+.devlab-nav-link.active {
+	border-bottom-color: var(--mp-accent);
+	font-weight: 600;
+}
+
+.devlab-nav-divider {
+	width: 1px;
+	margin: 0.8rem 0.35rem;
+	background: var(--devlab-border);
+	flex-shrink: 0;
+}
+
+.devlab-count {
+	min-width: 1.35rem;
+	padding: 0.1rem 0.35rem;
+	border-radius: 999px;
+	background: var(--devlab-purple-soft);
+	color: var(--devlab-purple);
+	font-size: 0.7rem;
+	text-align: center;
+}
+
+.devlab-header-search {
+	width: min(22rem, 32vw);
+	flex-shrink: 0;
+}
+
+.devlab-header-search .form-control,
+.devlab-header-search .input-group > .btn {
+	font-size: 0.875rem;
+}
+
+#devlab-content {
+	background: var(--devlab-canvas);
+}
+
+.devlab-skip-link {
+	position: absolute;
+	top: 0.5rem;
+	left: 1rem;
+	z-index: 101;
+	padding: 0.5rem 0.75rem;
+	background: #fff;
+	color: #413258;
+	transform: translateY(-160%);
+}
+
+.devlab-skip-link:focus {
+	transform: translateY(0);
+}
+
+#app .card:not(.attachment) {
+	border: 1px solid var(--devlab-border);
+	border-radius: 0.75rem;
+	background: var(--devlab-surface);
+	box-shadow: none !important;
+}
+
+#app .form-control,
+#app .form-select,
+#app .btn {
+	border-radius: 0.45rem;
+}
+
+#app .form-control:focus,
+#app .form-select:focus {
+	border-color: #7e689a;
+	box-shadow: 0 0 0 0.2rem rgba(65, 50, 88, 0.15);
+}
+
+#app .list-group-item-action {
+	transition: background-color 120ms ease;
+}
+
+#app .list-group-item-action:not(.active):hover {
+	background: var(--devlab-purple-soft);
 }
 
 .mim-logo {
 	background: #fff;
-	border-radius: 0.4rem;
-	padding: 0.35rem;
 	height: auto;
 	max-width: 100%;
 }
 
-// Unread indicator — amber left border across all list views
+.devlab-workspace {
+	width: 100%;
+	max-width: 100rem;
+	margin-inline: auto;
+	padding: 2rem clamp(1rem, 2.5vw, 2.25rem) 3rem;
+}
+
+.devlab-page-heading {
+	margin-bottom: 1.5rem;
+}
+
+.devlab-page-heading h1 {
+	margin: 0 0 0.3rem;
+	font-size: clamp(1.6rem, 2.3vw, 2rem);
+	font-weight: 600;
+}
+
+.devlab-page-heading p,
+.devlab-project-heading p {
+	margin: 0;
+	color: var(--devlab-muted);
+	font-size: 0.9rem;
+}
+
+.devlab-project-sidebar .card-body,
+.devlab-project-overview .card-body,
+.devlab-inbox .card-body {
+	padding: 1.25rem;
+}
+
+.devlab-project-count {
+	padding: 0.15rem 0.5rem;
+	border-radius: 999px;
+	background: var(--devlab-purple-soft);
+	color: var(--devlab-purple);
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+
+.devlab-project-list {
+	gap: 0.25rem;
+}
+
+#app .devlab-project-list .list-group-item {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	border: 0;
+	border-radius: 0.45rem;
+	padding: 0.7rem;
+	font-size: 0.9rem;
+}
+
+#app .devlab-project-list .list-group-item.active {
+	background: var(--devlab-purple-soft);
+	color: var(--devlab-purple);
+	font-weight: 600;
+}
+
+.devlab-project-heading {
+	display: flex;
+	align-items: end;
+	justify-content: space-between;
+	gap: 1.25rem;
+}
+
+.devlab-project-heading h2 {
+	margin: 0 0 0.3rem;
+	font-size: 1.25rem;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.devlab-environment-picker {
+	width: min(15rem, 100%);
+	flex-shrink: 0;
+}
+
+.devlab-environment-picker label,
+.devlab-project-sidebar label {
+	font-size: 0.8rem;
+	font-weight: 600;
+}
+
+.devlab-project-access {
+	margin-top: 1rem;
+	padding-top: 0.9rem;
+	border-top: 1px solid var(--devlab-border);
+}
+
+.devlab-project-access summary,
+.devlab-environment-settings > summary {
+	width: fit-content;
+	color: var(--devlab-purple);
+	font-size: 0.875rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.devlab-empty-project .card-body,
+.devlab-record-empty {
+	display: grid;
+	justify-items: center;
+	align-content: center;
+	min-height: 15rem;
+	padding: 2rem;
+	text-align: center;
+}
+
+.devlab-empty-project .bi,
+.devlab-record-empty .bi {
+	margin-bottom: 0.6rem;
+	color: var(--devlab-purple);
+	font-size: 1.75rem;
+}
+
+.devlab-empty-project h2 {
+	margin-bottom: 0.35rem;
+	font-size: 1rem;
+	font-weight: 600;
+}
+
+.devlab-empty-project p,
+.devlab-record-empty p {
+	max-width: 26rem;
+	margin: 0;
+	color: var(--devlab-muted);
+	font-size: 0.875rem;
+}
+
+.devlab-live-state::before {
+	content: "";
+	display: inline-block;
+	width: 0.45rem;
+	height: 0.45rem;
+	margin-inline-end: 0.3rem;
+	border-radius: 50%;
+	background: #757575;
+	vertical-align: 0.1em;
+}
+
+.devlab-live-state.connected::before {
+	background: #0e8e9a;
+}
+
+.devlab-channel-tabs {
+	padding: 0.25rem;
+	width: fit-content;
+	max-width: 100%;
+	background: var(--devlab-canvas);
+	border-radius: 0.55rem;
+}
+
+.devlab-channel-tabs .nav-link {
+	padding: 0.45rem 0.8rem;
+	color: var(--devlab-muted);
+	font-size: 0.875rem;
+	font-weight: 500;
+}
+
+.devlab-channel-tabs .nav-link.active {
+	background: var(--devlab-surface);
+	color: var(--devlab-purple);
+	box-shadow: 0 1px 3px rgba(26, 26, 26, 0.14);
+}
+
+.devlab-capture-list .list-group-item {
+	padding: 0.8rem;
+	font-size: 0.875rem;
+}
+
+.devlab-capture-list .list-group-item.active {
+	background: var(--devlab-purple-soft);
+	border-color: var(--devlab-purple);
+	color: var(--devlab-ink);
+}
+
+.devlab-record-detail {
+	padding: 1rem;
+	border: 1px solid var(--devlab-border);
+	border-radius: 0.55rem;
+}
+
+.devlab-record-empty {
+	min-height: 13rem;
+	border: 1px dashed var(--devlab-border);
+	border-radius: 0.55rem;
+}
+
+// Unread indicator across all list views
 .list-group-item.message:not(.active):not(.read) {
-	border-left: 3px solid var(--mp-accent);
-	padding-left: calc(var(--bs-list-group-item-padding-x) - 3px);
+	background: var(--devlab-purple-soft);
 }
 
 // Read items — unified de-emphasis
@@ -461,11 +898,6 @@ pre[class*="language-"] {
 	> div {
 		opacity: 0.55;
 	}
-}
-
-// Navbar — subtle depth shadow
-.navbar {
-	box-shadow: 0 1px 5px rgba(0, 0, 0, 0.28);
 }
 
 // Brand name — tighter tracking, medium weight
@@ -509,12 +941,96 @@ pre[class*="language-"] {
 	}
 }
 
-// List item hover transition
-.list-group-item-action {
-	transition: background-color 0.1s ease;
+@include color-mode(dark) {
+	--devlab-ink: #f3f3f3;
+	--devlab-muted: #c4c0ca;
+	--devlab-border: #4b4354;
+	--devlab-canvas: #17131c;
+	--devlab-surface: #241e2b;
+	--devlab-purple: #ede1f6;
+	--devlab-purple-soft: #383041;
 }
 
-@include color-mode(dark) {
-	--mp-accent: #5d7a96;
-	--mp-accent-subtle: rgba(93, 122, 150, 0.12);
+@media (max-width: 767px) {
+	.devlab-header-main {
+		min-height: 4.5rem;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+		padding-block: 0.5rem;
+	}
+
+	.devlab-brand {
+		gap: 0.75rem;
+	}
+
+	.devlab-logo img {
+		width: 140px;
+	}
+
+	.devlab-product {
+		font-size: 1rem;
+	}
+
+	.devlab-product span {
+		display: none;
+	}
+
+	.devlab-nav-row {
+		flex-wrap: wrap;
+		gap: 0;
+	}
+
+	.devlab-nav {
+		width: 100%;
+	}
+
+	.devlab-header-search {
+		width: 100%;
+		padding-bottom: 0.75rem;
+	}
+
+	.devlab-workspace {
+		padding-block: 1.25rem 2rem;
+	}
+
+	.devlab-project-heading {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.devlab-environment-picker {
+		width: 100%;
+	}
+
+	.devlab-channel-tabs {
+		width: 100%;
+	}
+}
+
+@media (max-width: 575px) {
+	.devlab-nav {
+		flex-wrap: wrap;
+		gap: 0;
+		overflow: visible;
+	}
+
+	.devlab-nav-link {
+		gap: 0.3rem;
+		padding: 0.7rem 0.45rem 0.6rem;
+		font-size: 0.8rem;
+	}
+
+	.devlab-nav-link > i {
+		display: none;
+	}
+
+	.devlab-nav-divider {
+		margin: 0.6rem 0.15rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#app .list-group-item-action {
+		transition: none;
+	}
 }

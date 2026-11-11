@@ -1,12 +1,14 @@
-# MessagePit
+# MIM DevLab
+
+MIM DevLab is the product name. Existing `messagepit` commands, `MP_` settings, and `X-MessagePit-*` headers remain available for compatibility.
 
 An email **and SMS** testing tool for developers. Send test emails and SMS messages from your application and inspect them in a clean web UI — nothing reaches real inboxes or real phones.
 
-MessagePit is a fork of [Mailpit](https://github.com/axllent/mailpit) extended with a Twilio-compatible SMS ingest endpoint, a SendGrid v3 Mail Send API stub, SMS/email delivery status callbacks, an SMS inbox UI, and a dedicated SMS ingest server.
+MIM DevLab is a fork of [Mailpit](https://github.com/axllent/mailpit) extended with a Twilio-compatible SMS ingest endpoint, a SendGrid v3 Mail Send API stub, SMS/email delivery status callbacks, an SMS inbox UI, and a dedicated SMS ingest server.
 
-The [platform roadmap](docs/sprints/platform-foundation.md) and [tool comparison](docs/sprints/feature-comparison.md) track the wider developer and QA workspace and its current evidence.
+The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-platform-plan.md), [application integration review](docs/sprints/external-app-integrations.md), and [tool comparison](docs/sprints/feature-comparison.md) track the wider developer and QA workspace and its current evidence.
 
-![MessagePit web UI with Email, SMS and Webhooks tabs and an inbox of captured test emails](server/ui-src/screenshot.png)
+![MIM DevLab web UI with Email, SMS and Webhooks tabs and an inbox of captured test emails](server/ui-src/screenshot.png)
 
 ## Features
 
@@ -58,7 +60,7 @@ Required form fields: `From`, `To`, `Body`. Authentication uses HTTP Basic Auth 
 
 ### SMS status callbacks
 
-When `MP_TWILIO_WEBHOOK_URL` is set (or a per-request `StatusCallback` form field is provided), MessagePit replays the message's full **status progression** to that URL — one signed `POST` per state change, exactly as Twilio does:
+When `MP_TWILIO_WEBHOOK_URL` is set (or a per-request `StatusCallback` form field is provided), MIM DevLab replays the message's full **status progression** to that URL — one signed `POST` per state change, exactly as Twilio does:
 
 ```
 queued → sent → delivered
@@ -85,7 +87,7 @@ Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to spac
 
 #### Magic numbers
 
-Twilio reserves the `+1500555xxxx` range for test numbers. MessagePit honours the real ones and adds its own in the same range for the delivery-failure branches, which real Twilio has no way to trigger on demand.
+Twilio reserves the `+1500555xxxx` range for test numbers. MIM DevLab honours the real ones and adds its own in the same range for the delivery-failure branches, which real Twilio has no way to trigger on demand.
 
 **API rejections** (real Twilio behaviour) — the send returns HTTP 400 with a Twilio error code, nothing is stored, and no callback fires:
 
@@ -100,7 +102,7 @@ Twilio reserves the `+1500555xxxx` range for test numbers. MessagePit honours th
 | `+15005550007` | `From` | 21606 | Not an SMS-capable number on this account |
 | `+15005550008` | `From` | 21611 | Sender queue full |
 
-**Delivery failures** (MessagePit extension) — the send succeeds; the failure surfaces through the callback progression:
+**Delivery failures** (MIM DevLab extension) — the send succeeds; the failure surfaces through the callback progression:
 
 | `To` number | Progression | `ErrorCode` |
 |---|---|---|
@@ -112,7 +114,7 @@ Twilio reserves the `+1500555xxxx` range for test numbers. MessagePit honours th
 
 ## Webhook Capture
 
-MessagePit runs a dedicated HTTP server (port 8300 by default) that accepts any incoming HTTP request on any path and method, stores it, and displays it in the **Webhooks** tab of the UI. This is useful for developing and testing outbound webhook delivery from your application without needing a public endpoint.
+MIM DevLab runs a dedicated HTTP server (port 8300 by default) that accepts any incoming HTTP request on any path and method, stores it, and displays it in the **Webhooks** tab of the UI. This is useful for developing and testing outbound webhook delivery from your application without needing a public endpoint.
 
 Point your webhook URL at the capture server:
 
@@ -136,7 +138,7 @@ The capture server is enabled by default. Pass `--webhook ""` to disable it. (Se
 
 ## Email Integration (SendGrid v3)
 
-MessagePit exposes a SendGrid v3 Mail Send stub on port 8100:
+MIM DevLab exposes a SendGrid v3 Mail Send stub on port 8100:
 
 ```
 POST /v3/mail/send
@@ -144,7 +146,7 @@ Authorization: Bearer <MP_SENDGRID_API_KEY>
 Content-Type: application/json
 ```
 
-Point your application's SendGrid SDK at the stub by setting the API base URL to `http://localhost:8100`. The endpoint accepts the supported SendGrid v3 JSON fields (`personalizations`, `from`, `subject`, `content`, `custom_args`) and stores each message in the MessagePit mailbox. In standalone mode, authentication is skipped when `MP_SENDGRID_API_KEY` is empty. Shared mode requires an environment-scoped developer credential.
+Point your application's SendGrid SDK at the stub by setting the API base URL to `http://localhost:8100`. The endpoint accepts the supported SendGrid v3 JSON fields (`personalizations`, `from`, `subject`, `content`, `custom_args`) and stores each message in the MIM DevLab mailbox. In standalone mode, authentication is skipped when `MP_SENDGRID_API_KEY` is empty. Shared mode requires an environment-scoped developer credential.
 
 Custom header names must be valid and unique, ignoring case; reserved SendGrid and generated MIME headers cannot be overridden. Content types must be valid MIME media types, and To, Cc, and Bcc addresses must be valid. Invalid input is rejected before any message is stored.
 
@@ -152,15 +154,15 @@ The SendGrid server defaults to `127.0.0.1:8100` (loopback only). Set `MP_SENDGR
 
 ### Email event webhooks
 
-When `MP_EMAIL_WEBHOOK_URL` is set, MessagePit replays the **full SendGrid event lifecycle** for every captured email — one `POST` per event, in order:
+When `MP_EMAIL_WEBHOOK_URL` is set, MIM DevLab replays the **full SendGrid event lifecycle** for every captured email — one `POST` per event, in order:
 
 ```
 processed → delivered
 ```
 
-Real SendGrid fires its event webhook for everything it accepts, over both the v3 API and its SMTP relay, so MessagePit does the same. No `custom_args` are required.
+Real SendGrid fires its event webhook for everything it accepts, over both the v3 API and its SMTP relay, so MIM DevLab does the same. No `custom_args` are required.
 
-Each request body is a JSON array holding a single event (SendGrid batches events that land in the same window; MessagePit sends them individually so the ordering stays visible in development):
+Each request body is a JSON array holding a single event (SendGrid batches events that land in the same window; MIM DevLab sends them individually so the ordering stays visible in development):
 
 ```json
 [
@@ -242,15 +244,15 @@ The public key must be derived from the same private key — running the generat
 printf '%s' "$MP_EMAIL_WEBHOOK_SIGNING_KEY" | base64 -d | openssl ec -inform DER -noout -check
 ```
 
-If `MP_EMAIL_WEBHOOK_SIGNING_KEY` is empty and `MP_EMAIL_WEBHOOK_URL` is set, MessagePit auto-generates a key pair at startup and logs the public key — useful for one-off testing but not stable across restarts.
+If `MP_EMAIL_WEBHOOK_SIGNING_KEY` is empty and `MP_EMAIL_WEBHOOK_URL` is set, MIM DevLab auto-generates a key pair at startup and logs the public key — useful for one-off testing but not stable across restarts.
 
 #### SMTP vs. SendGrid v3
 
-Events fire for **both** paths, mirroring SendGrid's own SMTP relay. Messages sent over SMTP simply have no `custom_args` to flatten onto the events unless you set them yourself: MessagePit reads SendGrid's `X-SMTPAPI` header (`{"category":[...],"unique_args":{...}}`), which the v3 handler also uses internally to carry that metadata through storage. Scenario selection by recipient address works over SMTP too, or set `X-MessagePit-Scenario` directly.
+Events fire for **both** paths, mirroring SendGrid's own SMTP relay. Messages sent over SMTP simply have no `custom_args` to flatten onto the events unless you set them yourself: MIM DevLab reads SendGrid's `X-SMTPAPI` header (`{"category":[...],"unique_args":{...}}`), which the v3 handler also uses internally to carry that metadata through storage. Scenario selection by recipient address works over SMTP too, or set `X-MessagePit-Scenario` directly.
 
 ## Building
 
-Requires Go 1.21+ and Node 22+.
+Requires Go 1.25+ and Node 22+.
 
 ```bash
 make run     # build UI + binary and run with dev defaults
@@ -275,7 +277,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Delay between callbacks in the `queued`/`sent`/`delivered` progression |
 | `--webhook` | `MP_WEBHOOK_BIND_ADDR` | `[::]:8300` | HTTP webhook capture bind address (`--webhook ""` to disable) |
 | `--listen` | `MP_UI_BIND_ADDR` | `0.0.0.0:8025` | HTTP UI/API bind address |
-| `--db` | `MP_DATABASE` | *(in-memory)* | SQLite database file path |
+| `--database` | `MP_DATABASE` | *(in-memory)* | SQLite database file path |
 | `--email-webhook-url` | `MP_EMAIL_WEBHOOK_URL` | | URL to POST email delivery event webhooks to |
 | `--email-webhook-signing-key` | `MP_EMAIL_WEBHOOK_SIGNING_KEY` | | Base64-encoded SEC1 DER ECDSA P-256 private key (auto-generated when empty) |
 | `--email-webhook-event-delay` | `MP_EMAIL_WEBHOOK_EVENT_DELAY` | `0s` | Delay between events in the email delivery lifecycle |
@@ -301,9 +303,9 @@ Open `http://127.0.0.1:8025` and sign in as `admin`. The administrator can creat
 
 `MP_LOCAL_ADMIN_USERNAME` changes the initial administrator username. The bootstrap password is used only when the local account table is empty; changing it later does not replace an existing password. The application stores bcrypt password hashes rather than passwords. Sign-in attempts are rate-limited, and browser sessions expire after eight hours or on sign-out or restart. Service credentials belong to an environment rather than the person who issued them, so revoke any credentials that should stop working when an account is disabled.
 
-The default local public origin is `http://127.0.0.1:8025`. Set `MP_LOCAL_PUBLIC_URL` to the exact public origin when using a different host or port. Remote origins require HTTPS; when TLS terminates at a proxy, connect the proxy to a loopback-bound MessagePit listener. Local authentication cannot be combined with the existing UI, Send API, SMTP, or POP3 password-file options. The normal standalone mode remains available when shared authentication is not enabled.
+The default local public origin is `http://127.0.0.1:8025`. Set `MP_LOCAL_PUBLIC_URL` to the exact public origin when using a different host or port. Remote origins require HTTPS; when TLS terminates at a proxy, connect the proxy to a loopback-bound MIM DevLab listener. Local authentication cannot be combined with the existing UI, Send API, SMTP, or POP3 password-file options. The normal standalone mode remains available when shared authentication is not enabled.
 
-For offline administrator recovery, stop MessagePit, set `MP_LOCAL_ADMIN_PASSWORD` to a new password, and run `messagepit reset-local-admin /path/to/messagepit.db`. If the initial administrator had a custom username, add `--username <name>`; if the database uses a tenant prefix, add `--tenant-id <id>`. The command updates the existing account and invalidates its old sessions. Unset the password environment variable afterward.
+For offline administrator recovery, stop MIM DevLab, set `MP_LOCAL_ADMIN_PASSWORD` to a new password, and run `messagepit reset-local-admin /path/to/messagepit.db`. If the initial administrator had a custom username, add `--username <name>`; if the database uses a tenant prefix, add `--tenant-id <id>`. The command updates the existing account and invalidates its old sessions. Unset the password environment variable afterward.
 
 ### Shared access
 
@@ -319,7 +321,7 @@ SMTP authentication requires TLS unless `--smtp-auth-allow-insecure` is explicit
 
 In shared mode, SMTP and webhook capture reject bodies over 10 MiB; SendGrid uses the existing 10 MiB limit and SMS requests are limited to 1 MiB.
 
-Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding, relay, or delivery callbacks. The project inbox receives environment-scoped live change notifications and refreshes its list; while inspecting a record or viewing a later page, it offers a refresh button instead. Notifications contain no message content, and access is rechecked throughout the connection. Live notifications are local to one MessagePit process; reconnecting refreshes the list. Environment administrators can optionally set an age limit from one hour to 365 days; a background task removes older email, SMS, and webhook records in bounded batches. Cleanup is disabled by default. With shared authentication enabled, the existing instance-wide mailbox limits apply to the legacy environment only. Scoped delivery callbacks are not yet implemented.
+Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding, relay, or delivery callbacks. The project inbox receives environment-scoped live change notifications and refreshes its list; while inspecting a record or viewing a later page, it offers a refresh button instead. Notifications contain no message content, and access is rechecked throughout the connection. Live notifications are local to one MIM DevLab process; reconnecting refreshes the list. Environment administrators can optionally set an age limit from one hour to 365 days; a background task removes older email, SMS, and webhook records in bounded batches. Cleanup is disabled by default. With shared authentication enabled, the existing instance-wide mailbox limits apply to the legacy environment only. Scoped delivery callbacks are not yet implemented.
 
 System administrators can view recent sign-ins, sign-outs, and authenticated management actions in the project workspace or through `GET /api/v1/audit`. Audit entries omit request bodies and token secrets. Recording is best effort and occurs separately from the action; failed sign-ins and individual capture requests are not currently recorded, and the log is not tamper-evident.
 
@@ -349,7 +351,7 @@ An administrator can approve OpenAI-compatible providers and models in a JSON fi
 }
 ```
 
-Keep the file administrator-controlled. If `api_key_env` is present, supply that `MP_AI_KEY_` environment variable through your secret-management mechanism; its value is never returned to users. Omit `api_key_env` when a provider needs no key. Remote `api` endpoints require HTTPS with certificate verification. A `local` endpoint must use `localhost` or a loopback IP address; it must therefore be reachable in the MessagePit process's network namespace, including when running in a container. Redirects are refused. The supplied MIM vLLM service can be configured as an `api` provider using its `/v1` URL and an approved model ID from `/v1/models`.
+Keep the file administrator-controlled. If `api_key_env` is present, supply that `MP_AI_KEY_` environment variable through your secret-management mechanism; its value is never returned to users. Omit `api_key_env` when a provider needs no key. Remote `api` endpoints require HTTPS with certificate verification. A `local` endpoint must use `localhost` or a loopback IP address; it must therefore be reachable in the MIM DevLab process's network namespace, including when running in a container. Redirects are refused. The supplied MIM vLLM service can be configured as an `api` provider using its `/v1` URL and an approved model ID from `/v1/models`.
 
 The optional `disable_thinking: true` model setting sends a vLLM-specific chat-template option; enable it only for a compatible model that needs it. Invalid, ambiguous or unreadable provider configuration stops startup. The existing `MP_AI_BASE_URL`, `MP_AI_MODEL` and optional `MP_AI_API_KEY` settings still configure a single model, but cannot be combined with a provider file.
 
@@ -446,9 +448,27 @@ The assertion helper validates the URL and waits for a matching message. Avoid p
 
 `GET /api/v1/environments/{env}/{messages|sms}/{id}/simulation` returns the expected test delivery sequence, including error codes for Twilio magic-number failure scenarios. This is a simulation, and it does not send callbacks.
 
-The included GitLab pipeline builds and tests MessagePit without publishing it. Automated exchange of GitLab-issued identities for MessagePit credentials is not yet implemented; a project administrator must provision the short-lived credential for a job.
+The included GitLab pipeline builds and tests MIM DevLab without publishing it. Automated exchange of GitLab-issued identities for MIM DevLab credentials is not yet implemented; a project administrator must provision the short-lived credential for a job.
 
-The project workspace uses the Ministry of Industry and Mineral Resources logo from its [public website](https://www.mim.gov.sa/ar) and colors informed by that site. Organization-specific brand guidelines and accessibility review remain to be confirmed.
+The workspace uses the Ministry of Industry and Mineral Resources logo and colors informed by its [published brand identity](https://www.mim.gov.sa/en/media-center/brand-identity). The website's IBM Plex fonts are used as a practical fallback for the guide's licensed typefaces; formal brand approval and a full accessibility review remain open.
+
+### Installable app and OTP notifications
+
+MIM DevLab can be installed from a supported browser as a progressive web app. It requires HTTPS, except for browser-supported loopback development origins. The service worker is network-only: it shows a generic offline page and does not cache signed-in pages, captured messages, API responses, or OTPs. On iPhone and iPad, add the app to the Home Screen before enabling Web Push.
+
+Background OTP alerts are optional and require local shared authentication. An administrator supplies a matching URL-safe base64 VAPID key pair as `MP_WEBPUSH_PUBLIC_KEY` and `MP_WEBPUSH_PRIVATE_KEY`, plus an operator email address or HTTPS contact URL as `MP_WEBPUSH_SUBJECT`. Keep the private key in the deployment's secret store. Incomplete or invalid configuration fails startup. The server sends encrypted, 30-second-lived Web Push payloads only to supported Apple, Google and Mozilla push-service hosts; it blocks redirects and private network addresses.
+
+Generate a new key pair into a protected file without printing the keys. The command refuses to overwrite an existing file:
+
+```sh
+messagepit generate-webpush-keys /secure/path/devlab-vapid.json
+```
+
+Import the file's `public_key` and `private_key` values into the deployment's secret manager and provide them as the corresponding environment variables. Set `MP_WEBPUSH_SUBJECT` to the responsible operator's email address or HTTPS contact URL. Protect any temporary key file and do not commit it to a repository.
+
+In a project environment, open **OTP notifications** and explicitly enable alerts for the current device. A uniquely labeled code from a newly captured email or SMS can appear in a system notification, including on the lock screen. Enabling another environment replaces the previous one for that local session. Disabling alerts stops them on the device and server; operating-system notification permissions are managed separately in device settings.
+
+Delivery is best effort: subscriptions and their bounded event queues are held in memory; new sends stop at sign-out or session expiry, and subscriptions are lost on a server restart. An alert already accepted by a push service can remain queued for up to 30 seconds. Re-enable after signing in again. Notifications are not a guaranteed audit trail; an event can be missed during an outage or backlog. A previously delivered notification may remain visible until dismissed. Real mobile browser, push-service connectivity and operating-system delivery require separate device testing.
 
 ### SQLite backup and restore
 
@@ -458,7 +478,7 @@ Use a persistent `MP_DATABASE` path for data that must survive restarts. SQLite'
 sqlite3 /path/to/messagepit.db ".backup '/secure/backups/messagepit.db'"
 ```
 
-Store the backup with restricted access: it contains captured messages, access grants, and credential hashes. To restore, stop MessagePit, place the backup at a new database path, and start MessagePit with `MP_DATABASE` pointing to that file. Browser sessions are not restored and users must sign in again.
+Store the backup with restricted access: it contains captured messages, access grants, and credential hashes. To restore, stop MIM DevLab, place the backup at a new database path, and start MIM DevLab with `MP_DATABASE` pointing to that file. Browser sessions are not restored and users must sign in again.
 
 SMS endpoints:
 
@@ -518,7 +538,7 @@ services:
 
 ## Rails Integration
 
-MessagePit is designed to be a drop-in local replacement for Twilio and SendGrid, using the same official gems your production app uses.
+MIM DevLab supports selected Twilio and SendGrid test workflows with their official gems. Exact provider parity has not been established; verify the endpoints and behavior your application uses.
 
 ### Gems
 
@@ -536,7 +556,7 @@ TWILIO_ACCOUNT_SID=test
 TWILIO_AUTH_TOKEN=test           # must match MP_TWILIO_AUTH_TOKEN
 TWILIO_ACCOUNT_NUMBER=+15550000000
 TWILIO_API_URL=http://localhost:8200
-# Callback URL must use host.docker.internal so MessagePit (in Docker)
+# Callback URL must use host.docker.internal so MIM DevLab (in Docker)
 # can reach your Rails app running on the host.
 TWILIO_STATUS_CALLBACK_URL=http://host.docker.internal:3000/webhooks/v1/sms
 
@@ -560,7 +580,7 @@ config.action_mailer.sendgrid_actionmailer_settings = {
 
 ### SMS sender
 
-Route `twilio-ruby` to MessagePit by rewriting the API base URL. When `TWILIO_API_URL` is not set or equals `https://api.twilio.com` the real Twilio API is used.
+Route `twilio-ruby` to MIM DevLab by rewriting the API base URL. When `TWILIO_API_URL` is not set or equals `https://api.twilio.com` the real Twilio API is used.
 
 ```ruby
 require "twilio-ruby"
@@ -587,7 +607,7 @@ class SmsSender
     Twilio::REST::Client.new(sid, token, nil, nil, ProxyHttpClient.new(base_url))
   end
 
-  # Rewrites the Twilio API host so the gem can target MessagePit.
+  # Rewrites the Twilio API host so the gem can target MIM DevLab.
   class ProxyHttpClient < Twilio::HTTP::Client
     def initialize(base_url)
       super()
@@ -607,7 +627,7 @@ end
 
 ### Email delivery tracking
 
-Set `custom_args: { notification_id: record.id.to_s }` in your `mail()` call. MessagePit flattens every custom arg onto each event in the lifecycle so your app can update the delivery status on the corresponding record. Add `mp_scenario` to drive a bounce, deferral, or open/click instead of a plain delivery.
+Set `custom_args: { notification_id: record.id.to_s }` in your `mail()` call. MIM DevLab flattens every custom arg onto each event in the lifecycle so your app can update the delivery status on the corresponding record. Add `mp_scenario` to drive a bounce, deferral, or open/click instead of a plain delivery.
 
 ```ruby
 mail(

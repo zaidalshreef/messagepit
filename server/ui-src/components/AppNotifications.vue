@@ -23,13 +23,19 @@ function browserNotify(title, message) {
 		return;
 	}
 
-	if (Notification.permission === "granted") {
+	if (mailbox.notificationsEnabled && Notification.permission === "granted") {
 		const options = {
 			body: message,
 			icon: resolve("/notification.png"),
 		};
 
-		(() => new Notification(title, options))();
+		if ("serviceWorker" in navigator && window.isSecureContext) {
+			navigator.serviceWorker.ready
+				.then((registration) => registration.showNotification(title, options))
+				.catch(() => {});
+		} else {
+			new Notification(title, options);
+		}
 	}
 }
 
@@ -227,7 +233,7 @@ onMounted(() => {
 
 	mailbox.notificationsSupported =
 		window.isSecureContext && "Notification" in window && Notification.permission !== "denied";
-	mailbox.notificationsEnabled = mailbox.notificationsSupported && Notification.permission === "granted";
+	mailbox.notificationsEnabled = false;
 
 	errorNotificationCron();
 });

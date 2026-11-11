@@ -62,7 +62,11 @@ func saveRecord(ctx context.Context, environmentID, kind, id, correlationID stri
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	scopedevents.Notify(environmentID)
+	if kind == "sms" {
+		scopedevents.NotifyCapture(environmentID, kind, id)
+	} else {
+		scopedevents.Notify(environmentID)
+	}
 	return nil
 }
 

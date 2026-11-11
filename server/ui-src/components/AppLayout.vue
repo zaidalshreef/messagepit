@@ -1,6 +1,7 @@
 <script setup>
 import About from "./AppAbout.vue";
 import AjaxLoader from "./AjaxLoader.vue";
+import DevLabBrand from "./DevLabBrand.vue";
 import { mailbox } from "../stores/mailbox";
 import { smsStore } from "../stores/sms";
 import { webhooksStore } from "../stores/webhooks";
@@ -11,7 +12,7 @@ const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== 
 defineProps({
 	activeTab: { type: String, default: "" },
 	offcanvasId: { type: String, required: true },
-	offcanvasTitle: { type: String, default: "MessagePit" },
+	offcanvasTitle: { type: String, default: "MIM DevLab" },
 	brandTo: { type: String, default: "/" },
 	showSidebar: { type: Boolean, default: true },
 	loading: { type: Number, default: 0 },
@@ -25,87 +26,77 @@ function formatNumber(nr) {
 </script>
 
 <template>
-	<div class="navbar navbar-expand-xl row flex-shrink-0 bg-primary text-white d-print-none" data-bs-theme="dark">
-		<div class="col-xl-2 col-auto pe-0 order-1">
-			<RouterLink :to="brandTo" class="navbar-brand text-white me-0" @click="$emit('brand-click')">
-				<i class="bi bi-funnel-fill"></i>
-				<span class="ms-2 d-none d-sm-inline">MessagePit</span>
-			</RouterLink>
-		</div>
-		<div class="col-12 col-xl-7 d-flex flex-wrap align-items-center gap-2 order-3 order-xl-2">
-			<div v-if="activeTab" class="nav nav-pills">
-				<RouterLink
-					v-if="mailboxAccess"
-					to="/"
-					class="nav-link text-white px-3"
-					:class="activeTab === 'email' ? 'active bg-white bg-opacity-25' : 'opacity-75'"
-				>
-					<i class="bi bi-envelope-fill me-1"></i>
-					Email
-					<span v-if="mailbox.unread" class="badge rounded-pill ms-1 bg-white text-dark">
-						{{ formatNumber(mailbox.unread) }}
-					</span>
-				</RouterLink>
-				<RouterLink
-					v-if="mailboxAccess"
-					to="/sms"
-					class="nav-link text-white px-3"
-					:class="activeTab === 'sms' ? 'active bg-white bg-opacity-25' : 'opacity-75'"
-				>
-					<i class="bi bi-chat-fill me-1"></i>
-					SMS
-					<span v-if="smsStore.unread" class="badge rounded-pill ms-1 bg-white text-dark">
-						{{ formatNumber(smsStore.unread) }}
-					</span>
-				</RouterLink>
-				<RouterLink
-					v-if="mailboxAccess"
-					to="/webhooks"
-					class="nav-link text-white px-3"
-					:class="activeTab === 'webhooks' ? 'active bg-white bg-opacity-25' : 'opacity-75'"
-				>
-					<i class="bi bi-arrow-left-right me-1"></i>
-					Webhooks
-					<span v-if="webhooksStore.unread" class="badge rounded-pill ms-1 bg-white text-dark">
-						{{ formatNumber(webhooksStore.unread) }}
-					</span>
-				</RouterLink>
-				<RouterLink
-					v-if="sharedAuthEnabled"
-					to="/projects"
-					class="nav-link text-white px-3"
-					:class="activeTab === 'projects' ? 'active bg-white bg-opacity-25' : 'opacity-75'"
-				>
-					<i class="bi bi-grid-fill me-1"></i>
-					Projects
-				</RouterLink>
-				<RouterLink
-					v-if="sharedAuthEnabled"
-					to="/groups"
-					class="nav-link text-white px-3"
-					:class="activeTab === 'groups' ? 'active bg-white bg-opacity-25' : 'opacity-75'"
-				>
-					<i class="bi bi-people-fill me-1"></i>
-					Groups
-				</RouterLink>
-			</div>
-			<slot name="search" />
-		</div>
-		<div class="col col-xl-3 d-flex align-items-center justify-content-end order-2 order-xl-3">
-			<div v-if="showSidebar" class="me-auto d-md-none">
+	<header class="devlab-header flex-shrink-0 d-print-none">
+		<a class="devlab-skip-link" href="#devlab-content">Skip to content</a>
+		<div class="devlab-header-main">
+			<DevLabBrand :to="mailboxAccess ? brandTo : '/projects'" @click="$emit('brand-click')" />
+			<div class="devlab-header-actions">
 				<button
-					class="btn btn-outline-light me-2"
+					v-if="showSidebar"
+					class="btn devlab-sidebar-toggle d-md-none"
 					type="button"
 					data-bs-toggle="offcanvas"
 					:data-bs-target="'#' + offcanvasId"
 					:aria-controls="offcanvasId"
+					aria-label="Open mailbox menu"
 				>
-					<i class="bi bi-list"></i>
+					<i class="bi bi-list" aria-hidden="true"></i>
 				</button>
+				<About navbar />
 			</div>
-			<About navbar />
 		</div>
-	</div>
+		<div class="devlab-nav-row">
+			<nav v-if="activeTab" class="devlab-nav" aria-label="Main navigation">
+				<RouterLink
+					v-if="sharedAuthEnabled"
+					to="/projects"
+					class="devlab-nav-link"
+					:class="{ active: activeTab === 'projects' }"
+				>
+					<i class="bi bi-grid" aria-hidden="true"></i><span>Projects</span>
+				</RouterLink>
+				<RouterLink
+					v-if="sharedAuthEnabled"
+					to="/groups"
+					class="devlab-nav-link"
+					:class="{ active: activeTab === 'groups' }"
+				>
+					<i class="bi bi-people" aria-hidden="true"></i><span>Groups</span>
+				</RouterLink>
+				<span v-if="sharedAuthEnabled && mailboxAccess" class="devlab-nav-divider" aria-hidden="true"></span>
+				<RouterLink
+					v-if="mailboxAccess"
+					to="/"
+					class="devlab-nav-link"
+					:class="{ active: activeTab === 'email' }"
+				>
+					<i class="bi bi-envelope" aria-hidden="true"></i><span>Email</span>
+					<span v-if="mailbox.unread" class="devlab-count">{{ formatNumber(mailbox.unread) }}</span>
+				</RouterLink>
+				<RouterLink
+					v-if="mailboxAccess"
+					to="/sms"
+					class="devlab-nav-link"
+					:class="{ active: activeTab === 'sms' }"
+				>
+					<i class="bi bi-chat-left-text" aria-hidden="true"></i><span>SMS</span>
+					<span v-if="smsStore.unread" class="devlab-count">{{ formatNumber(smsStore.unread) }}</span>
+				</RouterLink>
+				<RouterLink
+					v-if="mailboxAccess"
+					to="/webhooks"
+					class="devlab-nav-link"
+					:class="{ active: activeTab === 'webhooks' }"
+				>
+					<i class="bi bi-arrow-left-right" aria-hidden="true"></i><span>Webhooks</span>
+					<span v-if="webhooksStore.unread" class="devlab-count">{{
+						formatNumber(webhooksStore.unread)
+					}}</span>
+				</RouterLink>
+			</nav>
+			<div v-if="$slots.search" class="devlab-header-search"><slot name="search" /></div>
+		</div>
+	</header>
 
 	<div
 		v-if="showSidebar"
@@ -134,7 +125,7 @@ function formatNumber(nr) {
 		</div>
 	</div>
 
-	<div class="row flex-fill" style="min-height: 0">
+	<div id="devlab-content" class="row flex-fill" style="min-height: 0" tabindex="-1">
 		<div v-if="showSidebar" class="d-none d-md-flex h-100 col-xl-2 col-md-3 flex-column">
 			<div class="flex-grow-1 overflow-y-auto me-n3 pe-3">
 				<slot name="sidebar" />

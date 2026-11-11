@@ -4,12 +4,27 @@ import Settings from "./AppSettings.vue";
 import { computed } from "vue";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
+import { setOTPNotificationPreference } from "../pwa";
 
 const { loading, get, resolve, getFileSize, secondsToRelative, modal } = useCommon();
 const sharedAuthEnabled = document.getElementById("app")?.dataset.sharedAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
 
 async function signOut() {
+	try {
+		if ("serviceWorker" in navigator) {
+			const worker = await navigator.serviceWorker.getRegistration();
+			if (worker?.active) {
+				await setOTPNotificationPreference(worker, false).catch(() => {});
+				const subscription = await worker.pushManager?.getSubscription();
+				if (subscription) await subscription.unsubscribe();
+				for (const notification of await worker.getNotifications({ tag: "mim-devlab-otp" }))
+					notification.close();
+			}
+		}
+	} catch {
+		// Signing out still revokes the server-side session if device cleanup fails.
+	}
 	try {
 		const response = await fetch(resolve("/auth/logout"), { method: "POST", credentials: "same-origin" });
 		if (!response.ok) throw new Error("Unable to sign out");
@@ -65,7 +80,8 @@ function requestNotifications() {
 		<button
 			v-if="mailboxAccess"
 			class="btn btn-sm text-white opacity-75 px-2"
-			title="About MessagePit"
+			title="About MIM DevLab"
+			aria-label="About MIM DevLab"
 			@click="loadInfo()"
 		>
 			<i class="bi bi-info-circle-fill"></i>
@@ -76,6 +92,8 @@ function requestNotifications() {
 			target="_blank"
 			class="btn btn-sm text-white opacity-75 px-2 no-icon"
 			title="API documentation"
+			aria-label="API documentation"
+			rel="noopener noreferrer"
 		>
 			<i class="bi bi-book"></i>
 		</RouterLink>
@@ -85,15 +103,26 @@ function requestNotifications() {
 			data-bs-toggle="modal"
 			data-bs-target="#EnableNotificationsModal"
 			title="Enable browser notifications"
+			aria-label="Enable browser notifications"
 		>
 			<i class="bi bi-bell"></i>
+		</button>
+		<button
+			v-if="mailboxAccess && mailbox.notificationsEnabled"
+			class="btn btn-sm text-white opacity-75 px-2"
+			title="Disable mailbox notifications"
+			aria-label="Disable mailbox notifications"
+			@click="mailbox.notificationsEnabled = false"
+		>
+			<i class="bi bi-bell-slash"></i>
 		</button>
 		<button
 			v-if="mailboxAccess"
 			class="btn btn-sm text-white opacity-75 px-2"
 			data-bs-toggle="modal"
 			data-bs-target="#SettingsModal"
-			title="MessagePit UI settings"
+			title="MIM DevLab UI settings"
+			aria-label="MIM DevLab UI settings"
 		>
 			<i class="bi bi-gear-fill"></i>
 		</button>
@@ -112,7 +141,7 @@ function requestNotifications() {
 				<div v-if="mailbox.appInfo.RuntimeStats" class="modal-content">
 					<div class="modal-header">
 						<h5 id="AppInfoModalLabel" class="modal-title">
-							MessagePit
+							MIM DevLab
 							<code>({{ mailbox.appInfo.Version }})</code>
 							<span v-if="isEdgeBuild" class="badge bg-info text-dark ms-2">edge build</span>
 						</h5>
@@ -134,7 +163,7 @@ function requestNotifications() {
 											mailbox.appInfo.LatestVersion
 										"
 									>
-										A new version of MessagePit ({{ mailbox.appInfo.LatestVersion }}) is available.
+										A newer upstream version ({{ mailbox.appInfo.LatestVersion }}) is available.
 									</a>
 								</div>
 							</div>
@@ -222,10 +251,10 @@ function requestNotifications() {
 						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 					</div>
 					<div class="modal-body">
-						<p class="h4">Get browser notifications when MessagePit receives new messages?</p>
+						<p class="h4">Get browser notifications when MIM DevLab receives new messages?</p>
 						<p>
 							Note that your browser will ask you for confirmation when you click
-							<code>enable notifications</code>, and that you must have MessagePit open in a browser tab
+							<code>enable notifications</code>, and that you must have MIM DevLab open in a browser tab
 							to be able to receive the notifications.
 						</p>
 					</div>

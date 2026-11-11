@@ -152,7 +152,7 @@ func storeMessage(ctx context.Context, environmentID string, body *[]byte, usern
 		return "", err
 	}
 	if environmentID != "" {
-		scopedevents.Notify(environmentID)
+		scopedevents.NotifyCapture(environmentID, "email", id)
 		// Legacy tags, broadcasts, callbacks, and event webhooks are global.
 		// Do not run them for scoped messages until those features are scoped.
 		return id, nil

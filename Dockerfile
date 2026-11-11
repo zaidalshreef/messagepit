@@ -21,7 +21,7 @@ RUN npm run package && \
 
 FROM alpine:latest
 
-LABEL org.opencontainers.image.title="MessagePit" \
+LABEL org.opencontainers.image.title="MIM DevLab" \
   org.opencontainers.image.description="An email and SMS testing tool with API for developers" \
   org.opencontainers.image.source="https://github.com/coreydaley/messagepit" \
   org.opencontainers.image.licenses="MIT"

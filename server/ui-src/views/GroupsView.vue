@@ -122,15 +122,18 @@ onMounted(async () => {
 		:show-sidebar="false"
 		:loading="busy ? 1 : 0"
 	>
-		<div class="container py-4 overflow-y-auto">
-			<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+		<main class="container-fluid devlab-workspace overflow-y-auto">
+			<div class="devlab-page-heading">
 				<div>
-					<h1 class="h3 mb-1">Groups</h1>
-					<p class="text-muted mb-0">Project access is granted separately.</p>
+					<h1>Groups</h1>
+					<p>Manage group membership. Project access is granted separately.</p>
 				</div>
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
-			<LocalAccounts v-if="currentUser?.issuer === 'messagepit:local'" :admin="currentUser.admin" />
+			<details v-if="currentUser?.issuer === 'messagepit:local'" class="devlab-environment-settings mb-4">
+				<summary>Local account settings</summary>
+				<LocalAccounts :admin="currentUser.admin" />
+			</details>
 			<form v-if="currentUser?.admin" class="d-flex gap-2 mb-4" @submit.prevent="createGroup">
 				<label class="visually-hidden" for="group-name">Group name</label>
 				<input
@@ -145,15 +148,16 @@ onMounted(async () => {
 			<div class="row g-4">
 				<div class="col-md-4">
 					<p v-if="!groups.length" class="text-muted">No groups available.</p>
-					<div v-else class="list-group">
+					<div v-else class="list-group devlab-project-list">
 						<button
 							v-for="group in groups"
 							:key="group.id"
 							class="list-group-item list-group-item-action"
 							:class="{ active: selected?.id === group.id }"
+							:aria-pressed="selected?.id === group.id"
 							@click="selectGroup(group)"
 						>
-							{{ group.name }}
+							<i class="bi bi-people" aria-hidden="true"></i><span>{{ group.name }}</span>
 						</button>
 					</div>
 				</div>
@@ -209,9 +213,15 @@ onMounted(async () => {
 							</ul>
 						</div>
 					</div>
-					<p v-else class="text-muted">Select a group to see its members.</p>
+					<div v-else class="card devlab-empty-project">
+						<div class="card-body">
+							<i class="bi bi-people" aria-hidden="true"></i>
+							<h2>Select a group</h2>
+							<p>Choose a group to view its members and access.</p>
+						</div>
+					</div>
 				</div>
 			</div>
-		</div>
+		</main>
 	</AppLayout>
 </template>

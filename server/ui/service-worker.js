@@ -1,0 +1,111 @@
+// Network-only: never persist authenticated pages, API responses, or captured data.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+function notificationPreference(value) {
+	return new Promise((resolve, reject) => {
+		const open = indexedDB.open(`mim-devlab-notifications:${self.registration.scope}`, 1);
+		open.onupgradeneeded = () => open.result.createObjectStore("preferences");
+		open.onerror = () => reject(open.error);
+		open.onsuccess = () => {
+			const db = open.result;
+			const transaction = db.transaction("preferences", value === undefined ? "readonly" : "readwrite");
+			const store = transaction.objectStore("preferences");
+			const request = value === undefined ? store.get("otp") : store.put(value, "otp");
+			let result = null;
+			request.onsuccess = () => {
+				result = request.result;
+			};
+			transaction.oncomplete = () => {
+				db.close();
+				resolve(result);
+			};
+			transaction.onerror = () => {
+				db.close();
+				reject(transaction.error);
+			};
+		};
+	});
+}
+
+self.addEventListener("message", (event) => {
+	if (
+		event.data?.type !== "otp-notifications" ||
+		typeof event.data.enabled !== "boolean" ||
+		(event.data.enabled && (typeof event.data.environment !== "string" || !event.data.environment)) ||
+		(event.data.enabled &&
+			(typeof event.data.activation !== "string" || !/^[0-9a-f]{32}$/.test(event.data.activation))) ||
+		!event.ports[0]
+	)
+		return;
+	event.waitUntil(
+		notificationPreference({
+			enabled: event.data.enabled,
+			environment: event.data.enabled ? event.data.environment : "",
+			activation: event.data.enabled ? event.data.activation : "",
+		})
+			.then(() => event.ports[0].postMessage({ ok: true }))
+			.catch(() => event.ports[0].postMessage({ ok: false })),
+	);
+});
+
+self.addEventListener("push", (event) => {
+	event.waitUntil(
+		(async () => {
+			const preference = await notificationPreference().catch(() => null);
+			if (!preference?.enabled) return;
+			let payload;
+			try {
+				payload = event.data?.json();
+			} catch {
+				return;
+			}
+			if (
+				payload?.environment !== preference.environment ||
+				payload?.activation !== preference.activation ||
+				typeof payload?.code !== "string" ||
+				!/^[0-9]{4,10}$/.test(payload.code)
+			)
+				return;
+			await self.registration.showNotification("MIM DevLab verification code", {
+				body: `Code: ${payload.code}`,
+				icon: new URL("pwa-icon-192.png", self.registration.scope).href,
+				tag: "mim-devlab-otp",
+			});
+		})(),
+	);
+});
+
+self.addEventListener("notificationclick", (event) => {
+	event.notification.close();
+	event.waitUntil(
+		(async () => {
+			const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+			const existing = clients.find((client) => client.url.startsWith(self.registration.scope));
+			if (existing) return existing.focus();
+			return self.clients.openWindow(new URL("projects", self.registration.scope).href);
+		})(),
+	);
+});
+
+self.addEventListener("fetch", (event) => {
+	const request = event.request;
+	if (request.method !== "GET" || request.mode !== "navigate" || !request.url.startsWith(self.registration.scope))
+		return;
+	event.respondWith(
+		fetch(request).catch(
+			() =>
+				new Response(
+					'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · MIM DevLab</title><style>body{font:16px system-ui,sans-serif;background:#f6f6f7;color:#1a1a1a;margin:0;padding:3rem 1.25rem}main{max-width:36rem;margin:auto}h1{color:#413258}p{line-height:1.5}</style><main><h1>You are offline</h1><p>Reconnect to open MIM DevLab. Captured data is not stored for offline access.</p></main></html>',
+					{
+						status: 503,
+						headers: {
+							"Content-Type": "text/html; charset=utf-8",
+							"Cache-Control": "no-store",
+							"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'",
+						},
+					},
+				),
+		),
+	);
+});

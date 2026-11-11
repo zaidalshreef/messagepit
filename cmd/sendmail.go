@@ -10,7 +10,7 @@ import (
 // sendmailCmd represents the sendmail command
 var sendmailCmd = &cobra.Command{
 	Use:   "sendmail [flags] [recipients]",
-	Short: "A sendmail command replacement for MessagePit",
+	Short: "A sendmail command replacement for MIM DevLab",
 	Run: func(_ *cobra.Command, _ []string) {
 		sendmail.Run()
 	},

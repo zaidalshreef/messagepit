@@ -20,8 +20,8 @@ var (
 // readyzCmd represents the healthcheck command
 var readyzCmd = &cobra.Command{
 	Use:   "readyz",
-	Short: "Run a healthcheck to test if MessagePit is running",
-	Long: `This command connects to the /readyz endpoint of a running MessagePit server
+	Short: "Run a healthcheck to test if MIM DevLab is running",
+	Long: `This command connects to the /readyz endpoint of a running MIM DevLab server
 and exits with a status of 0 if the connection is successful, else with a 
 status 1 if unhealthy.
 

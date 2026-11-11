@@ -86,3 +86,38 @@ func TestConcurrentNotifyAndCancel(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestCaptureEventsAreScopedAndUnsubscribed(t *testing.T) {
+	var broker Broker
+	a, cancelA, err := broker.subscribeCaptures("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, cancelB, err := broker.subscribeCaptures("b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancelB()
+	broker.notifyCapture("a", Capture{Kind: "sms", ID: "synthetic-record"})
+	select {
+	case event := <-a:
+		if event.Kind != "sms" || event.ID != "synthetic-record" {
+			t.Fatalf("unexpected capture event: %+v", event)
+		}
+	default:
+		t.Fatal("missing scoped capture event")
+	}
+	select {
+	case <-b:
+		t.Fatal("capture event crossed environments")
+	default:
+	}
+	cancelA()
+	cancelA()
+	broker.notifyCapture("a", Capture{Kind: "email", ID: "other"})
+	select {
+	case <-a:
+		t.Fatal("cancelled subscriber received a capture")
+	default:
+	}
+}

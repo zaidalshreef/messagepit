@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted, inject, nextTick } from "
 import { useRoute, useRouter } from "vue-router";
 import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
+import DevLabBrand from "../components/DevLabBrand.vue";
 import { useCommon } from "../composables/useCommon";
 import { smsStore } from "../stores/sms";
 import dayjs from "dayjs";
@@ -169,16 +170,9 @@ onUnmounted(() => {
 
 <template>
 	<!-- tick drives relative time updates -->
-	<div
-		class="navbar navbar-expand-lg row flex-shrink-0 bg-primary text-white d-print-none"
-		data-bs-theme="dark"
-		:data-tick="tick"
-	>
-		<div class="d-none d-xl-block col-xl-3 col-auto pe-0">
-			<RouterLink to="/sms" class="navbar-brand text-white me-0">
-				<i class="bi bi-funnel-fill"></i>
-				<span class="ms-2 d-none d-sm-inline">MessagePit</span>
-			</RouterLink>
+	<div class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none" :data-tick="tick">
+		<div class="col-12 col-xl-3 devlab-detail-brand pe-0">
+			<DevLabBrand to="/sms" />
 		</div>
 		<div v-if="!errorMessage" class="col col-xl-5">
 			<RouterLink to="/sms" class="btn btn-outline-light me-3 d-xl-none" title="Return to SMS">

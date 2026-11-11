@@ -45,8 +45,12 @@ func TestLocalSignInUsesProtectedSessions(t *testing.T) {
 		return w
 	}
 	page := request(http.MethodGet, "/auth/login", nil, "", nil)
-	if page.Code != http.StatusOK || page.Header().Get("Referrer-Policy") != "same-origin" || !strings.Contains(page.Body.String(), `name="username"`) || strings.Contains(page.Body.String(), "SSO") {
+	if page.Code != http.StatusOK || page.Header().Get("Referrer-Policy") != "same-origin" || !strings.Contains(page.Body.String(), `name="username"`) || !strings.Contains(page.Body.String(), "MIM DevLab") || !strings.Contains(page.Body.String(), `src="/mim-logo.png"`) || strings.Contains(page.Body.String(), "SSO") {
 		t.Fatal("local sign-in page was not displayed")
+	}
+	signedOut := request(http.MethodGet, "/auth/signed-out", nil, "", nil)
+	if signedOut.Code != http.StatusOK || !strings.Contains(signedOut.Body.String(), "MIM DevLab") || !strings.Contains(signedOut.Body.String(), `href="/auth/login"`) {
+		t.Fatal("branded signed-out page was not displayed")
 	}
 	form := url.Values{"username": {"alice"}, "password": {"valid-password"}, "return_to": {"/projects"}}
 	if w := request(http.MethodPost, "/auth/login", form, "https://attacker.example", nil); w.Code != http.StatusForbidden {
@@ -70,6 +74,40 @@ func TestLocalSignInUsesProtectedSessions(t *testing.T) {
 	active.Store(false)
 	if w := request(http.MethodGet, "/api/v1/me", nil, "", cookies[0]); w.Code != http.StatusUnauthorized {
 		t.Fatal("disabled account retained a session")
+	}
+}
+
+func TestPublicBrandAssetDoesNotExposeOtherPaths(t *testing.T) {
+	manager, err := NewLocal("http://127.0.0.1:8025", "/sandbox/", func(context.Context, string, string) (Principal, error) {
+		return Principal{}, errors.New("invalid")
+	}, func(context.Context, Principal) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := manager.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/sandbox/mim-logo.png" && r.URL.Path != "/sandbox/favicon.svg" {
+			t.Errorf("unexpected public path: %s", r.URL.Path)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodGet, "/sandbox/mim-logo.png", http.StatusNoContent},
+		{http.MethodHead, "/sandbox/mim-logo.png", http.StatusNoContent},
+		{http.MethodGet, "/sandbox/favicon.svg", http.StatusNoContent},
+		{http.MethodPost, "/sandbox/mim-logo.png", http.StatusUnauthorized},
+		{http.MethodPost, "/sandbox/favicon.svg", http.StatusUnauthorized},
+		{http.MethodGet, "/sandbox/mim-logo.png/other", http.StatusUnauthorized},
+		{http.MethodGet, "/sandbox/dist/app.js", http.StatusUnauthorized},
+	} {
+		r := httptest.NewRequest(tc.method, "http://127.0.0.1:8025"+tc.path, nil)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s %s returned %d, want %d", tc.method, tc.path, w.Code, tc.want)
+		}
 	}
 }
 

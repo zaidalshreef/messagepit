@@ -1,7 +1,9 @@
 package server
 
 import (
+	"crypto/sha256"
 	"embed"
+	"fmt"
 	"net/http"
 	"path"
 	"strings"
@@ -12,6 +14,19 @@ import (
 var (
 	//go:embed ui
 	distFS embed.FS
+
+	// Unhashed entrypoints must change URL when their embedded contents change.
+	uiAssetRevision = func() string {
+		hash := sha256.New()
+		for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css"} {
+			data, err := distFS.ReadFile(name)
+			if err != nil {
+				return "missing"
+			}
+			_, _ = hash.Write(data)
+		}
+		return fmt.Sprintf("%x", hash.Sum(nil)[:8])
+	}()
 )
 
 // EmbedController is a simple controller to return a file from the embedded filesystem.

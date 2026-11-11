@@ -10,8 +10,8 @@
   ],
   "swagger": "2.0",
   "info": {
-    "description": "OpenAPI 2.0 documentation for [MessagePit](https://github.com/coreydaley/messagepit).",
-    "title": "MessagePit API",
+    "description": "OpenAPI 2.0 documentation for [MIM DevLab](https://github.com/coreydaley/messagepit).",
+    "title": "MIM DevLab API",
     "contact": {
       "name": "GitHub",
       "url": "https://github.com/coreydaley/messagepit"
@@ -917,7 +917,7 @@
                   "example": "Mailpit message via the HTTP API"
                 },
                 "Tags": {
-                  "description": "MessagePit tags",
+                  "description": "MIM DevLab tags",
                   "type": "array",
                   "items": {
                     "type": "string"
@@ -1674,7 +1674,7 @@
           "format": "uint64"
         },
         "LatestVersion": {
-          "description": "Latest MessagePit version",
+          "description": "Latest MIM DevLab version",
           "type": "string"
         },
         "Messages": {
@@ -1717,7 +1717,7 @@
               "format": "uint64"
             },
             "Uptime": {
-              "description": "MessagePit server uptime in seconds",
+              "description": "MIM DevLab server uptime in seconds",
               "type": "integer",
               "format": "uint64"
             }
@@ -1737,7 +1737,7 @@
           "format": "uint64"
         },
         "Version": {
-          "description": "Current MessagePit version",
+          "description": "Current MIM DevLab version",
           "type": "string"
         }
       },
@@ -2775,7 +2775,7 @@
             "type": "boolean"
           },
           "Label": {
-            "description": "Optional label to identify this MessagePit instance",
+            "description": "Optional label to identify this MIM DevLab instance",
             "type": "string"
           },
           "MessageRelay": {

@@ -25,8 +25,8 @@ import (
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
 	Use:   "messagepit",
-	Short: "MessagePit is an email and SMS testing tool for developers",
-	Long: `MessagePit is an email and SMS testing tool for developers.
+	Short: "MIM DevLab is an email and SMS testing tool for developers",
+	Long: `MIM DevLab is an email and SMS testing tool for developers.
 
 It acts as an SMTP server, and provides a web interface to view all captured emails.
 
@@ -118,7 +118,7 @@ func init() {
 	rootCmd.Flags().BoolVar(&config.DisableVersionCheck, "disable-version-check", config.DisableVersionCheck, "Disable version update checking")
 	rootCmd.Flags().BoolVar(&config.DisableAutoVACUUM, "disable-auto-vacuum", config.DisableAutoVACUUM, "Disable auto-VACUUM for the database")
 	rootCmd.Flags().IntVar(&config.Compression, "compression", config.Compression, "Compression level to store raw messages (0-3)")
-	rootCmd.Flags().StringVar(&config.Label, "label", config.Label, "Optional label identify this MessagePit instance")
+	rootCmd.Flags().StringVar(&config.Label, "label", config.Label, "Optional label identify this MIM DevLab instance")
 	rootCmd.Flags().StringVar(&config.TenantID, "tenant-id", config.TenantID, "Database tenant ID to isolate data")
 	rootCmd.Flags().IntVarP(&config.MaxMessages, "max", "m", config.MaxMessages, "Max number of messages to store")
 	rootCmd.Flags().StringVar(&config.MaxAge, "max-age", config.MaxAge, "Max age of messages in either (h)ours or (d)ays (eg: 3d)")
@@ -319,6 +319,9 @@ func initConfigFromEnv() {
 	config.AI.Model = os.Getenv("MP_AI_MODEL")
 	config.AI.APIKey = os.Getenv("MP_AI_API_KEY")
 	config.AIProvidersFile = os.Getenv("MP_AI_PROVIDERS_FILE")
+	config.WebPush.PublicKey = os.Getenv("MP_WEBPUSH_PUBLIC_KEY")
+	config.WebPush.PrivateKey = os.Getenv("MP_WEBPUSH_PRIVATE_KEY")
+	config.WebPush.Subject = os.Getenv("MP_WEBPUSH_SUBJECT")
 	config.UITLSCert = os.Getenv("MP_UI_TLS_CERT")
 	config.UITLSKey = os.Getenv("MP_UI_TLS_KEY")
 	if len(os.Getenv("MP_API_CORS")) > 0 {

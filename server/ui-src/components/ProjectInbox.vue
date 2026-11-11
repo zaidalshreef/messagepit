@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
+import OTPNotifications from "./OTPNotifications.vue";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
@@ -391,20 +392,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<section class="card shadow-sm mt-4" aria-labelledby="inbox-title">
+	<section class="card devlab-inbox mt-3" aria-labelledby="inbox-title">
 		<div class="card-body">
 			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 				<div>
 					<h2 id="inbox-title" class="h5 mb-1">Captured data</h2>
 					<p class="small text-muted mb-0">
-						Environment: {{ environment.name }} · {{ live ? "Live" : "Connecting" }}
+						{{ environment.name }} <span aria-hidden="true">·</span>
+						<span class="devlab-live-state" :class="{ connected: live }">{{
+							live ? "Live updates on" : "Connecting"
+						}}</span>
 					</p>
 				</div>
 				<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="load">
 					{{ newActivity ? "New activity · Refresh" : "Refresh" }}
 				</button>
 			</div>
-			<div class="nav nav-pills gap-1 mb-3" aria-label="Message type">
+			<OTPNotifications :environment="environment" />
+			<div class="nav nav-pills devlab-channel-tabs gap-1 mb-3" aria-label="Message type">
 				<button
 					v-for="tab in [
 						{ id: 'all', label: 'All' },
@@ -438,7 +443,7 @@ onBeforeUnmount(() => {
 				<code>has:attachment</code>.
 			</p>
 			<p v-if="kind === 'runs'" class="small text-muted">
-				Find all channels using the same <code>X-MessagePit-Correlation-ID</code>.
+				Find related captures across channels using their shared correlation ID.
 			</p>
 			<div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
 			<div class="row g-3">
@@ -452,12 +457,14 @@ onBeforeUnmount(() => {
 									: "No matching records."
 						}}
 					</p>
-					<div v-else class="list-group">
+					<div v-else class="list-group devlab-capture-list">
 						<button
 							v-for="item in items"
 							:key="`${item._kind || kind}:${item.ID}`"
 							class="list-group-item list-group-item-action text-start"
-							:class="{ active: detail?.ID === item.ID }"
+							:class="{ active: detail?.ID === item.ID && detailKind === (item._kind || kind) }"
+							:aria-pressed="detail?.ID === item.ID && detailKind === (item._kind || kind)"
+							aria-controls="project-capture-detail"
 							@click="show(item)"
 						>
 							<strong class="d-block text-break">{{
@@ -516,8 +523,11 @@ onBeforeUnmount(() => {
 						</template>
 					</div>
 				</div>
-				<div class="col-lg-7">
-					<div v-if="detail" class="border rounded p-3 h-100 overflow-auto">
+				<div id="project-capture-detail" class="col-lg-7" role="region" aria-label="Selected record details">
+					<p class="visually-hidden" role="status">
+						{{ detail ? "Record selected. Details are available after the list." : "" }}
+					</p>
+					<div v-if="detail" class="devlab-record-detail h-100 overflow-auto">
 						<template v-if="detailKind === 'messages'">
 							<h3 class="h6 text-break">{{ detail.Subject || "(No subject)" }}</h3>
 							<p class="small text-muted text-break">From: {{ detail.From?.Address || "Unknown" }}</p>
@@ -659,7 +669,10 @@ onBeforeUnmount(() => {
 							Delete record
 						</button>
 					</div>
-					<p v-else class="text-muted">Select a record to inspect it.</p>
+					<div v-else class="devlab-record-empty">
+						<i class="bi bi-inbox" aria-hidden="true"></i>
+						<p>Select a record to inspect its content and test details.</p>
+					</div>
 				</div>
 			</div>
 		</div>

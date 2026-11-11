@@ -99,6 +99,7 @@ func Listen() {
 	go pop3.Run()
 
 	r := apiRoutes()
+	registerPWARoutes(r)
 
 	// kubernetes probes
 	r.HandleFunc(config.Webroot+"livez", handlers.HealthzHandler)
@@ -112,6 +113,7 @@ func Listen() {
 	r.PathPrefix(config.Webroot + "api/").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot + "favicon.ico").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot + "favicon.svg").Handler(middleWareFunc(embedController))
+	r.Path(config.Webroot+"mim-logo.png").Handler(middleWareFunc(embedController)).Methods("GET", "HEAD")
 	r.Path(config.Webroot + "messagepit.svg").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot + "notification.png").Handler(middleWareFunc(embedController))
 
@@ -317,6 +319,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/otp", middleWareFunc(apiv1.EnvironmentCorrelationCode)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/search", middleWareFunc(apiv1.EnvironmentSearch)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/events", middleWareFunc(apiv1.EnvironmentEvents)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/otp-notifications", middleWareFunc(apiv1.EnvironmentOTPPush)).Methods("GET", "POST", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}/summary", middleWareFunc(auditMutation("environment.ai_summary", apiv1.EnvironmentSummary))).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/audit", middleWareFunc(apiv1.AuditEvents)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/raw", middleWareFunc(apiv1.EnvironmentMessageRaw)).Methods("GET")
@@ -550,19 +553,22 @@ func index(w http.ResponseWriter, r *http.Request) {
 	<meta name="viewport" content="width=device-width,initial-scale=1.0">
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex, nofollow, noarchive">
+	<meta name="theme-color" content="#413258">
 	<link rel="icon" href="{{ .Webroot }}favicon.svg">
-	<title>MessagePit</title>
-	<link rel=stylesheet href="{{ .Webroot }}dist/app.css?{{ .Version }}">
+	<link rel="manifest" href="{{ .Webroot }}manifest.webmanifest">
+	<link rel="apple-touch-icon" href="{{ .Webroot }}pwa-icon-192.png">
+	<title>MIM DevLab</title>
+	<link rel=stylesheet href="{{ .Webroot }}dist/app.css?{{ .AssetRevision }}">
 </head>
 
 <body class="h-100">
 	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-mailbox-access="{{ .MailboxAccess }}">
 		<noscript class="alert alert-warning position-absolute top-50 start-50 translate-middle">
-			You need a browser with JavaScript enabled to use MessagePit
+			You need a browser with JavaScript enabled to use MIM DevLab
 		</noscript>
 	</div>
 
-	<script src="{{ .Webroot }}dist/app.js?{{ .Version }}" nonce="{{ .Nonce }}"></script>
+	<script src="{{ .Webroot }}dist/app.js?{{ .AssetRevision }}" nonce="{{ .Nonce }}"></script>
 </body>
 
 </html>`
@@ -575,12 +581,14 @@ func index(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		Webroot           string
 		Version           string
+		AssetRevision     string
 		Nonce             string
 		SharedAuthEnabled bool
 		MailboxAccess     bool
 	}{
 		Webroot:           config.Webroot,
 		Version:           config.Version,
+		AssetRevision:     uiAssetRevision,
 		Nonce:             r.Header.Get("mp-nonce"),
 		SharedAuthEnabled: sessionManager != nil,
 		MailboxAccess:     sessionManager == nil,

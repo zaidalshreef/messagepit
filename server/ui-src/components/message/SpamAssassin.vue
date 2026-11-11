@@ -215,7 +215,7 @@ onMounted(() => {
 							>
 								<div class="accordion-body">
 									<p>
-										MessagePit integrates with SpamAssassin to provide you with some insight into
+										MIM DevLab integrates with SpamAssassin to provide you with some insight into
 										the "spamminess" of your messages. It sends your complete message (including any
 										attachments) to a running SpamAssassin server and then displays the results
 										returned by SpamAssassin.
@@ -274,7 +274,7 @@ onMounted(() => {
 							>
 								<div class="accordion-body">
 									<p>
-										MessagePit does not manipulate the results nor determine the "spamminess" of
+										MIM DevLab does not manipulate the results nor determine the "spamminess" of
 										your message. The result is what SpamAssassin returns, and it entirely dependent
 										on how SpamAssassin is set up and optionally trained.
 									</p>

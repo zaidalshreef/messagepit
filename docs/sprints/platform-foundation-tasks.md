@@ -26,7 +26,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 
 **Checkpoint C1a:** account lifecycle and the reviewed permission matrix are documented; unknown operations default to denied.
 
-- [ ] **M1.4 — Audit project and environment APIs.** Depends: M1.3. Accept: guessed IDs and ungranted users cannot list or mutate another project/environment. Verify: two-user, two-project integration tests for all management routes. Areas: `server/apiv1/groups.go`, `projects.go`, `environments.go`.
+- [x] **M1.4 — Audit project and environment APIs.** Depends: M1.3. Accept: guessed IDs and ungranted users cannot list or mutate another project/environment. Verify: [real-SQLite management tests](management-authorization-verification.md) on `003151e` cover multiple local users, two projects and viewer/developer service credentials; capture and content paths remain separate tasks. Areas: `server/apiv1/groups.go`, `projects.go`, `environments.go`.
 - [ ] **M1.5 — Audit scoped capture and records.** Depends: M1.3. Accept: SMTP, SendGrid, SMS and webhook writes and reads enforce environment and role scope. Verify: positive, wrong-project, wrong-role and invalid-token protocol tests. Areas: `internal/smtpd/`, provider handlers.
 - [ ] **M1.6 — Audit search, attachments and exports.** Depends: M1.3. Accept: every returned record and attachment belongs to the authorized environment; legacy instance paths remain appropriately restricted. Verify: cross-project search/download/export tests. Areas: `server/apiv1/`, `internal/storage/`.
 

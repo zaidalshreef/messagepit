@@ -164,8 +164,11 @@ func downloadAttachment(w http.ResponseWriter, r *http.Request, forceDownload bo
 	disposition := "inline"
 	if forceDownload {
 		disposition = "attachment"
-		w.Header().Set("X-Content-Type-Options", "nosniff")
 	}
+	// Legacy attachments can be viewed inline. Isolate active documents and block
+	// remote resources while keeping ordinary images and inline styles usable.
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Add("Content-Type", a.ContentType)
 	w.Header().Set("Content-Disposition", disposition+"; filename=\""+url.PathEscape(fileName)+"\"")
 	_, _ = w.Write(a.Content)

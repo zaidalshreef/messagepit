@@ -70,4 +70,7 @@ func TestScopedActiveAttachmentIsDownloadedWithoutContentSniffing(t *testing.T) 
 	if legacy.Code != http.StatusOK || err != nil || legacyDisposition != "inline" {
 		t.Fatal("legacy standalone attachment behavior changed")
 	}
+	if legacy.Header().Get("Content-Security-Policy") != "sandbox; default-src 'none'; style-src 'unsafe-inline'" || legacy.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatal("legacy inline attachment lacks a restrictive content policy")
+	}
 }

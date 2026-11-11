@@ -4,6 +4,8 @@ An email **and SMS** testing tool for developers. Send test emails and SMS messa
 
 MessagePit is a fork of [Mailpit](https://github.com/axllent/mailpit) extended with a Twilio-compatible SMS ingest endpoint, a SendGrid v3 Mail Send API stub, SMS/email delivery status callbacks, an SMS inbox UI, and a dedicated SMS ingest server.
 
+The [platform roadmap](docs/sprints/platform-foundation.md) and [tool comparison](docs/sprints/feature-comparison.md) track the wider developer and QA workspace and its current evidence.
+
 ![MessagePit web UI with Email, SMS and Webhooks tabs and an inbox of captured test emails](server/ui-src/screenshot.png)
 
 ## Features

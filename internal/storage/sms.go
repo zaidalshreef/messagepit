@@ -3,10 +3,12 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/scopedevents"
 	"github.com/leporo/sqlf"
 	"github.com/lithammer/shortuuid/v4"
 )
@@ -87,11 +89,7 @@ func storeSMS(ctx context.Context, environmentID, correlationID, from, to, body,
 	created := time.Now()
 
 	err := saveRecord(ctx, environmentID, "sms", id, correlationID, func(execer recordExecer) error {
-		_, err := execer.ExecContext(ctx, fmt.Sprintf( // #nosec
-			`INSERT INTO %s (ID, FromNumber, ToNumber, Body, AccountSID, Read, Created) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-			tenant("sms_mailbox"),
-		), id, from, to, body, accountSID, created.UnixMilli())
-		return err
+		return insertSMS(ctx, execer, id, from, to, body, accountSID, created.UnixMilli())
 	})
 	if err != nil {
 		return "", err
@@ -244,4 +242,50 @@ func GetSMSMailboxStats() (SMSMailboxStats, error) {
 	}
 
 	return stats, nil
+}
+
+// StoreSMSBatchInEnvironment atomically captures one message per destination.
+// Capture notifications are emitted only after the entire batch commits.
+func StoreSMSBatchInEnvironment(ctx context.Context, environmentID, from string, recipients []string, body, correlationID string) ([]string, error) {
+	if environmentID == "" {
+		return nil, ErrEnvironmentNotFound
+	}
+	if len(recipients) == 0 {
+		return nil, errors.New("at least one recipient is required")
+	}
+	if !ValidCorrelationID(correlationID) {
+		return nil, ErrInvalidCorrelationID
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	ids := make([]string, 0, len(recipients))
+	created := time.Now().UnixMilli()
+	for _, recipient := range recipients {
+		id := shortuuid.New()
+		if err := insertSMS(ctx, tx, id, from, recipient, body, "", created); err != nil {
+			return nil, err
+		}
+		if err := addOwnership(ctx, tx, "sms", id, environmentID, correlationID); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		scopedevents.NotifyCapture(environmentID, "sms", id)
+	}
+	return ids, nil
+}
+
+func insertSMS(ctx context.Context, execer recordExecer, id, from, to, body, accountSID string, created int64) error {
+	_, err := execer.ExecContext(ctx, fmt.Sprintf( // #nosec
+		`INSERT INTO %s (ID, FromNumber, ToNumber, Body, AccountSID, Read, Created) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+		tenant("sms_mailbox"),
+	), id, from, to, body, accountSID, created)
+	return err
 }

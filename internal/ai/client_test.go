@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConfigurationRequiresSafeCompleteEndpoint(t *testing.T) {
@@ -18,6 +19,9 @@ func TestConfigurationRequiresSafeCompleteEndpoint(t *testing.T) {
 		{BaseURL: "https://user:password@ai.example/v1", Model: "model"},
 		{BaseURL: "https://ai.example/v1?key=secret", Model: "model"},
 		{BaseURL: "https://ai.example/v1", Model: "model", APIKey: "bad\nheader"},
+		{BaseURL: "https://:443/v1", Model: "model"},
+		{BaseURL: "https://ai.example/v1", Model: "bad\x00model"},
+		{BaseURL: "https://ai.example/v1", Model: "model", APIKey: "bad\x00header"},
 	} {
 		if err := cfg.Validate(); err == nil {
 			t.Errorf("unsafe AI configuration accepted: %+v", cfg)
@@ -61,6 +65,47 @@ func TestSummarizeDoesNotFollowRedirects(t *testing.T) {
 	_, err := Summarize(context.Background(), Config{BaseURL: server.URL + "/v1", Model: "test-model", APIKey: "test-key"}, "SMS", "hello")
 	if !errors.Is(err, ErrUnavailable) || redirected {
 		t.Fatalf("redirect was followed: %v, %v", redirected, err)
+	}
+}
+
+func TestSummarizeRejectsProviderErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"server error", http.StatusInternalServerError, `{"error":"unavailable"}`},
+		{"invalid JSON", http.StatusOK, `not json`},
+		{"no choices", http.StatusOK, `{"choices":[]}`},
+		{"oversized response", http.StatusOK, strings.Repeat("x", (1<<20)+1)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+			_, err := Summarize(context.Background(), Config{BaseURL: server.URL + "/v1", Model: "test-model"}, "email", "synthetic content")
+			if !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("provider error was accepted: %v", err)
+			}
+		})
+	}
+}
+
+func TestSummarizeRespectsRequestDeadline(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+		<-release
+	}))
+	defer server.Close()
+	defer close(release)
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := Summarize(ctx, Config{BaseURL: server.URL + "/v1", Model: "test-model"}, "email", "synthetic content")
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("timed-out provider was accepted: %v", err)
 	}
 }
 

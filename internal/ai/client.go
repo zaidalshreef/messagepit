@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 var ErrUnavailable = errors.New("AI service unavailable")
@@ -40,14 +42,14 @@ func (c Config) Validate() error {
 	if !c.Enabled() {
 		return nil
 	}
-	if strings.TrimSpace(c.BaseURL) != c.BaseURL || strings.TrimSpace(c.Model) != c.Model || c.BaseURL == "" || c.Model == "" || len(c.Model) > 200 || strings.ContainsAny(c.Model, "\r\n") {
+	if strings.TrimSpace(c.BaseURL) != c.BaseURL || c.BaseURL == "" || !validConfigText(c.Model, 200) {
 		return errors.New("AI requires a valid base URL and model")
 	}
-	if len(c.APIKey) > 4096 || strings.ContainsAny(c.APIKey, "\r\n") {
+	if len(c.APIKey) > 4096 || !utf8.ValidString(c.APIKey) || strings.ContainsFunc(c.APIKey, unicode.IsControl) {
 		return errors.New("invalid AI API key")
 	}
 	u, err := url.Parse(c.BaseURL)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("AI base URL must be an absolute URL without credentials, query, or fragment")
 	}
 	ip := net.ParseIP(u.Hostname())

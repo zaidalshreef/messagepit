@@ -137,6 +137,7 @@ func init() {
 	rootCmd.Flags().StringVar(&config.LocalAdminUsername, "local-admin-username", config.LocalAdminUsername, "Initial local administrator username")
 	rootCmd.Flags().StringVar(&config.AI.BaseURL, "ai-base-url", config.AI.BaseURL, "OpenAI-compatible API base URL")
 	rootCmd.Flags().StringVar(&config.AI.Model, "ai-model", config.AI.Model, "Model for optional message summaries")
+	rootCmd.Flags().StringVar(&config.AIProvidersFile, "ai-providers-file", config.AIProvidersFile, "Administrator-managed AI provider catalog")
 	rootCmd.Flags().StringVar(&config.UITLSCert, "ui-tls-cert", config.UITLSCert, "TLS certificate for web UI (HTTPS) - requires ui-tls-key")
 	rootCmd.Flags().StringVar(&config.UITLSKey, "ui-tls-key", config.UITLSKey, "TLS key for web UI (HTTPS) - requires ui-tls-cert")
 	rootCmd.Flags().StringVar(&server.AccessControlAllowOrigin, "api-cors", server.AccessControlAllowOrigin, "Set CORS origin(s) for the API, comma-separated (eg: example.com,foo.com)")
@@ -317,6 +318,7 @@ func initConfigFromEnv() {
 	config.AI.BaseURL = os.Getenv("MP_AI_BASE_URL")
 	config.AI.Model = os.Getenv("MP_AI_MODEL")
 	config.AI.APIKey = os.Getenv("MP_AI_API_KEY")
+	config.AIProvidersFile = os.Getenv("MP_AI_PROVIDERS_FILE")
 	config.UITLSCert = os.Getenv("MP_UI_TLS_CERT")
 	config.UITLSKey = os.Getenv("MP_UI_TLS_KEY")
 	if len(os.Getenv("MP_API_CORS")) > 0 {

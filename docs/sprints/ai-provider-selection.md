@@ -1,6 +1,6 @@
 # Approved AI provider selection
 
-Status: in progress. This slice implements the user's decision that administrators approve providers and models and users choose one for each request. The first configuration interface is an operator-managed file; an in-product administrator interface remains future work.
+Status: implemented and verified locally on this branch. This slice implements the user's decision that administrators approve providers and models and users choose one for each request. The first configuration interface is an operator-managed file; an in-product administrator interface remains future work.
 
 ## Contract
 
@@ -17,5 +17,7 @@ Status: in progress. This slice implements the user's decision that administrato
 1. **Catalog and client:** validate bounded administrator configuration, resolve secrets server-side and preserve the legacy single-model path. Test duplicate IDs, unsafe URLs, missing keys, model selection and incomplete responses.
 2. **API and UI:** list safe choices after authorization, validate selection before sending data, and show the destination and content disclosure. Test two providers, unauthorized users, guessed IDs, malformed input and secret exclusion.
 3. **Integration:** run the focused and full local checks, exercise the browser selection flow, and invoke the approved MIM endpoint with synthetic content. Record the model ID, outcome and limits without storing credentials or captured data.
+
+On 2026-11-11, the initial model-selection API test failed and passed after implementation. Catalog/config, scoped access, malformed inputs, provider errors, deadline, response truncation and secret-exclusion tests passed. A Chrome smoke selected and changed providers, verified the disclosure and displayed a synthetic local summary with no console warnings or errors. A synthetic request to the approved MIM model ID `model` completed; a separate non-root, read-only Docker test captured email and summarized it with an approved loopback model. These checks do not prove the whole platform or a GitLab deployment is ready.
 
 Future work includes administrator UI, provider health and lifecycle controls, rate and cost limits, additional provider protocols, and per-project provider policy. These require the same authorization and data-handling boundary.

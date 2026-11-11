@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 
@@ -18,6 +18,10 @@ const detail = ref(null);
 const code = ref("");
 const codeError = ref("");
 const aiEnabled = ref(false);
+const aiProviders = ref([]);
+const selectedProvider = ref("");
+const selectedModel = ref("");
+const aiProvider = computed(() => aiProviders.value.find((provider) => provider.id === selectedProvider.value));
 const summary = ref("");
 const summaryError = ref("");
 const inspection = ref(null);
@@ -36,6 +40,7 @@ let socket = null;
 let reconnectTimer = null;
 let liveGeneration = 0;
 let pendingRefresh = false;
+let aiRequestVersion = 0;
 
 function path(suffix = "", category = kind.value) {
 	return resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/${category}${suffix}`);
@@ -252,19 +257,32 @@ async function inspect(operation) {
 }
 
 async function summarize() {
-	if (!detail.value || busy.value) return;
+	if (!detail.value || busy.value || !selectedProvider.value || !selectedModel.value) return;
 	const version = requestVersion;
 	busy.value = true;
 	summary.value = "";
 	summaryError.value = "";
 	try {
-		const response = await axios.post(path(`/${encodeURIComponent(detail.value.ID)}/summary`, detailKind.value));
+		const response = await axios.post(path(`/${encodeURIComponent(detail.value.ID)}/summary`, detailKind.value), {
+			provider: selectedProvider.value,
+			model: selectedModel.value,
+		});
 		if (version === requestVersion) summary.value = response.data.summary;
 	} catch {
 		if (version === requestVersion) summaryError.value = "Unable to contact the configured AI service.";
 	} finally {
 		if (version === requestVersion) busy.value = false;
 	}
+}
+
+function resetSummary() {
+	summary.value = "";
+	summaryError.value = "";
+}
+
+function changeAIProvider() {
+	selectedModel.value = "";
+	resetSummary();
 }
 
 async function simulate() {
@@ -346,11 +364,18 @@ watch(
 		start.value = 0;
 		items.value = [];
 		aiEnabled.value = false;
+		aiProviders.value = [];
+		selectedProvider.value = "";
+		selectedModel.value = "";
+		const version = ++aiRequestVersion;
 		const environmentID = props.environment.id;
 		axios
 			.get(resolve(`/api/v1/environments/${encodeURIComponent(environmentID)}/ai`))
 			.then((response) => {
-				if (props.environment.id === environmentID) aiEnabled.value = response.data.enabled;
+				if (version === aiRequestVersion && props.environment.id === environmentID) {
+					aiProviders.value = response.data.providers || [];
+					aiEnabled.value = response.data.enabled && aiProviders.value.length > 0;
+				}
 			})
 			.catch(() => {});
 		load();
@@ -360,6 +385,7 @@ watch(
 );
 onBeforeUnmount(() => {
 	requestVersion++;
+	aiRequestVersion++;
 	stopLive();
 });
 </script>
@@ -573,11 +599,50 @@ onBeforeUnmount(() => {
 							</p>
 						</div>
 						<div v-if="aiEnabled" class="mt-3 border-top pt-3">
+							<label class="form-label small" for="ai-provider">AI provider</label>
+							<select
+								id="ai-provider"
+								v-model="selectedProvider"
+								class="form-select form-select-sm mb-2"
+								:disabled="busy"
+								@change="changeAIProvider"
+							>
+								<option disabled value="">Select an approved provider</option>
+								<option v-for="provider in aiProviders" :key="provider.id" :value="provider.id">
+									{{ provider.name }} ({{ provider.type }})
+								</option>
+							</select>
+							<label class="form-label small" for="ai-model">AI model</label>
+							<select
+								id="ai-model"
+								v-model="selectedModel"
+								class="form-select form-select-sm mb-2"
+								:disabled="busy || !aiProvider"
+								@change="resetSummary"
+							>
+								<option disabled value="">Select an approved model</option>
+								<option v-for="model in aiProvider?.models || []" :key="model.id" :value="model.id">
+									{{ model.name }}
+								</option>
+							</select>
 							<p class="small text-muted">
-								This sends the selected record's content to the configured AI service. Summaries may be
-								inaccurate.
+								<span v-if="aiProvider">Destination: {{ aiProvider.destination }}. </span>
+								This sends
+								{{
+									detailKind === "messages"
+										? "the email subject and text body (or text extracted from HTML)"
+										: detailKind === "sms"
+											? "the SMS body"
+											: "the webhook method, path and body"
+								}}
+								to the selected provider. Attachments, webhook headers and query strings are excluded.
+								Summaries may be inaccurate.
 							</p>
-							<button class="btn btn-sm btn-outline-primary" :disabled="busy" @click="summarize">
+							<button
+								class="btn btn-sm btn-outline-primary"
+								:disabled="busy || !selectedProvider || !selectedModel"
+								@click="summarize"
+							>
 								Summarize with AI
 							</button>
 							<p v-if="summary" class="text-break text-wrap mt-2 mb-0" role="status">{{ summary }}</p>

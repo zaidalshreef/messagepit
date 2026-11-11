@@ -284,22 +284,37 @@ func EnvironmentRetention(w http.ResponseWriter, r *http.Request) {
 
 // EnvironmentAIStatus reports whether optional AI summaries are configured.
 func EnvironmentAIStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if _, ok := environmentForRequest(w, r, access.ReadMessages); !ok {
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {
-		Enabled bool `json:"enabled"`
-	}{config.AI.Enabled()})
+		Enabled   bool              `json:"enabled"`
+		Providers []ai.ProviderInfo `json:"providers"`
+	}{config.AICatalog.Enabled(), config.AICatalog.Providers()})
 }
 
 // EnvironmentSummary explicitly sends one authorized record to the configured AI service.
 func EnvironmentSummary(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	id, ok := scopedRecord(w, r)
 	if !ok {
 		return
 	}
-	if !config.AI.Enabled() {
+	if !config.AICatalog.Enabled() {
 		http.Error(w, "AI summaries are not configured", http.StatusServiceUnavailable)
+		return
+	}
+	var input struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+	}
+	if r.ContentLength != 0 && !decodeGroupJSON(w, r, &input) {
+		return
+	}
+	selected, ok := config.AICatalog.Select(input.Provider, input.Model)
+	if !ok {
+		http.Error(w, "Select an approved AI provider and model", http.StatusBadRequest)
 		return
 	}
 	var content string
@@ -333,12 +348,11 @@ func EnvironmentSummary(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	summary, err := ai.Summarize(r.Context(), config.AI, scopedKind(r), content)
+	summary, err := ai.Summarize(r.Context(), selected, scopedKind(r), content)
 	if err != nil {
 		http.Error(w, "AI service unavailable", http.StatusBadGateway)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	groupJSON(w, http.StatusOK, struct {
 		Summary string `json:"summary"`
 	}{summary})

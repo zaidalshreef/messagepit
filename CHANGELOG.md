@@ -15,6 +15,7 @@ Notable MessagePit changes are listed here. Changes inherited from Mailpit upstr
 - **`MP_SMS_WEBHOOK_URL` renamed to `MP_TWILIO_WEBHOOK_URL`** — MessagePit exits non-zero if the old env var is detected
 
 #### Feature
+- Allow administrators to configure approved AI providers and models, with explicit per-request selection and data disclosure
 - Search a test run's correlated email, SMS, and webhooks together in a paginated project timeline
 - Add local username/password sign-in and administrator-managed accounts for shared projects
 - Retrieve an unambiguous email or SMS verification code for a correlated test run
@@ -47,6 +48,7 @@ Notable MessagePit changes are listed here. Changes inherited from Mailpit upstr
 - The email event webhook now fires for **every** captured message, not only those carrying a `notification_id` custom arg — matching real SendGrid, which fires for everything it accepts over both the v3 API and its SMTP relay. Handlers that assumed a `notification_id` was always present must guard for its absence
 
 #### Security
+- Reject unapproved AI destinations or models, incomplete responses, unsafe configuration and redirects
 - Apply internal network restrictions to HTML stylesheet checks, and keep inspection URLs out of server logs
 - Validate SendGrid recipients, custom headers, and MIME content types before storing messages
 - Avoid logging POP3 authentication arguments or usernames, including malformed commands

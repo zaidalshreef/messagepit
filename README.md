@@ -325,9 +325,35 @@ System administrators can view recent sign-ins, sign-outs, and authenticated man
 
 ### Optional AI summaries
 
-To enable user-requested summaries, configure `MP_AI_BASE_URL` and `MP_AI_MODEL`; set `MP_AI_API_KEY` securely if the inference server requires it. The base URL can be an OpenAI-compatible API base such as `https://vllm-mimai-beta.mim.gov.sa/v1` or its `/v1/models` URL. Shared local authentication must also be enabled. Remote endpoints require HTTPS with certificate verification; HTTP is accepted only for localhost, and redirects are refused.
+An administrator can approve OpenAI-compatible providers and models in a JSON file, then set `MP_AI_PROVIDERS_FILE` (or `--ai-providers-file`) to its path. Shared local authentication must also be enabled. For example, replace the model IDs and URLs below with those available in your environment:
 
-The project inbox shows a **Summarize with AI** action only when configured. Selecting it sends the selected email body and subject, SMS body, or webhook method, path, and body to the configured service; webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information, and generated summaries can be inaccurate. Data is not sent to AI automatically.
+```json
+{
+  "providers": [
+    {
+      "id": "internal",
+      "name": "Internal AI",
+      "type": "api",
+      "base_url": "https://ai.example/v1",
+      "api_key_env": "MP_AI_KEY_INTERNAL",
+      "models": [{ "id": "approved-model", "name": "Approved model" }]
+    },
+    {
+      "id": "local",
+      "name": "Local AI",
+      "type": "local",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "models": [{ "id": "local-model", "name": "Local model" }]
+    }
+  ]
+}
+```
+
+Keep the file administrator-controlled. If `api_key_env` is present, supply that `MP_AI_KEY_` environment variable through your secret-management mechanism; its value is never returned to users. Omit `api_key_env` when a provider needs no key. Remote `api` endpoints require HTTPS with certificate verification. A `local` endpoint must use `localhost` or a loopback IP address; it must therefore be reachable in the MessagePit process's network namespace, including when running in a container. Redirects are refused. The supplied MIM vLLM service can be configured as an `api` provider using its `/v1` URL and an approved model ID from `/v1/models`.
+
+The optional `disable_thinking: true` model setting sends a vLLM-specific chat-template option; enable it only for a compatible model that needs it. Invalid, ambiguous or unreadable provider configuration stops startup. The existing `MP_AI_BASE_URL`, `MP_AI_MODEL` and optional `MP_AI_API_KEY` settings still configure a single model, but cannot be combined with a provider file.
+
+The project inbox shows approved provider and model choices when configured. It shows the selected destination and what will be sent before the user requests a summary. The selected email body and subject, SMS body, or webhook method, path and body are sent; attachments, webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information, and generated summaries can be inaccurate. Data is not sent to AI automatically.
 
 ### Groups
 

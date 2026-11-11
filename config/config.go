@@ -59,6 +59,10 @@ var (
 
 	// AI configures optional, user-requested summaries of captured data.
 	AI ai.Config
+	// AIProvidersFile names the administrator-managed provider catalog.
+	AIProvidersFile string
+	// AICatalog holds the validated providers available to shared users.
+	AICatalog ai.Catalog
 
 	// DisableWAL will disable Write-Ahead Logging in SQLite
 	// @see https://sqlite.org/wal.html
@@ -661,12 +665,14 @@ func VerifyConfig() error {
 	if err := VerifySharedDatabase(); err != nil {
 		return err
 	}
-	if err := AI.Validate(); err != nil {
+	catalog, err := ai.LoadCatalog(AIProvidersFile, AI, os.LookupEnv)
+	if err != nil {
 		return err
 	}
-	if AI.Enabled() && !SharedAuthEnabled() {
+	if catalog.Enabled() && !SharedAuthEnabled() {
 		return errors.New("AI summaries require shared authentication and project access controls")
 	}
+	AICatalog = catalog
 
 	if WebhookURL != "" && !isValidURL(WebhookURL) {
 		return fmt.Errorf("webhook URL does not appear to be a valid URL (%s)", WebhookURL)

@@ -35,6 +35,8 @@ Build a secure, MIM-branded developer and QA workspace. Its built-in core captur
 
 ### 2. Approved AI provider and model selection
 
+The active interface and verification contract is in [AI provider selection](ai-provider-selection.md).
+
 - [ ] Provide administrator-managed approved API and local inference providers and models. Keep provider credentials on the server, validate destinations, and expose only safe labels and model choices to authorized users.
 - [ ] Let a user select a model for an explicit summary request. Show the destination and the data sent, enforce project access and input limits, reject unapproved selections and incomplete responses, and keep ordinary workflows usable without AI.
 - [ ] Support the MIM vLLM model through an explicit provider option where needed; verify with synthetic data against that endpoint and with isolated mock providers. Cover timeouts, errors, redirects, secret handling and cross-project denial.

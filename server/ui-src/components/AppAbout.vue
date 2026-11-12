@@ -86,9 +86,9 @@ function requestNotifications() {
 		>
 			<i class="bi bi-info-circle-fill"></i>
 		</button>
-		<RouterLink
+		<a
 			v-if="mailboxAccess"
-			:to="resolve('/api/v1/')"
+			:href="resolve('/api/v1/')"
 			target="_blank"
 			class="btn btn-sm text-white opacity-75 px-2 no-icon"
 			title="API documentation"
@@ -96,7 +96,7 @@ function requestNotifications() {
 			rel="noopener noreferrer"
 		>
 			<i class="bi bi-book"></i>
-		</RouterLink>
+		</a>
 		<button
 			v-if="mailboxAccess && mailbox.connected && mailbox.notificationsSupported && !mailbox.notificationsEnabled"
 			class="btn btn-sm text-white opacity-75 px-2"

@@ -35,10 +35,11 @@ func TestDeleteMessagesHandlesMissingAndDuplicateIDs(t *testing.T) {
 	}
 }
 
-func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
-	setup("bulk_delete_rollback")
+func assertDeletionRollsBackAndReleasesDatabase(t *testing.T, tenantID string, deleteEmail func(string) error) {
+	t.Helper()
+	setup(tenantID)
 	defer Close()
-	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\nSubject: Synthetic\r\n\r\nSynthetic\r\n")
 	id, err := Store(&message, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +49,7 @@ func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := DeletedCount()
-	if err := DeleteMessages([]string{id}); err == nil {
+	if err := deleteEmail(id); err == nil {
 		t.Fatal("bulk deletion succeeded despite an injected failure")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -63,7 +64,7 @@ func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
 	if _, err := db.ExecContext(ctx, `DROP TRIGGER fail_bulk_data`); err != nil {
 		t.Fatal(err)
 	}
-	if err := DeleteMessages([]string{id}); err != nil {
+	if err := deleteEmail(id); err != nil {
 		t.Fatalf("retry after rollback: %v", err)
 	}
 	if got := DeletedCount(); got != before+1 {
@@ -71,11 +72,29 @@ func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
 	}
 }
 
+func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
+	assertDeletionRollsBackAndReleasesDatabase(t, "bulk_delete_rollback", func(id string) error {
+		return DeleteMessages([]string{id})
+	})
+}
+
+func TestDeleteAllRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
+	assertDeletionRollsBackAndReleasesDatabase(t, "delete_all_rollback", func(string) error {
+		return DeleteAllMessages()
+	})
+}
+
+func TestDeleteSearchRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
+	assertDeletionRollsBackAndReleasesDatabase(t, "delete_search_rollback", func(string) error {
+		return DeleteSearch("subject:Synthetic", "UTC")
+	})
+}
+
 func assertConcurrentDeletesCountEachEmailOnce(t *testing.T, tenantID string, deleteEmail func(string) error) {
 	t.Helper()
 	setup(tenantID)
 	defer Close()
-	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\nSubject: Synthetic\r\n\r\nSynthetic\r\n")
 	id, err := Store(&message, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -133,5 +152,11 @@ func TestConcurrentBulkDeletesCountEachEmailOnce(t *testing.T) {
 func TestConcurrentDeleteAllCountsEachEmailOnce(t *testing.T) {
 	assertConcurrentDeletesCountEachEmailOnce(t, "delete_all_concurrent", func(string) error {
 		return DeleteAllMessages()
+	})
+}
+
+func TestConcurrentSearchDeletesCountEachEmailOnce(t *testing.T) {
+	assertConcurrentDeletesCountEachEmailOnce(t, "delete_search_concurrent", func(string) error {
+		return DeleteSearch("subject:Synthetic", "UTC")
 	})
 }

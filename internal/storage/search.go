@@ -159,12 +159,18 @@ func SearchUnreadCount(search, timezone string, beforeTS int64) (int64, error) {
 // is:read, is:unread, has:attachment, to:<term>, from:<term> & subject:<term>
 // Negative searches also also included by prefixing the search term with a `-` or `!`
 func DeleteSearch(search, timezone string) error {
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	q := searchQueryBuilder(search, timezone)
 
 	ids := []string{}
 	deleteSize := uint64(0)
 
-	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+	if err := q.QueryAndClose(context.TODO(), tx, func(row *sql.Rows) {
 		var created float64 // use float64 for rqlite compatibility
 		var id string
 		var messageID string
@@ -205,16 +211,6 @@ func DeleteSearch(search, timezone string) error {
 		} else {
 			chunks = append(chunks, ids)
 		}
-
-		// begin a transaction to ensure both the message
-		// and data are deleted successfully
-		tx, err := db.BeginTx(context.Background(), nil)
-		if err != nil {
-			return err
-		}
-
-		// roll back if it fails
-		defer func() { _ = tx.Rollback() }()
 
 		for _, ids := range chunks {
 			delIDs := make([]any, len(ids))

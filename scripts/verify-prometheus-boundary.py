@@ -14,23 +14,38 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--image", required=True, help="Locally built MIM DevLab image")
 parser.add_argument("--tools-image", required=True, help="Local image with Python 3")
 args = parser.parse_args()
-suffix = secrets.token_hex(4)
+suffix = secrets.token_hex(8)
 network = "mim-devlab-metrics-test-" + suffix
 password = secrets.token_urlsafe(24)
-created = []
-network_created = False
+owner_label = "org.mim.devlab.metrics-test=" + suffix
+pending_signal = 0
 
 
 def stop(signum, _frame):
-    raise SystemExit(128 + signum)
+    global pending_signal
+    # Let a bounded Docker command finish so its resources are visible to cleanup.
+    pending_signal = signum
 
 
 signal.signal(signal.SIGINT, stop)
 signal.signal(signal.SIGTERM, stop)
 
 
+def check_signal():
+    global pending_signal
+    if pending_signal:
+        signum, pending_signal = pending_signal, 0
+        raise SystemExit(128 + signum)
+
+
 def run(command, data=None, timeout=30, check=True):
-    result = subprocess.run(command, input=data, text=True, capture_output=True, timeout=timeout)
+    check_signal()
+    try:
+        result = subprocess.run(command, input=data, text=True, capture_output=True, timeout=timeout, start_new_session=True)
+    except BaseException:
+        check_signal()
+        raise
+    check_signal()
     if check and result.returncode:
         raise RuntimeError(f"{command[0]} {command[1]} failed ({result.returncode})")
     return result
@@ -49,7 +64,7 @@ except urllib.error.HTTPError as error: response=error
 except (urllib.error.URLError,OSError): print(json.dumps({'status':-1})); raise SystemExit
 with response: print(json.dumps({'status':response.status,'metrics':b'messagepit_' in response.read()}))
 """
-    result = run(["docker", "run", "--rm", "-i", "--pull=never", "--network", network_mode,
+    result = run(["docker", "run", "--rm", "-i", "--pull=never", "--label", owner_label, "--network", network_mode,
                   "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                   args.tools_image, "python3", "-c", source], data=url, timeout=15)
     return json.loads(result.stdout)
@@ -69,10 +84,9 @@ with tempfile.TemporaryDirectory(prefix="metrics-boundary-", dir=root) as direct
                            "MP_LOCAL_PUBLIC_URL=http://127.0.0.1:8025", "MP_SMTP_AUTH_ALLOW_INSECURE=1"])
         envfile.write_text("\n".join(values) + "\n")
         envfile.chmod(0o600)
-        run(["docker", "run", "-d", "--pull=never", "--name", name, "--network", network,
+        run(["docker", "run", "-d", "--pull=never", "--label", owner_label, "--name", name, "--network", network,
              "--read-only", "--user", "65532:65532", "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m,mode=1777",
              "--env-file", str(envfile), args.image, "--sendgrid", "", "--twilio", "", "--oursms", "", "--webhook", ""])
-        created.append(name)
         return name
 
     def await_http(name, network_mode, url):
@@ -87,8 +101,7 @@ with tempfile.TemporaryDirectory(prefix="metrics-boundary-", dir=root) as direct
         raise RuntimeError("synthetic application readiness timed out")
 
     try:
-        run(["docker", "network", "create", "--internal", network])
-        network_created = True
+        run(["docker", "network", "create", "--internal", "--label", owner_label, network])
         if run(["docker", "network", "inspect", network, "--format", "{{.Internal}}" ]).stdout.strip() != "true":
             raise RuntimeError("test network is not internal")
 
@@ -105,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix="metrics-boundary-", dir=root) as direct
         logs = run(["docker", "logs", wildcard], check=False)
         if state == "0" or "[prometheus]" not in logs.stdout + logs.stderr or "loopback" not in logs.stdout + logs.stderr:
             raise RuntimeError("shared wildcard failed for an unexpected reason")
-        print("PASS: shared wildcard metrics configuration fails at startup", flush=True)
+        print(f"PASS: shared wildcard metrics configuration fails at startup (test {suffix})", flush=True)
 
         loopback = launch("loopback", True, "127.0.0.1:9090")
         local = await_http(loopback, "container:" + loopback, "http://127.0.0.1:9090/metrics")
@@ -119,7 +132,7 @@ with tempfile.TemporaryDirectory(prefix="metrics-boundary-", dir=root) as direct
         anonymous = await_http(integrated, network, f"http://{integrated}:8025/metrics")
         if anonymous["status"] != 401:
             raise RuntimeError("anonymous remote integrated metrics request was not denied")
-        client = run(["docker", "run", "--rm", "-i", "--pull=never", "--network", "container:" + integrated,
+        client = run(["docker", "run", "--rm", "-i", "--pull=never", "--label", owner_label, "--network", "container:" + integrated,
                       "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                       "--mount", f"type=bind,src={root / 'fixtures/prometheus-session-client.py'},dst=/client.py,readonly",
                       args.tools_image, "python3", "/client.py"], data=json.dumps({"password": password}), timeout=30)
@@ -131,11 +144,27 @@ with tempfile.TemporaryDirectory(prefix="metrics-boundary-", dir=root) as direct
             raise RuntimeError("standalone wildcard metrics behavior changed")
         print("PASS: standalone wildcard metrics remain available", flush=True)
     finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        interrupted, pending_signal = pending_signal, 0
         failures = []
-        for name in reversed(created):
-            if run(["docker", "rm", "-f", name], check=False).returncode:
-                failures.append(name)
-        if network_created and run(["docker", "network", "rm", network], check=False).returncode:
-            failures.append(network)
+        containers = run(["docker", "ps", "-aq", "--filter", "label=" + owner_label], check=False)
+        if containers.returncode:
+            failures.append("container inventory")
+        for container in containers.stdout.splitlines():
+            run(["docker", "rm", "-f", container], check=False)
+        remaining = run(["docker", "ps", "-aq", "--filter", "label=" + owner_label], check=False)
+        if remaining.returncode or remaining.stdout.strip():
+            failures.append("container cleanup")
+        networks = run(["docker", "network", "ls", "-q", "--filter", "label=" + owner_label], check=False)
+        if networks.returncode:
+            failures.append("network inventory")
+        for network_id in networks.stdout.splitlines():
+            run(["docker", "network", "rm", network_id], check=False)
+        remaining = run(["docker", "network", "ls", "-q", "--filter", "label=" + owner_label], check=False)
+        if remaining.returncode or remaining.stdout.strip():
+            failures.append("network cleanup")
         if failures:
             raise RuntimeError("isolated metrics cleanup failed")
+        if interrupted:
+            raise SystemExit(128 + interrupted)

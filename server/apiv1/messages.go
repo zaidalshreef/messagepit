@@ -2,6 +2,8 @@ package apiv1
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -184,18 +186,18 @@ func DeleteMessages(w http.ResponseWriter, r *http.Request) {
 	//	  200: OKResponse
 	//    400: ErrorResponse
 
-	decoder := json.NewDecoder(r.Body)
-	var data struct {
-		IDs []string
+	ids, err := readDeleteMessageIDs(r.Body)
+	if err != nil {
+		httpError(w, "Invalid delete request")
+		return
 	}
-	err := decoder.Decode(&data)
-	if err != nil || len(data.IDs) == 0 {
+	if len(ids) == 0 {
 		if err := storage.DeleteAllMessages(); err != nil {
 			httpError(w, err.Error())
 			return
 		}
 	} else {
-		if err := storage.DeleteMessages(data.IDs); err != nil {
+		if err := storage.DeleteMessages(ids); err != nil {
 			httpError(w, err.Error())
 			return
 		}
@@ -203,6 +205,44 @@ func DeleteMessages(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Add("Content-Type", "text/plain")
 	_, _ = w.Write([]byte("ok"))
+}
+
+// An empty body or object intentionally deletes all messages for compatibility.
+// Invalid or ambiguous input must never be mistaken for that request.
+func readDeleteMessageIDs(body io.Reader) ([]string, error) {
+	invalid := errors.New("invalid delete request")
+	decoder := json.NewDecoder(body)
+	token, err := decoder.Token()
+	if err == io.EOF {
+		return nil, nil
+	}
+	if err != nil || token != json.Delim('{') {
+		return nil, invalid
+	}
+
+	var ids []string
+	seen := false
+	for decoder.More() {
+		token, err = decoder.Token()
+		key, ok := token.(string)
+		if err != nil || !ok || !strings.EqualFold(key, "IDs") || seen {
+			return nil, invalid
+		}
+		seen = true
+		var value *[]string
+		if err := decoder.Decode(&value); err != nil || value == nil {
+			return nil, invalid
+		}
+		ids = *value
+	}
+	if token, err = decoder.Token(); err != nil || token != json.Delim('}') {
+		return nil, invalid
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return nil, invalid
+	}
+	return ids, nil
 }
 
 // Search returns the latest messages as JSON

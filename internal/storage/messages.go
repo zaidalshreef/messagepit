@@ -712,72 +712,19 @@ func DeleteMessages(ids []string) error {
 	}
 
 	start := time.Now()
-
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-
-	tx, err := db.BeginTx(context.Background(), nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	sql := fmt.Sprintf(`SELECT ID, Size FROM %s WHERE  ID IN (?%s)`, tenant("mailbox"), strings.Repeat(",?", len(args)-1)) // #nosec
-	rows, err := tx.Query(sql, args...)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-
-	toDelete := []string{}
+	var toDelete []string
 	var totalSize uint64
-
-	for rows.Next() {
-		var id string
-		var size float64 // use float64 for rqlite compatibility
-
-		if err := rows.Scan(&id, &size); err != nil {
-			return err
-		}
-
-		toDelete = append(toDelete, id)
-		totalSize = totalSize + uint64(size)
+	var err error
+	if sqlDriver == "rqlite" {
+		toDelete, totalSize, err = deleteRqliteMessages(context.Background(), ids)
+	} else {
+		toDelete, totalSize, err = deleteSQLiteMessages(ids)
 	}
-
-	if err = rows.Err(); err != nil {
+	if err != nil {
 		return err
 	}
-	if err = rows.Close(); err != nil {
-		return err
-	}
-
 	if len(toDelete) == 0 {
-		return nil // nothing to delete
-	}
-
-	args = make([]any, len(toDelete))
-	for i, id := range toDelete {
-		args[i] = id
-	}
-
-	tables := []string{"mailbox", "mailbox_data", "message_tags"}
-
-	for _, t := range tables {
-		sql = fmt.Sprintf(`DELETE FROM %s WHERE ID IN (?%s)`, tenant(t), strings.Repeat(",?", len(toDelete)-1))
-
-		_, err = tx.Exec(sql, args...) // #nosec
-		if err != nil {
-			return err
-		}
-	}
-	if err := pruneUnusedTagsWith(tx); err != nil {
-		return err
-	}
-
-	if err := tx.Commit(); err != nil {
-		return err
+		return nil
 	}
 
 	markDatabaseAction()
@@ -806,6 +753,77 @@ func DeleteMessages(ids []string) error {
 	}
 
 	return nil
+}
+
+func deleteSQLiteMessages(ids []string) ([]string, uint64, error) {
+
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	sql := fmt.Sprintf(`SELECT ID, Size FROM %s WHERE  ID IN (?%s)`, tenant("mailbox"), strings.Repeat(",?", len(args)-1)) // #nosec
+	rows, err := tx.Query(sql, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	toDelete := []string{}
+	var totalSize uint64
+
+	for rows.Next() {
+		var id string
+		var size float64 // use float64 for rqlite compatibility
+
+		if err := rows.Scan(&id, &size); err != nil {
+			return nil, 0, err
+		}
+
+		toDelete = append(toDelete, id)
+		totalSize = totalSize + uint64(size)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	if err = rows.Close(); err != nil {
+		return nil, 0, err
+	}
+
+	if len(toDelete) == 0 {
+		return nil, 0, nil // nothing to delete
+	}
+
+	args = make([]any, len(toDelete))
+	for i, id := range toDelete {
+		args[i] = id
+	}
+
+	tables := []string{"mailbox", "mailbox_data", "message_tags"}
+
+	for _, t := range tables {
+		sql = fmt.Sprintf(`DELETE FROM %s WHERE ID IN (?%s)`, tenant(t), strings.Repeat(",?", len(toDelete)-1))
+
+		_, err = tx.Exec(sql, args...) // #nosec
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := pruneUnusedTagsWith(tx); err != nil {
+		return nil, 0, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, 0, err
+	}
+	return toDelete, totalSize, nil
 }
 
 // DeleteAllMessages will delete all messages from a mailbox

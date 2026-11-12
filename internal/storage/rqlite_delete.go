@@ -1,0 +1,86 @@
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/rqlite/gorqlite"
+	rqlitedriver "github.com/rqlite/gorqlite/stdlib"
+)
+
+// deleteRqliteMessages uses one server-side batch because the driver's
+// database/sql transaction methods do not commit or roll back anything.
+func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, error) {
+	placeholders := "?" + strings.Repeat(",?", len(ids)-1)
+	mailbox := tenant("mailbox")
+	data := tenant("mailbox_data")
+	links := tenant("message_tags")
+	tags := tenant("tags")
+	selected := fmt.Sprintf(`SELECT ID FROM %s WHERE ID IN (%s)`, mailbox, placeholders)
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	// SQLite's RAISE is available only in triggers. Invalid JSON makes the
+	// transaction fail if data cannot be scanned like the SQLite path.
+	validateSizes := fmt.Sprintf(`SELECT CASE WHEN EXISTS (
+		SELECT 1 FROM %s WHERE ID IN (%s) AND (Size IS NULL OR typeof(Size) NOT IN ('integer', 'real'))
+	) THEN json('invalid message size') ELSE 1 END`, mailbox, placeholders)
+	// changes() still refers to the preceding mailbox DELETE across this SELECT.
+	validateTags := fmt.Sprintf(`SELECT CASE WHEN changes() > 0 AND EXISTS (
+		SELECT 1 FROM %s WHERE Name IS NULL
+	) THEN json('invalid tag data') ELSE 1 END`, tags)
+
+	statements := []gorqlite.ParameterizedStatement{
+		{Query: fmt.Sprintf(`SELECT ID, Size FROM %s WHERE ID IN (%s)`, mailbox, placeholders), Arguments: args},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, data, selected), Arguments: args},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, links, selected), Arguments: args},
+		{Query: validateSizes, Arguments: args},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, mailbox, placeholders), Arguments: args},
+		{Query: validateTags},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE changes() > 0 AND NOT EXISTS (SELECT 1 FROM %s WHERE %s.TagID = %s.ID)`, tags, links, links, tags)},
+	}
+
+	connection, err := db.Conn(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer connection.Close()
+	var results []gorqlite.RequestResult
+	err = connection.Raw(func(raw any) error {
+		driver, ok := raw.(*rqlitedriver.Conn)
+		if !ok {
+			return errors.New("unexpected rqlite database connection")
+		}
+		if err := driver.SetExecutionWithTransaction(true); err != nil {
+			return err
+		}
+		var err error
+		results, err = driver.RequestParameterizedContext(ctx, statements)
+		if err != nil && ((len(results) > 3 && results[3].Err != nil) || (len(results) > 5 && results[5].Err != nil)) {
+			return fmt.Errorf("validate selected message or tag data: %w", err)
+		}
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(results) != len(statements) || results[0].Query == nil {
+		return nil, 0, errors.New("invalid rqlite deletion response")
+	}
+	query := results[0].Query
+	var deleted []string
+	var totalSize uint64
+	for query.Next() {
+		var id string
+		var size float64
+		if err := query.Scan(&id, &size); err != nil {
+			return nil, 0, err
+		}
+		deleted = append(deleted, id)
+		totalSize += uint64(size)
+	}
+	return deleted, totalSize, nil
+}

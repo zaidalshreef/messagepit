@@ -34,14 +34,16 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 
 ```bash
 # Docker
-docker run -p 1025:1025 -p 8025:8025 -p 8100:8100 -p 8200:8200 -p 8300:8300 \
-  -e MP_SENDGRID_BIND_ADDR=0.0.0.0:8100 ghcr.io/coreydaley/messagepit
+docker build -t mim-devlab:local .
+docker run -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 -p 127.0.0.1:8100:8100 \
+  -p 127.0.0.1:8200:8200 -p 127.0.0.1:8300:8300 \
+  -e MP_SENDGRID_BIND_ADDR=0.0.0.0:8100 mim-devlab:local
 
 # From source
 make run
 ```
 
-Open [http://localhost:8025](http://localhost:8025) in your browser.
+Open [http://localhost:8025](http://localhost:8025) in your browser. This example is a local standalone instance; configure shared accounts and a suitable TLS proxy before providing remote access.
 
 ## SMS Integration
 
@@ -519,10 +521,17 @@ SMS endpoints:
 
 ## Docker
 
-Images are published to the GitHub Container Registry for each tagged release (`v*`); `latest` is the most recent release. Features listed under "Unreleased" in the [CHANGELOG](CHANGELOG.md) are only on `main` — build from source to try them.
+Build this checkout to run MIM DevLab. The upstream `ghcr.io/coreydaley/messagepit` image is a different image and does not establish that this checkout's features are present.
 
 ```bash
-docker pull ghcr.io/coreydaley/messagepit:latest
+docker build -t mim-devlab:local .
+```
+
+The build context allowlists source and required static assets, and excludes local environment files, Git metadata, dependencies and prebuilt UI bundles. Files matching an allowed source pattern can still enter the context, so do not place secrets in source files. When adding a build-time source directory or asset, update `.dockerignore` and run the context checks below. The Docker check needs the named image available locally; the Podman engine must already be running. [Build-context evidence](docs/sprints/build-context-verification.md) records the tested scope.
+
+```bash
+python3 scripts/verify-build-context.py --engine docker --base-image alpine:3.23.3
+python3 scripts/verify-build-context.py --engine podman
 ```
 
 ### docker-compose example
@@ -532,16 +541,16 @@ The example below enables full delivery callback support for both SMS and email.
 ```yaml
 services:
   messagepit:
-    image: ghcr.io/coreydaley/messagepit:latest
+    image: mim-devlab:local
     restart: always
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "1025:1025"   # SMTP
-      - "8025:8025"   # Web UI
-      - "8100:8100"   # SendGrid v3 Mail Send stub
-      - "8200:8200"   # SMS ingest (Twilio-compatible)
-      - "8300:8300"   # Webhook capture
+      - "127.0.0.1:1025:1025"   # SMTP
+      - "127.0.0.1:8025:8025"   # Web UI
+      - "127.0.0.1:8100:8100"   # SendGrid v3 Mail Send stub
+      - "127.0.0.1:8200:8200"   # SMS ingest (Twilio-compatible)
+      - "127.0.0.1:8300:8300"   # Webhook capture
     environment:
       # SendGrid v3 stub — must match SENDGRID_API_KEY in your app
       MP_SENDGRID_API_KEY: your-sendgrid-api-key

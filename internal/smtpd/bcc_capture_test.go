@@ -38,15 +38,21 @@ func TestCapturePreservesExistingAndEnvelopeOnlyBlindRecipients(t *testing.T) {
 	cases := []struct {
 		name, bcc        string
 		recipients, want []string
+		lf               bool
 	}{
-		{"existing blind recipient", "Bcc: First <first@example.test>\r\n", []string{"visible@example.test", "first@example.test", "second@example.test"}, []string{"first@example.test", "second@example.test"}},
-		{"missing Bcc header", "", []string{"visible@example.test", "second@example.test"}, []string{"second@example.test"}},
-		{"no missing recipients", "Bcc: First <first@example.test>\r\n", []string{"VISIBLE@example.test", "FIRST@example.test"}, []string{"first@example.test"}},
+		{"existing blind recipient", "Bcc: First <first@example.test>\r\n", []string{"visible@example.test", "first@example.test", "second@example.test"}, []string{"first@example.test", "second@example.test"}, false},
+		{"existing blind recipient with LF headers", "Bcc: First <first@example.test>\r\n", []string{"visible@example.test", "first@example.test", "second@example.test"}, []string{"first@example.test", "second@example.test"}, true},
+		{"empty Bcc header", "Bcc:\r\n", []string{"visible@example.test", "second@example.test"}, []string{"second@example.test"}, false},
+		{"missing Bcc header", "", []string{"visible@example.test", "second@example.test"}, []string{"second@example.test"}, false},
+		{"no missing recipients", "Bcc: First <first@example.test>\r\n", []string{"VISIBLE@example.test", "FIRST@example.test"}, []string{"first@example.test"}, false},
 	}
 	for _, environment := range []struct{ name, id string }{{"standalone", ""}, {"scoped", envs[0].ID}} {
 		for _, tc := range cases {
 			t.Run(environment.name+"/"+tc.name, func(t *testing.T) {
 				message := []byte("From: sender@example.test\r\nTo: visible@example.test\r\n" + tc.bcc + "Subject: Synthetic Bcc test\r\n\r\nBody\r\n")
+				if tc.lf {
+					message = bytes.ReplaceAll(message, []byte("\r\n"), []byte("\n"))
+				}
 				id, err := saveToDatabase(&net.TCPAddr{}, "sender@example.test", tc.recipients, message, nil, environment.id)
 				if err != nil || id == "" {
 					t.Fatalf("capture failed: id=%q err=%v", id, err)
@@ -58,6 +64,9 @@ func TestCapturePreservesExistingAndEnvelopeOnlyBlindRecipients(t *testing.T) {
 				parsed, err := mail.ReadMessage(bytes.NewReader(raw))
 				if err != nil {
 					t.Fatal(err)
+				}
+				if len(parsed.Header["Bcc"]) != 1 {
+					t.Fatalf("captured %d Bcc headers; want one", len(parsed.Header["Bcc"]))
 				}
 				bcc, err := parsed.Header.AddressList("Bcc")
 				if err != nil {

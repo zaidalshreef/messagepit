@@ -2,159 +2,141 @@
 package tools
 
 import (
-	"bufio"
 	"bytes"
+	"errors"
 	"net/mail"
-	"regexp"
 	"strings"
 
 	"github.com/coreydaley/messagepit/internal/logger"
 )
 
-// RemoveMessageHeaders scans a message for headers, if found them removes them.
-// It will only remove a single instance of any given message header.
-func RemoveMessageHeaders(msg []byte, headers []string) ([]byte, error) {
-	reader := bytes.NewReader(msg)
-	m, err := mail.ReadMessage(reader)
-	if err != nil {
-		return nil, err
-	}
-
-	reBlank := regexp.MustCompile(`^\s+`)
-
-	for _, hdr := range headers {
-		// case-insensitive
-		reHdr := regexp.MustCompile(`(?i)^` + regexp.QuoteMeta(hdr+":"))
-
-		// header := []byte(hdr + ":")
-		if m.Header.Get(hdr) != "" {
-			scanner := bufio.NewScanner(bytes.NewReader(msg))
-			found := false
-			hdr := []byte("")
-			for scanner.Scan() {
-				line := scanner.Bytes()
-				if !found && reHdr.Match(line) {
-					// add the first line starting with <header>:
-					hdr = append(hdr, line...)
-					hdr = append(hdr, []byte("\r\n")...)
-					found = true
-				} else if found && reBlank.Match(line) {
-					// add any following lines starting with a whitespace (tab or space)
-					hdr = append(hdr, line...)
-					hdr = append(hdr, []byte("\r\n")...)
-				} else if found {
-					// stop scanning, we have the full <header>
-					break
-				}
-			}
-
-			if len(hdr) > 0 {
-				logger.Log().Debugf("[relay] removed %s header", hdr)
-				msg = bytes.Replace(msg, hdr, []byte(""), 1)
-			}
+// visitMessageHeaders visits complete fields, including continuation lines,
+// without normalizing bytes or scanning the body. Callers validate the message.
+func visitMessageHeaders(msg []byte, visit func(name []byte, start, end int) bool) error {
+	start := -1
+	var name []byte
+	for pos := 0; pos < len(msg); {
+		end := bytes.IndexByte(msg[pos:], '\n')
+		if end < 0 {
+			end = len(msg)
+		} else {
+			end += pos + 1
 		}
+		line := bytes.TrimSuffix(msg[pos:end], []byte("\n"))
+		line = bytes.TrimSuffix(line, []byte("\r"))
+		if len(line) == 0 {
+			if start >= 0 {
+				visit(name, start, pos)
+			}
+			return nil
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			if start >= 0 && !visit(name, start, pos) {
+				return nil
+			}
+			colon := bytes.IndexByte(line, ':')
+			if colon < 0 {
+				return errors.New("invalid message header")
+			}
+			start, name = pos, line[:colon]
+		} else if start < 0 {
+			return errors.New("invalid message header continuation")
+		}
+		pos = end
 	}
-
-	return msg, nil
+	if start >= 0 {
+		visit(name, start, len(msg))
+	}
+	return nil
 }
 
-// SetMessageHeader scans a message for a header and updates its value if found.
-// It does not consider multiple instances of the same header.
-// If not found it will add the header to the beginning of the message.
-func SetMessageHeader(msg []byte, header, value string) ([]byte, error) {
-	reader := bytes.NewReader(msg)
-	m, err := mail.ReadMessage(reader)
-	if err != nil {
+// RemoveMessageHeaders removes every instance of each named header.
+func RemoveMessageHeaders(msg []byte, headers []string) ([]byte, error) {
+	if _, err := mail.ReadMessage(bytes.NewReader(msg)); err != nil {
 		return nil, err
 	}
-
-	if m.Header.Get(header) != "" {
-		reBlank := regexp.MustCompile(`^\s+`)
-		reHdr := regexp.MustCompile(`(?i)^` + regexp.QuoteMeta(header+":"))
-
-		scanner := bufio.NewScanner(bytes.NewReader(msg))
-		found := false
-		hdr := []byte("")
-		for scanner.Scan() {
-			line := scanner.Bytes()
-			if !found && reHdr.Match(line) {
-				// add the first line starting with <header>:
-				hdr = append(hdr, line...)
-				hdr = append(hdr, []byte("\r\n")...)
-				found = true
-			} else if found && reBlank.Match(line) {
-				// add any following lines starting with a whitespace (tab or space)
-				hdr = append(hdr, line...)
-				hdr = append(hdr, []byte("\r\n")...)
-			} else if found {
-				// stop scanning, we have the full <header>
+	var output []byte
+	cursor := 0
+	err := visitMessageHeaders(msg, func(name []byte, start, end int) bool {
+		for _, header := range headers {
+			if strings.EqualFold(string(name), header) {
+				output = append(output, msg[cursor:start]...)
+				cursor = end
 				break
 			}
 		}
-
-		return bytes.Replace(msg, hdr, []byte(header+": "+value+"\r\n"), 1), nil
+		return true
+	})
+	if err != nil {
+		return nil, err
 	}
+	if cursor == 0 {
+		return msg, nil
+	}
+	output = append(output, msg[cursor:]...)
+	if len(output) == 0 {
+		return []byte("\r\n"), nil
+	}
+	return output, nil
+}
 
-	// no header, so add one to beginning
+// SetMessageHeader updates the first instance of a header or prepends it if absent.
+func SetMessageHeader(msg []byte, header, value string) ([]byte, error) {
+	if _, err := mail.ReadMessage(bytes.NewReader(msg)); err != nil {
+		return nil, err
+	}
+	start, end := -1, -1
+	err := visitMessageHeaders(msg, func(name []byte, from, to int) bool {
+		if strings.EqualFold(string(name), header) {
+			start, end = from, to
+			return false
+		}
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	if start >= 0 {
+		ending := ""
+		firstNewline := bytes.IndexByte(msg[start:end], '\n')
+		if firstNewline >= 0 {
+			ending = "\n"
+			if firstNewline > 0 && msg[start+firstNewline-1] == '\r' {
+				ending = "\r\n"
+			}
+		}
+		result := make([]byte, 0, len(msg)+len(value))
+		result = append(result, msg[:start]...)
+		result = append(result, []byte(header+": "+value+ending)...)
+		return append(result, msg[end:]...), nil
+	}
 	return append([]byte(header+": "+value+"\r\n"), msg...), nil
 }
 
-// OverrideFromHeader scans a message for the From header and replaces it with a different email address.
+// OverrideFromHeader replaces the From address and preserves its original value.
 func OverrideFromHeader(msg []byte, address string) ([]byte, error) {
-	reader := bytes.NewReader(msg)
-	m, err := mail.ReadMessage(reader)
+	m, err := mail.ReadMessage(bytes.NewReader(msg))
 	if err != nil {
 		return nil, err
 	}
-
-	if m.Header.Get("From") != "" {
-		reBlank := regexp.MustCompile(`^\s+`)
-		reHdr := regexp.MustCompile(`(?i)^` + regexp.QuoteMeta("From:"))
-
-		scanner := bufio.NewScanner(bytes.NewReader(msg))
-		found := false
-		hdr := []byte("")
-		for scanner.Scan() {
-			line := scanner.Bytes()
-			if !found && reHdr.Match(line) {
-				// add the first line starting with <header>:
-				hdr = append(hdr, line...)
-				hdr = append(hdr, []byte("\r\n")...)
-				found = true
-			} else if found && reBlank.Match(line) {
-				// add any following lines starting with a whitespace (tab or space)
-				hdr = append(hdr, line...)
-				hdr = append(hdr, []byte("\r\n")...)
-			} else if found {
-				// stop scanning, we have the full <header>
-				break
-			}
+	originalFrom := m.Header.Get("From")
+	replacement := address
+	if originalFrom != "" {
+		if from, err := mail.ParseAddress(originalFrom); err == nil {
+			originalFrom = from.Address
+			from.Address = address
+			replacement = from.String()
 		}
-
-		if len(hdr) > 0 {
-			originalFrom := strings.TrimRight(string(hdr[5:]), "\r\n")
-
-			from, err := mail.ParseAddress(originalFrom)
-			if err != nil {
-				// error parsing the from address, so just replace the whole line
-				msg = bytes.Replace(msg, hdr, []byte("From: "+address+"\r\n"), 1)
-			} else {
-				originalFrom = from.Address
-				// replace the from email, but keep the original name
-				from.Address = address
-				msg = bytes.Replace(msg, hdr, []byte("From: "+from.String()+"\r\n"), 1)
-			}
-
-			// insert the original From header as X-Original-From
-			msg = append([]byte("X-Original-From: "+originalFrom+"\r\n"), msg...)
-
-			logger.Log().Debugf("[relay] Replaced From email address with %s", address)
-		}
+	}
+	msg, err = SetMessageHeader(msg, "From", replacement)
+	if err != nil {
+		return nil, err
+	}
+	if originalFrom != "" {
+		msg = append([]byte("X-Original-From: "+originalFrom+"\r\n"), msg...)
+		logger.Log().Debugf("[relay] Replaced From email address with %s", address)
 	} else {
-		// no From header, so add one
-		msg = append([]byte("From: "+address+"\r\n"), msg...)
 		logger.Log().Debugf("[relay] Added From email: %s", address)
 	}
-
 	return msg, nil
 }

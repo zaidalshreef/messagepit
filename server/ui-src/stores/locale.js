@@ -144,8 +144,8 @@ const arabic = {
 	"HTML source": "مصدر HTML",
 	"This text was generated from HTML because no non-empty text version was available.":
 		"تم إنشاء هذا النص من HTML لعدم توفر نسخة نصية غير فارغة.",
-	"External images, links and forms are disabled in this preview.":
-		"الصور الخارجية والروابط والنماذج معطلة في هذه المعاينة.",
+	"External and CID-linked images, links and forms are disabled in this preview.":
+		"الصور الخارجية والمرتبطة بمعرّف المحتوى والروابط والنماذج معطلة في هذه المعاينة.",
 	"This HTML is too large to preview. View the source or download the raw email.":
 		"حجم HTML كبير جدًا للمعاينة. اعرض المصدر أو نزّل البريد الأصلي.",
 	"Unable to prepare the HTML preview. View the source or download the raw email.":
@@ -180,6 +180,13 @@ const arabic = {
 	"(No body)": "(بلا محتوى)",
 	Unknown: "غير معروف",
 	From: "من",
+	To: "إلى",
+	Cc: "نسخة",
+	Bcc: "نسخة مخفية",
+	"Reply-To": "الرد إلى",
+	"No address available": "لا يتوفر عنوان",
+	Attachments: "المرفقات",
+	"Embedded files": "الملفات المضمنة",
 	"Notification controls are available in English.": "إعدادات الإشعارات متاحة باللغة الإنجليزية.",
 	"Download raw email": "تنزيل البريد الأصلي",
 	"View headers": "عرض الترويسات",

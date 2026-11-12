@@ -352,7 +352,7 @@ SMTP authentication requires TLS unless `--smtp-auth-allow-insecure` is explicit
 
 In shared mode, SMTP and webhook capture reject bodies over 10 MiB; SendGrid uses the existing 10 MiB limit and SMS requests are limited to 1 MiB. SMTP command and authentication lines are limited to 16 KiB including the line ending in both modes; an oversized line is rejected and the connection is closed. This command limit is separate from message-body limits.
 
-Legacy mailbox attachments can still display inline, but their response is sandboxed and cannot load remote resources. Scoped attachments are served as downloads.
+The scoped inbox shows available sender, recipient, Cc, Bcc and reply-to details. For new SMTP captures, Bcc can include envelope recipients absent from the message headers; recipients missing from older captures cannot be recovered from the message alone. Attachments and embedded files are listed separately and served as scoped downloads. Legacy mailbox attachments can still display inline, but their response is sandboxed and cannot load remote resources.
 
 The scoped project inbox offers **Preview**, **Plain text**, and **HTML source** views for HTML emails. Preview allows embedded `data:` images and inline styling, but blocks external resources, links, forms, scripts, nested frames, and `cid:` images. HTML over one million UTF-16 code units remains available as source or as a raw download, but is not rendered. When the parser generated text from an HTML-only message, the text view says so; it is not the sender's original text alternative. A browser preview is not a substitute for testing in specific email clients.
 

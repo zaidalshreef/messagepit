@@ -4,13 +4,14 @@ import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import OTPNotifications from "./OTPNotifications.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
+import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
 import { locale, t } from "../stores/locale";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
 	canDelete: { type: Boolean, default: false },
 });
-const { resolve } = useCommon();
+const { resolve, getFileSize } = useCommon();
 const kind = ref("messages");
 const detailKind = ref("messages");
 const query = ref("");
@@ -18,6 +19,12 @@ const submittedQuery = ref("");
 const start = ref(0);
 const items = ref([]);
 const detail = ref(null);
+const emailFiles = computed(() =>
+	[
+		{ label: "Attachments", parts: detail.value?.Attachments || [] },
+		{ label: "Embedded files", parts: detail.value?.Inline || [] },
+	].filter((group) => group.parts.length),
+);
 const detailRegion = ref(null);
 const listRegion = ref(null);
 const code = ref("");
@@ -604,9 +611,36 @@ onBeforeUnmount(() => {
 						</button>
 						<template v-if="detailKind === 'messages'">
 							<h3 class="h6 text-break" dir="auto">{{ detail.Subject || t("(No subject)") }}</h3>
-							<p class="small text-muted text-break">
-								{{ t("From") }}: <bdi dir="auto">{{ detail.From?.Address || t("Unknown") }}</bdi>
-							</p>
+							<ScopedEmailMetadata :message="detail" />
+							<section v-for="group in emailFiles" :key="group.label" class="devlab-email-files mb-3">
+								<h4 class="h6">
+									{{ t(group.label) }} <span class="text-muted">({{ group.parts.length }})</span>
+								</h4>
+								<ul class="list-unstyled mb-0">
+									<li
+										v-for="attachment in group.parts"
+										:key="attachment.PartID"
+										class="d-flex gap-2 align-items-baseline"
+									>
+										<i class="bi bi-paperclip" aria-hidden="true"></i>
+										<a
+											class="text-break"
+											:href="
+												path(
+													`/${encodeURIComponent(detail.ID)}/part/${encodeURIComponent(attachment.PartID)}`,
+													'messages',
+												)
+											"
+											><bdi dir="auto">{{
+												attachment.FileName || attachment.ContentID || t("Attachment")
+											}}</bdi></a
+										>
+										<span class="small text-muted text-nowrap">{{
+											getFileSize(attachment.Size)
+										}}</span>
+									</li>
+								</ul>
+							</section>
 							<ScopedEmailBody
 								:key="detail.ID"
 								:html="detail.HTML"
@@ -639,19 +673,6 @@ onBeforeUnmount(() => {
 							<p v-if="inspectionError" class="small text-danger mt-2" role="status">
 								{{ t(inspectionError) }}
 							</p>
-							<ul v-if="detail.Attachments?.length" class="mt-3 mb-0">
-								<li v-for="attachment in detail.Attachments" :key="attachment.PartID">
-									<a
-										:href="
-											path(
-												`/${encodeURIComponent(detail.ID)}/part/${encodeURIComponent(attachment.PartID)}`,
-												detailKind,
-											)
-										"
-										><bdi dir="auto">{{ attachment.FileName || t("Attachment") }}</bdi></a
-									>
-								</li>
-							</ul>
 						</template>
 						<template v-else-if="detailKind === 'sms'">
 							<h3 class="h6">

@@ -93,4 +93,27 @@ func TestScopedActiveAttachmentIsDownloadedWithoutContentSniffing(t *testing.T) 
 	if response.Code != http.StatusOK || err != nil || filename["filename"] != url.PathEscape("file\r\nX-Injected:yes.html") || strings.ContainsAny(header, "\r\n") || response.Header().Get("X-Injected") != "" {
 		t.Fatalf("encoded filename was not safely escaped: status=%d disposition=%q", response.Code, header)
 	}
+
+	inline := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Inline file\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=inline-fixture\r\n\r\n--inline-fixture\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:logo@example.test\">\r\n--inline-fixture\r\nContent-Type: image/gif; name=logo.gif\r\nContent-Disposition: inline; filename=logo.gif\r\nContent-ID: <logo@example.test>\r\nContent-Transfer-Encoding: base64\r\n\r\nR0lGODlh\r\n--inline-fixture--\r\n")
+	inlineID, err := storage.StoreInEnvironment(ctx, envs[0].ID, &inline, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inlineMessage, err := storage.ReadMessage(inlineID)
+	if err != nil || len(inlineMessage.Inline) != 1 {
+		t.Fatal("inline fixture was not stored")
+	}
+	inlinePath := "/api/v1/environments/" + envs[0].ID + "/messages/" + inlineID + "/part/" + inlineMessage.Inline[0].PartID
+	inlineResponse := request(inlinePath)
+	inlineDisposition, inlineFilename, err := mime.ParseMediaType(inlineResponse.Header().Get("Content-Disposition"))
+	if inlineResponse.Code != http.StatusOK || err != nil || inlineDisposition != "attachment" || inlineFilename["filename"] != "logo.gif" || inlineResponse.Header().Get("X-Content-Type-Options") != "nosniff" || inlineResponse.Body.String() != "GIF89a" {
+		t.Fatalf("inline part was not served as a protected download: status=%d", inlineResponse.Code)
+	}
+	outsider := httptest.NewRequest(http.MethodGet, inlinePath, nil)
+	outsider = outsider.WithContext(websession.WithPrincipal(outsider.Context(), websession.Principal{Issuer: issuer, Subject: "outsider"}))
+	denied := httptest.NewRecorder()
+	router.ServeHTTP(denied, outsider)
+	if denied.Code != http.StatusNotFound || strings.Contains(denied.Body.String(), "GIF89a") {
+		t.Fatalf("ungranted user received inline content: status=%d", denied.Code)
+	}
 }

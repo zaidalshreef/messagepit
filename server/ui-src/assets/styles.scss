@@ -651,6 +651,13 @@ body {
 #project-capture-detail { scroll-margin-block-start: 1rem; }
 .devlab-capture-list .list-group-item.active { background: var(--devlab-purple-soft); border-color: var(--devlab-purple); color: var(--devlab-ink); }
 .devlab-record-detail { padding: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.6rem; }
+.devlab-email-metadata { display: grid; gap: 0.35rem; margin-bottom: 1rem; font-size: 0.82rem; }
+.devlab-email-metadata > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0.5rem; }
+.devlab-email-metadata dt { color: var(--devlab-muted); font-weight: 500; }
+.devlab-email-metadata dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.devlab-email-files h4 { margin-bottom: 0.5rem; font-size: 0.875rem; }
+.devlab-email-files li { margin-bottom: 0.35rem; font-size: 0.875rem; }
+.devlab-email-files a { min-width: 0; color: var(--devlab-purple); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 0.15em; }
 .devlab-email-tabs { width: fit-content; max-width: 100%; padding: 0.2rem; border-radius: 0.5rem; background: var(--devlab-canvas); }
 .devlab-email-tabs .nav-link { padding: 0.4rem 0.7rem; color: var(--devlab-muted); font-size: 0.8rem; }
 .devlab-email-tabs .nav-link.active { background: var(--devlab-surface); color: var(--devlab-purple); }
@@ -718,6 +725,7 @@ body {
 	.devlab-inbox-search .form-control { min-width: 0; }
 	.devlab-scope-fields { grid-template-columns: minmax(0, 1fr); }
 	.devlab-scope-settings { padding: 0.2rem 0; }
+	.devlab-email-metadata > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
 }
 
 @media (max-width: 360px) {

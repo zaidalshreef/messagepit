@@ -92,7 +92,9 @@ const preview = computed(() => {
 			</button>
 		</div>
 		<template v-if="view === 'preview' && html">
-			<p class="small text-muted">{{ t("External images, links and forms are disabled in this preview.") }}</p>
+			<p class="small text-muted">
+				{{ t("External and CID-linked images, links and forms are disabled in this preview.") }}
+			</p>
 			<p v-if="preview.error" class="alert alert-warning" role="status">{{ t(preview.error) }}</p>
 			<iframe
 				v-else-if="preview.document"

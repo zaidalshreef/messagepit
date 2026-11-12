@@ -2,6 +2,8 @@
 """Seed a fresh, isolated local SMTP instance for scoped-html-preview.browser.js."""
 
 import argparse
+import base64
+from email.headerregistry import Address
 from email.message import EmailMessage
 import smtplib
 
@@ -64,10 +66,48 @@ def main():
     large = message("Large HTML message")
     large.set_content("<html><body>" + "x" * 1_000_100 + "</body></html>", subtype="html")
 
+    details = message("Synthetic delivery details")
+    details.replace_header("From", str(Address("Sender <img id=synthetic-unsafe>", "sender", "example.test")))
+    recipients = (
+        Address("ليلى", "layla", "example.test"),
+        Address("QA Two", "qa2", "example.test"),
+    )
+    details.replace_header("To", ", ".join(str(address) for address in recipients))
+    details["Cc"] = str(Address("Copy QA", "copy", "example.test"))
+    details["Bcc"] = str(Address("Blind QA", "blind", "example.test"))
+    details["Reply-To"] = str(Address("Support", "reply", "example.test"))
+    details.set_content("Synthetic delivery details body.")
+    details.add_alternative('<html><body><img src="cid:logo@example.test" alt="Logo"></body></html>', subtype="html")
+    details.get_payload()[-1].add_related(
+        base64.b64decode("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="),
+        maintype="image",
+        subtype="gif",
+        cid="<logo@example.test>",
+        filename="logo.gif",
+        disposition="inline",
+    )
+    details.add_attachment("Synthetic attachment content\n", subtype="plain", filename="café.txt")
+
+    missing = message("Missing recipient headers")
+    del missing["To"]
+    missing.set_content("No To header in this message.")
+
     with smtplib.SMTP("127.0.0.1", args.smtp_port, timeout=15) as smtp:
         for fixture in (security, html_only, plain, large):
             smtp.send_message(fixture)
-    print("Seeded four synthetic messages in the local SMTP instance.")
+        smtp.sendmail(
+            "sender@example.test",
+            [
+                "layla@example.test",
+                "qa2@example.test",
+                "copy@example.test",
+                "blind@example.test",
+                "envelope@example.test",
+            ],
+            details.as_bytes(),
+        )
+        smtp.sendmail("sender@example.test", ["hidden@example.test"], missing.as_bytes())
+    print("Seeded six synthetic messages in the local SMTP instance.")
 
 
 if __name__ == "__main__":

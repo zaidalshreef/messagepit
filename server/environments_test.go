@@ -123,6 +123,30 @@ func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
 	if w := request(base+"/sms/"+ambiguous+"/otp", alice); w.Code != http.StatusConflict {
 		t.Fatalf("ambiguous verification code returned %d", w.Code)
 	}
+	arabic, err := storage.StoreSMS("sender", "recipient", "رمز التحقق هو ٠١٢٣٤٥", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := request(base+"/sms/"+arabic+"/otp", alice); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Body.String() != "{\"code\":\"012345\"}\n" {
+		t.Fatalf("Arabic verification code: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(base+"/sms/"+arabic+"/otp", bob); w.Code != http.StatusNotFound {
+		t.Fatalf("ungranted user accessed Arabic verification code: %d", w.Code)
+	}
+	mixed, err := storage.StoreSMS("sender", "recipient", "OTP: 123456; رمز التحقق: ٦٥٤٣٢١", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := request(base+"/sms/"+mixed+"/otp", alice); w.Code != http.StatusConflict || strings.Contains(w.Body.String(), "123456") || strings.Contains(w.Body.String(), "٦٥٤٣٢١") {
+		t.Fatalf("mixed-script ambiguity returned %d %s", w.Code, w.Body.String())
+	}
+	unsupported, err := storage.StoreSMS("sender", "recipient", "OTP: १२३४५६", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := request(base+"/sms/"+unsupported+"/otp", alice); w.Code != http.StatusUnprocessableEntity || strings.Contains(w.Body.String(), "१२३४५६") {
+		t.Fatalf("unsupported verification code returned %d %s", w.Code, w.Body.String())
+	}
 	failedSMS, err := storage.StoreSMSInEnvironment(ctx, environments[0].ID, "sender", "+15005550010", "failure test", "", "")
 	if err != nil {
 		t.Fatal(err)

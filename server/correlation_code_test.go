@@ -108,6 +108,16 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 	check(request(env.ID, "test-run", "webhooks", &alice, nil), http.StatusBadRequest, "")
 	check(request(env.ID, "test-run", "", &alice, nil), http.StatusBadRequest, "")
 	check(request(env.ID, "bad%20id", "sms", &alice, nil), http.StatusBadRequest, "")
+	storeSMS(env.ID, "arabic-run", "رمز التحقق: ٠١٢٣٤٥")
+	storeSMS(env.ID, "arabic-run", "OTP: 012345")
+	check(request(env.ID, "arabic-run", "sms", nil, &viewer), http.StatusOK, "{\"code\":\"012345\"}\n")
+	storeSMS(env.ID, "arabic-run", "OTP: ۶۵۴۳۲۱")
+	check(request(env.ID, "arabic-run", "sms", nil, &viewer), http.StatusConflict, "")
+	storeSMS(env.ID, "unsupported-run", "OTP: 123456")
+	storeSMS(env.ID, "unsupported-run", "OTP: १२३४५६")
+	check(request(env.ID, "unsupported-run", "sms", nil, &viewer), http.StatusUnprocessableEntity, "")
+	storeEmail(env.ID, "arabic-email-run", "text/html", "<p>رمز التحقق: <strong>٠٠٥٨١٢</strong></p>")
+	check(request(env.ID, "arabic-email-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"005812\"}\n")
 
 	// Exercise the documented CI flow through the service-token boundary.
 	t.Run("CI viewer credentials", func(t *testing.T) {

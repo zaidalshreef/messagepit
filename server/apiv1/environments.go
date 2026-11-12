@@ -274,6 +274,9 @@ func EnvironmentCorrelationCode(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, qa.ErrAmbiguousCode):
 			http.Error(w, "Multiple verification codes found", http.StatusConflict)
 			return
+		case errors.Is(err, qa.ErrUnsupportedCode):
+			http.Error(w, "Unsupported verification code digits", http.StatusUnprocessableEntity)
+			return
 		case err != nil:
 			http.Error(w, "A correlated capture could not be read; retry the request", http.StatusServiceUnavailable)
 			return
@@ -463,6 +466,10 @@ func EnvironmentVerificationCode(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, qa.ErrAmbiguousCode) {
 		http.Error(w, "Multiple verification codes found", http.StatusConflict)
+		return
+	}
+	if errors.Is(err, qa.ErrUnsupportedCode) {
+		http.Error(w, "Unsupported verification code digits", http.StatusUnprocessableEntity)
 		return
 	}
 	if err != nil {

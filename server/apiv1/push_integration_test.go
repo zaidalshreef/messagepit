@@ -142,15 +142,21 @@ func TestOTPPushFromScopedCapturesAndPermissionRevocation(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("captured code was not delivered")
 	}
+	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "OTP: 123456; رمز التحقق: ٦٥٤٣٢١", "", ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "OTP: 123456; OTP: 654321", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "OTP: 456789", "", ""); err != nil {
+	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "OTP: 123456; OTP: १२३४५६", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "رمز التحقق: ٠٤٥٦٧٨", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case code := <-delivered:
-		if code != "456789" {
+		if code != "045678" {
 			t.Fatal("ambiguous capture produced a notification")
 		}
 	case <-time.After(2 * time.Second):

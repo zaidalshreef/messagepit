@@ -23,3 +23,46 @@ func TestVerificationCode(t *testing.T) {
 		}
 	}
 }
+
+func TestVerificationCodeWithArabicDigits(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		err              error
+	}{
+		{"Arabic Indic and directional mark", "رمز التحقق هو \u200f٠١٢٣٤٥", "012345", nil},
+		{"Eastern Arabic Indic", "Your OTP: ۰۱۲۳۴۵", "012345", nil},
+		{"all Arabic Indic digits", "رمز التحقق: ٠١٢٣٤٥٦٧٨٩", "0123456789", nil},
+		{"all Eastern Arabic Indic digits", "OTP: ۰۱۲۳۴۵۶۷۸۹", "0123456789", nil},
+		{"mixed supported digits", "OTP: 0١۲٣٤۵", "012345", nil},
+		{"same code in two scripts", "OTP: 012345; رمز التحقق: ٠١٢٣٤٥", "012345", nil},
+		{"different codes in two scripts", "OTP: 123456; رمز التحقق: ٦٥٤٣٢١", "", ErrAmbiguousCode},
+		{"eleven Arabic digits", "OTP: ١٢٣٤٥٦٧٨٩٠١", "", ErrNoCode},
+		{"eleven mixed digits", "OTP: 1234567890١", "", ErrNoCode},
+		{"three Arabic digits", "OTP: ١٢٣", "", ErrNoCode},
+		{"Arabic digits followed by a letter", "OTP: ١٢٣٤x", "", ErrNoCode},
+		{"ASCII digits followed by an Arabic letter", "OTP: 1234س", "", ErrNoCode},
+		{"unlabelled Arabic digits", "Order ١٢٣٤٥٦ shipped", "", ErrNoCode},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := VerificationCode(tc.text)
+			if got != tc.want || !errors.Is(err, tc.err) {
+				t.Errorf("got %q, %v; want %q, %v", got, err, tc.want, tc.err)
+			}
+		})
+	}
+}
+
+func TestVerificationCodeRejectsUnsupportedDecimalDigits(t *testing.T) {
+	for _, text := range []string{
+		"OTP: १२३४५६",
+		"OTP: 123456; OTP: १२३४५६",
+		"OTP: १२३४५६; OTP: 123456",
+		"OTP: 123४५६",
+		"OTP: १२३४५६ and reference 789012",
+	} {
+		code, err := VerificationCode(text)
+		if code != "" || err == nil || errors.Is(err, ErrNoCode) {
+			t.Errorf("unsupported decimal digits returned %q, %v", code, err)
+		}
+	}
+}

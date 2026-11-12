@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -241,6 +242,10 @@ func EnvironmentCorrelationTimeline(w http.ResponseWriter, r *http.Request) {
 
 // EnvironmentCorrelationCode finds one unambiguous code in a correlated test run.
 func EnvironmentCorrelationCode(w http.ResponseWriter, r *http.Request) {
+	environmentCorrelationCode(w, r, verificationCodeForRecord)
+}
+
+func environmentCorrelationCode(w http.ResponseWriter, r *http.Request, readCode func(string, string) (string, error)) {
 	w.Header().Set("Cache-Control", "no-store")
 	environment, ok := environmentForRequest(w, r, access.ReadMessages)
 	if !ok {
@@ -260,34 +265,50 @@ func EnvironmentCorrelationCode(w http.ResponseWriter, r *http.Request) {
 		groupError(w, err)
 		return
 	}
+	status, message := http.StatusOK, ""
+	var code string
 	// Do not claim a unique code if any relevant capture is beyond this bound.
 	if len(records) > storage.MaxCorrelatedCodeRecords {
-		http.Error(w, "Too many correlated records to verify a unique code", http.StatusConflict)
+		status, message = http.StatusConflict, "Too many correlated records to verify a unique code"
+	} else {
+		for _, id := range records {
+			candidate, err := readCode(kind, id)
+			switch {
+			case errors.Is(err, qa.ErrNoCode):
+				continue
+			case errors.Is(err, qa.ErrAmbiguousCode):
+				status, message = http.StatusConflict, "Multiple verification codes found"
+			case errors.Is(err, qa.ErrUnsupportedCode):
+				status, message = http.StatusUnprocessableEntity, "Unsupported verification code digits"
+			case err != nil:
+				status, message = http.StatusServiceUnavailable, "A correlated capture could not be read; retry the request"
+			case code != "" && code != candidate:
+				status, message = http.StatusConflict, "Multiple verification codes found"
+			default:
+				code = candidate
+			}
+			if status != http.StatusOK {
+				break
+			}
+		}
+		if status == http.StatusOK && code == "" {
+			status, message = http.StatusNotFound, "No verification code found"
+		}
+	}
+	// A capture can arrive or be deleted while the bounded list is inspected.
+	current, err := storage.ListCorrelatedCodeRecords(r.Context(), environment.ID, mux.Vars(r)["correlation"], kind)
+	if err != nil || !slices.Equal(records, current) {
+		status, message = http.StatusServiceUnavailable, "Correlated captures changed or could not be read; retry the request"
+	}
+	if !currentEnvironmentIdentity(r.Context(), environment.ID, access.ReadMessages) {
+		http.NotFound(w, r)
 		return
 	}
-	var code string
-	for _, id := range records {
-		candidate, err := verificationCodeForRecord(kind, id)
-		switch {
-		case errors.Is(err, qa.ErrNoCode):
-			continue
-		case errors.Is(err, qa.ErrAmbiguousCode):
-			http.Error(w, "Multiple verification codes found", http.StatusConflict)
-			return
-		case errors.Is(err, qa.ErrUnsupportedCode):
-			http.Error(w, "Unsupported verification code digits", http.StatusUnprocessableEntity)
-			return
-		case err != nil:
-			http.Error(w, "A correlated capture could not be read; retry the request", http.StatusServiceUnavailable)
-			return
-		case code != "" && code != candidate:
-			http.Error(w, "Multiple verification codes found", http.StatusConflict)
-			return
-		}
-		code = candidate
+	if _, ok := environmentForRequest(w, r, access.ReadMessages); !ok {
+		return
 	}
-	if code == "" {
-		http.Error(w, "No verification code found", http.StatusNotFound)
+	if status != http.StatusOK {
+		http.Error(w, message, status)
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {
@@ -462,11 +483,23 @@ func verificationCodeForRecord(kind, id string) (string, error) {
 
 // EnvironmentVerificationCode returns a unique labeled code from an authorized record.
 func EnvironmentVerificationCode(w http.ResponseWriter, r *http.Request) {
+	environmentVerificationCode(w, r, verificationCodeForRecord)
+}
+
+func environmentVerificationCode(w http.ResponseWriter, r *http.Request, readCode func(string, string) (string, error)) {
+	w.Header().Set("Cache-Control", "no-store")
 	id, ok := scopedRecord(w, r)
 	if !ok {
 		return
 	}
-	code, err := verificationCodeForRecord(scopedKind(r), id)
+	code, err := readCode(scopedKind(r), id)
+	if !currentEnvironmentIdentity(r.Context(), mux.Vars(r)["env"], access.ReadMessages) {
+		http.NotFound(w, r)
+		return
+	}
+	if _, ok := scopedRecord(w, r); !ok {
+		return
+	}
 	if errors.Is(err, qa.ErrNoCode) {
 		http.Error(w, "No verification code found", http.StatusNotFound)
 		return
@@ -483,7 +516,6 @@ func EnvironmentVerificationCode(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	groupJSON(w, http.StatusOK, struct {
 		Code string `json:"code"`
 	}{code})

@@ -82,7 +82,11 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 	router := apiRoutes()
 	alice := websession.Principal{Issuer: issuer, Subject: "alice"}
 	bob := websession.Principal{Issuer: issuer, Subject: "bob"}
-	viewer := websession.ServicePrincipal{ID: "viewer", EnvironmentID: env.ID, Role: access.Viewer}
+	token, _, err := storage.IssueServiceToken(ctx, env.ID, "Synthetic viewer", access.Viewer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer := websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}
 	request := func(environmentID, correlation, kind string, principal *websession.Principal, service *websession.ServicePrincipal) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+environmentID+"/correlations/"+correlation+"/otp?kind="+kind, nil)

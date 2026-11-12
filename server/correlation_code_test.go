@@ -214,10 +214,36 @@ test "$code" = 654321
 		t.Fatal("correlated lookup changed the SMS read status")
 	}
 
+	storeSMS(env.ID, "mixed-channel-run", "OTP: 112233")
+	for range 110 {
+		if _, err := storage.StoreWebhookInEnvironment(ctx, env.ID, "POST", "/", "", map[string][]string{storage.CorrelationHeader: {"mixed-channel-run"}}, []byte("synthetic"), "text/plain", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(request(env.ID, "mixed-channel-run", "sms", &alice, nil), http.StatusOK, "{\"code\":\"112233\"}\n")
+	storeEmail(env.ID, "mixed-email-run", "text/plain", "OTP: 445566")
+	for range 110 {
+		storeSMS(env.ID, "mixed-email-run", "no code")
+	}
+	check(request(env.ID, "mixed-email-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"445566\"}\n")
+
 	for range 99 {
 		storeSMS(env.ID, "limit-run", "OTP: 123456")
 	}
 	check(request(env.ID, "limit-run", "sms", &alice, nil), http.StatusOK, "{\"code\":\"123456\"}\n")
 	storeSMS(env.ID, "limit-run", "no code")
+	check(request(env.ID, "limit-run", "sms", &alice, nil), http.StatusOK, "{\"code\":\"123456\"}\n")
+	storeSMS(env.ID, "limit-run", "no code")
 	check(request(env.ID, "limit-run", "sms", &alice, nil), http.StatusConflict, "")
+
+	storeSMS(env.ID, "oldest-conflict-run", "OTP: 777777")
+	time.Sleep(20 * time.Millisecond)
+	for range 99 {
+		storeSMS(env.ID, "oldest-conflict-run", "OTP: 123456")
+	}
+	oldestConflict := request(env.ID, "oldest-conflict-run", "sms", &alice, nil)
+	check(oldestConflict, http.StatusConflict, "")
+	if strings.Contains(oldestConflict.Body.String(), "777777") || strings.Contains(oldestConflict.Body.String(), "123456") {
+		t.Fatal("ambiguous response revealed a verification code")
+	}
 }

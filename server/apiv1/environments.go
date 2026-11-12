@@ -251,26 +251,23 @@ func EnvironmentCorrelationCode(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Choose messages or sms", http.StatusBadRequest)
 		return
 	}
-	records, err := storage.ListCorrelatedRecords(r.Context(), environment.ID, mux.Vars(r)["correlation"])
+	kind := channel
+	if kind == "messages" {
+		kind = "email"
+	}
+	records, err := storage.ListCorrelatedCodeRecords(r.Context(), environment.ID, mux.Vars(r)["correlation"], kind)
 	if err != nil {
 		groupError(w, err)
 		return
 	}
-	// The index is capped at 100 records. Older matching codes could be hidden.
-	if len(records) >= 100 {
+	// Do not claim a unique code if any relevant capture is beyond this bound.
+	if len(records) > storage.MaxCorrelatedCodeRecords {
 		http.Error(w, "Too many correlated records to verify a unique code", http.StatusConflict)
 		return
 	}
 	var code string
-	for _, record := range records {
-		if record.Kind != channel {
-			continue
-		}
-		kind := channel
-		if kind == "messages" {
-			kind = "email"
-		}
-		candidate, err := verificationCodeForRecord(kind, record.ID)
+	for _, id := range records {
+		candidate, err := verificationCodeForRecord(kind, id)
 		switch {
 		case errors.Is(err, qa.ErrNoCode):
 			continue

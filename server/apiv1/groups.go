@@ -56,6 +56,8 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Invalid correlation ID", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrInvalidCorrelationPage):
 		http.Error(w, "Invalid page", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrInvalidCorrelationKind):
+		http.Error(w, "Invalid correlation kind", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrTokenNotFound):
 		http.Error(w, "Service token not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrRecordNotFound):

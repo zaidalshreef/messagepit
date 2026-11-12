@@ -12,9 +12,13 @@ import (
 
 const CorrelationHeader = "X-MessagePit-Correlation-ID"
 
+// MaxCorrelatedCodeRecords bounds the number of captures a code lookup inspects.
+const MaxCorrelatedCodeRecords = 100
+
 var (
 	ErrInvalidCorrelationID   = errors.New("invalid correlation ID")
 	ErrInvalidCorrelationPage = errors.New("invalid correlation page")
+	ErrInvalidCorrelationKind = errors.New("invalid correlation kind")
 )
 
 // ValidCorrelationID permits a compact, transport-safe optional identifier.
@@ -28,6 +32,31 @@ func ValidCorrelationID(value string) bool {
 		}
 	}
 	return true
+}
+
+// ListCorrelatedCodeRecords returns at most one more than the code-inspection limit.
+func ListCorrelatedCodeRecords(ctx context.Context, environmentID, correlationID, kind string) ([]string, error) {
+	if environmentID == "" || correlationID == "" || !ValidCorrelationID(correlationID) {
+		return nil, ErrInvalidCorrelationID
+	}
+	if kind != "email" && kind != "sms" {
+		return nil, ErrInvalidCorrelationKind
+	}
+	query := fmt.Sprintf(`SELECT c.RecordID FROM %s c JOIN %s o ON o.Kind = c.Kind AND o.RecordID = c.RecordID WHERE o.EnvironmentID = ? AND c.CorrelationID = ? AND c.Kind = ? ORDER BY c.Created DESC, c.RecordID LIMIT ?`, tenant("capture_correlations"), tenant("message_ownership"))
+	rows, err := db.QueryContext(ctx, query, environmentID, correlationID, kind, MaxCorrelatedCodeRecords+1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 type CorrelatedRecord struct {

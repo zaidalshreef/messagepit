@@ -77,3 +77,59 @@ func TestCorrelationIDValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestCorrelatedCodeRecordsAreScopedAndBounded(t *testing.T) {
+	setup("correlation_code_records")
+	defer Close()
+	ctx := context.Background()
+	group, err := CreateGroup(ctx, "Correlation code records")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var environments []string
+	for _, name := range []string{"A", "B"} {
+		project, err := CreateProject(ctx, group.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		envs, err := ListProjectEnvironments(ctx, project.ID)
+		if err != nil || len(envs) != 1 {
+			t.Fatalf("project environment: %v", err)
+		}
+		environments = append(environments, envs[0].ID)
+	}
+	want := make(map[string]bool)
+	for range MaxCorrelatedCodeRecords + 10 {
+		id, err := StoreSMSInEnvironment(ctx, environments[0], "a", "b", "Synthetic", "", "code-run")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want[id] = true
+	}
+	other, err := StoreSMSInEnvironment(ctx, environments[1], "a", "b", "Other environment", "", "code-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StoreWebhookInEnvironment(ctx, environments[0], "POST", "/", "", map[string][]string{CorrelationHeader: {"code-run"}}, []byte("Synthetic"), "text/plain", ""); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := ListCorrelatedCodeRecords(ctx, environments[0], "code-run", "sms")
+	if err != nil || len(ids) != MaxCorrelatedCodeRecords+1 {
+		t.Fatalf("bounded SMS records: length=%d error=%v", len(ids), err)
+	}
+	for _, id := range ids {
+		if !want[id] || id == other {
+			t.Fatal("code lookup included another environment or channel")
+		}
+	}
+	emails, err := ListCorrelatedCodeRecords(ctx, environments[0], "code-run", "email")
+	if err != nil || len(emails) != 0 {
+		t.Fatal("code lookup included a different channel")
+	}
+	if _, err := ListCorrelatedCodeRecords(ctx, environments[0], "code-run", "webhook"); !errors.Is(err, ErrInvalidCorrelationKind) {
+		t.Fatal("code lookup accepted an unsupported channel")
+	}
+	if _, err := ListCorrelatedCodeRecords(ctx, environments[0], "bad id", "sms"); !errors.Is(err, ErrInvalidCorrelationID) {
+		t.Fatal("code lookup accepted an invalid correlation ID")
+	}
+}

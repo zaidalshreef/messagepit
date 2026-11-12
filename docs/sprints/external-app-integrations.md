@@ -15,7 +15,7 @@ Repository: `/Users/zaid/Documents/Digital-Transformation/senaei/backend`. At in
 
 ### Email
 
-`config/mail.php` contains an SMTP mailer configured with `MAIL_MAILER`, `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, and `MAIL_PASSWORD`. A test deployment can therefore be *designed* to point its SMTP transport at an isolated DevLab environment, without changing the application branch. `MAIL_URL` may take precedence over individual settings and must be accounted for. Verify the actual Laravel configuration cache and queue-worker lifecycle, the selected transport, network reachability, SMTP authentication and TLS requirements for the exact deployment before calling the integration successful.
+`config/mail.php` contains an SMTP mailer configured with `MAIL_MAILER`, `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, and `MAIL_PASSWORD`. A [local SMTP drill](senaei-smtp-verification.md) exercised runtime settings, queued mail and worker restart against DevLab without changing the application branch. It identified an empty-`MAIL_URL` failure and showed that `MAIL_ENCRYPTION=tls` did not by itself require TLS in the tested Laravel/Symfony versions. The selected local `mim/qa` source passed with uncached settings and its locked packages but failed configuration caching; the cached remote-tracking source passed with a cache. Neither test reproduces the complete deployed runtime or a deployed application.
 
 ### SMS
 

@@ -417,6 +417,36 @@ onMounted(async () => {
 												Credentials expire within 24 hours.
 											</li>
 										</ul>
+										<details class="mt-3">
+											<summary>Laravel 11 and Senaei SMTP</summary>
+											<div class="mt-2">
+												<p>
+													Set <code>MAIL_MAILER=smtp</code>, <code>MAIL_HOST</code> and
+													<code>MAIL_PORT</code>. When using separate settings, leave
+													<code>MAIL_URL</code> unset; a URL overrides them and an empty value
+													can fail.
+												</p>
+												<p>
+													In the tested Laravel 11/Symfony 7.3 client,
+													<code>MAIL_ENCRYPTION=tls</code> alone does not require TLS. To
+													require STARTTLS, trust the listener's certificate and use a URL
+													with <code>require_tls=1</code>:
+												</p>
+												<p v-if="openWorkspace" class="text-break">
+													<code>smtp://&lt;host&gt;:&lt;port&gt;?require_tls=1</code>
+												</p>
+												<p v-else class="text-break">
+													<code
+														>smtp://mpt_&lt;credential-id&gt;:&lt;url-encoded-credential&gt;@&lt;host&gt;:&lt;port&gt;?require_tls=1</code
+													>
+												</p>
+												<p class="mb-2">
+													After changing settings, rebuild Laravel's configuration cache if
+													used and restart queue workers. Protect the URL and cached
+													configuration when they contain credentials.
+												</p>
+											</div>
+										</details>
 										<button
 											v-if="canManage && !openWorkspace"
 											type="button"

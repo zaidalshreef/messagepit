@@ -410,6 +410,14 @@ Project metadata is available through `/api/v1/groups/{id}/projects`, and explic
 
 In the Projects workspace, **Connect an application or CI** shows the selected environment ID and API base, explains the supported authentication methods, and points project administrators to service credentials. Capture listener addresses and TLS settings depend on the deployment and must be supplied by its administrator.
 
+### Laravel 11 and Senaei SMTP
+
+The inspected Senaei QA mail configuration accepts runtime `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_URL` settings. Use `MAIL_MAILER=smtp` and point the application at the DevLab SMTP listener. In open mode, omit the username and password. With local accounts enabled, use an environment-scoped developer credential as described above. Leave `MAIL_URL` unset when using the separate settings: a populated URL takes precedence, and an explicitly empty URL failed in the tested Laravel version.
+
+The tested Laravel 11.45.1/Symfony Mailer 7.3.1 client used plaintext when its server did not advertise STARTTLS, even with `MAIL_ENCRYPTION=tls`. When STARTTLS is required, configure the DevLab listener to require it, make its certificate trusted by PHP, and use a `MAIL_URL` with `?require_tls=1`. For authenticated SMTP, the URL has the form `smtp://mpt_<credential-id>:<url-encoded-credential>@<smtp-host>:<port>?require_tls=1`. Do not commit that URL: it contains the credential. Other Laravel/Symfony versions need their own verification.
+
+If the application uses Laravel's configuration cache, rebuild it after changing mail settings and restart long-running queue workers. The cache can contain mail credentials and must be protected. A synthetic test of the selected local Senaei QA snapshot worked with uncached runtime settings; its configuration-cache command failed on an application class declaration. The [Senaei SMTP verification](docs/sprints/senaei-smtp-verification.md) records the tested source, observed failures and remaining deployment limits.
+
 `GET /api/v1/environments/{env}/events` upgrades to a WebSocket that sends `changed` after captures or deletions in the authorized environment. Clients fetch data separately through scoped APIs; the connection closes when access expires or is revoked.
 
 `GET /api/v1/environments/{env}/search?query=...` searches all three channels at once and returns counts plus the first 20 matches per channel. The project workspace offers the same cross-channel search under **All**, with buttons to load further matches from each channel.

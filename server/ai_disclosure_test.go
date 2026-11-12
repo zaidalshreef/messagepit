@@ -111,9 +111,9 @@ func TestAISummarySendsOnlyDisclosedFieldsFromSelectedRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := apiRoutes()
-	request := func(environment, kind, id string) *httptest.ResponseRecorder {
+	request := func(environment, kind, id, action string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodPost, "/api/v1/environments/"+environment+"/"+kind+"/"+id+"/summary", nil)
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/environments/"+environment+"/"+kind+"/"+id+"/"+action, nil)
 		r = r.WithContext(websession.WithPrincipal(r.Context(), principal))
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -129,36 +129,45 @@ func TestAISummarySendsOnlyDisclosedFieldsFromSelectedRecord(t *testing.T) {
 		{"SMS", "sms", smsID, []string{"sms-body-allowed"}},
 		{"webhook", "webhooks", hookID, []string{"POST", "/webhook-path-allowed", "webhook-body-allowed"}},
 	} {
-		t.Run(fixture.name, func(t *testing.T) {
-			w := request(environments[0], fixture.kind, fixture.id)
-			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "synthetic summary") {
-				t.Fatalf("summary returned %d", w.Code)
-			}
-			messages := <-inputs
-			if len(messages) != 2 || messages[0].Role != "system" || messages[1].Role != "user" || !strings.Contains(messages[0].Content, "untrusted data") || strings.Contains(messages[0].Content, hostile) {
-				t.Fatal("captured content was not separated from the system instruction")
-			}
-			for _, expected := range fixture.included {
-				if !strings.Contains(messages[1].Content, expected) {
-					t.Errorf("disclosed field %q was missing", expected)
+		for _, action := range []string{"summary", "test-ideas"} {
+			t.Run(fixture.name+"/"+action, func(t *testing.T) {
+				w := request(environments[0], fixture.kind, fixture.id, action)
+				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "synthetic summary") {
+					t.Fatalf("AI request returned %d", w.Code)
 				}
-			}
-			for _, secret := range excluded {
-				if strings.Contains(messages[1].Content, secret) {
-					t.Errorf("undisclosed synthetic field %q was sent", secret)
+				messages := <-inputs
+				if len(messages) != 2 || messages[0].Role != "system" || messages[1].Role != "user" || !strings.Contains(messages[0].Content, "untrusted data") || strings.Contains(messages[0].Content, hostile) {
+					t.Fatal("captured content was not separated from the system instruction")
 				}
-			}
-		})
+				if action == "test-ideas" && !strings.Contains(messages[1].Content, "test ideas") {
+					t.Fatal("test idea request used the wrong instruction")
+				}
+				for _, expected := range fixture.included {
+					if !strings.Contains(messages[1].Content, expected) {
+						t.Errorf("disclosed field %q was missing", expected)
+					}
+				}
+				for _, secret := range excluded {
+					if strings.Contains(messages[1].Content, secret) {
+						t.Errorf("undisclosed synthetic field %q was sent", secret)
+					}
+				}
+			})
+		}
 	}
 	before := calls.Load()
-	for _, target := range []struct{ environment, id string }{{environments[0], otherID}, {environments[1], otherID}} {
-		if w := request(target.environment, "sms", target.id); w.Code != http.StatusNotFound {
-			t.Fatalf("cross-project request returned %d", w.Code)
+	for _, action := range []string{"summary", "test-ideas"} {
+		for _, target := range []struct{ environment, id string }{{environments[0], otherID}, {environments[1], otherID}} {
+			if w := request(target.environment, "sms", target.id, action); w.Code != http.StatusNotFound {
+				t.Fatalf("cross-project request returned %d", w.Code)
+			}
 		}
 	}
 	config.AICatalog = ai.Catalog{}
-	if w := request(environments[0], "sms", smsID); w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("disabled AI returned %d", w.Code)
+	for _, action := range []string{"summary", "test-ideas"} {
+		if w := request(environments[0], "sms", smsID, action); w.Code != http.StatusServiceUnavailable {
+			t.Fatalf("disabled AI returned %d", w.Code)
+		}
 	}
 	if calls.Load() != before {
 		t.Fatal("cross-project or disabled-AI request reached the provider")

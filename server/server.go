@@ -345,6 +345,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/events", middleWareFunc(apiv1.EnvironmentEvents)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/otp-notifications", middleWareFunc(apiv1.EnvironmentOTPPush)).Methods("GET", "POST", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}/summary", middleWareFunc(auditMutation("environment.ai_summary", apiv1.EnvironmentSummary))).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}/test-ideas", middleWareFunc(auditMutation("environment.ai_test_ideas", apiv1.EnvironmentTestIdeas))).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/audit", middleWareFunc(apiv1.AuditEvents)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/raw", middleWareFunc(apiv1.EnvironmentMessageRaw)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/headers", middleWareFunc(apiv1.EnvironmentMessageHeaders)).Methods("GET")

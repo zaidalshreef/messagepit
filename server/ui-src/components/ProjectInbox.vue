@@ -23,8 +23,10 @@ const aiProviders = ref([]);
 const selectedProvider = ref("");
 const selectedModel = ref("");
 const aiProvider = computed(() => aiProviders.value.find((provider) => provider.id === selectedProvider.value));
-const summary = ref("");
-const summaryError = ref("");
+const aiResult = ref("");
+const aiResultType = ref("");
+const aiError = ref("");
+const aiPending = ref(false);
 const inspection = ref(null);
 const inspectionError = ref("");
 const simulation = ref(null);
@@ -57,8 +59,7 @@ async function load() {
 	detail.value = null;
 	code.value = "";
 	codeError.value = "";
-	summary.value = "";
-	summaryError.value = "";
+	resetAIResult();
 	inspection.value = null;
 	inspectionError.value = "";
 	simulation.value = null;
@@ -223,8 +224,7 @@ async function show(item) {
 	error.value = "";
 	code.value = "";
 	codeError.value = "";
-	summary.value = "";
-	summaryError.value = "";
+	resetAIResult();
 	inspection.value = null;
 	inspectionError.value = "";
 	simulation.value = null;
@@ -257,33 +257,41 @@ async function inspect(operation) {
 	}
 }
 
-async function summarize() {
+async function requestAI(action) {
 	if (!detail.value || busy.value || !selectedProvider.value || !selectedModel.value) return;
 	const version = requestVersion;
 	busy.value = true;
-	summary.value = "";
-	summaryError.value = "";
+	resetAIResult();
+	aiPending.value = true;
 	try {
-		const response = await axios.post(path(`/${encodeURIComponent(detail.value.ID)}/summary`, detailKind.value), {
+		const response = await axios.post(path(`/${encodeURIComponent(detail.value.ID)}/${action}`, detailKind.value), {
 			provider: selectedProvider.value,
 			model: selectedModel.value,
 		});
-		if (version === requestVersion) summary.value = response.data.summary;
+		if (version === requestVersion) {
+			aiResult.value = action === "summary" ? response.data.summary : response.data.ideas;
+			aiResultType.value = action;
+		}
 	} catch {
-		if (version === requestVersion) summaryError.value = "Unable to contact the configured AI service.";
+		if (version === requestVersion) aiError.value = "Unable to get a response from the selected AI service.";
 	} finally {
-		if (version === requestVersion) busy.value = false;
+		if (version === requestVersion) {
+			busy.value = false;
+			aiPending.value = false;
+		}
 	}
 }
 
-function resetSummary() {
-	summary.value = "";
-	summaryError.value = "";
+function resetAIResult() {
+	aiResult.value = "";
+	aiResultType.value = "";
+	aiError.value = "";
+	aiPending.value = false;
 }
 
 function changeAIProvider() {
 	selectedModel.value = "";
-	resetSummary();
+	resetAIResult();
 }
 
 async function simulate() {
@@ -637,7 +645,7 @@ onBeforeUnmount(() => {
 								v-model="selectedModel"
 								class="form-select form-select-sm mb-2"
 								:disabled="busy || !aiProvider"
-								@change="resetSummary"
+								@change="resetAIResult"
 							>
 								<option disabled value="">Select an approved model</option>
 								<option v-for="model in aiProvider?.models || []" :key="model.id" :value="model.id">
@@ -655,18 +663,36 @@ onBeforeUnmount(() => {
 											: "the webhook method, path and body"
 								}}
 								to the selected provider. Attachments, webhook headers and query strings are excluded.
-								Summaries may be inaccurate.
+								AI responses may be inaccurate. Test ideas are suggestions and are not run
+								automatically.
 							</p>
-							<button
-								class="btn btn-sm btn-outline-primary"
-								:disabled="busy || !selectedProvider || !selectedModel"
-								@click="summarize"
-							>
-								Summarize with AI
-							</button>
-							<p v-if="summary" class="text-break text-wrap mt-2 mb-0" role="status">{{ summary }}</p>
-							<p v-if="summaryError" class="small text-danger mt-2 mb-0" role="status">
-								{{ summaryError }}
+							<div class="d-flex flex-wrap gap-2">
+								<button
+									class="btn btn-sm btn-outline-primary"
+									:disabled="busy || !selectedProvider || !selectedModel"
+									@click="requestAI('summary')"
+								>
+									Summarize with AI
+								</button>
+								<button
+									class="btn btn-sm btn-outline-primary"
+									:disabled="busy || !selectedProvider || !selectedModel"
+									@click="requestAI('test-ideas')"
+								>
+									Suggest test ideas
+								</button>
+							</div>
+							<p v-if="aiPending" class="small text-muted mt-2 mb-0" role="status">
+								Contacting the selected AI service…
+							</p>
+							<div v-if="aiResult" class="mt-3" role="status">
+								<strong>{{
+									aiResultType === "summary" ? "AI summary" : "Test ideas — review before use"
+								}}</strong>
+								<p class="text-break mb-0" style="white-space: pre-wrap">{{ aiResult }}</p>
+							</div>
+							<p v-if="aiError" class="small text-danger mt-2 mb-0" role="status">
+								{{ aiError }}
 							</p>
 						</div>
 						<button

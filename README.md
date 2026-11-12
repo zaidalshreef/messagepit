@@ -348,7 +348,7 @@ Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding
 
 System administrators can view recent sign-ins, sign-outs, and authenticated management actions in the project workspace or through `GET /api/v1/audit`. Audit entries omit request bodies and token secrets. Recording is best effort and occurs separately from the action; failed sign-ins and individual capture requests are not currently recorded, and the log is not tamper-evident.
 
-### Optional AI summaries
+### Optional AI assistance
 
 An administrator can approve OpenAI-compatible providers and models in a JSON file, then set `MP_AI_PROVIDERS_FILE` (or `--ai-providers-file`) to its path. Shared local authentication must also be enabled. For example, replace the model IDs and URLs below with those available in your environment:
 
@@ -378,7 +378,9 @@ Keep the file administrator-controlled. If `api_key_env` is present, supply that
 
 The optional `disable_thinking: true` model setting sends a vLLM-specific chat-template option; enable it only for a compatible model that needs it. Invalid, ambiguous or unreadable provider configuration stops startup. The existing `MP_AI_BASE_URL`, `MP_AI_MODEL` and optional `MP_AI_API_KEY` settings still configure a single model, but cannot be combined with a provider file.
 
-The project inbox shows approved provider and model choices when configured. It shows the selected destination and what will be sent before the user requests a summary. The selected email body and subject, SMS body, or webhook method, path and body are sent; attachments, webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information, and generated summaries can be inaccurate. Data is not sent to AI automatically.
+The project inbox shows approved provider and model choices when configured. It shows the selected destination and what will be sent before the user requests a summary or test ideas. The selected email body and subject, SMS body, or webhook method, path and body are sent; attachments, webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information. AI responses can be inaccurate, and suggested tests must be reviewed; the platform does not run them automatically. Data is not sent to AI automatically.
+
+For an authorized capture, `POST /api/v1/environments/{environment}/{messages|sms|webhooks}/{record}/test-ideas` accepts `{"provider":"approved-provider-id","model":"approved-model-id"}` and returns an `ideas` text field. This endpoint uses the same project access and provider restrictions as summaries.
 
 ### Groups
 

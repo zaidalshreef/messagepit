@@ -333,7 +333,7 @@ func EnvironmentRetention(w http.ResponseWriter, r *http.Request) {
 	}{seconds})
 }
 
-// EnvironmentAIStatus reports whether optional AI summaries are configured.
+// EnvironmentAIStatus reports whether optional AI assistance is configured.
 func EnvironmentAIStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, ok := environmentForRequest(w, r, access.ReadMessages); !ok {
@@ -347,13 +347,22 @@ func EnvironmentAIStatus(w http.ResponseWriter, r *http.Request) {
 
 // EnvironmentSummary explicitly sends one authorized record to the configured AI service.
 func EnvironmentSummary(w http.ResponseWriter, r *http.Request) {
+	environmentAIRequest(w, r, ai.Summarize, "summary")
+}
+
+// EnvironmentTestIdeas requests reviewable QA suggestions for one record.
+func EnvironmentTestIdeas(w http.ResponseWriter, r *http.Request) {
+	environmentAIRequest(w, r, ai.GenerateTestIdeas, "ideas")
+}
+
+func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(context.Context, ai.Config, string, string) (string, error), field string) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, ok := scopedRecord(w, r)
 	if !ok {
 		return
 	}
 	if !config.AICatalog.Enabled() {
-		http.Error(w, "AI summaries are not configured", http.StatusServiceUnavailable)
+		http.Error(w, "AI is not configured", http.StatusServiceUnavailable)
 		return
 	}
 	var input struct {
@@ -410,7 +419,7 @@ func EnvironmentSummary(w http.ResponseWriter, r *http.Request) {
 		stop := context.AfterFunc(lifetime, cancel)
 		defer func() { stop(); cancel() }()
 	}
-	summary, err := ai.Summarize(ctx, selected, scopedKind(r), content)
+	result, err := action(ctx, selected, scopedKind(r), content)
 	if !currentEnvironmentIdentity(r.Context(), mux.Vars(r)["env"], access.ReadMessages) {
 		http.NotFound(w, r)
 		return
@@ -423,9 +432,7 @@ func EnvironmentSummary(w http.ResponseWriter, r *http.Request) {
 	if _, ok := scopedRecord(w, r); !ok {
 		return
 	}
-	groupJSON(w, http.StatusOK, struct {
-		Summary string `json:"summary"`
-	}{summary})
+	groupJSON(w, http.StatusOK, map[string]string{field: result})
 }
 
 func verificationCodeForRecord(kind, id string) (string, error) {

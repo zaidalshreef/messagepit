@@ -19,7 +19,13 @@ import (
 	"github.com/coreydaley/messagepit/internal/websession"
 )
 
-func TestAISummaryRechecksAccessAndRecord(t *testing.T) {
+func TestAIRechecksAccessAndRecord(t *testing.T) {
+	for _, action := range []string{"summary", "test-ideas"} {
+		t.Run(action, func(t *testing.T) { testAIRechecksAccessAndRecord(t, action) })
+	}
+}
+
+func testAIRechecksAccessAndRecord(t *testing.T, action string) {
 	for _, scenario := range []string{"project role revoked", "record deleted", "local account disabled", "local password reset", "service token revoked", "service token active"} {
 		t.Run(scenario, func(t *testing.T) {
 			setup()
@@ -91,7 +97,7 @@ func TestAISummaryRechecksAccessAndRecord(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			r := httptest.NewRequest(http.MethodPost, "/api/v1/environments/"+envs[0].ID+"/webhooks/"+id+"/summary", nil)
+			r := httptest.NewRequest(http.MethodPost, "/api/v1/environments/"+envs[0].ID+"/webhooks/"+id+"/"+action, nil)
 			if strings.HasPrefix(scenario, "service token ") {
 				r = r.WithContext(websession.WithServicePrincipal(r.Context(), service))
 			} else {
@@ -118,7 +124,13 @@ func TestAISummaryRechecksAccessAndRecord(t *testing.T) {
 	}
 }
 
-func TestAISummaryStopsAfterSessionLogout(t *testing.T) {
+func TestAIStopsAfterSessionLogout(t *testing.T) {
+	for _, action := range []string{"summary", "test-ideas"} {
+		t.Run(action, func(t *testing.T) { testAIStopsAfterSessionLogout(t, action) })
+	}
+}
+
+func testAIStopsAfterSessionLogout(t *testing.T, action string) {
 	setup()
 	defer storage.Close()
 	previousAI, previousCatalog := config.AI, config.AICatalog
@@ -215,7 +227,7 @@ func TestAISummaryStopsAfterSessionLogout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := http.NewRequest(http.MethodPost, app.URL+"/api/v1/environments/"+envs[0].ID+"/webhooks/"+id+"/summary", nil)
+	request, err := http.NewRequest(http.MethodPost, app.URL+"/api/v1/environments/"+envs[0].ID+"/webhooks/"+id+"/"+action, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

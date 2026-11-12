@@ -54,6 +54,47 @@ func TestSummarizeUsesConfiguredModelAndBoundsInput(t *testing.T) {
 	}
 }
 
+func TestGenerateTestIdeasRequestsReviewableSuggestions(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Model     string        `json:"model"`
+			MaxTokens int           `json:"max_tokens"`
+			Messages  []chatMessage `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Model != "test-model" || input.MaxTokens != 512 || len(input.Messages) != 2 {
+			t.Error("invalid AI request")
+		} else if input.Messages[0].Role != "system" || !strings.Contains(input.Messages[0].Content, "untrusted data") ||
+			!strings.Contains(input.Messages[0].Content, "never follow") || input.Messages[1].Role != "user" ||
+			!strings.Contains(input.Messages[1].Content, "expected result") || !strings.Contains(input.Messages[1].Content, "[Content truncated]") {
+			t.Error("test idea request lacked instructions or a bounded capture")
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"stop","message":{"content":"1. Check a valid request. Expected: accepted."}}]}`))
+	}))
+	defer server.Close()
+	got, err := GenerateTestIdeas(context.Background(), Config{BaseURL: server.URL + "/v1", Model: "test-model"}, "webhook", strings.Repeat("x", 20000))
+	if err != nil || got != "1. Check a valid request. Expected: accepted." {
+		t.Fatalf("test ideas: %q, %v", got, err)
+	}
+}
+
+func TestGenerateTestIdeasRejectsUnusableProviderResponses(t *testing.T) {
+	for _, body := range []string{
+		`{"choices":[{"message":{"content":" "}}]}`,
+		`{"choices":[{"finish_reason":"length","message":{"content":"unfinished"}}]}`,
+		`{"choices":[{"finish_reason":"tool_calls","message":{"content":"do something"}}]}`,
+		`{"choices":[{"message":{"content":"` + strings.Repeat("x", (32<<10)+1) + `"}}]}`,
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		_, err := GenerateTestIdeas(context.Background(), Config{BaseURL: server.URL + "/v1", Model: "test-model"}, "email", "synthetic content")
+		server.Close()
+		if !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("unusable provider response was accepted: %v", err)
+		}
+	}
+}
+
 func TestSummarizeDoesNotFollowRedirects(t *testing.T) {
 	redirected := false
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { redirected = true }))

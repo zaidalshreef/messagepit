@@ -109,19 +109,90 @@ fi
 # Pass the token through stdin so it does not appear in curl's process arguments.
 # Responses are never printed, including on failure.
 fetch() {
-	local response remaining timeout
-	remaining=$((request_deadline - SECONDS))
+	local response remaining timeout method=${2:-GET}
+	if [[ ${3:-} == cleanup ]]; then
+		remaining=3
+	else
+		remaining=$((request_deadline - SECONDS))
+	fi
 	if (( remaining <= 0 )); then return 1; fi
 	timeout=10
 	if (( remaining < timeout )); then timeout=$remaining; fi
 	if ! response=$(printf 'header = "Authorization: Bearer %s"\n' "$MESSAGEPIT_TOKEN" |
-		curl -q --config - --proto '=http,https' --silent --show-error --max-time "$timeout" \
+		curl -q --config - --proto '=http,https' --silent --show-error --max-time "$timeout" --request "$method" \
 			"${curl_proxy_options[@]}" --max-filesize 67108864 --write-out $'\n%{http_code}' --url "$1"); then
 		return 1
 	fi
 	fetch_status=${response##*$'\n'}
 	fetch_body=${response%$'\n'*}
 }
+
+# Absence requires an observation established before the first snapshot. The
+# server records only channel flags in the same transaction as each capture.
+observation_id=''
+absence_pass=false
+observation_url="${url}/observations"
+cleanup_observation() {
+	local result=$?
+	trap - EXIT
+	if [[ -n $observation_id ]]; then
+		if ! fetch "${observation_url}/${observation_id}" DELETE cleanup ||
+			[[ $fetch_status != 204 && $fetch_status != 404 ]]; then
+			echo "Unable to clean up the MessagePit observation; it will expire." >&2
+			if (( result == 0 )); then result=1; fi
+		fi
+	fi
+	if (( result == 0 )) && [[ $absence_pass == true ]]; then
+		echo "MessagePit capture assertions passed."
+	fi
+	exit "$result"
+}
+
+check_observation_body() {
+	local unexpected
+	if ! jq -e --arg id "$observation_id" '
+		type == "object" and .id == $id and
+		(.expires_at | type == "number") and
+		(.email | type == "boolean") and (.sms | type == "boolean") and
+		(.webhooks | type == "boolean")
+	' <<<"$fetch_body" >/dev/null 2>&1; then
+		echo "Unable to query the MessagePit observation." >&2
+		exit 1
+	fi
+	unexpected=$(jq -r --argjson emails "$no_emails" --argjson sms "$no_sms" --argjson webhooks "$no_webhooks" '
+		[if $emails == 1 and .email then "email" else empty end,
+		 if $sms == 1 and .sms then "sms" else empty end,
+		 if $webhooks == 1 and .webhooks then "webhooks" else empty end] | join(" ")
+	' <<<"$fetch_body")
+	if [[ -n $unexpected ]]; then
+		echo "Unexpected captures in forbidden channels: $unexpected" >&2
+		exit 1
+	fi
+}
+
+check_observation() {
+	if ! fetch "${observation_url}/${observation_id}" || [[ $fetch_status != 200 ]]; then
+		echo "Unable to query the MessagePit observation." >&2
+		exit 1
+	fi
+	check_observation_body
+}
+
+if (( forbidden_total > 0 )); then
+	if ! fetch "$observation_url" POST || [[ $fetch_status != 201 ]]; then
+		echo "Unable to start a reliable MessagePit absence observation." >&2
+		exit 1
+	fi
+	observation_id=$(jq -r 'if (.id | type == "string" and test("^[A-Za-z0-9_-]{1,128}$")) then .id else "" end' <<<"$fetch_body" 2>/dev/null) || observation_id=''
+	if [[ -z $observation_id ]]; then
+		echo "Unable to start a reliable MessagePit absence observation." >&2
+		exit 1
+	fi
+	trap cleanup_observation EXIT
+	check_observation_body
+	SECONDS=0
+	request_deadline=$((max_wait + 10))
+fi
 
 # Read bounded ID-only pages. Old servers omit next_cursor; a full legacy
 # response is incomplete because there may be records beyond its limit.
@@ -218,6 +289,7 @@ while true; do
 	# For an absence check, take the final snapshot only after the full window.
 	window_ended=false
 	if (( SECONDS >= max_wait )); then window_ended=true; fi
+	if (( forbidden_total > 0 )); then check_observation; fi
 	if ! load_index; then
 		echo "Unable to query the MessagePit environment." >&2
 		exit 1
@@ -230,12 +302,6 @@ while true; do
 		' <<<"$index_body")
 		if [[ -n $unexpected ]]; then
 			echo "Unexpected captures in forbidden channels: $unexpected" >&2
-			exit 1
-		fi
-		# Preserve the existing conservative absence bound until deleted-between-
-		# polls and multi-page concurrency can be verified reliably.
-		if [[ $index_incomplete == true ]] || jq -e '.records | length >= 100' <<<"$index_body" >/dev/null; then
-			echo "Cannot verify absence: the 100-record absence-check limit was reached." >&2
 			exit 1
 		fi
 	fi
@@ -260,6 +326,11 @@ while true; do
 		fi
 	done
 	if [[ $all_matched == true ]] && { (( forbidden_total == 0 )) || [[ $window_ended == true ]]; }; then
+		if (( forbidden_total > 0 )); then
+			check_observation
+			absence_pass=true
+			exit 0
+		fi
 		echo "MessagePit capture assertions passed."
 		exit 0
 	fi

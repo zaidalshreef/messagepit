@@ -96,9 +96,9 @@ func TestGroupMigrationPreservesExistingMail(t *testing.T) {
 	for _, query := range []string{
 		`DROP TRIGGER delete_email_correlation`, `DROP TRIGGER delete_sms_correlation`, `DROP TRIGGER delete_webhook_correlation`,
 		`DROP TRIGGER delete_email_ownership`, `DROP TRIGGER delete_sms_ownership`, `DROP TRIGGER delete_webhook_ownership`,
-		`DROP TABLE capture_correlations`, `DROP TABLE audit_events`, `DROP TABLE environment_retention`, `DROP TABLE service_tokens`, `DROP TABLE message_ownership`, `DROP TABLE project_memberships`, `DROP TABLE project_environments`,
+		`DROP TABLE correlation_observations`, `DROP TABLE capture_correlations`, `DROP TABLE audit_events`, `DROP TABLE environment_retention`, `DROP TABLE service_tokens`, `DROP TABLE message_ownership`, `DROP TABLE project_memberships`, `DROP TABLE project_environments`,
 		`DROP TABLE team_projects`, `DROP TABLE group_memberships`, `DROP TABLE team_groups`,
-		`DELETE FROM schemas WHERE Version IN ('4.0.0', '4.1.0', '4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0')`,
+		`DELETE FROM schemas WHERE Version IN ('4.0.0', '4.1.0', '4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0', '4.9.0')`,
 	} {
 		if _, err := db.Exec(query); err != nil {
 			t.Fatal(err)
@@ -136,12 +136,12 @@ func TestLegacyMigrationWithExistingGroupName(t *testing.T) {
 	for _, query := range []string{
 		`DROP TRIGGER delete_email_correlation`, `DROP TRIGGER delete_sms_correlation`, `DROP TRIGGER delete_webhook_correlation`,
 		`DROP TRIGGER delete_email_ownership`, `DROP TRIGGER delete_sms_ownership`, `DROP TRIGGER delete_webhook_ownership`,
-		`DROP TABLE capture_correlations`, `DROP TABLE audit_events`, `DROP TABLE environment_retention`, `DROP TABLE service_tokens`, `DROP TABLE message_ownership`,
+		`DROP TABLE correlation_observations`, `DROP TABLE capture_correlations`, `DROP TABLE audit_events`, `DROP TABLE environment_retention`, `DROP TABLE service_tokens`, `DROP TABLE message_ownership`,
 		`DELETE FROM project_environments WHERE ID = '__messagepit_legacy_environment__'`,
 		`DELETE FROM team_projects WHERE ID = '__messagepit_legacy_project__'`,
 		`DELETE FROM team_groups WHERE ID = '__messagepit_legacy_group__'`,
 		`INSERT INTO team_groups (ID, Name, Created) VALUES ('existing', 'Legacy data', 1)`,
-		`DELETE FROM schemas WHERE Version IN ('4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0')`,
+		`DELETE FROM schemas WHERE Version IN ('4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0', '4.9.0')`,
 	} {
 		if _, err := db.Exec(query); err != nil {
 			t.Fatal(err)

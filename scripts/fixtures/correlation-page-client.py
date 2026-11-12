@@ -1,10 +1,12 @@
 import base64
 import http.cookiejar
+import http.server
 import json
 import os
 import smtplib
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -93,7 +95,70 @@ assertion({"MESSAGEPIT_EXPECT_EMAIL_SUBJECT": "Older expected message"}, True)
 assertion({"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_SMS": "110"}, True)
 assertion({"MESSAGEPIT_EXPECT_EMAIL_SUBJECT": "Other project only"}, False)
 assertion({"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_NO_EMAILS": "1"}, False)
+assertion({"MESSAGEPIT_EXPECT_NO_WEBHOOKS": "1"}, True)
 assertion({"MESSAGEPIT_ENVIRONMENT_ID": envs[1]}, False)
+
+# Return the first empty correlation snapshot only after a real Twilio capture
+# has been created and deleted. The helper must still reject the absence claim.
+transient = "transient-runtime-run"
+fixture_errors = []
+
+
+class CaptureBetweenPolls(http.server.BaseHTTPRequestHandler):
+    handled = False
+
+    def log_message(self, *_args):
+        pass
+
+    def forward(self):
+        try:
+            headers = {key: value for key, value in self.headers.items() if key.lower() == "authorization"}
+            req = urllib.request.Request(origin + self.path, headers=headers, method=self.command)
+            try:
+                response = direct.open(req, timeout=10)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                status, body = response.status, response.read()
+            if self.command == "GET" and urllib.parse.urlsplit(self.path).path == bases[0] + "/correlations/" + transient and not self.handled:
+                type(self).handled = True
+                transient_headers = dict(headers_for_sms)
+                transient_headers["X-MessagePit-Correlation-ID"] = transient
+                captured = request(direct, "POST", "http://127.0.0.1:8200/2010-04-01/Accounts/ACtest/Messages.json", sms, transient_headers, 201)
+                api("DELETE", bases[0] + "/sms/" + captured["sid"], expected=204)
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except Exception as error:
+            fixture_errors.append(type(error).__name__)
+            self.send_error(500)
+
+    do_GET = forward
+    do_POST = forward
+    do_DELETE = forward
+
+
+headers_for_sms = dict(headers)
+proxy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), CaptureBetweenPolls)
+thread = threading.Thread(target=proxy.serve_forever, daemon=True)
+thread.start()
+try:
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "MESSAGEPIT_URL": f"http://127.0.0.1:{proxy.server_port}",
+           "MESSAGEPIT_ENVIRONMENT_ID": envs[0], "MESSAGEPIT_CORRELATION_ID": transient,
+           "MESSAGEPIT_TOKEN": tokens[0]["secret"], "MESSAGEPIT_WAIT_SECONDS": "1",
+           "MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_NO_SMS": "1"}
+    result = subprocess.run(["bash", "/assert.sh"], env=env, capture_output=True, text=True, timeout=30)
+    output = result.stdout + result.stderr
+    if result.returncode == 0 or "Unexpected captures in forbidden channels: sms" not in output or tokens[0]["secret"] in output or "Synthetic SMS" in output:
+        raise RuntimeError("transient SMS absence check did not fail safely")
+    if fixture_errors or not CaptureBetweenPolls.handled:
+        raise RuntimeError("transient capture fixture did not complete")
+finally:
+    proxy.shutdown()
+    proxy.server_close()
+    thread.join(timeout=5)
 
 message = EmailMessage()
 message["From"], message["To"], message["Subject"] = "sender@example.test", "recipient@example.test", "Synthetic OTP"
@@ -129,4 +194,4 @@ for base, token in zip(bases, tokens):
         if api("GET", base + "/correlations/" + correlation + "?limit=100")["records"]:
             raise RuntimeError("synthetic captures remain")
     api("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
-print("PASS: paged assertions, mixed-channel OTP, cross-environment denial and cleanup")
+print("PASS: paged assertions, transient-capture rejection, mixed-channel OTP, cross-environment denial and cleanup")

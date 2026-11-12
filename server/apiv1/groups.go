@@ -62,6 +62,10 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Service token not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrRecordNotFound):
 		http.Error(w, "Captured record not found", http.StatusNotFound)
+	case errors.Is(err, storage.ErrObservationNotFound):
+		http.Error(w, "Observation not found", http.StatusNotFound)
+	case errors.Is(err, storage.ErrObservationCapacity):
+		http.Error(w, "Observation capacity reached", http.StatusServiceUnavailable)
 	case errors.Is(err, storage.ErrInvalidGroup):
 		http.Error(w, "Invalid group or member", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrInvalidLocalUser):

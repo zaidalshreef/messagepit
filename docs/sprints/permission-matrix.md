@@ -64,6 +64,8 @@ Every method registered by the 69 explicit `server.apiRoutes` declarations is li
 | GET | `/api/v1/environments/{env}/retention` | `EnvironmentRetention` | `R` |
 | PUT | `/api/v1/environments/{env}/retention` | `EnvironmentRetention` | `M` |
 | GET | `/api/v1/environments/{env}/correlations/{correlation}` | `EnvironmentCorrelation` | `R` |
+| POST | `/api/v1/environments/{env}/correlations/{correlation}/observations` | `EnvironmentCorrelationObservation` | `R` |
+| GET, DELETE | `/api/v1/environments/{env}/correlations/{correlation}/observations/{observation}` | `EnvironmentCorrelationObservation` | `R` (same creating identity) |
 | GET | `/api/v1/environments/{env}/correlations/{correlation}/timeline` | `EnvironmentCorrelationTimeline` | `R` |
 | GET | `/api/v1/environments/{env}/correlations/{correlation}/otp` | `EnvironmentCorrelationCode` | `R` |
 | GET | `/api/v1/environments/{env}/search` | `EnvironmentSearch` | `R` |

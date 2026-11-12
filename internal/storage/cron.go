@@ -60,6 +60,9 @@ func dbCron(ctx context.Context) {
 			if err := PruneEnvironmentRecords(ctx, currentTime); err != nil {
 				logger.Log().Errorf("[db] environment retention failed: %s", err)
 			}
+			if err := PruneCorrelationObservations(ctx, currentTime); err != nil {
+				logger.Log().Errorf("[db] observation cleanup failed: %s", err)
+			}
 		}
 	}
 }

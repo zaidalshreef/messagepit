@@ -34,6 +34,16 @@ func addOwnership(ctx context.Context, tx *sql.Tx, kind, id, environmentID, corr
 		if _, err := tx.ExecContext(ctx, query, kind, id, correlationID, time.Now().UnixMilli()); err != nil {
 			return err
 		}
+		// Keep even expired rows current until cleanup removes them. This avoids
+		// missed captures if the host clock jumps forward and then backward.
+		query = fmt.Sprintf(`UPDATE %s SET
+			EmailSeen = CASE WHEN ? = 'email' THEN 1 ELSE EmailSeen END,
+			SMSSeen = CASE WHEN ? = 'sms' THEN 1 ELSE SMSSeen END,
+			WebhookSeen = CASE WHEN ? = 'webhook' THEN 1 ELSE WebhookSeen END
+			WHERE EnvironmentID = ? AND CorrelationID = ?`, tenant("correlation_observations"))
+		if _, err := tx.ExecContext(ctx, query, kind, kind, kind, environmentID, correlationID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

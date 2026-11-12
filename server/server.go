@@ -337,6 +337,8 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/ai", middleWareFunc(apiv1.EnvironmentAIStatus)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/retention", middleWareFunc(auditMutation("environment.retention", apiv1.EnvironmentRetention))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}", middleWareFunc(apiv1.EnvironmentCorrelation)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/observations", middleWareFunc(apiv1.EnvironmentCorrelationObservation)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/observations/{observation}", middleWareFunc(apiv1.EnvironmentCorrelationObservation)).Methods("GET", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/timeline", middleWareFunc(apiv1.EnvironmentCorrelationTimeline)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/otp", middleWareFunc(apiv1.EnvironmentCorrelationCode)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/search", middleWareFunc(apiv1.EnvironmentSearch)).Methods("GET")

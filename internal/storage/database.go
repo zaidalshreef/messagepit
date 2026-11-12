@@ -3,7 +3,9 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/signal"
@@ -31,6 +33,7 @@ var (
 	db           *sql.DB
 	sqlDriver    string
 	dbLastAction atomic.Int64
+	dbEpoch      atomic.Value
 	dbTasks      *databaseTasks
 
 	// zstd compression encoder & decoder
@@ -157,6 +160,11 @@ func InitDB() error {
 	if err := dbApplySchemas(); err != nil {
 		return err
 	}
+	var epoch [16]byte
+	if _, err := rand.Read(epoch[:]); err != nil {
+		return fmt.Errorf("generate database observation epoch: %w", err)
+	}
+	dbEpoch.Store(base64.RawURLEncoding.EncodeToString(epoch[:]))
 
 	LoadTagFilters()
 

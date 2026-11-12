@@ -231,8 +231,9 @@ func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookReq
 	condition := `(Method LIKE ? OR Path LIKE ? OR Query LIKE ? OR ContentType LIKE ? OR SourceIP LIKE ? OR Snippet LIKE ?)`
 	args := []any{like, like, like, like, like, like}
 	if environmentID != "" {
-		condition = `(Method LIKE ? OR Path LIKE ? OR Query LIKE ? OR ContentType LIKE ? OR SourceIP LIKE ? OR CAST(Body AS TEXT) LIKE ? OR Headers LIKE ?)`
-		args = append(args, like)
+		like = literalSearchPattern(query)
+		condition = `(Method LIKE ? ESCAPE '\' OR Path LIKE ? ESCAPE '\' OR Query LIKE ? ESCAPE '\' OR ContentType LIKE ? ESCAPE '\' OR SourceIP LIKE ? ESCAPE '\' OR CAST(Body AS TEXT) LIKE ? ESCAPE '\' OR Headers LIKE ? ESCAPE '\')`
+		args = []any{like, like, like, like, like, like, like}
 	}
 	q := sqlf.From(tenant("webhook_requests")+" m").
 		Select(`ID, Method, Path, ContentType, SourceIP, BodySize, Snippet, Read, Created`).

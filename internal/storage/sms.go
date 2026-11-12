@@ -29,11 +29,16 @@ func SearchEnvironmentSMS(environmentID, query string, start, limit int) ([]SMSM
 
 func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
 	like := "%" + query + "%"
+	condition := `(FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`
+	if environmentID != "" {
+		like = literalSearchPattern(query)
+		condition = `(FromNumber LIKE ? ESCAPE '\' OR ToNumber LIKE ? ESCAPE '\' OR Body LIKE ? ESCAPE '\')`
+	}
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox")+" m").
 		Select(`ID, FromNumber, ToNumber, Body, Read, Created`).
-		Where(`(FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`, like, like, like).
+		Where(condition, like, like, like).
 		OrderBy("Created DESC").
 		Limit(limit).
 		Offset(start)
@@ -64,7 +69,7 @@ func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSumma
 	}
 
 	var count int
-	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM %s m WHERE (FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`, tenant("sms_mailbox"))
+	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM %s m WHERE %s`, tenant("sms_mailbox"), condition)
 	args := []any{like, like, like}
 	if environmentID != "" {
 		countQuery += ` AND ` + ownershipPredicate("m.ID")

@@ -32,6 +32,12 @@ func SearchEnvironmentMessages(environmentID, search, timezone string, start int
 	return searchMessages(environmentID, search, timezone, start, beforeTS, limit)
 }
 
+// literalSearchPattern builds a substring pattern without SQL wildcard expansion.
+func literalSearchPattern(query string) string {
+	escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query)
+	return "%" + escaped + "%"
+}
+
 func searchMessages(environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
 	results := []MessageSummary{}
 	allResults := []MessageSummary{}
@@ -41,7 +47,7 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 		limit = 50
 	}
 
-	q := searchQueryBuilder(search, timezone)
+	q := searchQueryBuilderForScope(search, timezone, environmentID != "")
 
 	if beforeTS > 0 {
 		q = q.Where(`Created < ?`, beforeTS)
@@ -328,6 +334,10 @@ func SetSearchReadStatus(search, timezone string, read bool) error {
 
 // SearchParser returns the SQL syntax for the database search based on the search arguments
 func searchQueryBuilder(searchString, timezone string) *sqlf.Stmt {
+	return searchQueryBuilderForScope(searchString, timezone, false)
+}
+
+func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sqlf.Stmt {
 	// group strings with quotes as a single argument and remove quotes
 	args := tools.ArgsParser(searchString)
 
@@ -351,6 +361,28 @@ func searchQueryBuilder(searchString, timezone string) *sqlf.Stmt {
 		`).
 		OrderBy("m.Created DESC")
 
+	addMatch := func(fields []string, value string, exclude bool) {
+		if value == "" {
+			return
+		}
+		operator, join := " LIKE ?", " OR "
+		if exclude {
+			operator, join = " NOT LIKE ?", " AND "
+		}
+		pattern := "%" + escPercentChar(value) + "%"
+		if literal {
+			operator += ` ESCAPE '\'`
+			pattern = literalSearchPattern(value)
+		}
+		conditions := make([]string, 0, len(fields))
+		values := make([]any, 0, len(fields))
+		for _, field := range fields {
+			conditions = append(conditions, field+operator)
+			values = append(values, pattern)
+		}
+		q.Where("("+strings.Join(conditions, join)+")", values...)
+	}
+
 	for _, w := range args {
 		if cleanString(w) == "" {
 			continue
@@ -373,78 +405,21 @@ func searchQueryBuilder(searchString, timezone string) *sqlf.Stmt {
 		}
 
 		if strings.HasPrefix(lw, "to:") {
-			w = cleanString(w[3:])
-			if w != "" {
-				if exclude {
-					q.Where("ToJSON NOT LIKE ?", "%"+escPercentChar(w)+"%")
-				} else {
-					q.Where("ToJSON LIKE ?", "%"+escPercentChar(w)+"%")
-				}
-			}
+			addMatch([]string{"ToJSON"}, cleanString(w[3:]), exclude)
 		} else if strings.HasPrefix(lw, "from:") {
-			w = cleanString(w[5:])
-			if w != "" {
-				if exclude {
-					q.Where("FromJSON NOT LIKE ?", "%"+escPercentChar(w)+"%")
-				} else {
-					q.Where("FromJSON LIKE ?", "%"+escPercentChar(w)+"%")
-				}
-			}
+			addMatch([]string{"FromJSON"}, cleanString(w[5:]), exclude)
 		} else if strings.HasPrefix(lw, "cc:") {
-			w = cleanString(w[3:])
-			if w != "" {
-				if exclude {
-					q.Where("CcJSON NOT LIKE ?", "%"+escPercentChar(w)+"%")
-				} else {
-					q.Where("CcJSON LIKE ?", "%"+escPercentChar(w)+"%")
-				}
-			}
+			addMatch([]string{"CcJSON"}, cleanString(w[3:]), exclude)
 		} else if strings.HasPrefix(lw, "bcc:") {
-			w = cleanString(w[4:])
-			if w != "" {
-				if exclude {
-					q.Where("BccJSON NOT LIKE ?", "%"+escPercentChar(w)+"%")
-				} else {
-					q.Where("BccJSON LIKE ?", "%"+escPercentChar(w)+"%")
-				}
-			}
+			addMatch([]string{"BccJSON"}, cleanString(w[4:]), exclude)
 		} else if strings.HasPrefix(lw, "reply-to:") {
-			w = cleanString(w[9:])
-			if w != "" {
-				if exclude {
-					q.Where("ReplyToJSON NOT LIKE ?", "%"+escPercentChar(w)+"%")
-				} else {
-					q.Where("ReplyToJSON LIKE ?", "%"+escPercentChar(w)+"%")
-				}
-			}
+			addMatch([]string{"ReplyToJSON"}, cleanString(w[9:]), exclude)
 		} else if strings.HasPrefix(lw, "addressed:") {
-			w = cleanString(w[10:])
-			arg := "%" + escPercentChar(w) + "%"
-			if w != "" {
-				if exclude {
-					q.Where("(ToJSON NOT LIKE ? AND FromJSON NOT LIKE ? AND CcJSON NOT LIKE ? AND BccJSON NOT LIKE ? AND ReplyToJSON NOT LIKE ?)", arg, arg, arg, arg, arg)
-				} else {
-					q.Where("(ToJSON LIKE ? OR FromJSON LIKE ? OR CcJSON LIKE ? OR BccJSON LIKE ? OR ReplyToJSON LIKE ?)", arg, arg, arg, arg, arg)
-				}
-			}
+			addMatch([]string{"ToJSON", "FromJSON", "CcJSON", "BccJSON", "ReplyToJSON"}, cleanString(w[10:]), exclude)
 		} else if strings.HasPrefix(lw, "subject:") {
-			w = w[8:]
-			if w != "" {
-				if exclude {
-					q.Where("Subject NOT LIKE ?", "%"+escPercentChar(w)+"%")
-				} else {
-					q.Where("Subject LIKE ?", "%"+escPercentChar(w)+"%")
-				}
-			}
+			addMatch([]string{"Subject"}, w[8:], exclude)
 		} else if strings.HasPrefix(lw, "message-id:") {
-			w = cleanString(w[11:])
-			if w != "" {
-				if exclude {
-					q.Where("MessageID NOT LIKE ?", "%"+escPercentChar(w)+"%")
-				} else {
-					q.Where("MessageID LIKE ?", "%"+escPercentChar(w)+"%")
-				}
-			}
+			addMatch([]string{"MessageID"}, cleanString(w[11:]), exclude)
 		} else if strings.HasPrefix(lw, "tag:") {
 			w = cleanString(w[4:])
 			if w != "" {
@@ -531,12 +506,7 @@ func searchQueryBuilder(searchString, timezone string) *sqlf.Stmt {
 				q.Where("Size < ?", size)
 			}
 		} else {
-			// search text
-			if exclude {
-				q.Where("SearchText NOT LIKE ?", "%"+cleanString(escPercentChar(strings.ToLower(w)))+"%")
-			} else {
-				q.Where("SearchText LIKE ?", "%"+cleanString(escPercentChar(strings.ToLower(w)))+"%")
-			}
+			addMatch([]string{"SearchText"}, cleanString(w), exclude)
 		}
 	}
 

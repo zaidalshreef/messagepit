@@ -70,3 +70,55 @@ func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
 		t.Fatalf("committed deletion count: before=%d after=%d", before, got)
 	}
 }
+
+func TestConcurrentBulkDeletesCountEachEmailOnce(t *testing.T) {
+	setup("bulk_delete_concurrent")
+	defer Close()
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+	id, err := Store(&message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Queue both callers behind the sole database connection before allowing
+	// either to select the record. This exercises the selection/deletion gap.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	connection, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	waitsBefore := db.Stats().WaitCount
+	before := DeletedCount()
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- DeleteMessages([]string{id}) }()
+	}
+	for db.Stats().WaitCount < waitsBefore+2 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("both delete requests did not reach the database")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if err := connection.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Errorf("concurrent deletion: %v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("concurrent deletions did not finish")
+		}
+	}
+	if got := DeletedCount(); got != before+1 {
+		t.Fatalf("one email was counted more than once: before=%d after=%d", before, got)
+	}
+	if got := CountTotal(); got != 0 {
+		t.Fatalf("deleted email remains: count=%d", got)
+	}
+}

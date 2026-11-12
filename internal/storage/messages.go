@@ -718,8 +718,14 @@ func DeleteMessages(ids []string) error {
 		args[i] = id
 	}
 
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	sql := fmt.Sprintf(`SELECT ID, Size FROM %s WHERE  ID IN (?%s)`, tenant("mailbox"), strings.Repeat(",?", len(args)-1)) // #nosec
-	rows, err := db.Query(sql, args...)
+	rows, err := tx.Query(sql, args...)
 	if err != nil {
 		return err
 	}
@@ -743,16 +749,13 @@ func DeleteMessages(ids []string) error {
 	if err = rows.Err(); err != nil {
 		return err
 	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
 
 	if len(toDelete) == 0 {
 		return nil // nothing to delete
 	}
-
-	tx, err := db.BeginTx(context.Background(), nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 
 	args = make([]any, len(toDelete))
 	for i, id := range toDelete {

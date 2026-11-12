@@ -560,7 +560,7 @@ The workspace uses the Ministry of Industry and Mineral Resources logo and color
 
 ### Appearance
 
-Choose **Light**, **Dark**, or **System** from the Appearance menu in the workspace header or on the sign-in screen. System follows the device's current color preference. The choice is saved in the current browser and synchronized across its open tabs; it is not shared between devices. The generic offline page follows the device preference.
+Choose **Light**, **Dark**, or **System** from the Appearance menu in the workspace header or on the sign-in screen. System follows the device's current color preference. The choice is saved in the current browser and synchronized across its open tabs, including the API documentation; it is not shared between devices. The generic offline page follows the device preference.
 
 ### Installable app and OTP notifications
 

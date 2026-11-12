@@ -18,7 +18,7 @@ var (
 	// Unhashed entrypoints must change URL when their embedded contents change.
 	uiAssetRevision = func() string {
 		hash := sha256.New()
-		for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/theme.js"} {
+		for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js"} {
 			data, err := distFS.ReadFile(name)
 			if err != nil {
 				return "missing"
@@ -54,6 +54,7 @@ func embedController(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(p, ".html") {
 		nonce := r.Header.Get("mp-nonce")
 		b = []byte(strings.ReplaceAll(string(b), "%%NONCE%%", nonce))
+		b = []byte(strings.ReplaceAll(string(b), "%%ASSET_REVISION%%", uiAssetRevision))
 	}
 
 	// allow browser cache except for ?dev queries and HTML files

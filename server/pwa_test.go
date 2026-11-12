@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -86,12 +87,40 @@ func TestPWAAssetsRespectWebrootAndDoNotExposePrivateRoutes(t *testing.T) {
 	}
 }
 
+func TestAPIDocumentationUsesVersionedAppearanceAssets(t *testing.T) {
+	oldRoot, oldCSP, oldPreviewRoute := config.Webroot, config.ContentSecurityPolicy, htmlPreviewRouteRe
+	t.Cleanup(func() {
+		config.Webroot, config.ContentSecurityPolicy, htmlPreviewRouteRe = oldRoot, oldCSP, oldPreviewRoute
+	})
+	config.ContentSecurityPolicy = "default-src 'self'; script-src 'self';"
+	for _, root := range []string{"/", "/sandbox/"} {
+		t.Run(root, func(t *testing.T) {
+			config.Webroot, htmlPreviewRouteRe = root, nil
+			w := httptest.NewRecorder()
+			middleWareFunc(embedController)(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+root+"api/v1/", nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("documentation returned %d", w.Code)
+			}
+			match := regexp.MustCompile(`script-src 'nonce-([^']+)'`).FindStringSubmatch(w.Header().Get("Content-Security-Policy"))
+			if len(match) != 2 {
+				t.Fatal("documentation response is missing its script nonce")
+			}
+			for _, asset := range []string{"../../theme.js", "../../dist/docs.js"} {
+				expected := `src="` + asset + `?` + uiAssetRevision + `" nonce="` + match[1] + `"`
+				if !strings.Contains(w.Body.String(), expected) {
+					t.Errorf("documentation does not load %s with its revision and CSP nonce", asset)
+				}
+			}
+		})
+	}
+}
+
 func TestPWAIndexVersionsAssetsByContent(t *testing.T) {
 	oldRoot, oldVersion, oldManager := config.Webroot, config.Version, sessionManager
 	t.Cleanup(func() { config.Webroot, config.Version, sessionManager = oldRoot, oldVersion, oldManager })
 	config.Webroot, config.Version, sessionManager = "/sandbox/", "dev", nil
 	hash := sha256.New()
-	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/theme.js"} {
+	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js"} {
 		data, err := distFS.ReadFile(name)
 		if err != nil {
 			t.Skip("built UI assets are not present")

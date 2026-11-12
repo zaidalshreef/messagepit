@@ -9,3 +9,11 @@ Snapshot: 12 November 2026. These checks used synthetic data in source-mounted l
 - **Automated checks — PASS:** the production frontend build, targeted ESLint and Prettier checks, `go test -count=1 ./...`, `go vet ./...`, and focused race tests for the public appearance asset and local sign-in passed. The authentication-page tests verify that each page uses a matching fresh CSP nonce.
 
 The browser checks used one local Chromium environment and simulated mobile dimensions. Physical mobile devices, other browsers, screen readers, complete color contrast, Arabic/RTL workflows, and formal MIM brand approval remain open under the broader UI and PWA milestones.
+
+## API documentation appearance
+
+- **Initial failure:** the API documentation remained light when the workspace was set to Dark.
+- **Browser rerun — PASS for inspected views:** in local Chromium, the documentation followed Light and Dark selections across tabs, retained Light after reload, and followed simulated system theme changes without a reload. Desktop and 390-pixel views were inspected; the narrow page did not overflow horizontally. No browser console errors or warnings were reported for the inspected documentation view.
+- **Automated checks — PASS:** the frontend build, targeted ESLint and Prettier checks, full Go test suite and `go vet ./...` passed. A focused server test covers versioned documentation scripts and matching CSP nonces at the root and a subpath.
+
+These checks do not establish complete contrast coverage, testing in other browsers, or physical-device behavior.

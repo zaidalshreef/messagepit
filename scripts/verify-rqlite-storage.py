@@ -15,6 +15,9 @@ TESTS = [
     "TestDeleteMessagesRejectsMalformedSizeWithoutPartialDeletion",
     "TestDeleteMessagesWithNoMatchesDoesNotPruneTags",
     "TestConcurrentBulkDeletesCountEachEmailOnce",
+    "TestDeleteAllRollsBackAndReleasesDatabaseOnFailure",
+    "TestDeleteAllRollsBackEveryTableOnFailure",
+    "TestConcurrentDeleteAllCountsEachEmailOnce",
     "TestSelectedDeleteRollsBackOnTagCleanupFailure",
     "TestSelectedDeleteRejectsMalformedTagWithoutDeleting",
     "TestSelectedDeleteRollsBackWhenCleanupBecomesInvalid",
@@ -25,6 +28,9 @@ TESTS = [
 SUBTESTS = [
     "TestStoreRollsBackSummaryOnDataFailure/uncompressed",
     "TestStoreRollsBackSummaryOnDataFailure/compressed",
+    "TestDeleteAllRollsBackEveryTableOnFailure/data",
+    "TestDeleteAllRollsBackEveryTableOnFailure/tags",
+    "TestDeleteAllRollsBackEveryTableOnFailure/links",
 ]
 REPEAT = 3
 parser = argparse.ArgumentParser(description=__doc__)
@@ -82,10 +88,10 @@ else:raise RuntimeError("rqlite leader was not ready")
 identity_script = r'''
 import json,urllib.request
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-body=json.dumps([["SELECT COUNT(*) FROM sqlite_master WHERE type = ? AND name IN (?, ?)", "table", "bulk_delete_missing_mailbox", "store_atomic_uncompressed_mailbox"]]).encode()
+body=json.dumps([["SELECT COUNT(*) FROM sqlite_master WHERE type = ? AND name IN (?, ?, ?)", "table", "bulk_delete_missing_mailbox", "store_atomic_uncompressed_mailbox", "delete_all_atomic_links_mailbox"]]).encode()
 request=urllib.request.Request("http://127.0.0.1:4001/db/query",data=body,headers={"Content-Type":"application/json"})
 with opener.open(request,timeout=5) as response:result=json.load(response)
-if result["results"][0]["values"][0][0]!=2:raise RuntimeError("test fixtures were not found in rqlite")
+if result["results"][0]["values"][0][0]!=3:raise RuntimeError("test fixtures were not found in rqlite")
 '''
 result = {"status": "FAIL", "rqlite_image": RQLITE, "test_id": suffix}
 print(json.dumps({"event": "start", "test_id": suffix}), flush=True)

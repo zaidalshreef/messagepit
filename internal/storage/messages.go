@@ -832,37 +832,15 @@ func deleteSQLiteMessages(ids []string) ([]string, uint64, error) {
 
 // DeleteAllMessages will delete all messages from a mailbox
 func DeleteAllMessages() error {
-	var (
-		start = time.Now()
-		total int
-	)
-
-	// begin a transaction to ensure both the message
-	// summaries and data are deleted successfully
-	tx, err := db.BeginTx(context.Background(), nil)
+	start := time.Now()
+	var total int
+	var err error
+	if sqlDriver == "rqlite" {
+		total, err = deleteAllRqliteMessages(context.Background())
+	} else {
+		total, err = deleteAllSQLiteMessages()
+	}
 	if err != nil {
-		return err
-	}
-
-	// roll back if it fails
-	defer func() { _ = tx.Rollback() }()
-	if err := sqlf.From(tenant("mailbox")).
-		Select("COUNT(*)").To(&total).
-		QueryRowAndClose(context.TODO(), tx); err != nil {
-		return err
-	}
-
-	tables := []string{"mailbox", "mailbox_data", "tags", "message_tags"}
-
-	for _, t := range tables {
-		sql := fmt.Sprintf(`DELETE FROM %s`, tenant(t)) // #nosec
-		_, err := tx.Exec(sql)
-		if err != nil {
-			return err
-		}
-	}
-
-	if err := tx.Commit(); err != nil {
 		return err
 	}
 
@@ -882,7 +860,36 @@ func DeleteAllMessages() error {
 
 	broadcast("truncate", nil)
 
-	return err
+	return nil
+}
+
+func deleteAllSQLiteMessages() (int, error) {
+	tx, err := db.BeginTx(context.Background(), nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var total int
+	if err := sqlf.From(tenant("mailbox")).
+		Select("COUNT(*)").To(&total).
+		QueryRowAndClose(context.TODO(), tx); err != nil {
+		return 0, err
+	}
+
+	tables := []string{"mailbox", "mailbox_data", "tags", "message_tags"}
+
+	for _, t := range tables {
+		sql := fmt.Sprintf(`DELETE FROM %s`, tenant(t)) // #nosec
+		_, err := tx.Exec(sql)
+		if err != nil {
+			return 0, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return total, nil
 }
 
 // GetMetadata retrieves the metadata for a message by its ID

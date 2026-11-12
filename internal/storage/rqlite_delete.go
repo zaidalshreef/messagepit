@@ -66,3 +66,33 @@ func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, 
 	}
 	return deleted, totalSize, nil
 }
+
+func deleteAllRqliteMessages(ctx context.Context) (int, error) {
+	statements := []gorqlite.ParameterizedStatement{
+		{Query: fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant("mailbox"))},
+	}
+	for _, table := range []string{"mailbox", "mailbox_data", "tags", "message_tags"} {
+		statements = append(statements, gorqlite.ParameterizedStatement{Query: fmt.Sprintf(`DELETE FROM %s`, tenant(table))})
+	}
+	results, err := rqliteBatch(ctx, statements)
+	if err != nil {
+		return 0, err
+	}
+	if len(results) != len(statements) || results[0].Query == nil {
+		return 0, errors.New("invalid rqlite delete-all response")
+	}
+	for _, result := range results[1:] {
+		if result.Write == nil {
+			return 0, errors.New("invalid rqlite delete-all response")
+		}
+	}
+	query := results[0].Query
+	if !query.Next() {
+		return 0, errors.New("missing rqlite delete-all count")
+	}
+	var total int
+	if err := query.Scan(&total); err != nil {
+		return 0, err
+	}
+	return total, nil
+}

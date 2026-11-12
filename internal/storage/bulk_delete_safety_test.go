@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"testing"
@@ -82,6 +83,71 @@ func TestDeleteAllRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
 	assertDeletionRollsBackAndReleasesDatabase(t, "delete_all_rollback", func(string) error {
 		return DeleteAllMessages()
 	})
+}
+
+func TestDeleteAllRollsBackEveryTableOnFailure(t *testing.T) {
+	for _, tc := range []struct{ name, table string }{
+		{"data", "mailbox_data"},
+		{"tags", "tags"},
+		{"links", "message_tags"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setup("delete_all_atomic_" + tc.name)
+			defer Close()
+			message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+			id, err := Store(&message, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := SetMessageTags(id, []string{"Synthetic"}); err != nil {
+				t.Fatal(err)
+			}
+			trigger := "fail_delete_all_" + tc.name
+			if _, err := db.Exec(fmt.Sprintf(`CREATE TRIGGER %s BEFORE DELETE ON %s BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, trigger, tenant(tc.table))); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _, _ = db.Exec(`DROP TRIGGER IF EXISTS ` + trigger) }()
+			before := DeletedCount()
+			if err := DeleteAllMessages(); err == nil {
+				t.Error("delete-all succeeded despite an injected failure")
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			intact := true
+			for _, table := range []string{"mailbox", "mailbox_data", "tags", "message_tags"} {
+				var remaining int
+				if err := db.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant(table))).Scan(&remaining); err != nil || remaining != 1 {
+					t.Errorf("failed delete-all changed %s or retained the connection: count=%d error=%v", table, remaining, err)
+					intact = false
+				}
+			}
+			if got := DeletedCount(); got != before {
+				t.Errorf("failed delete-all changed the counter: before=%d after=%d", before, got)
+			}
+			if _, err := db.ExecContext(ctx, `DROP TRIGGER `+trigger); err != nil {
+				t.Fatal(err)
+			}
+			if !intact {
+				return
+			}
+			raw, err := GetMessageRaw(id)
+			if err != nil || !bytes.Equal(raw, message) {
+				t.Fatalf("failed delete-all changed message content: error=%v", err)
+			}
+			if err := DeleteAllMessages(); err != nil {
+				t.Fatalf("retry after delete-all failure: %v", err)
+			}
+			for _, table := range []string{"mailbox", "mailbox_data", "tags", "message_tags"} {
+				var remaining int
+				if err := db.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant(table))).Scan(&remaining); err != nil || remaining != 0 {
+					t.Errorf("successful retry left %s records: count=%d error=%v", table, remaining, err)
+				}
+			}
+			if got := DeletedCount(); got != before+1 {
+				t.Errorf("retry deletion count: before=%d after=%d", before, got)
+			}
+		})
+	}
 }
 
 func TestDeleteSearchRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {

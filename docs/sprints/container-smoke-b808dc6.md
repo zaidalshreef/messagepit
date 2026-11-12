@@ -1,0 +1,11 @@
+# Local Docker and Podman smoke for rqlite delete-all
+
+Snapshot: 12 November 2026. These checks cover an isolated image, not complete deployment, CI, security or provider compatibility acceptance. [Previous image evidence](container-smoke-43bcb1d.md) is retained separately.
+
+- **Source:** clean `git archive` of `b808dc6e570185f68ed19b28f26e0ce500811a48`, 456 tracked files, source-context manifest SHA-256 `4c410fa8b1a56e42377e57aa2affd9fc652a9aa299361cc0ece5275207cfae63`.
+- **Docker build — PASS:** tag `mim-devlab-local:codex-20261112-b808dc6`, manifest-list digest `sha256:974c188973ba2778d7ede53df4920b4d4cb328d8647c18c265ca7232e950ae25`, image configuration digest `sha256:6ef9b808dc20b38edc0ba97c787f08544ed00fb43ead1255fe28cda79f3955a9`.
+- **Docker runtime — PASS:** user `65532:65532`, read-only root filesystem, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Docker delete-all workflow — PASS:** with a synthetic rqlite node sharing only an isolated loopback namespace, SMTP captured an email. An injected failure at tag-link deletion caused the HTTP delete-all request to return an error without changing the message, data, tag or link tables; retry after removing the trigger cleared all four. The previous image left only the tag-link row. [Rqlite evidence](rqlite-storage-verification.md) records additional tests and limits.
+- **Podman 6.0.2 — PASS:** the imported Docker archive had the same configuration digest and ran with the same user, read-only root and no network; readiness and PWA manifest succeeded. The imported image and verified archive were removed, and the machine returned to its previously stopped state. The rqlite and SMTP/delete-all workflow was not run under Podman.
+
+The Docker image remains available locally for review. Its Dockerfile uses mutable base-image tags and package upgrades, so reproducibility and dependency disposition remain open. The build upgraded its cached Alpine zlib package; no claim of a reproducible or vulnerability-free image is made. Real mobile push delivery, an external GitLab pipeline and application deployment were not exercised by these smokes.

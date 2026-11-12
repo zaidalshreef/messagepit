@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory(prefix='transport-container-',dir=root) as dire
     envfile=temp/'app.env'
     envfile.write_text('\n'.join([
         'MP_LOCAL_AUTH=1',f'MP_LOCAL_ADMIN_PASSWORD={password}',f'MP_LOCAL_PUBLIC_URL={origin}',
-        'MP_DATABASE=/tmp/devlab.db','MP_UI_BIND_ADDR=127.0.0.1:8025','MP_SMTP_BIND_ADDR=127.0.0.1:1025',
+        'MP_DATABASE=/tmp/devlab.db','MP_UI_BIND_ADDR=0.0.0.0:8025','MP_SMTP_BIND_ADDR=127.0.0.1:1025',
         'MP_SENDGRID_BIND_ADDR=0.0.0.0:8100','MP_TWILIO_BIND_ADDR=0.0.0.0:8200',
         'MP_OURSMS_BIND_ADDR=0.0.0.0:8201','MP_WEBHOOK_BIND_ADDR=0.0.0.0:8300',
         'MP_DISABLE_VERSION_CHECK=1','MP_VERBOSE=1'])+'\n')
@@ -111,6 +111,10 @@ print(json.dumps(result))
         form=urllib.parse.urlencode({'username':'admin','password':password,'return_to':'/groups'}).encode()
         status,_=call(admin_client,origin+'/auth/login','POST',form,{'Origin':origin,'Content-Type':'application/x-www-form-urlencoded'})
         if status!=303: raise RuntimeError(f'login returned {status}')
+        cookie_script="import http.cookiejar\nj=http.cookiejar.LWPCookieJar('/tmp/cookies.lwp'); j.load(ignore_discard=True,ignore_expires=True)\nv=[c.value for c in j if c.name=='messagepit_session']\nassert len(v)==1\nprint(v[0])"
+        session_cookie=run(['docker','exec',admin_client,'python3','-c',cookie_script]).stdout.strip()
+        if not session_cookie: raise RuntimeError('synthetic session cookie is missing')
+        redactions.append(session_cookie)
         group=api('POST','/api/v1/groups',{'name':'Synthetic transport'},201)['id']
         projects=[api('POST',f'/api/v1/groups/{group}/projects',{'name':name},201)['id'] for name in ('A','B')]
         envs=[api('GET',f'/api/v1/projects/{project}/environments')['environments'][0]['id'] for project in projects]
@@ -130,6 +134,14 @@ print(json.dumps(result))
           ('twilio',8200,8442,'/2010-04-01/Accounts/ACtest/Messages.json',twilio,{'Authorization':basic,'Content-Type':'application/x-www-form-urlencoded'},201),
           ('oursms',8201,8443,'/msgs/sms',oursms,{'Authorization':bearer,'Content-Type':'application/json'},202),
           ('webhook',8300,8444,'/synthetic',b'Synthetic message',{'Authorization':bearer,'Content-Type':'text/plain'},200)]
+        ui_proxy='mim-devlab-transport-ui-'+suffix
+        run(['docker','run','-d','--rm','--pull=never','--name',ui_proxy,'--network','container:'+app,
+             '--read-only','--cap-drop','ALL','--security-opt','no-new-privileges',
+             '--mount',f'type=bind,src={proxy_binary},dst=/proxy,readonly',
+             '--mount',f'type=bind,src={cert},dst=/cert.pem,readonly',
+             '--mount',f'type=bind,src={key},dst=/key.pem,readonly',
+             tools_image,'/proxy','0.0.0.0:8440','http://127.0.0.1:8025','/cert.pem','/key.pem'])
+        started.append(ui_proxy)
         for name,port,tls_port,path,body,headers,want in adapters:
             proxy='mim-devlab-transport-'+name+'-'+suffix
             run(['docker','run','-d','--rm','--pull=never','--name',proxy,'--network','container:'+app,
@@ -139,10 +151,21 @@ print(json.dumps(result))
                  '--mount',f'type=bind,src={key},dst=/key.pem,readonly',
                  tools_image,'/proxy',f'0.0.0.0:{tls_port}',f'http://127.0.0.1:{port}','/cert.pem','/key.pem'])
             started.append(proxy)
-        ports=','.join(str(port) for item in adapters for port in (item[1],item[2]))
+        ports=','.join(str(port) for port in (8025,8440,*[port for item in adapters for port in (item[1],item[2])]))
         probe=f'import socket,time\nhost={app!r}\nports=[{ports}]\nfor port in ports:\n deadline=time.monotonic()+10\n while True:\n  try:\n   s=socket.create_connection((host,port),1); s.close(); break\n  except OSError:\n   if time.monotonic()>deadline: raise\n   time.sleep(.1)'
         run(['docker','exec',remote_client,'python3','-c',probe],timeout=30)
         spoof={'X-Forwarded-For':'127.0.0.1','X-Forwarded-Proto':'https','Forwarded':'for=127.0.0.1;proto=https'}
+        session_headers={'Cookie':'messagepit_session='+session_cookie}|spoof
+        for method,path in (('GET','/api/v1/me'),('POST','/auth/logout')):
+            request_headers=session_headers|({'Origin':origin} if method=='POST' else {})
+            status,_=call(remote_client,f'http://{app}:8025{path}',method,headers=request_headers)
+            if status!=403: raise RuntimeError(f'remote plaintext session {method} {path} returned {status}, expected 403')
+        if api('GET','/api/v1/me') is None: raise RuntimeError('denied plaintext logout invalidated the session')
+        status,_=call(remote_client,f'https://{app}:8440/api/v1/me',headers=session_headers,trusted=True)
+        if status!=200: raise RuntimeError(f'verified TLS proxy session returned {status}, expected 200')
+        status,_=call(remote_client,f'https://{app}:8440/api/v1/me',headers=session_headers)
+        if status!=-1: raise RuntimeError(f'UI proxy accepted an untrusted certificate: {status}')
+        print('PASS: remote plaintext session replay and logout denied; verified TLS proxy session accepted',flush=True)
         for name,port,tls_port,path,body,headers,want in adapters:
             for extra in ({},spoof):
                 status,_=call(remote_client,f'http://{app}:{port}{path}','POST',body,headers|extra)

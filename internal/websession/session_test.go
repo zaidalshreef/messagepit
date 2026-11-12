@@ -170,6 +170,7 @@ func TestNonAdministratorCannotAccessLegacyMailbox(t *testing.T) {
 	cookie := signInForTest(t, handler, "/groups")
 	for _, path := range []string{"/api/v1/messages", "/api/v1/sms/messages", "/api/v1/webhooks", "/api/events", "/proxy"} {
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8025"+path, nil)
+		r.RemoteAddr = "127.0.0.1:1234"
 		r.AddCookie(cookie)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
@@ -179,6 +180,7 @@ func TestNonAdministratorCannotAccessLegacyMailbox(t *testing.T) {
 	}
 	for _, path := range []string{"/groups", "/api/v1/me", "/api/v1/groups", "/api/v1/projects/p1", "/dist/app.js"} {
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8025"+path, nil)
+		r.RemoteAddr = "127.0.0.1:1234"
 		r.AddCookie(cookie)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
@@ -187,6 +189,7 @@ func TestNonAdministratorCannotAccessLegacyMailbox(t *testing.T) {
 		}
 	}
 	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8025/", nil)
+	r.RemoteAddr = "127.0.0.1:1234"
 	r.Header.Set("Accept", "text/html")
 	r.AddCookie(cookie)
 	w := httptest.NewRecorder()
@@ -237,6 +240,7 @@ func TestExpiredLocalSessionIsRejected(t *testing.T) {
 		t.Fatal("session cookie missing")
 	}
 	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8025/api/v1/me", nil)
+	request.RemoteAddr = "127.0.0.1:1234"
 	request.AddCookie(cookies[0])
 	response := httptest.NewRecorder()
 	m.Wrap(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

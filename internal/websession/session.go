@@ -104,6 +104,12 @@ func (m *Manager) SetAuditHook(hook func(Principal, string)) {
 func (m *Manager) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
+		// Apply the same direct-transport boundary to existing sessions as to
+		// sign-in and service tokens. Forwarded headers do not prove TLS.
+		if _, err := r.Cookie(sessionCookie); err == nil && !transport.SecureOrLoopback(r) {
+			http.Error(w, "Secure connection required", http.StatusForbidden)
+			return
+		}
 		switch r.URL.Path {
 		case m.webroot + "auth/login":
 			m.handleLocalLogin(w, r)

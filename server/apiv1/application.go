@@ -21,8 +21,6 @@ func AppInfo(w http.ResponseWriter, _ *http.Request) {
 	//	Produces:
 	//	- application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//		200: AppInfoResponse
 	//		400: ErrorResponse
@@ -44,8 +42,6 @@ func WebUIConfig(w http.ResponseWriter, _ *http.Request) {
 	//
 	//	Produces:
 	//	 - application/json
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: WebUIConfigurationResponse

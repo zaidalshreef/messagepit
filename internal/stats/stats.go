@@ -44,9 +44,9 @@ var (
 // AppInformation struct
 // swagger:model AppInformation
 type AppInformation struct {
-	// Current MessagePit version
+	// Current MIM DevLab version
 	Version string
-	// Latest MessagePit version
+	// Latest MIM DevLab version
 	LatestVersion string
 	// Database path
 	Database string
@@ -60,7 +60,7 @@ type AppInformation struct {
 	Tags map[string]int64
 	// Runtime statistics
 	RuntimeStats struct {
-		// MessagePit server uptime in seconds
+		// MIM DevLab server uptime in seconds
 		Uptime uint64
 		// Current memory usage in bytes
 		Memory uint64

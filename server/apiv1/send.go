@@ -31,8 +31,6 @@ func SendMessageHandler(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: SendMessageResponse
 	//	  400: JSONErrorResponse

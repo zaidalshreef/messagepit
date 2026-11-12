@@ -41,8 +41,6 @@ func GetMessageHTML(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	- text/html
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//		200: HTMLResponse
 	//		400: ErrorResponse
@@ -128,8 +126,6 @@ func GetMessageText(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	- text/plain
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//		200: TextResponse

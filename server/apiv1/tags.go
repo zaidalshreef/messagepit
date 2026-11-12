@@ -20,8 +20,6 @@ func GetAllTags(w http.ResponseWriter, _ *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: ArrayResponse
 	//    400: ErrorResponse
@@ -45,8 +43,6 @@ func SetMessageTags(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - text/plain
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: OKResponse
@@ -91,8 +87,6 @@ func RenameTag(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - text/plain
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: OKResponse
 	//    400: ErrorResponse
@@ -134,8 +128,6 @@ func DeleteTag(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - text/plain
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: OKResponse

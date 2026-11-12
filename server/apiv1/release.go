@@ -33,8 +33,6 @@ func ReleaseMessage(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - text/plain
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: OKResponse
 	//    400: ErrorResponse

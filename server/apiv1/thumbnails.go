@@ -36,8 +36,6 @@ func Thumbnail(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - image/jpeg
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: BinaryResponse
 	//    400: ErrorResponse

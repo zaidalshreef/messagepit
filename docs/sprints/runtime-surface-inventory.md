@@ -88,7 +88,7 @@ These 69 declarations were enumerated from `server.apiRoutes` at the candidate a
 | GET | `/api/v1/message/{id}` | `apiv1.GetMessage` | Legacy API |
 | GET | `/api/v1/info` | `apiv1.AppInfo` | Legacy API |
 | GET | `/api/v1/webui` | `apiv1.WebUIConfig` | Legacy API |
-| GET | `/api/v1/swagger.json` | `inline` | Legacy API |
+| GET | `/api/v1/swagger.json` | `inline` | UI/identity and API documentation; available to signed-in local users |
 | GET | `/api/v1/chaos` | `apiv1.GetChaos` | Legacy API |
 | PUT | `/api/v1/chaos` | `apiv1.SetChaos` | Legacy API |
 | GET | `/api/v1/sms/search` | `apiv1.SearchSMSMessages` | Legacy API |

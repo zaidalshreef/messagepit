@@ -1,0 +1,188 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/coreydaley/messagepit/config"
+	"github.com/goccy/go-yaml"
+	"github.com/gorilla/mux"
+)
+
+type openAPIParameter struct {
+	Ref      string `json:"$ref"`
+	Name     string `json:"name"`
+	In       string `json:"in"`
+	Required bool   `json:"required"`
+}
+
+// The YAML overlay is an input to `make swagger`; its scoped contracts must
+// survive regeneration of the published JSON document.
+func TestScopedOpenAPIRegenerationInput(t *testing.T) {
+	input, err := os.ReadFile("apiv1/swagger-config.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputJSON, err := yaml.YAMLToJSON(input)
+	if err != nil {
+		t.Fatalf("invalid Swagger regeneration input: %v", err)
+	}
+	publishedJSON, err := os.ReadFile("ui/api/v1/swagger.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source, published map[string]any
+	if err := json.Unmarshal(inputJSON, &source); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(publishedJSON, &published); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := source["schemes"]; ok {
+		t.Error("regeneration input must inherit the documentation origin's scheme")
+	}
+	for _, key := range []string{"info", "tags"} {
+		if !reflect.DeepEqual(source[key], published[key]) {
+			t.Errorf("regeneration input and published document differ in %s", key)
+		}
+	}
+	for _, section := range []string{"paths", "parameters", "definitions", "responses"} {
+		inputEntries, ok := source[section].(map[string]any)
+		if !ok || len(inputEntries) == 0 {
+			t.Errorf("regeneration input has no %s", section)
+			continue
+		}
+		publishedEntries, ok := published[section].(map[string]any)
+		if !ok {
+			t.Errorf("published document has no %s", section)
+			continue
+		}
+		for name, value := range inputEntries {
+			// OpenAPI defaults an omitted optional parameter's required flag to false.
+			if !reflect.DeepEqual(normalizeOpenAPIOptional(value), normalizeOpenAPIOptional(publishedEntries[name])) {
+				t.Errorf("regeneration input and published document differ in %s %s", section, name)
+			}
+		}
+	}
+}
+
+func normalizeOpenAPIOptional(value any) any {
+	switch item := value.(type) {
+	case map[string]any:
+		if required, ok := item["required"].(bool); ok && !required {
+			delete(item, "required")
+		}
+		for _, child := range item {
+			normalizeOpenAPIOptional(child)
+		}
+	case []any:
+		for _, child := range item {
+			normalizeOpenAPIOptional(child)
+		}
+	}
+	return value
+}
+
+func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
+	oldRoot := config.Webroot
+	t.Cleanup(func() { config.Webroot = oldRoot })
+	for _, root := range []string{"/", "/sandbox/"} {
+		t.Run(root, func(t *testing.T) {
+			config.Webroot = root
+			w := httptest.NewRecorder()
+			swaggerBasePath(w, httptest.NewRequest(http.MethodGet, root+"api/v1/swagger.json", nil))
+			var spec struct {
+				Swagger  string   `json:"swagger"`
+				BasePath string   `json:"basePath"`
+				Schemes  []string `json:"schemes"`
+				Info     struct {
+					Description string `json:"description"`
+				} `json:"info"`
+				Parameters map[string]openAPIParameter `json:"parameters"`
+				Paths      map[string]map[string]struct {
+					Summary    string                     `json:"summary"`
+					Schemes    []string                   `json:"schemes"`
+					Parameters []openAPIParameter         `json:"parameters"`
+					Responses  map[string]json.RawMessage `json:"responses"`
+				} `json:"paths"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &spec); err != nil {
+				t.Fatalf("invalid OpenAPI document: %v", err)
+			}
+			if spec.Swagger != "2.0" || spec.BasePath != strings.TrimRight(root, "/") {
+				t.Fatalf("unexpected version or webroot: %q %q", spec.Swagger, spec.BasePath)
+			}
+			if len(spec.Schemes) != 0 {
+				t.Error("document forces a transport instead of using its own origin")
+			}
+			if !strings.Contains(strings.ToLower(spec.Info.Description), "open workspace") || !strings.Contains(strings.ToLower(spec.Info.Description), "local account") {
+				t.Error("document does not explain the supported authentication modes")
+			}
+			want := map[string]map[string]string{
+				"/api/v1/groups":                                            {"get": "200", "post": "201"},
+				"/api/v1/groups/{id}/projects":                              {"get": "200", "post": "201"},
+				"/api/v1/projects/{id}/environments":                        {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/{kind}":                         {"get": "200"},
+				"/api/v1/environments/{env}/{kind}/{record}":                {"get": "200", "delete": "204"},
+				"/api/v1/environments/{env}/{kind}/{record}/otp":            {"get": "200"},
+				"/api/v1/environments/{env}/correlations/{correlation}":     {"get": "200"},
+				"/api/v1/environments/{env}/correlations/{correlation}/otp": {"get": "200"},
+				"/api/v1/environments/{env}/search":                         {"get": "200"},
+				"/api/v1/environments/{env}/tokens":                         {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/tokens/{token}":                 {"delete": "204"},
+				"/api/v1/environments/{env}/ai":                             {"get": "200"},
+				"/api/v1/environments/{env}/{kind}/{record}/summary":        {"post": "200"},
+				"/api/v1/environments/{env}/{kind}/{record}/test-ideas":     {"post": "200"},
+			}
+			router := apiRoutes()
+			placeholders := regexp.MustCompile(`\{([^{}]+)\}`)
+			for path, methods := range want {
+				for method, success := range methods {
+					op, ok := spec.Paths[path][method]
+					if !ok || op.Summary == "" || op.Responses[success] == nil {
+						t.Errorf("missing scoped contract for %s %s", strings.ToUpper(method), path)
+						continue
+					}
+					pathParameters := make(map[string]bool)
+					for _, parameter := range op.Parameters {
+						if parameter.Ref != "" {
+							name, ok := strings.CutPrefix(parameter.Ref, "#/parameters/")
+							if !ok {
+								t.Errorf("unexpected parameter reference %q", parameter.Ref)
+								continue
+							}
+							parameter = spec.Parameters[name]
+						}
+						if parameter.In == "path" {
+							pathParameters[parameter.Name] = parameter.Required
+						}
+					}
+					for _, match := range placeholders.FindAllStringSubmatch(path, -1) {
+						if !pathParameters[match[1]] {
+							t.Errorf("%s %s lacks required path parameter %q", strings.ToUpper(method), path, match[1])
+						}
+					}
+					concrete := strings.NewReplacer("{env}", "env", "{id}", "id", "{kind}", "messages", "{record}", "record", "{correlation}", "run", "{token}", "token").Replace(path)
+					request := httptest.NewRequest(strings.ToUpper(method), root+strings.TrimPrefix(concrete, "/"), nil)
+					var match mux.RouteMatch
+					if !router.Match(request, &match) {
+						t.Errorf("documented route is not registered: %s %s", strings.ToUpper(method), path)
+					}
+				}
+			}
+			for path, methods := range spec.Paths {
+				for method, op := range methods {
+					if len(op.Schemes) != 0 {
+						t.Errorf("%s %s forces a transport instead of using its own origin", strings.ToUpper(method), path)
+					}
+				}
+			}
+		})
+	}
+}

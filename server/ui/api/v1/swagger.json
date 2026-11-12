@@ -5,12 +5,9 @@
   "produces": [
     "application/json"
   ],
-  "schemes": [
-    "http"
-  ],
   "swagger": "2.0",
   "info": {
-    "description": "OpenAPI 2.0 documentation for [MIM DevLab](https://github.com/coreydaley/messagepit).",
+    "description": "Use the scoped workspace routes for projects, captures and AI.\n\n**Local accounts:** Sign in with a project grant. Environment routes may also accept an appropriately scoped service token; group and project management and token administration require a user session.\n\n**Open workspace:** No sign-in. **Standalone:** Use the legacy mailbox API. In local account mode, legacy instance-wide mailbox routes require a system administrator.\n\n**Authentication indicator:** This OpenAPI 2 document describes both authenticated and open modes. The viewer may display \"Authentication Not Required\"; that label does not override the server's access checks. For service tokens, send `Authorization: Bearer \u003ctoken\u003e` over the configured transport and avoid exposing it in screens or logs.\n\n**Coverage:** Some administrative and advanced scoped routes are not yet included; consult the project README for those workflows.",
     "title": "MIM DevLab API",
     "contact": {
       "name": "GitHub",
@@ -22,16 +19,991 @@
     },
     "version": "v1"
   },
+  "tags": [
+    {
+      "name": "Scoped workspace"
+    }
+  ],
   "paths": {
+    "/api/v1/groups": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List visible groups",
+        "operationId": "DevLabListGroups",
+        "description": "Returns all groups for a system administrator and group memberships for other signed-in users. Service tokens cannot call this route.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible groups.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "groups": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/DevLabGroup"
+                  }
+                }
+              },
+              "required": [
+                "groups"
+              ]
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Create a group",
+        "operationId": "DevLabCreateGroup",
+        "description": "Requires a system administrator user session, or an open workspace.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created group.",
+            "schema": {
+              "$ref": "#/definitions/DevLabGroup"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "$ref": "#/responses/DevLabForbidden"
+          },
+          "409": {
+            "$ref": "#/responses/DevLabConflict"
+          }
+        },
+        "parameters": [
+          {
+            "name": "group",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabNameInput"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/groups/{id}/projects": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List visible projects in a group",
+        "operationId": "DevLabListProjects",
+        "description": "A group member sees only explicitly granted projects. A system administrator sees all projects. Service tokens cannot call this route.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Visible projects.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "projects": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/DevLabProject"
+                  }
+                }
+              },
+              "required": [
+                "projects"
+              ]
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabGroupOrProjectID"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Create a project",
+        "operationId": "DevLabCreateProject",
+        "description": "Requires a system administrator user session, or an open workspace. A default environment is created with the project.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created project.",
+            "schema": {
+              "$ref": "#/definitions/DevLabProject"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "$ref": "#/responses/DevLabForbidden"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "409": {
+            "$ref": "#/responses/DevLabConflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabGroupOrProjectID"
+          },
+          {
+            "name": "project",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabNameInput"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/projects/{id}/environments": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List project environments",
+        "operationId": "DevLabListEnvironments",
+        "description": "Requires an authorized user session with project read access, or an open workspace. Service tokens cannot call this route.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Project environments.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "environments": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/DevLabEnvironment"
+                  }
+                }
+              },
+              "required": [
+                "environments"
+              ]
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabGroupOrProjectID"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Create a project environment",
+        "operationId": "DevLabCreateEnvironment",
+        "description": "Requires an authorized user session with project administrator rights, or an open workspace. Service tokens cannot administer tokens or project membership. ",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created environment.",
+            "schema": {
+              "$ref": "#/definitions/DevLabEnvironment"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "409": {
+            "$ref": "#/responses/DevLabConflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabGroupOrProjectID"
+          },
+          {
+            "name": "environment",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabNameInput"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/{kind}": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List scoped captures",
+        "operationId": "DevLabListCaptures",
+        "description": "Requires read access to the selected environment. Returns email, SMS, or webhook summaries in `messages`. `total` is included when a query is supplied; items have channel-specific fields.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Capture summaries.",
+            "schema": {
+              "$ref": "#/definitions/DevLabCaptureList"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabChannel"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Optional search expression, up to 512 bytes."
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Zero-based starting offset.",
+            "minimum": 0
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Requested page size; values outside 1–100 use the default of 50."
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Optional date boundary for email."
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Optional time zone for email searches."
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/{kind}/{record}": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Inspect a scoped capture",
+        "operationId": "DevLabGetCapture",
+        "description": "Requires read access to the selected environment. The response fields depend on the capture channel. Reading does not change read status.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Email, SMS, or webhook capture.",
+            "schema": {
+              "type": "object"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabChannel"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Delete a scoped capture",
+        "operationId": "DevLabDeleteCapture",
+        "description": "Requires developer or project administrator write access, or an open workspace. An environment-scoped developer token may delete captures in its own environment.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "204": {
+            "description": "Capture deleted."
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabChannel"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/{kind}/{record}/otp": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Extract a verification code from a capture",
+        "operationId": "DevLabGetCaptureCode",
+        "description": "Requires read access to the selected environment. Returns a uniquely identified normalized code for email or SMS. Responses are not stored in browser caches.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Unique verification code.",
+            "schema": {
+              "$ref": "#/definitions/DevLabCode"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "description": "Capture inaccessible or no code found.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "409": {
+            "description": "Multiple different codes found.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "422": {
+            "description": "Unsupported decimal digits prevent verification.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabOTPChannel"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/correlations/{correlation}": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List captures for a test run",
+        "operationId": "DevLabListCorrelatedCaptures",
+        "description": "Requires read access to the selected environment. Without pagination parameters this returns up to 100 IDs. Supplying `limit` or `cursor` enables ID-only pagination with an opaque `next_cursor`. Pages are not a snapshot.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correlated IDs.",
+            "schema": {
+              "$ref": "#/definitions/DevLabCorrelation"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabCorrelationID"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "type": "integer",
+            "description": "Page size from 1 to 100.",
+            "minimum": 1,
+            "maximum": 100
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Opaque continuation cursor from the previous page."
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/correlations/{correlation}/otp": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Extract a verification code for a test run",
+        "operationId": "DevLabGetCorrelatedCode",
+        "description": "Requires read access to the selected environment. Inspects at most 100 captures in the requested channel. A changed capture set or unreadable capture returns 503 and may be retried.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Unique verification code.",
+            "schema": {
+              "$ref": "#/definitions/DevLabCode"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "description": "No code found or environment inaccessible.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "409": {
+            "description": "Different codes or more than 100 relevant captures.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "422": {
+            "description": "Unsupported decimal digits prevent verification.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "503": {
+            "description": "Capture data changed or could not be read; retry.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabCorrelationID"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "enum": [
+              "messages",
+              "sms"
+            ],
+            "description": "Channel to inspect."
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/search": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Search all scoped capture channels",
+        "operationId": "DevLabSearchCaptures",
+        "description": "Requires read access to the selected environment. Searches email, SMS and webhooks and returns up to 20 matches per channel with separate totals.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Channel matches and totals.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "$ref": "#/definitions/DevLabMatches"
+                },
+                "sms": {
+                  "$ref": "#/definitions/DevLabMatches"
+                },
+                "webhooks": {
+                  "$ref": "#/definitions/DevLabMatches"
+                }
+              },
+              "required": [
+                "email",
+                "sms",
+                "webhooks"
+              ]
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "maxLength": 512,
+            "description": "Search expression."
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "description": "Optional time zone for email searches."
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/tokens": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List environment service credentials",
+        "operationId": "DevLabListTokens",
+        "description": "Requires an authorized user session with project administrator rights, or an open workspace. Service tokens cannot administer tokens or project membership. Returns metadata only; stored secrets are never returned.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Service credential metadata.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tokens": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/DevLabToken"
+                  }
+                }
+              },
+              "required": [
+                "tokens"
+              ]
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Create an environment service credential",
+        "operationId": "DevLabCreateToken",
+        "description": "Requires an authorized user session with project administrator rights, or an open workspace. Service tokens cannot administer tokens or project membership. The secret is shown once in this response. Token lifetime is 60–86400 seconds; omitting it or specifying zero selects 3600.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created credential and one-time secret.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "$ref": "#/definitions/DevLabToken"
+                },
+                "secret": {
+                  "type": "string",
+                  "description": "One-time bearer secret. Store it securely."
+                }
+              },
+              "required": [
+                "token",
+                "secret"
+              ]
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "token",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabTokenInput"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/tokens/{token}": {
+      "delete": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Revoke an environment service credential",
+        "operationId": "DevLabRevokeToken",
+        "description": "Requires an authorized user session with project administrator rights, or an open workspace. Service tokens cannot administer tokens or project membership. ",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "204": {
+            "description": "Credential revoked."
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabTokenID"
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/ai": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List approved AI providers and models",
+        "operationId": "DevLabListAIChoices",
+        "description": "Requires read access to the selected environment. Reports whether AI is configured and exposes approved provider metadata without credentials.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "AI availability and choices.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "providers": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/DevLabAIProvider"
+                  }
+                }
+              },
+              "required": [
+                "enabled",
+                "providers"
+              ]
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/{kind}/{record}/summary": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Summarize a capture",
+        "operationId": "DevLabSummarizeCapture",
+        "description": "Requires read access to the selected environment. Explicitly sends selected capture content to the chosen approved provider. An empty body selects the model only when exactly one is configured.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Reviewable AI result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "summary"
+              ]
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "502": {
+            "description": "AI provider failed.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "503": {
+            "description": "AI is not configured.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabChannel"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "selection",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "$ref": "#/definitions/DevLabAISelection"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/environments/{env}/{kind}/{record}/test-ideas": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Suggest test ideas for a capture",
+        "operationId": "DevLabGenerateTestIdeas",
+        "description": "Requires read access to the selected environment. Explicitly sends selected capture content to the chosen approved provider. An empty body selects the model only when exactly one is configured.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Reviewable AI result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "ideas": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ideas"
+              ]
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "502": {
+            "description": "AI provider failed.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "503": {
+            "description": "AI is not configured.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabChannel"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "selection",
+            "in": "body",
+            "required": false,
+            "schema": {
+              "$ref": "#/definitions/DevLabAISelection"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/chaos": {
       "get": {
         "description": "Returns the current Chaos triggers configuration.\nThis API route will return an error if Chaos is not enabled at runtime.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "testing"
@@ -54,10 +1026,6 @@
         ],
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "testing"
@@ -89,10 +1057,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "application"
         ],
@@ -113,10 +1077,6 @@
         "description": "Returns the summary of a message, marking the message as read.\n\nThe ID can be set to `latest` to return the latest message.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "message"
@@ -154,10 +1114,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "message"
         ],
@@ -194,10 +1150,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "other"
         ],
@@ -233,10 +1185,6 @@
         "description": "Returns the summary of the message Link checker.\n\nThe ID can be set to `latest` to return the latest message.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "other"
@@ -284,10 +1232,6 @@
           "image/*",
           "text/*"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "message"
         ],
@@ -328,10 +1272,6 @@
         "produces": [
           "image/jpeg"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "message"
         ],
@@ -369,10 +1309,6 @@
         "produces": [
           "text/plain"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "message"
         ],
@@ -408,10 +1344,6 @@
         ],
         "produces": [
           "text/plain"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "message"
@@ -469,10 +1401,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "other"
         ],
@@ -508,10 +1436,6 @@
         "description": "Returns messages from the mailbox ordered from newest to oldest.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "messages"
@@ -554,10 +1478,6 @@
         ],
         "produces": [
           "text/plain"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "messages"
@@ -622,10 +1542,6 @@
         "produces": [
           "text/plain"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "messages"
         ],
@@ -669,10 +1585,6 @@
         "description": "Returns messages matching a search query, sorted by received date (descending).",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "messages"
@@ -726,10 +1638,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "messages"
         ],
@@ -770,10 +1678,6 @@
         ],
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "message"
@@ -974,10 +1878,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "sms"
         ],
@@ -1005,10 +1905,6 @@
         "description": "Deletes a single SMS message.",
         "produces": [
           "text/plain"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "sms"
@@ -1040,10 +1936,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "sms"
         ],
@@ -1073,10 +1965,6 @@
         "description": "Returns SMS messages ordered from newest to oldest.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "sms"
@@ -1117,10 +2005,6 @@
         "produces": [
           "text/plain"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "sms"
         ],
@@ -1138,10 +2022,6 @@
         "description": "Returns SMS messages matching a search query.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "sms"
@@ -1192,10 +2072,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "tags"
         ],
@@ -1217,10 +2093,6 @@
         ],
         "produces": [
           "text/plain"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "tags"
@@ -1280,10 +2152,6 @@
         "produces": [
           "text/plain"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "tags"
         ],
@@ -1329,10 +2197,6 @@
         "produces": [
           "text/plain"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "tags"
         ],
@@ -1363,10 +2227,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "webhooks"
         ],
@@ -1392,10 +2252,6 @@
       },
       "delete": {
         "description": "Deletes a single captured webhook request.",
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "webhooks"
         ],
@@ -1425,10 +2281,6 @@
         "description": "Returns captured webhook requests ordered from newest to oldest.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "webhooks"
@@ -1466,10 +2318,6 @@
       },
       "delete": {
         "description": "Deletes all captured webhook requests.",
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "webhooks"
         ],
@@ -1490,10 +2338,6 @@
         "description": "Returns captured webhook requests matching a search query.",
         "produces": [
           "application/json"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "webhooks"
@@ -1544,10 +2388,6 @@
         "produces": [
           "application/json"
         ],
-        "schemes": [
-          "http",
-          "https"
-        ],
         "tags": [
           "application"
         ],
@@ -1568,10 +2408,6 @@
         "description": "Renders just the message's HTML part which can be used for UI integration testing.\nAttached inline images are modified to link to the API provided they exist.\nNote that is the message does not contain a HTML part then an 404 error is returned.\n\nThe ID can be set to `latest` to return the latest message.",
         "produces": [
           "text/html"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "testing"
@@ -1612,10 +2448,6 @@
         "description": "Renders just the message's text part which can be used for UI integration testing.\n\nThe ID can be set to `latest` to return the latest message.",
         "produces": [
           "text/plain"
-        ],
-        "schemes": [
-          "http",
-          "https"
         ],
         "tags": [
           "testing"
@@ -2647,6 +3479,299 @@
         }
       },
       "x-go-package": "github.com/coreydaley/messagepit/server/apiv1"
+    },
+    "DevLabNameInput": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name, up to 100 characters.",
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "DevLabGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "created_at"
+      ]
+    },
+    "DevLabProject": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "group_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "group_id",
+        "name",
+        "created_at"
+      ]
+    },
+    "DevLabEnvironment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "project_id",
+        "name",
+        "created_at"
+      ]
+    },
+    "DevLabCaptureList": {
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "total": {
+          "type": "integer",
+          "description": "Present when a search query is supplied."
+        }
+      },
+      "required": [
+        "messages"
+      ]
+    },
+    "DevLabCode": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Normalized 4–10 digit code, including leading zeroes."
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "DevLabCorrelatedRecord": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "messages",
+            "sms",
+            "webhooks"
+          ]
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ]
+    },
+    "DevLabCorrelation": {
+      "type": "object",
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DevLabCorrelatedRecord"
+          }
+        },
+        "next_cursor": {
+          "type": "string",
+          "description": "Present in paginated responses; empty at the end."
+        }
+      },
+      "required": [
+        "records"
+      ]
+    },
+    "DevLabMatches": {
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "messages",
+        "total"
+      ]
+    },
+    "DevLabToken": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "environment_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "viewer",
+            "developer"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "revoked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "environment_id",
+        "name",
+        "role",
+        "created_at",
+        "expires_at",
+        "revoked"
+      ]
+    },
+    "DevLabTokenInput": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "viewer",
+            "developer"
+          ]
+        },
+        "ttl_seconds": {
+          "type": "integer",
+          "description": "Zero or omission selects 3600; otherwise use 60–86400 seconds.",
+          "minimum": 0,
+          "maximum": 86400
+        }
+      },
+      "required": [
+        "name",
+        "role"
+      ]
+    },
+    "DevLabAIModel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "DevLabAIProvider": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DevLabAIModel"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "destination",
+        "models"
+      ]
+    },
+    "DevLabAISelection": {
+      "type": "object",
+      "description": "Provide both fields, or omit both when exactly one model is configured.",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "description": "Approved provider ID."
+        },
+        "model": {
+          "type": "string",
+          "description": "Approved model ID."
+        }
+      }
     }
   },
   "responses": {
@@ -2836,6 +3961,96 @@
       "schema": {
         "$ref": "#/definitions/WebhookSearchResult"
       }
+    },
+    "DevLabInvalid": {
+      "description": "Invalid request or unsupported input.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    "DevLabUnauthorized": {
+      "description": "Authentication required or the service token is invalid.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    "DevLabNotFound": {
+      "description": "The resource does not exist or is not accessible to this identity.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    "DevLabForbidden": {
+      "description": "The user lacks the required administrator permission or the request origin is invalid.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    "DevLabConflict": {
+      "description": "A conflicting name, result, or capture prevents this request.",
+      "schema": {
+        "type": "string"
+      }
+    }
+  },
+  "parameters": {
+    "DevLabEnvironmentID": {
+      "name": "env",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": "Environment ID."
+    },
+    "DevLabGroupOrProjectID": {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": "Group or project ID, as appropriate to the route."
+    },
+    "DevLabRecordID": {
+      "name": "record",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": "Captured record ID. The instance-wide latest shortcut is not accepted."
+    },
+    "DevLabCorrelationID": {
+      "name": "correlation",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": "Correlation ID of the test run."
+    },
+    "DevLabChannel": {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": "Capture channel.",
+      "enum": [
+        "messages",
+        "sms",
+        "webhooks"
+      ]
+    },
+    "DevLabOTPChannel": {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": "Email or SMS capture channel.",
+      "enum": [
+        "messages",
+        "sms"
+      ]
+    },
+    "DevLabTokenID": {
+      "name": "token",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": "Environment service-token ID, not its secret."
     }
   }
 }

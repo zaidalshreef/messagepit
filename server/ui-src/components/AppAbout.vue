@@ -126,7 +126,6 @@ function requestNotifications() {
 			<i class="bi bi-info-circle-fill"></i>
 		</button>
 		<a
-			v-if="mailboxAccess"
 			:href="resolve('/api/v1/')"
 			target="_blank"
 			class="btn btn-sm text-white opacity-75 px-2 no-icon"

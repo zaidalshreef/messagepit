@@ -35,8 +35,6 @@ func SearchSMSMessages(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: SMSSearchResultResponse
 	//    400: ErrorResponse
@@ -81,8 +79,6 @@ func GetSMSMessages(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: SMSMessagesSummaryResponse
 	//    400: ErrorResponse
@@ -124,8 +120,6 @@ func GetSMSMessage(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: SMSMessageResponse
 	//	  404: NotFoundResponse
@@ -155,8 +149,6 @@ func MarkSMSRead(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: OKResponse
 	//	  404: NotFoundResponse
@@ -183,8 +175,6 @@ func DeleteSMSMessage(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - text/plain
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: OKResponse
 	//	  404: NotFoundResponse
@@ -209,8 +199,6 @@ func DeleteAllSMS(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - text/plain
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: OKResponse

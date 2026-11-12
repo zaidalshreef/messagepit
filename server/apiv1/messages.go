@@ -52,8 +52,6 @@ func GetMessages(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: MessagesSummaryResponse
 	//    400: ErrorResponse
@@ -99,8 +97,6 @@ func SetReadStatus(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - text/plain
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: OKResponse
@@ -179,8 +175,6 @@ func DeleteMessages(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - text/plain
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: OKResponse
@@ -261,8 +255,6 @@ func Search(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: MessagesSummaryResponse
 	//    400: ErrorResponse
@@ -317,8 +309,6 @@ func DeleteSearch(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - application/json
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: OKResponse

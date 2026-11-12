@@ -25,8 +25,6 @@ func GetMessage(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: Message
 	//    400: ErrorResponse
@@ -70,8 +68,6 @@ func GetHeaders(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - application/json
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: MessageHeadersResponse
@@ -125,8 +121,6 @@ func DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 	//	  - application/*
 	//	  - image/*
 	//	  - text/*
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: BinaryResponse
@@ -186,8 +180,6 @@ func DownloadRaw(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - text/plain
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: TextResponse

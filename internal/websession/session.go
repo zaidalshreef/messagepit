@@ -169,7 +169,7 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 			http.Error(w, "Invalid origin", http.StatusForbidden)
 			return
 		}
-		if !s.principal.Admin && !m.memberPath(r.URL.Path) {
+		if !s.principal.Admin && !m.memberPath(r.Method, r.URL.Path) {
 			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") && !strings.HasPrefix(r.URL.Path, m.webroot+"api/") {
 				http.Redirect(w, r, m.webroot+"groups", http.StatusFound)
 				return
@@ -182,8 +182,13 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 	})
 }
 
-func (m *Manager) memberPath(path string) bool {
+func (m *Manager) memberPath(method, path string) bool {
 	root := m.webroot
+	if method == http.MethodGet || method == http.MethodHead {
+		if path == root+"api/v1/" || path == root+"api/v1/index.html" || path == root+"api/v1/swagger.json" {
+			return true
+		}
+	}
 	if path == root+"groups" || path == root+"projects" || path == root+"api/v1/me" || path == root+"api/v1/local-password" || strings.HasPrefix(path, root+"dist/") {
 		return true
 	}

@@ -402,7 +402,7 @@ Local administrators can create groups and manage members in the Groups page. Ot
 
 ## API
 
-The REST API is documented at [http://localhost:8025/api/v1](http://localhost:8025/api/v1).
+Open the API documentation from the workspace header or at [http://localhost:8025/api/v1/](http://localhost:8025/api/v1/). It covers the legacy API and selected scoped project, capture, verification-code, credential and AI workflows; some administrative and advanced scoped routes are still documented only below. In local-account mode, the page is available to signed-in users and the API continues to enforce their project and environment permissions.
 
 With shared authentication enabled, `GET /api/v1/me` returns the current identity, and `/api/v1/groups` provides group listing and administrator-only creation. Administrators can delete `/api/v1/groups/{id}` and add or remove members with `/api/v1/groups/{id}/members`. Group members can list their own group's members.
 

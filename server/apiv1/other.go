@@ -28,8 +28,6 @@ func HTMLCheck(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: HTMLCheckResponse
 	//    400: ErrorResponse
@@ -93,8 +91,6 @@ func LinkCheck(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: LinkCheckResponse
 	//    400: ErrorResponse
@@ -150,8 +146,6 @@ func SpamAssassinCheck(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - application/json
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: SpamAssassinResponse

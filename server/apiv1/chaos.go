@@ -19,8 +19,6 @@ func GetChaos(w http.ResponseWriter, _ *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: ChaosResponse
 	//	  400: ErrorResponse
@@ -56,8 +54,6 @@ func SetChaos(w http.ResponseWriter, r *http.Request) {
 	//
 	//	Produces:
 	//	  - application/json
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: ChaosResponse

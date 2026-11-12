@@ -27,8 +27,6 @@ func SearchWebhookRequests(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: WebhookSearchResultResponse
 	//    400: ErrorResponse
@@ -81,8 +79,6 @@ func GetWebhooks(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: WebhookRequestsSummaryResponse
 	//    400: ErrorResponse
@@ -128,8 +124,6 @@ func GetWebhook(w http.ResponseWriter, r *http.Request) {
 	//	Produces:
 	//	  - application/json
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: WebhookRequestResponse
 	//    404: NotFoundResponse
@@ -160,8 +154,6 @@ func DeleteWebhook(w http.ResponseWriter, r *http.Request) {
 	//
 	// Deletes a single captured webhook request.
 	//
-	//	Schemes: http, https
-	//
 	//	Responses:
 	//	  200: OKResponse
 	//    400: ErrorResponse
@@ -183,8 +175,6 @@ func DeleteAllWebhooks(w http.ResponseWriter, r *http.Request) {
 	// # Delete all webhook requests
 	//
 	// Deletes all captured webhook requests.
-	//
-	//	Schemes: http, https
 	//
 	//	Responses:
 	//	  200: OKResponse

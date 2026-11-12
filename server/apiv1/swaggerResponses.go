@@ -61,7 +61,7 @@ type webUIConfigurationResponse struct {
 	//
 	// in: body
 	Body struct {
-		// Optional label to identify this MessagePit instance
+		// Optional label to identify this MIM DevLab instance
 		Label string
 		// Message Relay information
 		MessageRelay struct {

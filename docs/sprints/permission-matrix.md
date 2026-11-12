@@ -28,7 +28,7 @@ A policy entry assumes that the request targets the group/project/environment ac
 
 ## Management API declarations
 
-Every method registered by the 69 explicit `server.apiRoutes` declarations is listed separately. Inline entries are the Swagger document and instance-wide WebSocket; both are restricted to S in shared mode. `R` and `W` require a matching environment, and a specific record operation also checks record ownership.
+Every method registered by the 69 explicit `server.apiRoutes` declarations is listed separately. The Swagger document is available to active local users; the instance-wide WebSocket remains restricted to S in shared mode. `R` and `W` require a matching environment, and a specific record operation also checks record ownership.
 
 | Method | Path | Handler | Policy |
 | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ Every method registered by the 69 explicit `server.apiRoutes` declarations is li
 | GET | `/api/v1/message/{id}` | `GetMessage` | `S` |
 | GET | `/api/v1/info` | `AppInfo` | `S` |
 | GET | `/api/v1/webui` | `WebUIConfig` | `S` |
-| GET | `/api/v1/swagger.json` | `inline` | `S` |
+| GET | `/api/v1/swagger.json` | `inline` | `U` |
 | GET | `/api/v1/chaos` | `GetChaos` | `S` |
 | PUT | `/api/v1/chaos` | `SetChaos` | `S` |
 | GET | `/api/v1/sms/search` | `SearchSMSMessages` | `S` |
@@ -123,7 +123,7 @@ Every method registered by the 69 explicit `server.apiRoutes` declarations is li
 | Local sign-in, sign-out and signed-out pages | Sign-in page is public over TLS or direct loopback; sign-in and sign-out mutations require the configured origin. Sign-out revokes its session. Local account recovery is a stopped-server operator command, not a public route. |
 | Health and PWA assets | `/livez` and `/readyz` bypass the session wrapper. Exact GET/HEAD requests for the manifest, service worker, PWA icons, MIM logo and SVG favicon are public; other methods and paths still pass the usual wrapper. |
 | API OPTIONS fallback | `/api/v1/*` has a blank OPTIONS response after the session or service-token wrapper. The non-admin path allowlist and bearer-token path/transport restrictions still apply; an OPTIONS response is not authorization for another method. |
-| UI routes, embedded assets, documentation fallback and legacy WebSocket | Browser sessions are required except for the public assets above. Non-admins can reach the project/group shell and selected static assets, but legacy instance-wide pages, APIs and `/api/events` are S-only. Individual project data is fetched through the scoped API. |
+| UI routes, embedded assets, documentation fallback and legacy WebSocket | Browser sessions are required except for the public assets above. Non-admins can reach the project/group shell, selected static assets, and exact GET/HEAD documentation paths `/api/v1/`, `/api/v1/index.html` and `/api/v1/swagger.json`. Legacy instance-wide pages, APIs and `/api/events` remain S-only. Individual project data is fetched through the scoped API. |
 | Integrated `/metrics` | Conditional route through the main router; S-only in shared mode because it is outside the non-admin member-path allowlist. |
 | Separate Prometheus listener | A configured separate listener runs outside the session wrapper and has no application authentication. Shared mode restricts it to a resolved loopback address; protect any remote proxy. [Local boundary checks](prometheus-security-verification.md) pass; deployment exposure and privacy remain open. |
 | SMTP, SendGrid, Twilio, observed-client SMS and webhook capture | Shared capture requires TD for the assigned environment; TV and anonymous clients cannot capture. Protocol-specific authentication, TLS or direct-loopback constraints still apply. Browser/system-administrator identity alone is not a capture credential. Observed-client SMS uses a separate `/msgs/sms` listener; it is not a management route. |

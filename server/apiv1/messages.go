@@ -229,11 +229,16 @@ func readDeleteMessageIDs(body io.Reader) ([]string, error) {
 			return nil, invalid
 		}
 		seen = true
-		var value *[]string
+		var value *[]*string
 		if err := decoder.Decode(&value); err != nil || value == nil {
 			return nil, invalid
 		}
-		ids = *value
+		for _, id := range *value {
+			if id == nil {
+				return nil, invalid
+			}
+			ids = append(ids, *id)
+		}
 	}
 	if token, err = decoder.Token(); err != nil || token != json.Delim('}') {
 		return nil, invalid

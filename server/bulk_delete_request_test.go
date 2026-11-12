@@ -17,6 +17,7 @@ func TestBulkDeleteRejectsInvalidBodiesWithoutDeleting(t *testing.T) {
 		{"unknown field", `{"ID":["example"]}`},
 		{"null request", `null`},
 		{"null IDs", `{"IDs":null}`},
+		{"null ID entry alongside a valid ID", `{"IDs":["__EXISTING__",null]}`},
 		{"array request", `[]`},
 		{"duplicate IDs field", `{"IDs":["example"],"IDs":[]}`},
 		{"duplicate field with different case", `{"IDs":["example"],"ids":[]}`},
@@ -26,14 +27,20 @@ func TestBulkDeleteRejectsInvalidBodiesWithoutDeleting(t *testing.T) {
 			setup()
 			defer storage.Close()
 			message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
-			for range 2 {
-				if _, err := storage.Store(&message, nil); err != nil {
+			var selected string
+			for i := range 2 {
+				id, err := storage.Store(&message, nil)
+				if err != nil {
 					t.Fatal(err)
+				}
+				if i == 0 {
+					selected = id
 				}
 			}
 			app := httptest.NewServer(apiRoutes())
 			defer app.Close()
-			req, err := http.NewRequest(http.MethodDelete, app.URL+"/api/v1/messages", strings.NewReader(tc.body))
+			body := strings.ReplaceAll(tc.body, "__EXISTING__", selected)
+			req, err := http.NewRequest(http.MethodDelete, app.URL+"/api/v1/messages", strings.NewReader(body))
 			if err != nil {
 				t.Fatal(err)
 			}

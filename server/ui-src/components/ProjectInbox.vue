@@ -328,10 +328,19 @@ async function findCode() {
 		if (version === requestVersion) code.value = response.data.code;
 	} catch (err) {
 		if (version === requestVersion) {
-			codeError.value =
-				err.response?.status === 409
-					? "More than one verification code was found."
-					: "No labeled verification code was found.";
+			switch (err.response?.status) {
+				case 409:
+					codeError.value = "More than one verification code was found.";
+					break;
+				case 422:
+					codeError.value = "This verification code uses unsupported digits.";
+					break;
+				case 404:
+					codeError.value = "No labeled verification code was found.";
+					break;
+				default:
+					codeError.value = "Unable to retrieve the verification code. Try again.";
+			}
 		}
 	} finally {
 		if (version === requestVersion) busy.value = false;

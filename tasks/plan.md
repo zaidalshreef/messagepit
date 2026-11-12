@@ -23,6 +23,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- The [image-thumbnail follow-up](../docs/sprints/content-safety-verification.md#image-thumbnail-follow-up) records the cyclic-EXIF failure, bounded decoding and local SMTP/browser rerun. TIFF previews, non-JPEG orientation and aggregate resource limits remain open.
 - The [capture assertion response follow-up](../docs/sprints/capture-assertion-streaming-verification.md#response-integrity-follow-up) records false passes from mismatched or multiple JSON responses, focused reruns and a local three-channel helper smoke. Duplicate object member detection and real GitLab acceptance remain open.
 - The [AI pre-send checks](../docs/sprints/ai-summary-authorization-verification.md#pre-provider-authorization-follow-up) cover selected in-flight access changes before model calls and a local authenticated smoke; the live MIM endpoint and broader AI evaluation remain open.
 - [Scoped record checks](../docs/sprints/scoped-record-access-verification.md) cover selected access, ownership and sign-out changes during individual reads and stylesheet cancellation. Other endpoints and deployed multi-user behavior remain open.

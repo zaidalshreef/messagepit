@@ -55,7 +55,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 ## M3 — Email, inspection and compatibility
 
 - [ ] **M3.1 — Validate SMTP transport and envelope behavior.** Depends: M1.5, M1.9. Accept: supported authentication, TLS, sender/recipient and rejection behavior is documented and works in both applicable modes. Verify: real SMTP client success/failure tests. Areas: `internal/smtpd/`.
-- [ ] **M3.2 — Validate MIME, attachments and Unicode.** Depends: M3.1. Accept: encoded text, multipart messages and attachments can be safely captured and inspected within limits. Verify: synthetic MIME corpus and download/render tests. Areas: storage and message handlers.
+- [ ] **M3.2 — Validate MIME, attachments and Unicode.** Depends: M3.1. Accept: encoded text, multipart messages and attachments can be safely captured and inspected within limits. Verify: synthetic MIME corpus and download/render tests. [Thumbnail checks](content-safety-verification.md#image-thumbnail-follow-up) cover selected image formats and malformed inputs; TIFF thumbnails, non-JPEG orientation and broader MIME cases remain open. Areas: storage and message handlers.
 - [ ] **M3.3 — Validate SendGrid supported contracts.** Depends: M1.5. Accept: supported payload/auth/response/error behavior matches the declared subset; unsupported behavior is clear. Verify: official SDK and contract fixtures against local stub. Areas: `internal/sendgrid/`.
 
 **Checkpoint C3a:** email capture is verified with real clients and representative malformed and international inputs.

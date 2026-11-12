@@ -354,6 +354,8 @@ In shared mode, SMTP and webhook capture reject bodies over 10 MiB; SendGrid use
 
 Legacy mailbox attachments can still display inline, but their response is sandboxed and cannot load remote resources. Scoped attachments are served as downloads.
 
+Legacy image thumbnails support JPEG, PNG, GIF, BMP and WebP, using the first or default frame for animations. Images over 20 million pixels, invalid images and unsupported formats such as TIFF show a blank thumbnail; the original attachment remains available. JPEG EXIF orientation is applied, while orientation metadata in other formats is not. The pixel limit does not cap total memory across concurrent requests.
+
 The legacy HTML preview at `/view/{id}.html` blocks forms and message-provided scripts. Embedded previews retain the generated resize helper, and authenticated inline images continue to load. The preview retains the application's origin and can load remote images; preserve both Content Security Policy response headers through any proxy. See the [local content-safety evidence](docs/sprints/content-safety-verification.md) for the tested browsers and remaining limits.
 
 In shared mode, SMTP protocol log details are redacted and SMTP client errors are not sent through legacy instance-wide broadcasts. Selected scoped capture logs omit message details; broader log redaction is still under review. Standalone verbose logging can include message details.

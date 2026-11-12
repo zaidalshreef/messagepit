@@ -200,7 +200,10 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		check(client, "/api/v1/search?query=shared", "", http.StatusForbidden)
 		check(client, "/api/v1/message/"+other.email+"/raw", "", http.StatusForbidden)
 		check(client, "/api/v1/message/"+other.email+"/part/"+other.part, "", http.StatusForbidden)
+		check(client, "/api/v1/message/"+own.email+"/part/"+own.part+"/thumb", "", http.StatusForbidden)
+		check(client, "/api/v1/message/"+other.email+"/part/"+other.part+"/thumb", "", http.StatusForbidden)
 	}
+	check(admin, "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", "", http.StatusOK)
 	// Even a user authorized for both projects, or a system administrator,
 	// cannot combine one environment with another environment's record ID.
 	for _, client := range []*http.Client{auditor, admin} {
@@ -238,6 +241,8 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 	check(service, base+"/messages/"+fixtures[1].email+"/part/"+fixtures[1].part, secret, http.StatusNotFound)
 	check(service, "/api/v1/environments/"+fixtures[1].environment+"/search?query=shared", secret, http.StatusNotFound)
 	check(service, "/api/v1/message/"+fixtures[0].email+"/raw", secret, http.StatusUnauthorized)
+	check(service, "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", secret, http.StatusUnauthorized)
+	check(newClient(), "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", "", http.StatusUnauthorized)
 	check(newClient(), base+"/messages/"+fixtures[0].email+"/raw", "", http.StatusUnauthorized)
 
 	// A broken stored row must not become a successful but incomplete inbox or search.

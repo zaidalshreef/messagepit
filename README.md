@@ -133,7 +133,9 @@ Point your webhook URL at the capture server:
 http://localhost:8300/any/path/you/like
 ```
 
-Any HTTP method works: `POST`, `GET`, `PUT`, `PATCH`, `DELETE`. The full request — method, path, headers, body, source IP — is captured and displayed in real time via WebSocket.
+Requests using `POST`, `GET`, `PUT`, `PATCH`, `DELETE`, `HEAD` and ordinary `OPTIONS` are captured, including their method, path, query, headers, body and source IP. In a shared or open workspace, the `Authorization` header is excluded from captured headers. A CORS preflight is an `OPTIONS` request with both `Origin` and `Access-Control-Request-Method`; it receives a 204 response and is not captured. Other `OPTIONS` requests follow the same environment and credential rules as other captures.
+
+The listener permits cross-origin capture requests from any origin. In local-account mode, the actual request still needs an environment-scoped developer bearer credential; preflights do not carry credentials. Browser clients can send the bearer header with `credentials: "omit"` and an explicitly supplied token. The listener does not support cross-origin cookie credentials. Use an isolated test credential and origin appropriate for the development environment.
 
 The capture server is enabled by default. Pass `--webhook ""` to disable it. (Setting `MP_WEBHOOK_BIND_ADDR=""` does not disable it — an empty environment variable is ignored and the default is used.)
 

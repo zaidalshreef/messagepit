@@ -63,7 +63,7 @@ func TestCaptureHandlerStoresRequest(t *testing.T) {
 }
 
 func TestCaptureHandlerAllMethods(t *testing.T) {
-	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
+	methods := []string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 	for _, method := range methods {
 		t.Run(method, func(t *testing.T) {
 			setup()
@@ -97,6 +97,9 @@ func TestCaptureHandlerOptionsPreflightReturns204(t *testing.T) {
 	defer storage.Close()
 
 	req := httptest.NewRequest(http.MethodOptions, "/hook", nil)
+	req.Header.Set("Origin", "http://app.example.test")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	req.Header.Set("Access-Control-Request-Headers", "authorization,content-type,x-signature")
 	rr := httptest.NewRecorder()
 	CaptureHandler(rr, req)
 
@@ -107,6 +110,40 @@ func TestCaptureHandlerOptionsPreflightReturns204(t *testing.T) {
 	stats, _ := storage.GetWebhookMailboxStats()
 	if stats.Total != 0 {
 		t.Fatal("OPTIONS preflight should not be stored")
+	}
+	allowed := strings.Split(rr.Header().Get("Access-Control-Allow-Headers"), ",")
+	for _, name := range allowed {
+		if strings.EqualFold(strings.TrimSpace(name), "Authorization") {
+			return
+		}
+	}
+	t.Fatal("CORS preflight must explicitly allow the Authorization header")
+}
+
+func TestCaptureHandlerOptionsRequiresBothPreflightHeaders(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin, requestedMethod string
+	}{
+		{"origin only", "http://app.example.test", ""},
+		{"requested method only", "", "POST"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setup()
+			defer storage.Close()
+			r := httptest.NewRequest(http.MethodOptions, "/hook", nil)
+			if tc.origin != "" {
+				r.Header.Set("Origin", tc.origin)
+			}
+			if tc.requestedMethod != "" {
+				r.Header.Set("Access-Control-Request-Method", tc.requestedMethod)
+			}
+			w := httptest.NewRecorder()
+			CaptureHandler(w, r)
+			stats, err := storage.GetWebhookMailboxStats()
+			if w.Code != http.StatusOK || err != nil || stats.Total != 1 {
+				t.Fatalf("ordinary OPTIONS: status=%d, captures=%d, error=%v", w.Code, stats.Total, err)
+			}
+		})
 	}
 }
 

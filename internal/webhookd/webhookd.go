@@ -18,12 +18,13 @@ const maxBodySize = 10 * 1024 * 1024 // 10MB
 
 // CaptureHandler is a catch-all HTTP handler that captures incoming requests.
 func CaptureHandler(w http.ResponseWriter, r *http.Request) {
-	// Respond to CORS preflight without storing anything
+	// Respond to CORS preflight without storing anything.
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Set("Access-Control-Allow-Methods", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "*")
+	// Authorization is not covered by the CORS header wildcard.
+	w.Header().Set("Access-Control-Allow-Headers", "*, Authorization")
 
-	if r.Method == http.MethodOptions {
+	if r.Method == http.MethodOptions && r.Header.Get("Origin") != "" && r.Header.Get("Access-Control-Request-Method") != "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

@@ -89,7 +89,7 @@ func TestCaptureAssertionJUnitReport(t *testing.T) {
 				case strings.HasSuffix(r.URL.Path, "/observations/fixture-id"):
 					_ = json.NewEncoder(w).Encode(map[string]any{"id": "fixture-id", "expires_at": 123, "email": true, "sms": false, "webhooks": false})
 				case strings.HasSuffix(r.URL.Path, "/messages/fixture-message"):
-					_ = json.NewEncoder(w).Encode(map[string]any{"Text": sensitiveBody, "Subject": sensitiveSubject, "To": []map[string]string{{"Address": sensitiveAddress}}})
+					_ = json.NewEncoder(w).Encode(map[string]any{"ID": "fixture-message", "Text": sensitiveBody, "Subject": sensitiveSubject, "To": []map[string]string{{"Address": sensitiveAddress}}})
 				default:
 					_ = json.NewEncoder(w).Encode(map[string]any{"records": []map[string]string{{"kind": "messages", "id": "fixture-message"}}, "next_cursor": ""})
 				}

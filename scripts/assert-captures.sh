@@ -245,7 +245,8 @@ observation_url="${url}/observations"
 
 check_observation_body() {
 	local unexpected
-	if ! jq -e --arg id "$observation_id" '
+	if ! jq -es --arg id "$observation_id" '
+		if length == 1 then .[0] else error("invalid response") end |
 		type == "object" and .id == $id and
 		(.expires_at | type == "number") and
 		(.email | type == "boolean") and (.sms | type == "boolean") and
@@ -279,7 +280,10 @@ if (( forbidden_total > 0 )); then
 		echo "Unable to start a reliable MessagePit absence observation." >&2
 		exit 1
 	fi
-	observation_id=$(jq -r 'if (.id | type == "string" and test("^[A-Za-z0-9_-]{1,128}$")) then .id else "" end' <<<"$fetch_body" 2>/dev/null) || observation_id=''
+	observation_id=$(jq -ers '
+		if length == 1 then .[0] else error("invalid response") end |
+		if (type == "object" and (.id | type == "string" and test("^[A-Za-z0-9_-]{1,128}$"))) then .id else error("invalid response") end
+	' <<<"$fetch_body" 2>/dev/null) || observation_id=''
 	if [[ -z $observation_id ]]; then
 		echo "Unable to start a reliable MessagePit absence observation." >&2
 		exit 1
@@ -373,7 +377,13 @@ load_index() {
 					fi
 					case $fetch_status in
 						200)
-							if jq -e "$filter" <<<"$fetch_body" >/dev/null 2>&1; then
+							# IDs have already been restricted to ASCII letters, digits, _ and -;
+							# provide the expected ID on stdin rather than in process arguments.
+							if jq -es '
+								if length == 2 and (.[0] | type == "string") and
+									(.[1] | type == "object") and .[1].ID == .[0]
+								then .[1] else error("invalid response") end |
+							'"$filter" <<<"\"$id\""$'\n'"$fetch_body" >/dev/null 2>&1; then
 								:
 							else
 								jq_status=$?

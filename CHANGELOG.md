@@ -48,6 +48,7 @@ Notable MessagePit changes are listed here. Changes inherited from Mailpit upstr
 - The email event webhook now fires for **every** captured message, not only those carrying a `notification_id` custom arg — matching real SendGrid, which fires for everything it accepts over both the v3 API and its SMTP relay. Handlers that assumed a `notification_id` was always present must guard for its absence
 
 #### Fix
+- Reject mismatched capture IDs and multiple JSON documents in CI content and absence assertion responses
 - Restore webhook bodies stored in standalone rqlite, while preserving plain-text and native-blob rows
 - Keep combined email, SMS and webhook search results and counts in the same scoped SQLite snapshot
 - Report unreadable email tags as an error instead of returning incomplete captures, and keep scoped email search results and tags in the same SQLite snapshot

@@ -150,8 +150,13 @@ func Listen() {
 	r.Path(config.Webroot + "webhooks").Handler(middleWareFunc(index)).Methods("GET")
 	r.PathPrefix(config.Webroot + "webhooks/view/").Handler(middleWareFunc(index)).Methods("GET")
 	r.Path(config.Webroot + "webhooks/search").Handler(middleWareFunc(index)).Methods("GET")
+	r.Path(config.Webroot + "mailbox").Handler(middleWareFunc(index)).Methods("GET")
 	r.Path(config.Webroot + "groups").Handler(middleWareFunc(index)).Methods("GET")
 	r.Path(config.Webroot + "projects").Handler(middleWareFunc(index)).Methods("GET")
+	r.Path(config.Webroot + "workspace").Handler(middleWareFunc(index)).Methods("GET")
+	r.Path(config.Webroot + "settings").Handler(middleWareFunc(index)).Methods("GET")
+	r.Path(config.Webroot + "settings/projects").Handler(middleWareFunc(index)).Methods("GET")
+	r.Path(config.Webroot + "settings/accounts").Handler(middleWareFunc(index)).Methods("GET")
 	r.Path(config.Webroot).Handler(middleWareFunc(index)).Methods("GET")
 
 	if auth.UICredentials != nil {

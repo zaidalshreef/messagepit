@@ -1,15 +1,19 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import axios from "axios";
+import { useRoute, useRouter } from "vue-router";
 import AppLayout from "../components/AppLayout.vue";
-import AuditLog from "../components/AuditLog.vue";
 import EnvironmentCredentials from "../components/EnvironmentCredentials.vue";
 import EnvironmentRetention from "../components/EnvironmentRetention.vue";
 import ProjectInbox from "../components/ProjectInbox.vue";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
+import { workspaceSelection } from "../stores/workspace";
 
+defineProps({ manage: { type: Boolean, default: false } });
 const { resolve } = useCommon();
+const route = useRoute();
+const router = useRouter();
 const openWorkspace = document.getElementById("app")?.dataset.openWorkspace === "true";
 const user = ref(null);
 const groups = ref([]);
@@ -27,8 +31,11 @@ const memberRole = ref("viewer");
 const busy = ref(false);
 const error = ref("");
 const environmentSettings = ref(null);
+const scopeReady = ref(false);
+const scopeExpanded = ref(false);
 
 const environment = computed(() => environments.value.find((item) => item.id === environmentID.value));
+const activeGroup = computed(() => groups.value.find((item) => item.id === groupID.value));
 const membershipRole = computed(
 	() =>
 		projectMembers.value.find(
@@ -86,7 +93,7 @@ async function selectGroup() {
 	}
 }
 
-async function selectProject(item) {
+async function selectProject(item, preferredEnvironment = "", requireEnvironment = false) {
 	project.value = item;
 	projectMembers.value = [];
 	environments.value = [];
@@ -101,12 +108,51 @@ async function selectProject(item) {
 		if (project.value?.id !== item.id) return;
 		projectMembers.value = memberResult.data.members;
 		environments.value = environmentResult.data.environments;
-		environmentID.value = environments.value[0]?.id || "";
+		const selectedEnvironment = environments.value.find((entry) => entry.id === preferredEnvironment);
+		if (requireEnvironment && !selectedEnvironment) {
+			error.value = "This environment is unavailable or you no longer have access.";
+			return;
+		}
+		environmentID.value = selectedEnvironment?.id || environments.value[0]?.id || "";
 	} catch (err) {
 		if (project.value?.id === item.id) showError(err);
 	} finally {
 		busy.value = false;
 	}
+}
+
+async function changeGroup() {
+	await selectGroup();
+	if (projects.value.length === 1) await selectProject(projects.value[0]);
+}
+
+function changeProject(event) {
+	const selected = projects.value.find((entry) => entry.id === event.target.value);
+	if (selected) selectProject(selected);
+	else {
+		project.value = null;
+		environments.value = [];
+		environmentID.value = "";
+	}
+}
+
+watch(
+	[groupID, () => project.value?.id, environmentID],
+	([group, selectedProject, selectedEnvironment]) => {
+		workspaceSelection.groupID = group || "";
+		workspaceSelection.projectID = selectedProject || "";
+		workspaceSelection.environmentID = selectedEnvironment || "";
+		if (scopeReady.value && route.path === "/projects") updateScopeURL();
+	},
+	{ flush: "sync" },
+);
+
+function updateScopeURL() {
+	const query = {};
+	if (groupID.value) query.group = groupID.value;
+	if (project.value?.id) query.project = project.value.id;
+	if (environmentID.value) query.environment = environmentID.value;
+	router.replace({ path: "/projects", query });
 }
 
 async function createProject() {
@@ -178,6 +224,12 @@ async function revoke(member) {
 }
 
 onMounted(async () => {
+	const linkGroup = typeof route.query.group === "string" ? route.query.group : "";
+	const linkProject = typeof route.query.project === "string" ? route.query.project : "";
+	const linkEnvironment = typeof route.query.environment === "string" ? route.query.environment : "";
+	const wantedGroup = linkGroup || workspaceSelection.groupID;
+	const wantedProject = linkProject || workspaceSelection.projectID;
+	const wantedEnvironment = linkEnvironment || workspaceSelection.environmentID;
 	busy.value = true;
 	try {
 		const [identity, groupResult] = await Promise.all([
@@ -186,31 +238,144 @@ onMounted(async () => {
 		]);
 		user.value = identity.data;
 		groups.value = groupResult.data.groups;
-		groupID.value = groups.value[0]?.id || "";
+		const groupExists = groups.value.some((group) => group.id === wantedGroup);
+		groupID.value = groupExists ? wantedGroup : groups.value[0]?.id || "";
 		await selectGroup();
-		if (projects.value.length === 1) await selectProject(projects.value[0]);
+		const selected = projects.value.find((entry) => entry.id === wantedProject);
+		if ((linkGroup && !groupExists) || (linkProject && !selected)) {
+			error.value = "This project is unavailable or you no longer have access.";
+		} else if (selected) {
+			await selectProject(selected, wantedEnvironment, Boolean(linkEnvironment));
+		} else if (projects.value.length === 1) {
+			await selectProject(projects.value[0], wantedEnvironment, Boolean(linkEnvironment));
+		}
 	} catch (err) {
 		showError(err);
 	} finally {
 		busy.value = false;
+		scopeReady.value = true;
+		if (route.path === "/projects" && !error.value) updateScopeURL();
 	}
 });
 </script>
 
 <template>
-	<AppLayout active-tab="projects" offcanvas-id="projectsOffcanvas" :show-sidebar="false" :loading="busy ? 1 : 0">
+	<AppLayout
+		:active-tab="manage ? 'settings' : 'projects'"
+		offcanvas-id="projectsOffcanvas"
+		:show-sidebar="false"
+		:loading="busy ? 1 : 0"
+	>
 		<main class="container-fluid devlab-workspace overflow-y-auto">
+			<RouterLink v-if="manage" to="/settings" class="devlab-back-link"
+				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
+			>
 			<div class="devlab-page-heading">
 				<div>
-					<h1>{{ t("Projects") }}</h1>
-					<p>{{ t("Choose a project and environment to inspect captured activity.") }}</p>
+					<h1>{{ t(manage ? "Projects and environments" : "Inbox") }}</h1>
+					<p>
+						{{
+							t(
+								manage
+									? "Manage project access, environments and connections."
+									: "Inspect captured activity in your selected environment.",
+							)
+						}}
+					</p>
 					<p v-if="locale === 'ar'" class="mt-1">
 						{{ t("Some settings, errors, sign-in and legacy pages are available in English only.") }}
 					</p>
 				</div>
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert" dir="auto">{{ t(error) }}</div>
-			<div class="row g-3 g-xl-4 devlab-project-layout">
+			<template v-if="!manage">
+				<div class="devlab-scope-bar" :class="{ 'is-expanded': scopeExpanded || !environment }">
+					<div class="devlab-scope-summary">
+						<div>
+							<span>{{ t("Current context") }}</span>
+							<strong v-if="environment"
+								><bdi dir="auto">{{ project.name }}</bdi> <span aria-hidden="true">·</span>
+								<bdi dir="auto">{{ environment.name }}</bdi></strong
+							>
+							<strong v-else>{{ t("Select a project") }}</strong>
+							<small v-if="activeGroup" dir="auto">{{ activeGroup.name }}</small>
+						</div>
+						<button
+							v-if="environment"
+							type="button"
+							class="btn btn-sm btn-outline-primary"
+							:aria-expanded="scopeExpanded"
+							aria-controls="inbox-scope-fields"
+							@click="scopeExpanded = !scopeExpanded"
+						>
+							{{ t(scopeExpanded ? "Done" : "Change") }}
+						</button>
+					</div>
+					<div id="inbox-scope-fields" class="devlab-scope-fields">
+						<div>
+							<label for="inbox-group">{{ t("Group") }}</label
+							><select
+								id="inbox-group"
+								v-model="groupID"
+								class="form-select"
+								:disabled="busy || !groups.length"
+								@change="changeGroup"
+							>
+								<option v-if="!groups.length" value="">{{ t("No groups available") }}</option>
+								<option v-for="group in groups" :key="group.id" :value="group.id" dir="auto">
+									{{ group.name }}
+								</option>
+							</select>
+						</div>
+						<div>
+							<label for="inbox-project">{{ t("Project") }}</label
+							><select
+								id="inbox-project"
+								class="form-select"
+								:value="project?.id || ''"
+								:disabled="busy || !projects.length"
+								@change="changeProject"
+							>
+								<option value="">{{ t("Select a project") }}</option>
+								<option v-for="item in projects" :key="item.id" :value="item.id" dir="auto">
+									{{ item.name }}
+								</option>
+							</select>
+						</div>
+						<div>
+							<label for="inbox-environment">{{ t("Environment") }}</label
+							><select
+								id="inbox-environment"
+								v-model="environmentID"
+								class="form-select"
+								:disabled="busy || !environments.length"
+								@change="error = ''"
+							>
+								<option v-if="!environments.length" value="">
+									{{ t("No environments available") }}
+								</option>
+								<option v-else-if="!environmentID" value="">{{ t("Select an environment") }}</option>
+								<option v-for="item in environments" :key="item.id" :value="item.id" dir="auto">
+									{{ item.name }}
+								</option>
+							</select>
+						</div>
+						<RouterLink to="/settings/projects" class="devlab-scope-settings"
+							>{{ t("Project settings") }} <i class="bi bi-arrow-right" aria-hidden="true"></i
+						></RouterLink>
+					</div>
+				</div>
+				<ProjectInbox v-if="environment" :environment="environment" :can-delete="canWrite" />
+				<div v-else-if="!busy" class="devlab-workspace-empty">
+					<i class="bi bi-inbox" aria-hidden="true"></i>
+					<h2>{{ t(project ? "Select an environment" : "Select a project") }}</h2>
+					<p>{{ t("Choose a project and environment to inspect captured activity.") }}</p>
+					<RouterLink to="/settings/projects" class="btn btn-outline-primary">{{
+						t("Manage projects")
+					}}</RouterLink>
+				</div>
+			</template>
+			<div v-else class="row g-3 g-xl-4 devlab-project-layout">
 				<div class="col-lg-3">
 					<section class="card devlab-project-sidebar" aria-labelledby="project-list-title">
 						<div class="card-body">
@@ -220,7 +385,7 @@ onMounted(async () => {
 								v-model="groupID"
 								class="form-select mb-3"
 								:disabled="busy || !groups.length"
-								@change="selectGroup"
+								@change="changeGroup"
 							>
 								<option v-if="!groups.length" value="">{{ t("No groups available") }}</option>
 								<option v-for="group in groups" :key="group.id" :value="group.id" dir="auto">
@@ -241,6 +406,7 @@ onMounted(async () => {
 									class="list-group-item list-group-item-action text-start"
 									:class="{ active: project?.id === item.id }"
 									:aria-pressed="project?.id === item.id"
+									:disabled="busy"
 									@click="selectProject(item)"
 								>
 									<i class="bi bi-folder2" aria-hidden="true"></i
@@ -511,7 +677,6 @@ onMounted(async () => {
 								</details>
 							</div>
 						</section>
-						<ProjectInbox v-if="environment" :environment="environment" :can-delete="canWrite" />
 						<details
 							v-if="environment && canManage"
 							ref="environmentSettings"
@@ -535,13 +700,6 @@ onMounted(async () => {
 						</div>
 					</div>
 				</div>
-			</div>
-			<div
-				v-if="user?.admin && !openWorkspace"
-				:lang="locale === 'ar' ? 'en' : undefined"
-				:dir="locale === 'ar' ? 'ltr' : undefined"
-			>
-				<AuditLog />
 			</div>
 		</main>
 	</AppLayout>

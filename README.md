@@ -309,7 +309,7 @@ Browsers require HTTPS or a supported loopback origin for PWA installation and W
 
 Set `MP_OPEN_WORKSPACE=true` (or `--open-workspace`) to use projects, capture APIs and configured AI providers without local accounts or service credentials. Everyone who can reach this instance has administrator access to its workspace. Local-account mode and open-workspace mode are separate choices.
 
-In open mode, captures go to the default environment unless a different one is selected. HTTP capture requests may set `X-DevLab-Environment` to an existing environment ID. Set `MP_OPEN_CAPTURE_ENVIRONMENT` (or `--open-capture-environment`) to an existing ID to choose the default for SMTP and HTTP clients that do not send that header; restart after changing it. The Projects page shows each environment ID and connection instructions. An unknown configured default stops startup; an unknown requested HTTP environment is rejected.
+In open mode, captures go to the default environment unless a different one is selected. HTTP capture requests may set `X-DevLab-Environment` to an existing environment ID. Set `MP_OPEN_CAPTURE_ENVIRONMENT` (or `--open-capture-environment`) to an existing ID to choose the default for SMTP and HTTP clients that do not send that header; restart after changing it. **Settings → Projects and environments** shows each environment ID and connection instructions. An unknown configured default stops startup; an unknown requested HTTP environment is rejected.
 
 With local shared accounts enabled, integrated metrics at the configured webroot's `metrics` path require a system-administrator session. A separate Prometheus listener is limited to a loopback address such as `127.0.0.1:9090` or `[::1]:9090`; a hostname that resolves to loopback is pinned to that address at startup. Startup fails for a non-loopback shared listener. Separate metrics have no application authentication and can contain instance-wide counts and tag names, so restrict access to the local host and use an authenticated TLS proxy if remote collection is needed. Standalone mode retains its configurable listener behavior.
 
@@ -330,7 +330,7 @@ messagepit
 unset MP_LOCAL_ADMIN_PASSWORD
 ```
 
-Open `http://127.0.0.1:8025` and sign in as `admin`. The administrator can create local users in **Groups → Local accounts**, add them to groups, and grant each project separately. There is no public self-registration. Usernames start with a lowercase letter or digit and contain 3–64 lowercase letters, digits, dots, underscores, or hyphens. Users can change their own password; administrators can reset a user's password or disable an account. Password changes invalidate existing sessions, and disabling an account removes its group and project grants. Usernames of disabled accounts cannot be reused.
+Open `http://127.0.0.1:8025` and sign in as `admin`. The administrator can create local users in **Settings → Accounts**, add them under **Groups and members**, and grant each project separately under **Projects and environments**. There is no public self-registration. Usernames start with a lowercase letter or digit and contain 3–64 lowercase letters, digits, dots, underscores, or hyphens. Users can change their own password; administrators can reset a user's password or disable an account. Password changes invalidate existing sessions, and disabling an account removes its group and project grants. Usernames of disabled accounts cannot be reused.
 
 `MP_LOCAL_ADMIN_USERNAME` changes the initial administrator username. The bootstrap password is used only when the local account table is empty; changing it later does not replace an existing password. The application stores bcrypt password hashes rather than passwords. Sign-in attempts are rate-limited, and browser sessions expire after eight hours or on sign-out or restart. Service credentials belong to an environment rather than the person who issued them, so revoke any credentials that should stop working when an account is disabled.
 
@@ -402,7 +402,7 @@ For an authorized capture, `POST /api/v1/environments/{environment}/{messages|sm
 
 ### Groups
 
-Local administrators can create groups and manage members in the Groups page. Other users can see only their own groups. Group membership does not grant project access.
+Local administrators can create groups and manage members under **Settings → Groups and members**. Other users can see only their own groups. Group membership does not grant project access.
 
 ## API
 
@@ -412,7 +412,7 @@ With shared authentication enabled, `GET /api/v1/me` returns the current identit
 
 Project metadata is available through `/api/v1/groups/{id}/projects`, and explicit viewer, developer, or administrator grants can be managed through `/api/v1/projects/{id}/members`. Project environments are available through `/api/v1/projects/{id}/environments`. Within an authorized environment, use `/api/v1/environments/{env}/messages`, `/sms`, or `/webhooks` to list records; append a record ID to inspect it. Email raw content, headers, HTML checks, and attachments are available under `/messages/{id}/raw`, `/headers`, `/html-check`, and `/part/{partID}`. Add `?query=...` to search: email supports existing search filters, SMS searches addresses and body, and webhook search includes request headers and the full body. Scoped searches treat `%`, `_` and backslashes in search text as literal characters; standalone search retains its previous wildcard behavior.
 
-In the Projects workspace, **Connect an application or CI** shows the selected environment ID and API base, explains the supported authentication methods, and points project administrators to service credentials. Capture listener addresses and TLS settings depend on the deployment and must be supplied by its administrator.
+Under **Settings → Projects and environments**, **Connect an application or CI** shows the selected environment ID and API base, explains the supported authentication methods, and points project administrators to service credentials. Capture listener addresses and TLS settings depend on the deployment and must be supplied by its administrator.
 
 ### Laravel 11 and Senaei SMTP
 

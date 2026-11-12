@@ -7,6 +7,7 @@ import { mailbox } from "../stores/mailbox";
 import { smsStore } from "../stores/sms";
 import { webhooksStore } from "../stores/webhooks";
 import { locale, t } from "../stores/locale";
+import { workspaceSelection } from "../stores/workspace";
 
 const sharedAuthEnabled = document.getElementById("app")?.dataset.sharedAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
@@ -24,10 +25,23 @@ defineEmits(["brand-click"]);
 
 const currentPage = computed(() =>
 	t(
-		{ projects: "Projects", groups: "Groups", email: "Email", sms: "SMS", webhooks: "Webhooks" }[props.activeTab] ||
-			"Developer workspace",
+		{
+			overview: "Projects",
+			projects: "Inbox",
+			settings: "Settings",
+			email: "Email",
+			sms: "SMS",
+			webhooks: "Webhooks",
+		}[props.activeTab] || "Developer workspace",
 	),
 );
+const inboxLink = computed(() => {
+	const query = {};
+	if (workspaceSelection.groupID) query.group = workspaceSelection.groupID;
+	if (workspaceSelection.projectID) query.project = workspaceSelection.projectID;
+	if (workspaceSelection.environmentID) query.environment = workspaceSelection.environmentID;
+	return { path: "/projects", query };
+});
 
 function formatNumber(nr) {
 	return new Intl.NumberFormat(locale.value === "ar" ? "ar-SA" : undefined).format(nr);
@@ -38,30 +52,42 @@ function formatNumber(nr) {
 	<div class="devlab-shell">
 		<a class="devlab-skip-link" href="#devlab-content">{{ t("Skip to content") }}</a>
 		<aside class="devlab-rail d-print-none">
-			<DevLabBrand :to="mailboxAccess ? brandTo : '/projects'" @click="$emit('brand-click')" />
+			<DevLabBrand
+				:to="sharedAuthEnabled ? '/workspace' : mailboxAccess ? brandTo : '/projects'"
+				@click="$emit('brand-click')"
+			/>
 			<nav v-if="activeTab" class="devlab-nav" :aria-label="t('Main navigation')">
 				<span v-if="sharedAuthEnabled" class="devlab-nav-section">{{ t("Workspace") }}</span>
 				<RouterLink
 					v-if="sharedAuthEnabled"
-					to="/projects"
+					to="/workspace"
 					class="devlab-nav-link"
-					:class="{ active: activeTab === 'projects' }"
-					:aria-current="activeTab === 'projects' ? 'page' : undefined"
+					:class="{ active: activeTab === 'overview' }"
+					:aria-current="activeTab === 'overview' ? 'page' : undefined"
 				>
 					<i class="bi bi-grid-1x2" aria-hidden="true"></i><span>{{ t("Projects") }}</span>
 				</RouterLink>
 				<RouterLink
 					v-if="sharedAuthEnabled"
-					to="/groups"
+					:to="inboxLink"
 					class="devlab-nav-link"
-					:class="{ active: activeTab === 'groups' }"
-					:aria-current="activeTab === 'groups' ? 'page' : undefined"
+					:class="{ active: activeTab === 'projects' }"
+					:aria-current="activeTab === 'projects' ? 'page' : undefined"
 				>
-					<i class="bi bi-people" aria-hidden="true"></i><span>{{ t("Groups") }}</span>
+					<i class="bi bi-inbox" aria-hidden="true"></i><span>{{ t("Inbox") }}</span>
 				</RouterLink>
-				<span v-if="mailboxAccess" class="devlab-nav-section">{{ t("Capture") }}</span>
 				<RouterLink
-					v-if="mailboxAccess"
+					v-if="sharedAuthEnabled"
+					to="/settings"
+					class="devlab-nav-link"
+					:class="{ active: ['settings', 'email', 'sms', 'webhooks'].includes(activeTab) }"
+					:aria-current="activeTab === 'settings' ? 'page' : undefined"
+				>
+					<i class="bi bi-sliders" aria-hidden="true"></i><span>{{ t("Settings") }}</span>
+				</RouterLink>
+				<span v-if="mailboxAccess && !sharedAuthEnabled" class="devlab-nav-section">{{ t("Capture") }}</span>
+				<RouterLink
+					v-if="mailboxAccess && !sharedAuthEnabled"
 					to="/"
 					class="devlab-nav-link"
 					:class="{ active: activeTab === 'email' }"
@@ -71,7 +97,7 @@ function formatNumber(nr) {
 					<span v-if="mailbox.unread" class="devlab-count">{{ formatNumber(mailbox.unread) }}</span>
 				</RouterLink>
 				<RouterLink
-					v-if="mailboxAccess"
+					v-if="mailboxAccess && !sharedAuthEnabled"
 					to="/sms"
 					class="devlab-nav-link"
 					:class="{ active: activeTab === 'sms' }"
@@ -81,7 +107,7 @@ function formatNumber(nr) {
 					<span v-if="smsStore.unread" class="devlab-count">{{ formatNumber(smsStore.unread) }}</span>
 				</RouterLink>
 				<RouterLink
-					v-if="mailboxAccess"
+					v-if="mailboxAccess && !sharedAuthEnabled"
 					to="/webhooks"
 					class="devlab-nav-link"
 					:class="{ active: activeTab === 'webhooks' }"
@@ -158,8 +184,8 @@ function formatNumber(nr) {
 				class="row flex-fill"
 				style="min-height: 0"
 				tabindex="-1"
-				:lang="locale === 'ar' && !['projects', 'groups'].includes(activeTab) ? 'en' : undefined"
-				:dir="locale === 'ar' && !['projects', 'groups'].includes(activeTab) ? 'ltr' : undefined"
+				:lang="locale === 'ar' && ['email', 'sms', 'webhooks'].includes(activeTab) ? 'en' : undefined"
+				:dir="locale === 'ar' && ['email', 'sms', 'webhooks'].includes(activeTab) ? 'ltr' : undefined"
 			>
 				<div
 					v-if="showSidebar"

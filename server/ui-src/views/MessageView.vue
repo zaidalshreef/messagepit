@@ -7,7 +7,7 @@ import DevLabBrand from "../components/DevLabBrand.vue";
 import Message from "../components/message/MessageItem.vue";
 import Release from "../components/message/MessageRelease.vue";
 import Screenshot from "../components/message/MessageScreenshot.vue";
-import { useCommon } from "../composables/useCommon";
+import { mailboxHome, useCommon } from "../composables/useCommon";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import dayjs from "dayjs";
@@ -164,7 +164,7 @@ const handleWSDelete = (data) => {
 };
 
 const handleWSTruncate = () => {
-	router.push("/");
+	router.push(mailboxHome);
 };
 
 function sidebarVisible() {
@@ -308,9 +308,9 @@ function goBack() {
 		if (pagination.start > 0) p.start = pagination.start.toString();
 		if (pagination.limit !== pagination.defaultLimit) p.limit = pagination.limit.toString();
 		if (p.start || p.limit) {
-			router.push("/?" + new URLSearchParams(p).toString());
+			router.push(mailboxHome + "?" + new URLSearchParams(p).toString());
 		} else {
-			router.push("/");
+			router.push(mailboxHome);
 		}
 	}
 }

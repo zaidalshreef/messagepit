@@ -168,7 +168,7 @@ func TestNonAdministratorCannotAccessLegacyMailbox(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	cookie := signInForTest(t, handler, "/groups")
-	for _, path := range []string{"/api/v1/messages", "/api/v1/sms/messages", "/api/v1/webhooks", "/api/events", "/proxy"} {
+	for _, path := range []string{"/mailbox", "/api/v1/messages", "/api/v1/sms/messages", "/api/v1/webhooks", "/api/events", "/proxy"} {
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8025"+path, nil)
 		r.RemoteAddr = "127.0.0.1:1234"
 		r.AddCookie(cookie)
@@ -178,7 +178,7 @@ func TestNonAdministratorCannotAccessLegacyMailbox(t *testing.T) {
 			t.Errorf("non-administrator accessed %s: %d", path, w.Code)
 		}
 	}
-	for _, path := range []string{"/groups", "/api/v1/me", "/api/v1/groups", "/api/v1/projects/p1", "/dist/app.js"} {
+	for _, path := range []string{"/groups", "/projects", "/workspace", "/settings", "/settings/projects", "/settings/accounts", "/api/v1/me", "/api/v1/groups", "/api/v1/projects/p1", "/dist/app.js"} {
 		r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8025"+path, nil)
 		r.RemoteAddr = "127.0.0.1:1234"
 		r.AddCookie(cookie)
@@ -194,8 +194,19 @@ func TestNonAdministratorCannotAccessLegacyMailbox(t *testing.T) {
 	r.AddCookie(cookie)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, r)
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "/groups" {
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/workspace" {
 		t.Fatalf("non-administrator landing page: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	for _, path := range []string{"/workspace", "/settings", "/settings/projects", "/settings/accounts"} {
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8025"+path, nil)
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header.Set("Origin", "http://127.0.0.1:8025")
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Errorf("non-administrator could write to %s: %d", path, w.Code)
+		}
 	}
 }
 

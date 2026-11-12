@@ -162,7 +162,7 @@ onMounted(async () => {
 							class="form-control"
 							autocomplete="off"
 							required
-							pattern="[a-z0-9][a-z0-9._-]{2,63}"
+							pattern="[a-z0-9][a-z0-9._\-]{2,63}"
 							maxlength="64"
 						/>
 					</div>

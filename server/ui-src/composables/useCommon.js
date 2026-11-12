@@ -15,6 +15,7 @@ class BootstrapElement {
 }
 
 const _colorHash = new ColorHash({ lightness: 0.3, saturation: [0.35, 0.5, 0.65] });
+export const mailboxHome = document.getElementById("app")?.dataset.sharedAuth === "true" ? "/mailbox" : "/";
 
 export function useCommon() {
 	const router = useRouter();

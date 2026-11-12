@@ -2,7 +2,7 @@
 import { useRouter } from "vue-router";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
-import { useCommon } from "../composables/useCommon";
+import { mailboxHome, useCommon } from "../composables/useCommon";
 
 const router = useRouter();
 const { colorHash, hideNav } = useCommon();
@@ -38,7 +38,7 @@ function toggleTag(e, tag) {
 	query = query.trim();
 
 	if (query === "") {
-		router.push("/");
+		router.push(mailboxHome);
 	} else {
 		const params = new URLSearchParams({
 			q: query,

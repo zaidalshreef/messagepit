@@ -10,7 +10,7 @@ Mode: operate. Build path: code-first, selected by the user.
 
 **STORY:** A developer selects a project and environment, then finds and inspects an authorized capture without leaving its scope.
 
-**FIRST VIEWPORT:** A plum navigation rail identifies the product and separates workspace destinations from capture channels. Project selection sits beside the selected environment and capture workspace; on mobile, navigation stays visible and the columns stack.
+**FIRST VIEWPORT:** A plum navigation rail identifies the product and links Projects, Inbox and Settings. The inbox displays its selected project and environment; on mobile, a compact context summary expands to reveal the selectors.
 
 **FORM:** Scoped, side-by-side project and capture workspace. The replacement direction's printed operate-mode concept seed key was `53405101`. The user explicitly chose a modern, spacious MIM workspace and a code-first build, then requested a new product mark.
 
@@ -22,7 +22,7 @@ MIM DevLab is a workbench for finding and testing captured messages. Its visual 
 
 ## First viewport
 
-A compact product lockup anchors the plum navigation rail. The navigation separates captured channels from shared projects and groups. The project screen keeps group and project selection in a compact left column and the selected environment, captured records and inspection in the main workspace. At narrow widths all main navigation destinations remain visible and the workspace stacks without horizontal page overflow.
+A compact product lockup anchors the plum navigation rail. Projects offers searchable project cards; Inbox keeps group, project and environment context close to captured records; Settings contains administration and permitted instance-wide mailboxes. At narrow widths the main destinations remain visible and the workspace stacks without horizontal page overflow.
 
 ## Behavior and quality
 

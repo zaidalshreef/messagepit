@@ -66,6 +66,11 @@ func TestLocalSignInUsesProtectedSessions(t *testing.T) {
 	if checkAppearanceCSP(signedOut) == firstNonce {
 		t.Fatal("authentication pages reused a CSP nonce")
 	}
+	defaultForm := url.Values{"username": {"alice"}, "password": {"valid-password"}, "return_to": {"/"}}
+	defaultLogin := request(http.MethodPost, "/auth/login", defaultForm, "http://127.0.0.1:8025", nil)
+	if defaultLogin.Code != http.StatusSeeOther || defaultLogin.Header().Get("Location") != "/workspace" {
+		t.Fatalf("default local sign-in returned %d to %q", defaultLogin.Code, defaultLogin.Header().Get("Location"))
+	}
 	form := url.Values{"username": {"alice"}, "password": {"valid-password"}, "return_to": {"/projects"}}
 	if w := request(http.MethodPost, "/auth/login", form, "https://attacker.example", nil); w.Code != http.StatusForbidden {
 		t.Fatal("cross-origin sign-in was accepted")

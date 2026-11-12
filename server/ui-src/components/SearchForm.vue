@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { pagination } from "../stores/pagination";
+import { mailboxHome } from "../composables/useCommon";
 
 const emit = defineEmits(["loadMessages"]);
 
@@ -18,7 +19,7 @@ function searchFromURL() {
 function doSearch(e) {
 	pagination.start = 0;
 	if (search.value === "") {
-		router.push("/");
+		router.push(mailboxHome);
 	} else {
 		const urlParams = new URLSearchParams(window.location.search);
 		const curr = urlParams.get("q");
@@ -45,7 +46,7 @@ function doSearch(e) {
 
 function resetSearch() {
 	search.value = "";
-	router.push("/");
+	router.push(mailboxHome);
 }
 
 watch(route, () => {

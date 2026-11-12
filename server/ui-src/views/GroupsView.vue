@@ -2,7 +2,6 @@
 import { onMounted, ref } from "vue";
 import axios from "axios";
 import AppLayout from "../components/AppLayout.vue";
-import LocalAccounts from "../components/LocalAccounts.vue";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
 
@@ -123,13 +122,16 @@ onMounted(async () => {
 
 <template>
 	<AppLayout
-		active-tab="groups"
+		active-tab="settings"
 		offcanvas-id="groupsOffcanvas"
 		:offcanvas-title="t('Groups')"
 		:show-sidebar="false"
 		:loading="busy ? 1 : 0"
 	>
 		<main class="container-fluid devlab-workspace overflow-y-auto">
+			<RouterLink to="/settings" class="devlab-back-link"
+				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
+			>
 			<div class="devlab-page-heading">
 				<div>
 					<h1>{{ t("Groups") }}</h1>
@@ -141,15 +143,6 @@ onMounted(async () => {
 				</div>
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert" dir="auto">{{ t(error) }}</div>
-			<details v-if="currentUser?.issuer === 'messagepit:local'" class="devlab-environment-settings mb-4">
-				<summary>
-					{{ t("Local account settings") }}
-					<span v-if="locale === 'ar'" class="text-muted">({{ t("Available in English") }})</span>
-				</summary>
-				<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
-					<LocalAccounts :admin="currentUser.admin" />
-				</div>
-			</details>
 			<form v-if="currentUser?.admin" class="d-flex gap-2 mb-4" @submit.prevent="createGroup">
 				<label class="visually-hidden" for="group-name">{{ t("Group name") }}</label>
 				<input

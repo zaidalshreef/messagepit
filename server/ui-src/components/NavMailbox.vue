@@ -4,7 +4,7 @@ import AjaxLoader from "./AjaxLoader.vue";
 import { useRouter } from "vue-router";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
-import { useCommon } from "../composables/useCommon";
+import { mailboxHome, useCommon } from "../composables/useCommon";
 
 const emit = defineEmits(["loadMessages"]);
 
@@ -22,7 +22,7 @@ function reloadInbox() {
 	const paginationParams = getPaginationParams();
 	const reload = !paginationParams?.start;
 
-	router.push("/");
+	router.push(mailboxHome);
 	if (reload) {
 		loadMessages();
 	}

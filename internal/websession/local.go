@@ -91,12 +91,20 @@ func (m *Manager) allowLocalAttempt(r *http.Request) bool {
 	return attempt.limiter.Allow()
 }
 
+func (m *Manager) localReturnTo(raw string) string {
+	target := m.safeReturnTo(raw)
+	if target == m.webroot {
+		return m.webroot + "workspace"
+	}
+	return target
+}
+
 func (m *Manager) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
 	if !transport.CredentialsAllowed(r, m.allowInsecureHTTP) {
 		http.Error(w, "Secure connection required", http.StatusForbidden)
 		return
 	}
-	returnTo := m.safeReturnTo(r.URL.Query().Get("return_to"))
+	returnTo := m.localReturnTo(r.URL.Query().Get("return_to"))
 	switch r.Method {
 	case http.MethodGet:
 		m.localLoginPage(w, http.StatusOK, returnTo, false)
@@ -122,7 +130,7 @@ func (m *Manager) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Invalid sign-in request", http.StatusBadRequest)
 			return
 		}
-		returnTo = m.safeReturnTo(r.PostForm.Get("return_to"))
+		returnTo = m.localReturnTo(r.PostForm.Get("return_to"))
 		principal, err := m.localLogin(r.Context(), r.PostForm.Get("username"), r.PostForm.Get("password"))
 		if err != nil {
 			m.localLoginPage(w, http.StatusUnauthorized, returnTo, true)

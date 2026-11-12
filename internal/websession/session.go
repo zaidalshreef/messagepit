@@ -171,7 +171,7 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 		}
 		if !s.principal.Admin && !m.memberPath(r.Method, r.URL.Path) {
 			if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") && !strings.HasPrefix(r.URL.Path, m.webroot+"api/") {
-				http.Redirect(w, r, m.webroot+"groups", http.StatusFound)
+				http.Redirect(w, r, m.webroot+"workspace", http.StatusFound)
 				return
 			}
 			http.Error(w, "Access to the shared mailbox is restricted", http.StatusForbidden)
@@ -186,6 +186,9 @@ func (m *Manager) memberPath(method, path string) bool {
 	root := m.webroot
 	if method == http.MethodGet || method == http.MethodHead {
 		if path == root+"api/v1/" || path == root+"api/v1/index.html" || path == root+"api/v1/swagger.json" {
+			return true
+		}
+		if path == root+"workspace" || path == root+"settings" || path == root+"settings/projects" || path == root+"settings/accounts" {
 			return true
 		}
 	}

@@ -11,8 +11,13 @@ import WebhookView from "../views/WebhookView.vue";
 import WebhooksSearchView from "../views/WebhooksSearchView.vue";
 import GroupsView from "../views/GroupsView.vue";
 import ProjectsView from "../views/ProjectsView.vue";
+import ProjectSettingsView from "../views/ProjectSettingsView.vue";
+import WorkspaceView from "../views/WorkspaceView.vue";
+import WorkspaceSettingsView from "../views/WorkspaceSettingsView.vue";
+import AccountsView from "../views/AccountsView.vue";
 
 const d = document.getElementById("app");
+const sharedWorkspace = d?.dataset.sharedAuth === "true";
 let webroot = "/";
 if (d) {
 	webroot = d.dataset.webroot;
@@ -24,6 +29,10 @@ const router = createRouter({
 	routes: [
 		{
 			path: "/",
+			component: sharedWorkspace ? WorkspaceView : MailboxView,
+		},
+		{
+			path: "/mailbox",
 			component: MailboxView,
 		},
 		{
@@ -65,6 +74,22 @@ const router = createRouter({
 		{
 			path: "/projects",
 			component: ProjectsView,
+		},
+		{
+			path: "/workspace",
+			component: WorkspaceView,
+		},
+		{
+			path: "/settings",
+			component: WorkspaceSettingsView,
+		},
+		{
+			path: "/settings/projects",
+			component: ProjectSettingsView,
+		},
+		{
+			path: "/settings/accounts",
+			component: AccountsView,
 		},
 		{
 			path: "/:pathMatch(.*)*",

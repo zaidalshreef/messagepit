@@ -4,7 +4,7 @@ import AjaxLoader from "./AjaxLoader.vue";
 import { useRouter } from "vue-router";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
-import { useCommon } from "../composables/useCommon";
+import { mailboxHome, useCommon } from "../composables/useCommon";
 
 const emit = defineEmits(["loadMessages"]);
 
@@ -35,7 +35,7 @@ function deleteAllMessages() {
 	}
 
 	del(uri, false, () => {
-		router.push("/");
+		router.push(mailboxHome);
 	});
 }
 
@@ -66,7 +66,7 @@ function markAllRead() {
 		</div>
 
 		<div class="list-group my-2" :class="mailbox.uiConfig.Label ? 'mt-0' : ''">
-			<RouterLink to="/" class="list-group-item list-group-item-action" @click="pagination.start = 0">
+			<RouterLink :to="mailboxHome" class="list-group-item list-group-item-action" @click="pagination.start = 0">
 				<i class="bi bi-arrow-return-left me-1"></i>
 				<span class="ms-1">Inbox</span>
 				<span

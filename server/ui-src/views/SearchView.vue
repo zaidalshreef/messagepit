@@ -6,6 +6,7 @@ import NavTags from "../components/NavTags.vue";
 import Pagination from "../components/NavPagination.vue";
 import SearchForm from "../components/SearchForm.vue";
 import { useMessages } from "../composables/useMessages";
+import { mailboxHome } from "../composables/useCommon";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import { inject, onMounted, onUnmounted, watch } from "vue";
@@ -23,7 +24,7 @@ function doSearch() {
 	const s = getSearch();
 	if (!s) {
 		mailbox.searching = false;
-		router.push("/");
+		router.push(mailboxHome);
 		return;
 	}
 
@@ -62,7 +63,7 @@ function handleWSDelete(data) {
 }
 
 function handleWSTruncate() {
-	router.push("/");
+	router.push(mailboxHome);
 }
 
 watch(
@@ -87,7 +88,7 @@ onUnmounted(() => {
 
 <template>
 	<AppLayout
-		active-tab=""
+		active-tab="email"
 		offcanvas-id="offcanvas"
 		offcanvas-title="MIM DevLab"
 		:loading="loading"

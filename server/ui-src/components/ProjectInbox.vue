@@ -427,12 +427,6 @@ onBeforeUnmount(() => {
 					{{ t(newActivity ? "New activity · Refresh" : "Refresh") }}
 				</button>
 			</div>
-			<p v-if="locale === 'ar'" class="small text-muted mb-1">
-				{{ t("Notification controls are available in English.") }}
-			</p>
-			<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
-				<OTPNotifications :environment="environment" />
-			</div>
 			<div class="nav nav-pills devlab-channel-tabs gap-1 mb-3" :aria-label="t('Message type')">
 				<button
 					v-for="tab in [
@@ -470,6 +464,12 @@ onBeforeUnmount(() => {
 			<p v-if="kind === 'runs'" class="small text-muted">
 				{{ t("Find related captures across channels using their shared correlation ID.") }}
 			</p>
+			<p v-if="locale === 'ar'" class="small text-muted mb-1">
+				{{ t("Notification controls are available in English.") }}
+			</p>
+			<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
+				<OTPNotifications :environment="environment" />
+			</div>
 			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
 			<div class="row g-3">
 				<div class="col-lg-5">

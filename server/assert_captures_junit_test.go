@@ -229,7 +229,7 @@ func TestCaptureAssertionJUnitReportOnTermination(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		sig  syscall.Signal
-	}{{"terminate", syscall.SIGTERM}, {"kill", syscall.SIGKILL}} {
+	}{{"interrupt", syscall.SIGINT}, {"terminate", syscall.SIGTERM}, {"kill", syscall.SIGKILL}} {
 		t.Run(tc.name, func(t *testing.T) {
 			started := make(chan struct{})
 			var once sync.Once
@@ -277,6 +277,12 @@ func TestCaptureAssertionJUnitReportOnTermination(t *testing.T) {
 				if err == nil {
 					t.Fatal("terminated assertion succeeded")
 				}
+				if tc.sig != syscall.SIGKILL {
+					exit, ok := err.(*exec.ExitError)
+					if !ok || exit.ExitCode() != 128+int(tc.sig) {
+						t.Fatalf("unexpected signal exit status: %v", err)
+					}
+				}
 			case <-time.After(5 * time.Second):
 				t.Fatal("terminated assertion did not exit")
 			}
@@ -284,7 +290,7 @@ func TestCaptureAssertionJUnitReportOnTermination(t *testing.T) {
 			if strings.Contains(output.String(), "assertions passed") {
 				t.Fatal("terminated assertion printed success")
 			}
-			if tc.sig == syscall.SIGTERM && deletes.Load() != 1 {
+			if tc.sig != syscall.SIGKILL && deletes.Load() != 1 {
 				t.Fatalf("termination did not clean up observation: %d", deletes.Load())
 			}
 		})

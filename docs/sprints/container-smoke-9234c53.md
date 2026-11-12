@@ -1,0 +1,12 @@
+# Local Docker and Podman smoke for Arabic-digit OTPs
+
+Snapshot: 12 November 2026. These checks cover isolated local images, not complete deployment, CI, provider compatibility or physical-device acceptance. [Previous image evidence](container-smoke-2c151ee.md) remains available.
+
+- **Source:** clean `git archive` of `9234c53d63a8cba77703ceb8ed8f07ac4906c36d`, 465 tracked files, archive file-manifest SHA-256 `76662de0a276e9b4524193c99d440331a9db7745fe141f48b1bfaec14ab77409`. The Docker client filtered the archive using `.dockerignore`.
+- **Docker build — PASS:** tag `mim-devlab-local:codex-20261112-9234c53`, manifest-list digest `sha256:b4b2b957aa85599aa4e453b8d62171e9ac1d6696a1b01f7ef1f5570c33ead4fd`, configuration digest `sha256:4edabeb0c88d45b2e5b95ce541aa8b25bd8d0b969cdfb36246d6e5f4fdc7759c`.
+- **Docker runtime — PASS:** user `65532:65532`, read-only root, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Shared OTP workflow — PASS:** scoped local accounts and credentials sent synthetic Twilio-shaped SMS and SendGrid-shaped HTML email through an isolated loopback network. Unique Arabic values, conflicts, unsupported digits and cross-environment denial matched expectations. [Arabic-digit evidence](arabic-otp-verification.md) records the old-image failures, new-image rerun and limitations.
+- **Local four-channel workflow — PASS:** a separate standalone container bound five dynamically assigned host ports to `127.0.0.1`; SMTP, SendGrid-shaped email, Twilio-shaped SMS and webhook captures produced two email, one SMS and one webhook records. The container was removed.
+- **Podman 6.0.2 — PASS:** the imported Docker image had the same configuration digest and ran as the same user with a read-only root and no network; readiness and the PWA manifest succeeded. The imported image and temporary archive were removed, and the machine returned to its previously stopped state. The first archive preparation failed before Podman started because the local test wrapper used an invalid file method; a corrected owned-file cleanup and rerun passed. The shared OTP and four-channel workflows were not run under Podman.
+
+The Docker image remains available locally for review. Its Dockerfile uses mutable base-image tags, package upgrades and `npm install`; reproducibility and dependency disposition remain open. Real mobile push delivery, an external GitLab pipeline and deployed-application acceptance were not exercised.

@@ -1,0 +1,12 @@
+# Local Docker and Podman smoke for OTP inbox feedback
+
+Snapshot: 12 November 2026. These checks cover isolated local images, not complete deployment, CI, provider compatibility or physical-device acceptance. [Previous image evidence](container-smoke-9234c53.md) remains available.
+
+- **Source:** clean `git archive` of `1a81048658a59937516b8bd0e83c44c50e8090d9`, 465 tracked files, archive file-manifest SHA-256 `2273a155ba0b6bcf8b71654ec4528e26bbd08862f9bfbd9060edcf394e542229`. The Docker client filtered the archive using `.dockerignore`.
+- **Docker build — PASS:** tag `mim-devlab-local:codex-20261112-1a81048`, manifest-list digest `sha256:77a935750f661c8a7677baca05ced494697dc2113e19a8f316d70782d1c355f3`, configuration digest `sha256:c18bb8781ac1b4c911238fe4c6a9f459fc2c9045911a6883962e5c3994cf9017`.
+- **Docker runtime — PASS:** user `65532:65532`, read-only root, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Shared OTP workflow — PASS:** local accounts and scoped credentials sent synthetic Twilio-shaped SMS and SendGrid-shaped HTML email through an isolated loopback network. Unique Arabic values, conflicts, unsupported digits and cross-environment denial matched expectations. The same final image passed a local Chrome inbox walkthrough. [Arabic-digit evidence](arabic-otp-verification.md) records failures, reruns and limits.
+- **Local four-channel workflow — PASS:** a separate standalone container bound five dynamically assigned host ports to `127.0.0.1`; SMTP, SendGrid-shaped email, Twilio-shaped SMS and webhook captures produced two email, one SMS and one webhook records. The container was removed.
+- **Podman 6.0.2 — PASS:** the imported Docker image had the same configuration digest and ran as the same user with a read-only root and no network; readiness and the PWA manifest succeeded. The imported image and temporary archive were removed, and the machine returned to its previously stopped state. The shared OTP, browser and four-channel workflows were not run under Podman. [The preceding image's evidence](container-smoke-9234c53.md) records the archive-wrapper failure and retry.
+
+The Docker image remains available locally for review. Its Dockerfile uses mutable base-image tags, package upgrades and `npm install`; reproducibility and dependency disposition remain open. Real mobile push delivery, an external GitLab pipeline and deployed-application acceptance were not exercised.

@@ -798,6 +798,11 @@ body {
 	cursor: pointer;
 }
 
+.devlab-connection-guide code {
+	color: var(--devlab-purple);
+	font-size: 1em;
+}
+
 .devlab-empty-project .card-body,
 .devlab-record-empty {
 	display: grid;

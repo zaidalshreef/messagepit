@@ -24,28 +24,33 @@ const memberSubject = ref("");
 const memberRole = ref("viewer");
 const busy = ref(false);
 const error = ref("");
+const environmentSettings = ref(null);
 
 const environment = computed(() => environments.value.find((item) => item.id === environmentID.value));
-const canManage = computed(
+const membershipRole = computed(
 	() =>
-		user.value?.admin ||
-		projectMembers.value.some(
-			(member) =>
-				member.issuer === user.value?.issuer &&
-				member.subject === user.value?.subject &&
-				member.role === "admin",
-		),
+		projectMembers.value.find(
+			(member) => member.issuer === user.value?.issuer && member.subject === user.value?.subject,
+		)?.role,
 );
-const canWrite = computed(
-	() =>
-		user.value?.admin ||
-		projectMembers.value.some(
-			(member) =>
-				member.issuer === user.value?.issuer &&
-				member.subject === user.value?.subject &&
-				(member.role === "admin" || member.role === "developer"),
-		),
-);
+const canManage = computed(() => user.value?.admin || membershipRole.value === "admin");
+const canWrite = computed(() => user.value?.admin || ["admin", "developer"].includes(membershipRole.value));
+const roleLabel = computed(() => {
+	if (user.value?.admin) return "System administrator";
+	return { admin: "Project administrator", developer: "Developer", viewer: "Viewer" }[membershipRole.value] || "";
+});
+const environmentAPI = computed(() => {
+	if (!environment.value) return "";
+	const apiPath = resolve(`/api/v1/environments/${encodeURIComponent(environment.value.id)}`);
+	return new URL(apiPath, window.location.origin).href;
+});
+
+function openEnvironmentSettings() {
+	if (!environmentSettings.value) return;
+	environmentSettings.value.open = true;
+	environmentSettings.value.querySelector("summary")?.focus();
+	environmentSettings.value.scrollIntoView({ block: "start" });
+}
 
 function showError(err) {
 	const message = err.response?.data;
@@ -260,6 +265,7 @@ onMounted(async () => {
 									<div>
 										<h2>{{ project.name }}</h2>
 										<p>Captured data and test settings for this project.</p>
+										<p v-if="roleLabel" class="mt-1">Your role: {{ roleLabel }}</p>
 									</div>
 									<div class="devlab-environment-picker">
 										<label for="project-environment" class="form-label">Environment</label>
@@ -343,10 +349,65 @@ onMounted(async () => {
 										</div>
 									</form>
 								</details>
+								<details v-if="environment" class="devlab-project-access devlab-connection-guide">
+									<summary>Connect an application or CI</summary>
+									<div class="small mt-3">
+										<p>Use a credential for this environment to capture and inspect test data.</p>
+										<dl>
+											<dt>Environment ID</dt>
+											<dd>
+												<code class="text-break">{{ environment.id }}</code>
+											</dd>
+											<dt>Environment API base</dt>
+											<dd>
+												<code class="text-break">{{ environmentAPI }}</code>
+											</dd>
+										</dl>
+										<p>
+											Capture listeners may use different addresses and ports from the API. Ask
+											your administrator for the listener address and TLS settings.
+										</p>
+										<ul class="ps-3">
+											<li>
+												<strong>Capture:</strong> use an environment-scoped developer
+												credential. A viewer credential can read captures but cannot send them.
+											</li>
+											<li>
+												<strong>SMTP:</strong> use <code>mpt_&lt;credential-id&gt;</code> as the
+												username and the issued credential as the password.
+											</li>
+											<li>
+												<strong>HTTP:</strong> SendGrid, OurSMS and webhooks use a bearer
+												credential; Twilio uses the account SID from the request path as the
+												Basic Auth username and the credential as the password.
+											</li>
+											<li>
+												<strong>CI:</strong> append <code>/messages</code>, <code>/sms</code> or
+												<code>/webhooks</code> to the API base and use a bearer credential.
+												Credentials expire within 24 hours.
+											</li>
+										</ul>
+										<button
+											v-if="canManage"
+											type="button"
+											class="btn btn-sm btn-outline-primary"
+											@click="openEnvironmentSettings"
+										>
+											Manage service credentials
+										</button>
+										<p v-else class="mb-0">
+											Ask a project administrator to issue a service credential.
+										</p>
+									</div>
+								</details>
 							</div>
 						</section>
 						<ProjectInbox v-if="environment" :environment="environment" :can-delete="canWrite" />
-						<details v-if="environment && canManage" class="devlab-environment-settings mt-3">
+						<details
+							v-if="environment && canManage"
+							ref="environmentSettings"
+							class="devlab-environment-settings mt-3"
+						>
 							<summary>Environment settings</summary>
 							<EnvironmentCredentials :environment="environment" />
 							<EnvironmentRetention :environment="environment" />

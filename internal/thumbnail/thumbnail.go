@@ -47,37 +47,59 @@ func Generate(data []byte, width, height int) ([]byte, error) {
 	return encodeJPEG(resize(img, width, height))
 }
 
-// safeDecode decodes a single image frame after checking that the
-// declared dimensions fall within the pixel budget.
-func safeDecode(data []byte) (image.Image, error) {
+// ImageContentType identifies supported raster data within the pixel budget.
+// It reads image configuration only; callers must still bound encoded bytes.
+func ImageContentType(data []byte) string {
+	cfg, _, contentType, err := imageConfig(data)
+	if err != nil {
+		return ""
+	}
+	// A WebP canvas can advertise smaller dimensions than its image frame.
+	// Only accept static WebP when the encoded frame matches the canvas.
+	if contentType == "image/webp" && (!staticWebP(data) || !validWebPFrameDimensions(bytes.NewReader(data), cfg.Width, cfg.Height)) {
+		return ""
+	}
+	return contentType
+}
+
+func imageConfig(data []byte) (image.Config, func(io.Reader) (image.Image, error), string, error) {
 	var config func(io.Reader) (image.Config, error)
 	var decode func(io.Reader) (image.Image, error)
-	webP := false
+	var contentType string
 	switch {
 	case bytes.HasPrefix(data, []byte{0xff, 0xd8}):
-		config, decode = jpeg.DecodeConfig, jpeg.Decode
+		config, decode, contentType = jpeg.DecodeConfig, jpeg.Decode, "image/jpeg"
 	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
-		config, decode = png.DecodeConfig, png.Decode
+		config, decode, contentType = png.DecodeConfig, png.Decode, "image/png"
 	case bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
-		config, decode = gif.DecodeConfig, gif.Decode
+		config, decode, contentType = gif.DecodeConfig, gif.Decode, "image/gif"
 	case bytes.HasPrefix(data, []byte("BM")):
-		config, decode = bmp.DecodeConfig, bmp.Decode
+		config, decode, contentType = bmp.DecodeConfig, bmp.Decode, "image/bmp"
 	case len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP":
-		config, webP = webp.DecodeConfig, true
+		config, contentType = webp.DecodeConfig, "image/webp"
 	default:
-		return nil, nil
+		return image.Config{}, nil, "", nil
 	}
 
 	cfg, err := config(bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return image.Config{}, nil, "", err
 	}
 
 	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width) > maxDecodedPixels/int64(cfg.Height) {
-		logger.Log().Warnf("[thumbnail] rejected oversized image dimensions %dx%d (exceeds %d pixel limit)", cfg.Width, cfg.Height, maxDecodedPixels)
-		return nil, nil
+		logger.Log().Warnf("[image] rejected oversized image dimensions %dx%d (exceeds %d pixel limit)", cfg.Width, cfg.Height, maxDecodedPixels)
+		return image.Config{}, nil, "", nil
 	}
-	if webP {
+	return cfg, decode, contentType, nil
+}
+
+// safeDecode decodes a single image frame after checking its dimensions.
+func safeDecode(data []byte) (image.Image, error) {
+	cfg, decode, contentType, err := imageConfig(data)
+	if err != nil || contentType == "" {
+		return nil, err
+	}
+	if contentType == "image/webp" {
 		return decodeWebP(data, cfg.Width, cfg.Height)
 	}
 

@@ -197,6 +197,13 @@ func TestGenerateRejectsMisleadingWebPDimensions(t *testing.T) {
 					// The VP8X canvas claims 1x1 while the embedded frame is larger.
 					clear(input[24:30])
 				}
+				wantType := "image/webp"
+				if spoof {
+					wantType = ""
+				}
+				if got := ImageContentType(input); got != wantType {
+					t.Fatalf("preview image type = %q, want %q", got, wantType)
+				}
 				output, err := Generate(input, 180, 120)
 				if err != nil {
 					t.Fatal(err)
@@ -227,6 +234,9 @@ func TestGenerateAnimatedWebPFirstFrame(t *testing.T) {
 		t.Run(fixture.name, func(t *testing.T) {
 			for _, mismatch := range []bool{false, true} {
 				input := animatedWebPFixture(t, fixture.encoded, mismatch)
+				if got := ImageContentType(input); got != "" {
+					t.Fatalf("animated WebP preview type = %q, want unsupported", got)
+				}
 				output, err := Generate(input, 180, 120)
 				if err != nil {
 					t.Fatal(err)
@@ -244,6 +254,25 @@ func TestGenerateAnimatedWebPFirstFrame(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestImageContentTypeRejectsMalformedWebPAnimation(t *testing.T) {
+	static, err := base64.StdEncoding.DecodeString(losslessWebP)
+	if err != nil {
+		t.Fatal(err)
+	}
+	flagged := bytes.Clone(static)
+	flagged[20] |= 2 // A static frame with the animation flag set.
+	var withAnimationChunk bytes.Buffer
+	withAnimationChunk.Write(static)
+	writeWebPChunk(&withAnimationChunk, "ANIM", make([]byte, 6))
+	lateAnimation := withAnimationChunk.Bytes()
+	binary.LittleEndian.PutUint32(lateAnimation[4:8], uint32(len(lateAnimation)-8))
+	for _, input := range [][]byte{flagged, lateAnimation} {
+		if got := ImageContentType(input); got != "" {
+			t.Fatalf("malformed animated WebP preview type = %q, want unsupported", got)
+		}
 	}
 }
 

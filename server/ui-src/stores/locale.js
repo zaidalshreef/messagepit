@@ -144,8 +144,10 @@ const arabic = {
 	"HTML source": "مصدر HTML",
 	"This text was generated from HTML because no non-empty text version was available.":
 		"تم إنشاء هذا النص من HTML لعدم توفر نسخة نصية غير فارغة.",
-	"External and CID-linked images, links and forms are disabled in this preview.":
-		"الصور الخارجية والمرتبطة بمعرّف المحتوى والروابط والنماذج معطلة في هذه المعاينة.",
+	"External images, links and forms are disabled in this preview.":
+		"الصور الخارجية والروابط والنماذج معطلة في هذه المعاينة.",
+	"Loading embedded images…": "جارٍ تحميل الصور المضمنة…",
+	"Some embedded images could not be displayed.": "تعذر عرض بعض الصور المضمنة.",
 	"This HTML is too large to preview. View the source or download the raw email.":
 		"حجم HTML كبير جدًا للمعاينة. اعرض المصدر أو نزّل البريد الأصلي.",
 	"Unable to prepare the HTML preview. View the source or download the raw email.":

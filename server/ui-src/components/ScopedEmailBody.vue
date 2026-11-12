@@ -1,22 +1,32 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import createDOMPurify from "dompurify";
+import { contentIDForSource, loadCIDImages } from "../composables/cidImages";
 import { t } from "../stores/locale";
 
 const props = defineProps({
 	html: { type: String, default: "" },
 	text: { type: String, default: "" },
 	textGenerated: { type: Boolean, default: false },
+	parts: { type: Array, default: () => [] },
+	partPrefix: { type: String, default: "" },
 });
 
 const view = ref(props.html ? "preview" : "text");
 // Keep the scoped preview independent of hooks installed by the legacy mailbox.
 const purifier = createDOMPurify(window);
 const maxPreviewCharacters = 1_000_000;
-const preview = computed(() => {
-	if (view.value !== "preview" || !props.html) return { document: "", error: "" };
+const embeddedImages = ref(new Map());
+const imagesLoading = ref(false);
+const imagesUnavailable = ref(0);
+const sanitized = computed(() => {
+	if (view.value !== "preview" || !props.html) return { document: null, error: "", references: [] };
 	if (props.html.length > maxPreviewCharacters) {
-		return { document: "", error: "This HTML is too large to preview. View the source or download the raw email." };
+		return {
+			document: null,
+			error: "This HTML is too large to preview. View the source or download the raw email.",
+			references: [],
+		};
 	}
 	try {
 		const html = purifier.sanitize(props.html, {
@@ -49,13 +59,69 @@ const preview = computed(() => {
 			"default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'",
 		);
 		head.prepend(policy);
-		return { document: "<!doctype html>\n" + html.outerHTML, error: "" };
+		const references = [];
+		for (const image of html.querySelectorAll("img[src]")) {
+			const id = contentIDForSource(image.getAttribute("src"));
+			if (id !== null) references.push(id);
+		}
+		return { document: html, error: "", references };
 	} catch {
 		return {
-			document: "",
+			document: null,
 			error: "Unable to prepare the HTML preview. View the source or download the raw email.",
+			references: [],
 		};
 	}
+});
+
+watch(
+	[sanitized, () => props.parts, () => props.partPrefix],
+	async ([state, parts, prefix], _previous, onCleanup) => {
+		const controller = new AbortController();
+		embeddedImages.value = new Map();
+		imagesLoading.value = false;
+		imagesUnavailable.value = 0;
+		if (!state.document || !state.references.length) return;
+		let cancelled = false;
+		imagesLoading.value = true;
+		const timeout = setTimeout(() => {
+			controller.abort();
+			imagesUnavailable.value = new Set(state.references).size;
+			imagesLoading.value = false;
+		}, 10_000);
+		onCleanup(() => {
+			cancelled = true;
+			clearTimeout(timeout);
+			controller.abort();
+		});
+		try {
+			const result = await loadCIDImages(state.references, parts, prefix, controller.signal);
+			if (!controller.signal.aborted) {
+				embeddedImages.value = result.images;
+				imagesUnavailable.value = result.unavailable;
+			}
+		} catch {
+			if (!cancelled) imagesUnavailable.value = new Set(state.references).size;
+		} finally {
+			clearTimeout(timeout);
+			if (!cancelled) imagesLoading.value = false;
+		}
+	},
+	{ immediate: true },
+);
+
+const preview = computed(() => {
+	const state = sanitized.value;
+	if (!state.document) return { document: "", error: state.error };
+	const html = state.document.cloneNode(true);
+	for (const image of html.querySelectorAll("img[src]")) {
+		const id = contentIDForSource(image.getAttribute("src"));
+		if (id === null) continue;
+		const source = embeddedImages.value.get(id);
+		if (source) image.setAttribute("src", source);
+		else image.removeAttribute("src");
+	}
+	return { document: "<!doctype html>\n" + html.outerHTML, error: "" };
 });
 </script>
 
@@ -93,11 +159,16 @@ const preview = computed(() => {
 		</div>
 		<template v-if="view === 'preview' && html">
 			<p class="small text-muted">
-				{{ t("External and CID-linked images, links and forms are disabled in this preview.") }}
+				{{ t("External images, links and forms are disabled in this preview.") }}
+			</p>
+			<p v-if="imagesLoading" class="small text-muted" role="status">{{ t("Loading embedded images…") }}</p>
+			<p v-else-if="imagesUnavailable" class="small text-muted" role="status">
+				{{ t("Some embedded images could not be displayed.") }}
 			</p>
 			<p v-if="preview.error" class="alert alert-warning" role="status">{{ t(preview.error) }}</p>
 			<iframe
 				v-else-if="preview.document"
+				:key="imagesLoading ? 'loading' : 'ready'"
 				class="devlab-email-preview"
 				:title="t('Email preview')"
 				:srcdoc="preview.document"

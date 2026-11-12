@@ -384,6 +384,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/raw", middleWareFunc(apiv1.EnvironmentMessageRaw)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/headers", middleWareFunc(apiv1.EnvironmentMessageHeaders)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/html-check", middleWareFunc(apiv1.EnvironmentHTMLCheck)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/part/{partID}/preview", middleWareFunc(apiv1.EnvironmentCIDImage)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/part/{partID}", middleWareFunc(apiv1.EnvironmentAttachment)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.GetMessages)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.SetReadStatus)).Methods("PUT")

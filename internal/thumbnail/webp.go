@@ -117,6 +117,39 @@ func putUint24(data []byte, value int) {
 	data[0], data[1], data[2] = byte(value), byte(value>>8), byte(value>>16)
 }
 
+// staticWebP rejects animation markers anywhere in the declared RIFF payload.
+func staticWebP(data []byte) bool {
+	form, chunks, err := riff.NewReader(bytes.NewReader(data))
+	if err != nil || form != (riff.FourCC{'W', 'E', 'B', 'P'}) {
+		return false
+	}
+	var extended, frame bool
+	for {
+		kind, size, payload, err := chunks.Next()
+		if err != nil {
+			return err == io.EOF && frame
+		}
+		switch kind {
+		case riff.FourCC{'V', 'P', '8', 'X'}:
+			var header [10]byte
+			if extended || size != uint32(len(header)) {
+				return false
+			}
+			if _, err := io.ReadFull(payload, header[:]); err != nil || header[0]&2 != 0 {
+				return false
+			}
+			extended = true
+		case riff.FourCC{'A', 'N', 'I', 'M'}, riff.FourCC{'A', 'N', 'M', 'F'}:
+			return false
+		case riff.FourCC{'V', 'P', '8', ' '}, riff.FourCC{'V', 'P', '8', 'L'}:
+			if frame {
+				return false
+			}
+			frame = true
+		}
+	}
+}
+
 // validWebPFrameDimensions checks the first image chunk that the decoder
 // will use; VP8X canvas dimensions alone are not sufficient.
 func validWebPFrameDimensions(input io.Reader, width, height int) bool {

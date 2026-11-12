@@ -25,6 +25,7 @@ const emailFiles = computed(() =>
 		{ label: "Embedded files", parts: detail.value?.Inline || [] },
 	].filter((group) => group.parts.length),
 );
+const emailParts = computed(() => emailFiles.value.flatMap((group) => group.parts));
 const detailRegion = ref(null);
 const listRegion = ref(null);
 const code = ref("");
@@ -646,6 +647,8 @@ onBeforeUnmount(() => {
 								:html="detail.HTML"
 								:text="detail.Text"
 								:text-generated="detail.TextIsGenerated === true"
+								:parts="emailParts"
+								:part-prefix="path(`/${encodeURIComponent(detail.ID)}/part/`, 'messages')"
 							/>
 							<a
 								:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"

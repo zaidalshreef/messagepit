@@ -10,7 +10,7 @@ Date: 12 November 2026. Starting candidate: `13c841a` plus this change.
 - **FAIL, then PASS — scoped inbox:** The baseline showed only the sender address and hid display names, other recipient fields and embedded files. A Chromium rerun shows From, To, Cc, Bcc and Reply-To when available, lists attachments and embedded files with their sizes, and downloads both through scoped endpoints. A display name containing HTML-like text remained text. A message without a To address showed an explicit unavailable state rather than retaining the previous record's files.
 - **PASS:** The inline-file API test confirms an authorized viewer receives a protected download and an ungranted principal receives 404. Existing cross-project content tests and the complete Go suite passed locally. Browser checks covered a selected 320-pixel Arabic/RTL dark view and the existing HTML preview workflow; frontend lint and build passed.
 
-The SMTP behavior above applies to newly captured messages. A recipient not recorded in an older capture cannot be recovered from that message alone. Parser behavior for duplicate or malformed recipient fields and broader browser, MIME, and accessibility coverage remain open. CID-linked files can be downloaded, but are not rendered in the scoped HTML preview.
+The SMTP behavior above applies to newly captured messages. A recipient not recorded in an older capture cannot be recovered from that message alone. Parser behavior for duplicate or malformed recipient fields and broader browser, MIME, and accessibility coverage remain open. At this checkpoint CID-linked files could be downloaded but not rendered; the later [CID preview follow-up](scoped-cid-preview-verification.md) adds selected embedded images.
 
 ## Repeat the browser checks
 

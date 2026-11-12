@@ -111,13 +111,13 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := websession.ServicePrincipal{ID: token.ID, EnvironmentID: env, Role: token.Role}
-	email := []byte("From: sender@example.test\r\nTo: receiver@example.test\r\nSubject: synthetic-marker\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nsynthetic-marker\r\n--fixture\r\nContent-Type: text/html\r\n\r\n<html><body><p>synthetic-marker</p></body></html>\r\n--fixture\r\nContent-Type: text/plain; name=synthetic-marker.txt\r\nContent-Disposition: attachment; filename=synthetic-marker.txt\r\n\r\nsynthetic-marker attachment\r\n--fixture--\r\n")
+	email := []byte("From: sender@example.test\r\nTo: receiver@example.test\r\nSubject: synthetic-marker\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nsynthetic-marker\r\n--fixture\r\nContent-Type: text/html\r\n\r\n<html><body><p>synthetic-marker</p></body></html>\r\n--fixture\r\nContent-Type: image/gif; name=logo.gif\r\nContent-Disposition: inline; filename=logo.gif\r\nContent-ID: <logo@example.test>\r\nContent-Transfer-Encoding: base64\r\n\r\nR0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==\r\n--fixture\r\nContent-Type: text/plain; name=synthetic-marker.txt\r\nContent-Disposition: attachment; filename=synthetic-marker.txt\r\n\r\nsynthetic-marker attachment\r\n--fixture--\r\n")
 	emailID, err := storage.StoreInEnvironment(ctx, env, &email, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	message, err := storage.ReadMessage(emailID)
-	if err != nil || len(message.Attachments) != 1 {
+	if err != nil || len(message.Attachments) != 1 || len(message.Inline) != 1 {
 		t.Fatal("synthetic email attachment was not stored")
 	}
 	smsID, err := storage.StoreSMSInEnvironment(ctx, env, "sender", "recipient", "synthetic-marker", "", "")
@@ -156,6 +156,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		{"raw email", "email", emailID, "/messages/" + emailID + "/raw?dl=1"},
 		{"headers", "email", emailID, "/messages/" + emailID + "/headers"},
 		{"attachment", "email", emailID, "/messages/" + emailID + "/part/" + message.Attachments[0].PartID},
+		{"inline image preview", "email", emailID, "/messages/" + emailID + "/part/" + message.Inline[0].PartID + "/preview"},
 		{"HTML check", "email", emailID, "/messages/" + emailID + "/html-check"},
 		{"email simulation", "email", emailID, "/messages/" + emailID + "/simulation"},
 		{"SMS detail", "sms", smsID, "/sms/" + smsID},

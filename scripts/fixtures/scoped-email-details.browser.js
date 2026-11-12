@@ -16,7 +16,7 @@ async (page) => {
 		"Sender <img id=synthetic-unsafe>", "sender@example.test", "ليلى", "layla@example.test",
 		"QA Two", "qa2@example.test", "Copy QA", "copy@example.test", "Blind QA", "blind@example.test",
 		"envelope@example.test", "Support <reply@example.test>", "QA Two <qa2@example.test>", "Attachments", "Embedded files", "29 B", "34 B",
-		"CID-linked images",
+		"External images, links and forms are disabled in this preview.",
 	]) {
 		check(text.includes(value), `Email details did not show ${value}.`);
 	}

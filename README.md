@@ -287,12 +287,15 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Delay between callbacks in the `queued`/`sent`/`delivered` progression |
 | `--webhook` | `MP_WEBHOOK_BIND_ADDR` | `[::]:8300` | HTTP webhook capture bind address (`--webhook ""` to disable) |
 | `--listen` | `MP_UI_BIND_ADDR` | `0.0.0.0:8025` | HTTP UI/API bind address |
+| `--enable-prometheus` | `MP_ENABLE_PROMETHEUS` | disabled | `true` serves metrics through the UI; an address starts a separate listener |
 | `--database` | `MP_DATABASE` | *(in-memory)* | SQLite database file path |
 | `--email-webhook-url` | `MP_EMAIL_WEBHOOK_URL` | | URL to POST email delivery event webhooks to |
 | `--email-webhook-signing-key` | `MP_EMAIL_WEBHOOK_SIGNING_KEY` | | Base64-encoded SEC1 DER ECDSA P-256 private key (auto-generated when empty) |
 | `--email-webhook-event-delay` | `MP_EMAIL_WEBHOOK_EVENT_DELAY` | `0s` | Delay between events in the email delivery lifecycle |
 
 Run `messagepit --help` for the full list.
+
+With local shared accounts enabled, integrated metrics at the configured webroot's `metrics` path require a system-administrator session. A separate Prometheus listener is limited to a loopback address such as `127.0.0.1:9090` or `[::1]:9090`; a hostname that resolves to loopback is pinned to that address at startup. Startup fails for a non-loopback shared listener. Separate metrics have no application authentication and can contain instance-wide counts and tag names, so restrict access to the local host and use an authenticated TLS proxy if remote collection is needed. Standalone mode retains its configurable listener behavior.
 
 HTML stylesheet checks, link checks, and the screenshot asset proxy block loopback, private, link-local, multicast and selected non-global special-purpose addresses by default. The static policy uses the IANA registries last updated on 9 October 2025, retains specific globally reachable exceptions, and checks the embedded IPv4 address in IPv4-mapped, well-known NAT64 and 6to4 addresses. It conservatively blocks Teredo's `2001::/32` range. `--allow-internal-http-requests` (or `MP_ALLOW_INTERNAL_HTTP_REQUESTS`) allows internal requests when local resources are needed. This setting applies to all three features, so enable it only when captured message content is trusted. The policy is not exhaustive: registries change and public-looking addresses may route internally. Use outbound network controls appropriate to your deployment. See [inspection evidence](docs/sprints/inspection-network-verification.md) for the tested ranges and limits.
 

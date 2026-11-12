@@ -507,9 +507,17 @@ func VerifyConfig() error {
 		mode := strings.ToLower(strings.TrimSpace(PrometheusListen))
 		if mode != "true" && mode != "false" {
 			// Validate as address for separate server mode
-			_, err := net.ResolveTCPAddr("tcp", PrometheusListen)
+			address, err := net.ResolveTCPAddr("tcp", PrometheusListen)
 			if err != nil {
 				return fmt.Errorf("[prometheus] %s", err.Error())
+			}
+			if SharedAuthEnabled() {
+				if address.IP == nil || !address.IP.IsLoopback() {
+					return errors.New("[prometheus] separate metrics in shared mode must bind to loopback")
+				}
+				// Pin the checked address so a hostname cannot resolve differently
+				// when the server later opens its listener.
+				PrometheusListen = address.String()
 			}
 		} else if mode == "true" {
 			logger.Log().Info("[prometheus] enabling metrics")

@@ -3,10 +3,106 @@
 set -euo pipefail
 set +x
 
-: "${MESSAGEPIT_URL:?Set MESSAGEPIT_URL}"
-: "${MESSAGEPIT_ENVIRONMENT_ID:?Set MESSAGEPIT_ENVIRONMENT_ID}"
-: "${MESSAGEPIT_TOKEN:?Set MESSAGEPIT_TOKEN}"
-: "${MESSAGEPIT_CORRELATION_ID:?Set MESSAGEPIT_CORRELATION_ID}"
+# The optional report contains only static outcome text and a caller-supplied,
+# restricted test name. Write an error first so an interrupted run cannot leave
+# an earlier successful report at this path.
+report_target=''
+report_dir=''
+report_name='messagepit-captures'
+report_kind='error'
+report_ready=false
+observation_id=''
+
+write_junit() (
+	local state=$1 temporary suite detail
+	umask 077
+	if [[ -L $report_target || ( -e $report_target && ! -f $report_target ) ]]; then return 1; fi
+	temporary=$(mktemp "$report_dir/.mim-devlab-junit.XXXXXXXX" 2>/dev/null) || return 1
+	trap '[[ -z $temporary ]] || rm -f "$temporary"' EXIT
+	case $state in
+		pass)
+			suite='<testsuite name="MIM DevLab captures" tests="1" failures="0" errors="0">'
+			detail='' ;;
+		timeout|unexpected)
+			suite='<testsuite name="MIM DevLab captures" tests="1" failures="1" errors="0">'
+			if [[ $state == timeout ]]; then
+				detail='<failure>Expected captures were not found before the timeout.</failure>'
+			else
+				detail='<failure>Unexpected captures were detected in a forbidden channel.</failure>'
+			fi ;;
+		*)
+			suite='<testsuite name="MIM DevLab captures" tests="1" failures="0" errors="1">'
+			if [[ $state == cleanup ]]; then
+				detail='<error>The observation could not be cleaned up.</error>'
+			else
+				detail='<error>Capture assertions could not complete safely.</error>'
+			fi ;;
+	esac
+	printf '%s\n%s\n%s\n<testcase classname="mim.devlab" name="%s">\n%s\n%s\n' \
+		'<?xml version="1.0" encoding="UTF-8"?>' '<testsuites>' "$suite" "$report_name" "$detail" \
+		'</testcase></testsuite></testsuites>' >"$temporary" 2>/dev/null || return 1
+	mv -f "$temporary" "$report_target" >/dev/null 2>&1 || return 1
+	temporary=''
+)
+
+finish_assertions() {
+	local result=$? state
+	trap - EXIT INT TERM
+	if [[ -n $observation_id ]]; then
+		if ! fetch "${observation_url}/${observation_id}" DELETE cleanup ||
+			[[ $fetch_status != 204 && $fetch_status != 404 ]]; then
+			echo "Unable to clean up the MessagePit observation; it will expire." >&2
+			report_kind=cleanup
+			if (( result == 0 )); then result=1; fi
+		fi
+	fi
+	if [[ $report_ready == true ]]; then
+		state=$report_kind
+		if (( result == 0 )); then state=pass; fi
+		if ! write_junit "$state"; then
+			echo "Unable to write the MessagePit JUnit report." >&2
+			if (( result == 0 )); then result=1; fi
+		fi
+	fi
+	if (( result == 0 )); then echo "MessagePit capture assertions passed."; fi
+	exit "$result"
+}
+trap finish_assertions EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ -n ${MESSAGEPIT_JUNIT_REPORT:-} ]]; then
+	case $MESSAGEPIT_JUNIT_REPORT in
+		/*) report_target=$MESSAGEPIT_JUNIT_REPORT ;;
+		*) report_target="./$MESSAGEPIT_JUNIT_REPORT" ;;
+	esac
+	report_dir=${report_target%/*}
+	if [[ -z $report_dir ]]; then report_dir=/; fi
+	invalid_report_name=false
+	if [[ -n ${MESSAGEPIT_JUNIT_NAME:-} ]]; then
+		if (export LC_ALL=C; [[ $MESSAGEPIT_JUNIT_NAME =~ ^[A-Za-z0-9_.-]{1,64}$ ]]); then
+			report_name=$MESSAGEPIT_JUNIT_NAME
+		else
+			invalid_report_name=true
+		fi
+	fi
+	if [[ -z ${report_target##*/} ]] || ! write_junit error; then
+		echo "Unable to write the MessagePit JUnit report." >&2
+		exit 2
+	fi
+	report_ready=true
+	if [[ $invalid_report_name == true ]]; then
+		echo "Invalid MessagePit JUnit test name." >&2
+		exit 2
+	fi
+fi
+
+for required in MESSAGEPIT_URL MESSAGEPIT_ENVIRONMENT_ID MESSAGEPIT_TOKEN MESSAGEPIT_CORRELATION_ID; do
+	if [[ -z ${!required-} ]]; then
+		echo "Set $required" >&2
+		exit 2
+	fi
+done
 
 expected_email=${MESSAGEPIT_EXPECT_EMAILS:-1}
 expected_sms=${MESSAGEPIT_EXPECT_SMS:-0}
@@ -129,24 +225,7 @@ fetch() {
 
 # Absence requires an observation established before the first snapshot. The
 # server records only channel flags in the same transaction as each capture.
-observation_id=''
-absence_pass=false
 observation_url="${url}/observations"
-cleanup_observation() {
-	local result=$?
-	trap - EXIT
-	if [[ -n $observation_id ]]; then
-		if ! fetch "${observation_url}/${observation_id}" DELETE cleanup ||
-			[[ $fetch_status != 204 && $fetch_status != 404 ]]; then
-			echo "Unable to clean up the MessagePit observation; it will expire." >&2
-			if (( result == 0 )); then result=1; fi
-		fi
-	fi
-	if (( result == 0 )) && [[ $absence_pass == true ]]; then
-		echo "MessagePit capture assertions passed."
-	fi
-	exit "$result"
-}
 
 check_observation_body() {
 	local unexpected
@@ -166,6 +245,7 @@ check_observation_body() {
 	' <<<"$fetch_body")
 	if [[ -n $unexpected ]]; then
 		echo "Unexpected captures in forbidden channels: $unexpected" >&2
+		report_kind=unexpected
 		exit 1
 	fi
 }
@@ -188,7 +268,6 @@ if (( forbidden_total > 0 )); then
 		echo "Unable to start a reliable MessagePit absence observation." >&2
 		exit 1
 	fi
-	trap cleanup_observation EXIT
 	check_observation_body
 	SECONDS=0
 	request_deadline=$((max_wait + 10))
@@ -302,6 +381,7 @@ while true; do
 		' <<<"$index_body")
 		if [[ -n $unexpected ]]; then
 			echo "Unexpected captures in forbidden channels: $unexpected" >&2
+			report_kind=unexpected
 			exit 1
 		fi
 	fi
@@ -328,10 +408,8 @@ while true; do
 	if [[ $all_matched == true ]] && { (( forbidden_total == 0 )) || [[ $window_ended == true ]]; }; then
 		if (( forbidden_total > 0 )); then
 			check_observation
-			absence_pass=true
 			exit 0
 		fi
-		echo "MessagePit capture assertions passed."
 		exit 0
 	fi
 	if [[ $window_ended == true ]]; then
@@ -341,6 +419,7 @@ while true; do
 		fi
 		echo "Timed out waiting for the expected MessagePit captures." >&2
 		echo "Unmatched channels: ${unmatched_channels[*]}" >&2
+		report_kind=timeout
 		exit 1
 	fi
 	sleep 1

@@ -449,6 +449,26 @@ MESSAGEPIT_EXPECT_EMAIL_SUBJECT='Welcome' MESSAGEPIT_EXPECT_EMAIL_TO='tester@exa
 
 Substring matching is case-sensitive. Expectations are limited to 1024 characters each. The helper prints neither captured content nor the credential. It accepts HTTPS URLs or HTTP URLs on `localhost`, `127.0.0.1`, or `[::1]`. Store the token as a masked CI variable and pass the correlation ID to the application under test.
 
+Set `MESSAGEPIT_JUNIT_REPORT` to an XML file path to write one JUnit test result for the entire assertion run. The parent directory must already exist and be writable. The report records a pass, unmet or forbidden expectations, or an execution/cleanup error using fixed text; it does not include captures, filters, OTPs, identifiers or credentials. `MESSAGEPIT_JUNIT_NAME` optionally sets the test name using 1–64 ASCII letters, digits, `.`, `_` or `-`. Its value is visible in the report, so use a non-sensitive name. Give separate checks distinct names: GitLab may ignore duplicate test names.
+
+The helper replaces an existing regular report file, writes files with owner-only permissions, and refuses symlink or directory targets. It first writes an error result, then replaces it with the final result after observation cleanup. A failed report write makes the command fail; if the file cannot be replaced, an older file may remain, so use a fresh, dedicated path per run and do not share it between concurrent checks. On normal termination the helper attempts observation cleanup; a process killed before it can clean up relies on observation expiry.
+
+For example, after the application has sent messages with the test correlation ID, a GitLab job can run the helper and publish its report. Provide the URL, environment ID, service token and correlation ID through the job's existing configuration, and make Bash, curl and jq available in the job image:
+
+```yaml
+capture-check:
+  stage: test
+  script:
+    - mkdir -p test-results
+    - MESSAGEPIT_JUNIT_REPORT=test-results/capture.xml MESSAGEPIT_JUNIT_NAME=signup-capture bash scripts/assert-captures.sh
+  artifacts:
+    when: always
+    reports:
+      junit: test-results/capture.xml
+```
+
+JUnit reports display the result but do not determine the job's status; the helper exits nonzero on failure. See [GitLab's unit test report documentation](https://docs.gitlab.com/ci/testing/unit_test_reports/) for artifact and naming requirements.
+
 `GET` and `POST /api/v1/environments/{env}/tokens` list metadata and issue credentials; `DELETE /api/v1/environments/{env}/tokens/{id}` revokes one. For example, a project administrator can issue a one-hour developer credential with:
 
 ```json

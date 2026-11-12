@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix="correlation-pages-", dir=root) as direc
         "MP_LOCAL_AUTH=1", "MP_LOCAL_ADMIN_PASSWORD=" + password,
         "MP_LOCAL_PUBLIC_URL=http://127.0.0.1:8025", "MP_DATABASE=/tmp/devlab.db",
         "MP_UI_BIND_ADDR=127.0.0.1:8025", "MP_SMTP_BIND_ADDR=127.0.0.1:1025",
-        "MP_TWILIO_BIND_ADDR=127.0.0.1:8200", "MP_SMTP_AUTH_ALLOW_INSECURE=1",
+        "MP_TWILIO_BIND_ADDR=127.0.0.1:8200", "MP_WEBHOOK_BIND_ADDR=127.0.0.1:8300", "MP_SMTP_AUTH_ALLOW_INSECURE=1",
         "MP_DISABLE_VERSION_CHECK=1",
     ]) + "\n")
     envfile.chmod(0o600)
@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix="correlation-pages-", dir=root) as direc
             "docker", "run", "-d", "--rm", "--pull=never", "--name", name,
             "--network", "none", "--read-only", "--user", "65532:65532",
             "--tmpfs", "/tmp:rw,noexec,nosuid,size=32m,mode=1777", "--env-file", str(envfile),
-            args.image, "--sendgrid", "", "--oursms", "", "--webhook", "",
+            args.image, "--sendgrid", "", "--oursms", "",
         ], capture_output=True, text=True, timeout=30)
         if start.returncode:
             raise RuntimeError("isolated application container could not start")

@@ -3,14 +3,17 @@ import http.cookiejar
 import http.server
 import json
 import os
+from pathlib import Path
 import smtplib
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from email.message import EmailMessage
 
 settings = json.load(sys.stdin)
@@ -98,6 +101,46 @@ assertion({"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_NO_EMAILS": "1"},
 assertion({"MESSAGEPIT_EXPECT_NO_WEBHOOKS": "1"}, True)
 assertion({"MESSAGEPIT_ENVIRONMENT_ID": envs[1]}, False)
 
+# Exercise a complete CI-style result for the three captured channels. Reports
+# are inspected inside the isolated client and never contain captured payloads.
+report_run = "junit-runtime-run"
+message = EmailMessage()
+message["From"], message["To"], message["Subject"] = "sender@example.test", "recipient@example.test", "Synthetic report email"
+message["X-MessagePit-Correlation-ID"] = report_run
+message.set_content("Synthetic report body with OTP 123456")
+with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
+    smtp.login("mpt_" + tokens[0]["token"]["id"], tokens[0]["secret"])
+    smtp.send_message(message)
+report_headers = dict(headers)
+report_headers["X-MessagePit-Correlation-ID"] = report_run
+request(direct, "POST", "http://127.0.0.1:8200/2010-04-01/Accounts/ACtest/Messages.json", sms, report_headers, 201)
+hook_headers = {"Authorization": "Bearer " + tokens[0]["secret"], "Content-Type": "text/plain", "X-MessagePit-Correlation-ID": report_run}
+request(direct, "POST", "http://127.0.0.1:8300/synthetic-report", b"Synthetic report webhook", hook_headers)
+with tempfile.TemporaryDirectory(prefix="junit-ci-", dir="/tmp") as directory:
+    for name, extra, expected_state in (
+        ("success", {"MESSAGEPIT_EXPECT_EMAIL_BODY": "OTP 123456", "MESSAGEPIT_EXPECT_SMS": "1", "MESSAGEPIT_EXPECT_WEBHOOKS": "1"}, "pass"),
+        ("forbidden", {"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_NO_SMS": "1"}, "failure"),
+        ("other-environment", {"MESSAGEPIT_ENVIRONMENT_ID": envs[1]}, "error"),
+    ):
+        report = Path(directory) / (name + ".xml")
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "MESSAGEPIT_URL": origin, "MESSAGEPIT_ENVIRONMENT_ID": envs[0],
+               "MESSAGEPIT_CORRELATION_ID": report_run, "MESSAGEPIT_TOKEN": tokens[0]["secret"], "MESSAGEPIT_WAIT_SECONDS": "0",
+               "MESSAGEPIT_JUNIT_REPORT": str(report), "MESSAGEPIT_JUNIT_NAME": name}
+        env.update(extra)
+        result = subprocess.run(["bash", "/assert.sh"], env=env, capture_output=True, text=True, timeout=30)
+        if (result.returncode == 0) != (expected_state == "pass"):
+            raise RuntimeError("CI-style assertion returned an unexpected exit")
+        data = report.read_text()
+        suite = ET.fromstring(data).find("testsuite")
+        case = suite.find("testcase") if suite is not None else None
+        if case is None or case.get("name") != name or (case.find("failure") is not None) != (expected_state == "failure") or (case.find("error") is not None) != (expected_state == "error"):
+            raise RuntimeError("CI-style report contained an unexpected result")
+        if report.stat().st_mode & 0o777 != 0o600:
+            raise RuntimeError("CI-style report permissions were unsafe")
+        for sensitive in (tokens[0]["secret"], tokens[1]["secret"], settings["password"], "123456", "Synthetic report", report_run, envs[0], "recipient@example.test"):
+            if sensitive in data or sensitive in result.stdout + result.stderr:
+                raise RuntimeError("CI-style report or output disclosed synthetic data")
+
 # Return the first empty correlation snapshot only after a real Twilio capture
 # has been created and deleted. The helper must still reject the absence claim.
 transient = "transient-runtime-run"
@@ -177,7 +220,7 @@ if code.get("code") != "445566":
 request(direct, "GET", origin + bases[1] + "/correlations/otp-mixed-run/otp?kind=messages", headers=bearer, expected=404)
 
 for base, token in zip(bases, tokens):
-    for correlation in ("paged-run", "otp-mixed-run"):
+    for correlation in ("paged-run", "otp-mixed-run", report_run):
         records = []
         cursor = ""
         while True:
@@ -194,4 +237,4 @@ for base, token in zip(bases, tokens):
         if api("GET", base + "/correlations/" + correlation + "?limit=100")["records"]:
             raise RuntimeError("synthetic captures remain")
     api("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
-print("PASS: paged assertions, transient-capture rejection, mixed-channel OTP, cross-environment denial and cleanup")
+print("PASS: paged assertions, three-channel JUnit reports, transient-capture rejection, mixed-channel OTP, cross-environment denial and cleanup")

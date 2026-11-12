@@ -2,8 +2,11 @@ package storage
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -73,6 +76,70 @@ func ListCorrelatedRecords(ctx context.Context, environmentID, correlationID str
 		records = append(records, record)
 	}
 	return records, rows.Err()
+}
+
+// ListCorrelatedRecordsPage returns an ID-only page and an opaque continuation cursor.
+func ListCorrelatedRecordsPage(ctx context.Context, environmentID, correlationID, cursor string, limit int) ([]CorrelatedRecord, string, error) {
+	if environmentID == "" || correlationID == "" || !ValidCorrelationID(correlationID) {
+		return nil, "", ErrInvalidCorrelationID
+	}
+	if limit < 1 || limit > 100 {
+		return nil, "", ErrInvalidCorrelationPage
+	}
+	query := fmt.Sprintf(`SELECT c.Kind, c.RecordID, c.Created FROM %s c JOIN %s o ON o.Kind = c.Kind AND o.RecordID = c.RecordID WHERE o.EnvironmentID = ? AND c.CorrelationID = ?`, tenant("capture_correlations"), tenant("message_ownership"))
+	args := []any{environmentID, correlationID}
+	if cursor != "" {
+		if len(cursor) > 256 || strings.ContainsAny(cursor, "\r\n") {
+			return nil, "", ErrInvalidCorrelationPage
+		}
+		decoded, err := base64.RawURLEncoding.Strict().DecodeString(cursor)
+		if err != nil {
+			return nil, "", ErrInvalidCorrelationPage
+		}
+		parts := strings.SplitN(string(decoded), ":", 3)
+		if len(parts) != 3 {
+			return nil, "", ErrInvalidCorrelationPage
+		}
+		created, err := strconv.ParseInt(parts[0], 10, 64)
+		if err != nil || (parts[1] != "email" && parts[1] != "sms" && parts[1] != "webhook") || parts[2] == "" || !ValidCorrelationID(parts[2]) {
+			return nil, "", ErrInvalidCorrelationPage
+		}
+		query += ` AND (c.Created < ? OR (c.Created = ? AND c.Kind > ?) OR (c.Created = ? AND c.Kind = ? AND c.RecordID > ?))`
+		args = append(args, created, created, parts[1], created, parts[1], parts[2])
+	}
+	query += ` ORDER BY c.Created DESC, c.Kind, c.RecordID LIMIT ?`
+	args = append(args, limit+1)
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	records := []CorrelatedRecord{}
+	var lastKind, lastID string
+	var lastCreated int64
+	hasMore := false
+	for rows.Next() {
+		if len(records) == limit {
+			hasMore = true
+			break
+		}
+		var record CorrelatedRecord
+		var created int64
+		if err := rows.Scan(&record.Kind, &record.ID, &created); err != nil {
+			return nil, "", err
+		}
+		lastKind, lastID, lastCreated = record.Kind, record.ID, created
+		record.Kind = correlationAPIKind(record.Kind)
+		records = append(records, record)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, "", err
+	}
+	if !hasMore {
+		return records, "", nil
+	}
+	next := fmt.Sprintf("%d:%s:%s", lastCreated, lastKind, lastID)
+	return records, base64.RawURLEncoding.EncodeToString([]byte(next)), nil
 }
 
 // ListCorrelationTimeline returns a consistent page of previews from one environment.

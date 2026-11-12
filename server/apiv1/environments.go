@@ -153,8 +153,45 @@ func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
 
 // EnvironmentCorrelation finds related records without crossing environment boundaries.
 func EnvironmentCorrelation(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	environment, ok := environmentForRequest(w, r, access.ReadMessages)
 	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	limits, hasLimit := query["limit"]
+	cursors, hasCursor := query["cursor"]
+	if hasLimit || hasCursor {
+		limit := 100
+		if hasLimit {
+			if len(limits) != 1 {
+				http.Error(w, "Invalid page", http.StatusBadRequest)
+				return
+			}
+			value, err := strconv.Atoi(limits[0])
+			if err != nil || value < 1 || value > 100 {
+				http.Error(w, "Invalid page", http.StatusBadRequest)
+				return
+			}
+			limit = value
+		}
+		cursor := ""
+		if hasCursor {
+			if len(cursors) != 1 || cursors[0] == "" {
+				http.Error(w, "Invalid page", http.StatusBadRequest)
+				return
+			}
+			cursor = cursors[0]
+		}
+		records, next, err := storage.ListCorrelatedRecordsPage(r.Context(), environment.ID, mux.Vars(r)["correlation"], cursor, limit)
+		if err != nil {
+			groupError(w, err)
+			return
+		}
+		groupJSON(w, http.StatusOK, struct {
+			Records    []storage.CorrelatedRecord `json:"records"`
+			NextCursor string                     `json:"next_cursor"`
+		}{records, next})
 		return
 	}
 	records, err := storage.ListCorrelatedRecords(r.Context(), environment.ID, mux.Vars(r)["correlation"])

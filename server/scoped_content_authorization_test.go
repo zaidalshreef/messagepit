@@ -257,10 +257,16 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 				if status != http.StatusInternalServerError || strings.Contains(string(body), "sensitive-synthetic-value") {
 					t.Errorf("unreadable scoped result: status=%d, leaked value=%t", status, strings.Contains(string(body), "sensitive-synthetic-value"))
 				}
+				if !strings.Contains(string(body), "Unable to read stored capture data") {
+					t.Error("unreadable scoped result did not explain the storage failure")
+				}
 			}
 			status, body := request(service, http.MethodGet, base+"/"+tc.kind+"?query=shared", "", secret)
 			if status != http.StatusInternalServerError || strings.Contains(string(body), "sensitive-synthetic-value") {
 				t.Errorf("unreadable service result: status=%d, leaked value=%t", status, strings.Contains(string(body), "sensitive-synthetic-value"))
+			}
+			if !strings.Contains(string(body), "Unable to read stored capture data") {
+				t.Error("unreadable service result did not explain the storage failure")
 			}
 			otherBase := "/api/v1/environments/" + fixtures[1].environment
 			check(bob, otherBase+"/"+tc.kind+"?query=shared", "", http.StatusOK)

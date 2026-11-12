@@ -14,13 +14,24 @@ var ErrInternalAddress = errors.New("blocked request to private/reserved address
 // InspectionDialContext resolves a host once, checks every result, and dials the
 // checked IP. This prevents DNS rebinding from bypassing the internal IP policy.
 func InspectionDialContext(dialer *net.Dialer, allowInternal bool) func(context.Context, string, string) (net.Conn, error) {
+	lookup := func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return net.DefaultResolver.LookupIPAddr(ctx, host)
+	}
+	return inspectionDialContext(lookup, dialer.DialContext, allowInternal)
+}
+
+func inspectionDialContext(
+	lookup func(context.Context, string) ([]net.IPAddr, error),
+	dial func(context.Context, string, string) (net.Conn, error),
+	allowInternal bool,
+) func(context.Context, string, string) (net.Conn, error) {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(address)
 		if err != nil {
 			return nil, err
 		}
 
-		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		ips, err := lookup(ctx, host)
 		if err != nil {
 			return nil, err
 		}
@@ -35,6 +46,6 @@ func InspectionDialContext(dialer *net.Dialer, allowInternal bool) func(context.
 			}
 		}
 
-		return dialer.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
+		return dial(ctx, network, net.JoinHostPort(ips[0].String(), port))
 	}
 }

@@ -23,3 +23,31 @@ func TestInspectionDialRejectsNonGlobalAddressesBeforeDial(t *testing.T) {
 		})
 	}
 }
+
+func TestInspectionDialFailsClosedOnInvalidResolution(t *testing.T) {
+	lookupFailure := errors.New("synthetic lookup failure")
+	cases := []struct {
+		name string
+		ips  []net.IPAddr
+		err  error
+		want error
+	}{
+		{"lookup failure", nil, lookupFailure, lookupFailure},
+		{"empty result", nil, nil, nil},
+		{"invalid address", []net.IPAddr{{}}, nil, ErrInternalAddress},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dials := 0
+			lookup := func(context.Context, string) ([]net.IPAddr, error) { return tc.ips, tc.err }
+			dial := func(context.Context, string, string) (net.Conn, error) {
+				dials++
+				return nil, errors.New("unexpected dial")
+			}
+			_, err := inspectionDialContext(lookup, dial, false)(context.Background(), "tcp", "failure.invalid:443")
+			if err == nil || (tc.want != nil && !errors.Is(err, tc.want)) || dials != 0 {
+				t.Fatalf("unexpected result: error=%v dials=%d", err, dials)
+			}
+		})
+	}
+}

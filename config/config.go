@@ -21,6 +21,7 @@ import (
 	"github.com/axllent/ghru/v2"
 	"github.com/coreydaley/messagepit/internal/ai"
 	"github.com/coreydaley/messagepit/internal/auth"
+	"github.com/coreydaley/messagepit/internal/callbackpolicy"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/push"
 	"github.com/coreydaley/messagepit/internal/smtpd/chaos"
@@ -128,6 +129,8 @@ var (
 	OpenWorkspace bool
 	// OpenCaptureEnvironment selects the default capture environment in open mode.
 	OpenCaptureEnvironment string
+	// ScopedCallbackPolicyFile contains administrator-approved callback destinations.
+	ScopedCallbackPolicyFile string
 
 	// Webroot to define the base path for the UI and API
 	Webroot = "/"
@@ -257,9 +260,8 @@ var (
 	// When empty, authentication is skipped (suitable for local development without auth).
 	SendGridAPIKey string
 
-	// TwilioAuthToken is the Twilio auth token used to validate incoming request signatures.
-	// When set, requests to the Twilio SMS ingest endpoint must include a valid X-Twilio-Signature header.
-	// When empty, signature validation is skipped (suitable for local development).
+	// TwilioAuthToken authenticates standalone Twilio requests and signs standalone
+	// callbacks. In an open workspace it optionally signs approved scoped callbacks.
 	TwilioAuthToken string
 
 	// EnableSpamAssassin must be either <host>:<port> or "postmark"
@@ -708,6 +710,14 @@ func VerifyConfig() error {
 	}
 	if !OpenWorkspace && OpenCaptureEnvironment != "" {
 		return errors.New("open capture environment requires open workspace")
+	}
+	if ScopedCallbackPolicyFile != "" {
+		if !WorkspaceEnabled() {
+			return errors.New("scoped callback policy requires a project workspace")
+		}
+		if _, err := callbackpolicy.Load(ScopedCallbackPolicyFile); err != nil {
+			return fmt.Errorf("invalid scoped callback policy: %w", err)
+		}
 	}
 	if WorkspaceEnabled() && (auth.UICredentials != nil || auth.SendAPICredentials != nil || SendAPIAuthAcceptAny) {
 		return errors.New("shared authentication cannot be combined with UI or send API basic authentication")

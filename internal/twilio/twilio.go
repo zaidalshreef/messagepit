@@ -53,6 +53,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	accountSID := vars["AccountSid"]
 	environmentID := ""
+	var captureToken storage.ServiceToken
 	if config.WorkspaceEnabled() {
 		token, err := serviceauth.Basic(r, accountSID)
 		if err != nil {
@@ -60,6 +61,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			httpError(w, status, message)
 			return
 		}
+		captureToken = token
 		environmentID = token.EnvironmentID
 		if !storage.ValidCorrelationID(r.Header.Get(storage.CorrelationHeader)) {
 			httpError(w, http.StatusBadRequest, "invalid correlation ID")
@@ -105,6 +107,24 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var reservation *scopedCallbackReservation
+	callbackURL := strings.TrimSpace(r.FormValue("StatusCallback"))
+	if environmentID != "" {
+		var reserveErr error
+		reservation, reserveErr = reserveScopedCallback(environmentID, callbackURL, accountSID, from, to)
+		if reserveErr != nil {
+			if reserveErr == errCallbackDenied {
+				httpError(w, http.StatusForbidden, "callback destination is not permitted")
+			} else {
+				httpError(w, http.StatusServiceUnavailable, "callback service is unavailable")
+			}
+			return
+		}
+		if reservation != nil {
+			defer reservation.release()
+		}
+	}
+
 	var id string
 	var err error
 	if environmentID != "" {
@@ -121,11 +141,20 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	// Prefer the per-request StatusCallback URL (mirrors real Twilio behaviour),
 	// fall back to the globally configured MP_TWILIO_WEBHOOK_URL.
 	if environmentID == "" {
-		callbackURL := strings.TrimSpace(r.FormValue("StatusCallback"))
 		if callbackURL == "" {
 			callbackURL = config.TwilioWebhookURL
 		}
 		fireSMSCallback(id, accountSID, to, from, callbackURL)
+	} else if reservation != nil {
+		signingKey := config.TwilioAuthToken
+		if !config.OpenWorkspace {
+			_, signingKey, _ = r.BasicAuth()
+		}
+		reservation.start(scopedCallbackJob{
+			environmentID: environmentID, recordID: id, tokenID: captureToken.ID,
+			callbackURL: callbackURL, accountSID: accountSID, from: from, to: to,
+			signingKey: signingKey, openWorkspace: config.OpenWorkspace,
+		})
 	}
 
 	now := time.Now().UTC().Format(time.RFC1123Z)
@@ -332,20 +361,7 @@ func fireSMSCallback(sid, accountSID, to, from, callbackURL string) {
 
 // postStatusCallback delivers a single status callback.
 func postStatusCallback(sid, accountSID, to, from, callbackURL string, step statusStep) {
-	params := url.Values{
-		"MessageSid":    {sid},
-		"SmsSid":        {sid},
-		"MessageStatus": {step.Status},
-		"SmsStatus":     {step.Status},
-		"To":            {to},
-		"From":          {from},
-		"AccountSid":    {accountSID},
-		"ApiVersion":    {apiVersion},
-	}
-	if step.ErrorCode != 0 {
-		params.Set("ErrorCode", strconv.Itoa(step.ErrorCode))
-		params.Set("ErrorMessage", step.ErrorMsg)
-	}
+	params := smsCallbackParams(sid, accountSID, to, from, step)
 
 	req, err := http.NewRequest("POST", callbackURL, strings.NewReader(params.Encode()))
 	if err != nil {
@@ -371,6 +387,25 @@ func postStatusCallback(sid, accountSID, to, from, callbackURL string, step stat
 	} else {
 		logger.Log().Debugf("[twilio-callback] %s status sent for %s", step.Status, sid)
 	}
+}
+
+func smsCallbackParams(sid, accountSID, to, from string, step statusStep) url.Values {
+	params := url.Values{
+		"MessageSid":    {sid},
+		"SmsSid":        {sid},
+		"MessageStatus": {step.Status},
+		"SmsStatus":     {step.Status},
+		"To":            {to},
+		"From":          {from},
+		"AccountSid":    {accountSID},
+		"ApiVersion":    {apiVersion},
+	}
+	if step.ErrorCode != 0 {
+		params.Set("ErrorCode", strconv.Itoa(step.ErrorCode))
+		params.Set("ErrorMessage", step.ErrorMsg)
+	}
+
+	return params
 }
 
 // smsCallbackSignature computes the Twilio request signature for an outgoing status callback.

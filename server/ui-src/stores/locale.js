@@ -268,7 +268,8 @@ const arabic = {
 	"Find verification code": "البحث عن رمز التحقق",
 	"Verification code:": "رمز التحقق:",
 	"Show delivery scenario": "عرض سيناريو التسليم",
-	"Simulated sequence; no callback is sent.": "تسلسل محاكى؛ لا يُرسل أي طلب استدعاء.",
+	"Preview only; displaying this sequence does not send a callback.":
+		"معاينة فقط؛ عرض هذا التسلسل لا يرسل طلب استدعاء.",
 	"AI provider": "مزود الذكاء الاصطناعي",
 	"Select an approved provider": "اختر مزودًا معتمدًا",
 	"AI model": "نموذج الذكاء الاصطناعي",

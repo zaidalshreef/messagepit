@@ -71,7 +71,7 @@ The listener starts only in shared local-account mode and binds to loopback by d
 
 ### SMS status callbacks
 
-When `MP_TWILIO_WEBHOOK_URL` is set (or a per-request `StatusCallback` form field is provided), MIM DevLab replays the message's full **status progression** to that URL — one signed `POST` per state change, exactly as Twilio does:
+In standalone mode, when `MP_TWILIO_WEBHOOK_URL` is set (or a per-request `StatusCallback` form field is provided), MIM DevLab replays its simulated **status progression** to that URL. Project workspaces require the separate opt-in policy described below.
 
 ```
 queued → sent → delivered
@@ -90,11 +90,37 @@ Each callback body is `application/x-www-form-urlencoded`:
 | `ApiVersion` | `2010-04-01` |
 | `ErrorCode`, `ErrorMessage` | Present only on `failed` / `undelivered` |
 
-When `MP_TWILIO_AUTH_TOKEN` is set, every callback carries an `X-Twilio-Signature` HMAC-SHA1 header so your handler can validate it with the standard Twilio SDK.
+In standalone mode, when `MP_TWILIO_AUTH_TOKEN` is set, callbacks carry an `X-Twilio-Signature` HMAC-SHA1 header so your handler can validate it with a Twilio SDK.
 
-**Priority**: the `StatusCallback` field in the send request takes precedence over the global `MP_TWILIO_WEBHOOK_URL`.
+**Standalone priority**: the `StatusCallback` field in the send request takes precedence over the global `MP_TWILIO_WEBHOOK_URL`.
 
-Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to space the callbacks out. The default is `0` — the states still arrive in order, just without the wall-clock gap. Callback logs report the event and response status without recording the destination URL or recipient address.
+Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to space the callbacks out. The default is `0` — the states still arrive in order, just without the wall-clock gap. Standalone callback logs report the event and response status without recording the destination URL or recipient address.
+
+#### Scoped Twilio callbacks
+
+Project workspaces can opt in to Twilio-style status callbacks with an administrator-managed policy file. Without a policy file, scoped messages are captured as before and a submitted `StatusCallback` is ignored. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Email event callbacks, OurSMS callbacks, and scoped webhook replay remain unavailable.
+
+For example, create a file readable by the DevLab process, replace the environment ID and destination with your test environment and application receiver, then set `MP_SCOPED_CALLBACK_POLICY_FILE` (or `--scoped-callback-policy-file`) to its path:
+
+```json
+{
+  "targets": [
+    {
+      "environment_id": "replace-with-environment-id",
+      "url": "http://127.0.0.1:9000/twilio/status",
+      "allowed_ips": ["127.0.0.1/32"]
+    }
+  ]
+}
+```
+
+The application's Twilio request must include that exact URL in `StatusCallback`. The URL is resolved from the DevLab process or container, so its loopback address refers to that network namespace. Multiple approved URLs can be listed per environment. The policy supports at most 100 targets and 32 CIDR ranges per target; protect the file from untrusted writes and update it atomically. URL credentials and fragments are rejected. A missing, malformed or oversized configured file prevents startup; if it later becomes unreadable or invalid, new callback requests fail closed.
+
+Every resolved IP must match an approved CIDR. Loopback and private IPs require a range explicitly inside the corresponding local block; a broad public range does not authorize them. Link-local, multicast and selected special-purpose addresses are denied, even when included in a range. DNS results are checked and pinned to the actual connection, the policy and authorization are rechecked after resolution, redirects and proxy environment variables are not used, and HTTPS certificates use the system trust store. Network egress controls are still needed for organization-specific routes.
+
+When a policy is enabled, an unapproved callback returns HTTP 403 without storing the message; unavailable policy or callback capacity returns 503 without storing it. With no `StatusCallback`, the message is captured without a callback. In local-account mode, the developer service credential used for the send signs callbacks; the receiver can validate `X-Twilio-Signature` with that same credential. In open-workspace mode callbacks are unsigned unless `MP_TWILIO_AUTH_TOKEN` is set as the signing key. That signature identifies the simulator, not the caller that submitted the message. HTTP is supported for local development but does not encrypt callback fields or credentials.
+
+Callbacks include the submitted sender, recipient and account SID, but not the message body. They are best effort and run in memory: process restart can lose pending callbacks. Per process, at most 16 message sequences run at once, with a shared rate of 20 attempts per second and a burst of 20. Each state has at most two attempts, a three-second attempt timeout, a 64 KiB response-header limit and a 150 ms retry delay for network errors, HTTP 429 or 5xx. A failed state stops the sequence; retries can produce duplicate notifications. Scoped callback delays are capped at 10 seconds between states. The current policy, capture ownership and service credential are checked before each attempt and again around connection setup. Revocation cannot recall a request already in flight. An accepted capture is not proof that a callback reached the receiver, and callback delivery is not yet shown in the UI.
 
 #### Magic numbers
 
@@ -139,7 +165,7 @@ The listener permits cross-origin capture requests from any origin. In local-acc
 
 In the project inbox, a selected webhook shows its method, path, query string, content type, body size, body and captured header values. Text previews are omitted when bytes are not valid UTF-8 or contain non-text control characters. **Download body** retrieves the original captured bytes as an attachment. The JSON detail includes `BodyIsUTF8`; webhook summaries include `SnippetIsUTF8`, which indicates whether the original snippet is valid UTF-8 and was preserved.
 
-The legacy mailbox's browser replay reads the original body for methods that permit a browser request body, including `OPTIONS`. It sends the selected method, body and content type to the entered URL; it does not replay the captured headers or query string automatically. Browsers cannot send a body with `GET` or `HEAD`, so replay is disabled for those captures when they contain a body. The default content security policy restricts browser replay connections to the application origin; scoped server-side replay and callback delivery are not implemented.
+The legacy mailbox's browser replay reads the original body for methods that permit a browser request body, including `OPTIONS`. It sends the selected method, body and content type to the entered URL; it does not replay the captured headers or query string automatically. Browsers cannot send a body with `GET` or `HEAD`, so replay is disabled for those captures when they contain a body. The default content security policy restricts browser replay connections to the application origin; scoped server-side webhook replay is not implemented.
 
 The capture server is enabled by default. Pass `--webhook ""` to disable it. (Setting `MP_WEBHOOK_BIND_ADDR=""` does not disable it — an empty environment variable is ignored and the default is used.)
 
@@ -294,6 +320,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--oursms` | `MP_OURSMS_BIND_ADDR` | `127.0.0.1:8201` | Scoped OurSMS-shaped adapter bind address; empty flag disables it |
 | `--twilio-auth-token` | `MP_TWILIO_AUTH_TOKEN` | | Twilio auth token — validates Basic Auth on inbound SMS; signs outgoing delivery callbacks |
 | `--twilio-webhook-url` | `MP_TWILIO_WEBHOOK_URL` | | URL to POST SMS status callbacks to (fallback when no per-request `StatusCallback`) |
+| `--scoped-callback-policy-file` | `MP_SCOPED_CALLBACK_POLICY_FILE` | | Administrator-approved environment destinations for scoped Twilio callbacks |
 | `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Delay between callbacks in the `queued`/`sent`/`delivered` progression |
 | `--webhook` | `MP_WEBHOOK_BIND_ADDR` | `[::]:8300` | HTTP webhook capture bind address (`--webhook ""` to disable) |
 | `--listen` | `MP_UI_BIND_ADDR` | `0.0.0.0:8025` | HTTP UI/API bind address |
@@ -374,7 +401,7 @@ The legacy HTML preview at `/view/{id}.html` blocks forms and message-provided s
 
 In shared mode, SMTP protocol log details are redacted and SMTP client errors are not sent through legacy instance-wide broadcasts. Selected scoped capture logs omit message details; broader log redaction is still under review. Standalone verbose logging can include message details.
 
-Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding, relay, or delivery callbacks. The project inbox receives environment-scoped live change notifications and refreshes its list; while inspecting a record or viewing a later page, it offers a refresh button instead. Notifications contain no message content, and access is rechecked throughout the connection. Live notifications are local to one MIM DevLab process; reconnecting refreshes the list. Environment administrators can optionally set an age limit from one hour to 365 days; a background task removes older email, SMS, and webhook records in bounded batches. Cleanup is disabled by default. With shared authentication enabled, the existing instance-wide mailbox limits apply to the legacy environment only. Scoped delivery callbacks are not yet implemented.
+Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding, relay, or legacy callbacks. Explicitly approved Twilio status callbacks can be enabled as described above. The project inbox receives environment-scoped live change notifications and refreshes its list; while inspecting a record or viewing a later page, it offers a refresh button instead. Notifications contain no message content, and access is rechecked throughout the connection. Live notifications are local to one MIM DevLab process; reconnecting refreshes the list. Environment administrators can optionally set an age limit from one hour to 365 days; a background task removes older email, SMS, and webhook records in bounded batches. Cleanup is disabled by default. With shared authentication enabled, the existing instance-wide mailbox limits apply to the legacy environment only.
 
 System administrators can view recent sign-ins, sign-outs, and authenticated management actions in the project workspace or through `GET /api/v1/audit`. Audit entries omit request bodies and token secrets. Recording is best effort and occurs separately from the action; failed sign-ins and individual capture requests are not currently recorded, and the log is not tamper-evident.
 

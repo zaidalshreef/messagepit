@@ -160,8 +160,9 @@ func init() {
 	// Twilio SMS ingest server
 	rootCmd.Flags().StringVar(&config.TwilioListen, "twilio", config.TwilioListen, "Twilio SMS ingest bind interface and port")
 	rootCmd.Flags().StringVar(&config.OurSMSListen, "oursms", config.OurSMSListen, "Scoped OurSMS-shaped SMS ingest bind interface and port (empty to disable)")
-	rootCmd.Flags().StringVar(&config.TwilioAuthToken, "twilio-auth-token", config.TwilioAuthToken, "Twilio auth token to validate X-Twilio-Signature on incoming SMS webhooks")
+	rootCmd.Flags().StringVar(&config.TwilioAuthToken, "twilio-auth-token", config.TwilioAuthToken, "Standalone Twilio Basic Auth token and optional callback signing key")
 	rootCmd.Flags().StringVar(&config.TwilioWebhookURL, "twilio-webhook-url", config.TwilioWebhookURL, "POST Twilio-style status callbacks to this URL after capturing SMS")
+	rootCmd.Flags().StringVar(&config.ScopedCallbackPolicyFile, "scoped-callback-policy-file", config.ScopedCallbackPolicyFile, "Administrator-managed destinations for scoped callbacks")
 	rootCmd.Flags().DurationVar(&config.TwilioCallbackDelay, "twilio-callback-delay", config.TwilioCallbackDelay, "Delay between SMS status callbacks in the queued/sent/delivered progression")
 
 	// SendGrid Email Sending API stub
@@ -384,6 +385,7 @@ func initConfigFromEnv() {
 	if len(os.Getenv("MP_TWILIO_WEBHOOK_URL")) > 0 {
 		config.TwilioWebhookURL = os.Getenv("MP_TWILIO_WEBHOOK_URL")
 	}
+	config.ScopedCallbackPolicyFile = os.Getenv("MP_SCOPED_CALLBACK_POLICY_FILE")
 	if v := os.Getenv("MP_TWILIO_CALLBACK_DELAY"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {

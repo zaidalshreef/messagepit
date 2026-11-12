@@ -770,7 +770,9 @@ onBeforeUnmount(() => {
 								{{ t("Show delivery scenario") }}
 							</button>
 							<div v-if="simulation" class="small mt-2" role="status">
-								<p class="text-muted mb-1">{{ t("Simulated sequence; no callback is sent.") }}</p>
+								<p class="text-muted mb-1">
+									{{ t("Preview only; displaying this sequence does not send a callback.") }}
+								</p>
 								<ol class="mb-0">
 									<li v-for="(step, index) in simulation" :key="index">
 										{{ step.status

@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"errors"
@@ -54,6 +55,10 @@ var (
 	// WebhookCaptureListen is the bind address for the HTTP webhook capture server.
 	// When empty, the webhook capture server is disabled.
 	WebhookCaptureListen = "[::]:8300"
+
+	// CaptureTLSCert and CaptureTLSKey enable HTTPS for the capture APIs.
+	CaptureTLSCert string
+	CaptureTLSKey  string
 
 	// HTTPListen to listen on <interface>:<port>
 	HTTPListen = "[::]:8025"
@@ -473,6 +478,25 @@ func VerifyConfig() error {
 
 		if !isFile(UITLSKey) {
 			return fmt.Errorf("[ui] TLS key not found or readable: %s", UITLSKey)
+		}
+	}
+
+	if (CaptureTLSCert == "") != (CaptureTLSKey == "") {
+		return errors.New("[capture] provide both a TLS certificate and a key")
+	}
+	if CaptureTLSCert != "" {
+		if strings.HasPrefix(CaptureTLSCert, "sans:") {
+			CaptureTLSCert = snakeoil.Public(CaptureTLSCert)
+		} else {
+			CaptureTLSCert = filepath.Clean(CaptureTLSCert)
+		}
+		if strings.HasPrefix(CaptureTLSKey, "sans:") {
+			CaptureTLSKey = snakeoil.Private(CaptureTLSKey)
+		} else {
+			CaptureTLSKey = filepath.Clean(CaptureTLSKey)
+		}
+		if _, err := tls.LoadX509KeyPair(CaptureTLSCert, CaptureTLSKey); err != nil {
+			return fmt.Errorf("[capture] invalid TLS certificate or key: %w", err)
 		}
 	}
 

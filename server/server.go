@@ -217,6 +217,23 @@ func Listen() {
 	}
 }
 
+// serveCapture runs a capture API over HTTP or HTTPS using the configured pair.
+func serveCapture(server *http.Server, listener net.Listener) error {
+	if config.CaptureTLSCert != "" {
+		return server.ServeTLS(listener, config.CaptureTLSCert, config.CaptureTLSKey)
+	}
+	return server.Serve(listener)
+}
+
+func listenCapture(server *http.Server) error {
+	listener, err := net.Listen("tcp", server.Addr)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	return serveCapture(server, listener)
+}
+
 // ListenTwilio starts the Twilio SMS ingest server on config.TwilioListen.
 // It is a minimal HTTP server kept separate from the UI/API server so
 // applications can point their SMS provider URL at a different address
@@ -237,7 +254,7 @@ func ListenTwilio() {
 	}
 
 	logger.Log().Infof("[twilio] starting on %s", config.TwilioListen)
-	if err := server.ListenAndServe(); err != nil {
+	if err := listenCapture(server); err != nil {
 		storage.Close()
 		logger.Log().Fatal(err)
 	}
@@ -258,7 +275,7 @@ func ListenOurSMS() {
 		Handler:      r,
 	}
 	logger.Log().Infof("[oursms] starting on %s", config.OurSMSListen)
-	if err := server.ListenAndServe(); err != nil {
+	if err := listenCapture(server); err != nil {
 		storage.Close()
 		logger.Log().Fatal(err)
 	}
@@ -281,7 +298,7 @@ func ListenSendGrid() {
 	}
 
 	logger.Log().Infof("[sendgrid] starting on %s", config.SendGridListen)
-	if err := server.ListenAndServe(); err != nil {
+	if err := listenCapture(server); err != nil {
 		storage.Close()
 		logger.Log().Fatal(err)
 	}
@@ -305,7 +322,7 @@ func ListenWebhookCapture() {
 	}
 
 	logger.Log().Infof("[webhookd] starting on %s", config.WebhookCaptureListen)
-	if err := server.ListenAndServe(); err != nil {
+	if err := listenCapture(server); err != nil {
 		storage.Close()
 		logger.Log().Fatal(err)
 	}

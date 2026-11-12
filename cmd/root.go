@@ -167,6 +167,8 @@ func init() {
 
 	// Webhook capture server
 	rootCmd.Flags().StringVar(&config.WebhookCaptureListen, "webhook", config.WebhookCaptureListen, "HTTP webhook capture bind interface and port (empty to disable)")
+	rootCmd.Flags().StringVar(&config.CaptureTLSCert, "capture-tls-cert", config.CaptureTLSCert, "TLS certificate for HTTPS capture APIs")
+	rootCmd.Flags().StringVar(&config.CaptureTLSKey, "capture-tls-key", config.CaptureTLSKey, "TLS key for HTTPS capture APIs")
 	rootCmd.Flags().StringVar(&config.EmailWebhookURL, "email-webhook-url", config.EmailWebhookURL, "POST SendGrid-style event webhook to this URL after capturing email")
 	rootCmd.Flags().StringVar(&config.EmailWebhookSigningKey, "email-webhook-signing-key", config.EmailWebhookSigningKey, "Base64-encoded SEC1 DER ECDSA P-256 private key for signing email webhook payloads (auto-generated if empty)")
 	rootCmd.Flags().DurationVar(&config.EmailWebhookEventDelay, "email-webhook-event-delay", config.EmailWebhookEventDelay, "Delay between events in the email delivery lifecycle (processed/delivered/open...)")
@@ -330,6 +332,8 @@ func initConfigFromEnv() {
 	config.WebPush.Subject = os.Getenv("MP_WEBPUSH_SUBJECT")
 	config.UITLSCert = os.Getenv("MP_UI_TLS_CERT")
 	config.UITLSKey = os.Getenv("MP_UI_TLS_KEY")
+	config.CaptureTLSCert = os.Getenv("MP_CAPTURE_TLS_CERT")
+	config.CaptureTLSKey = os.Getenv("MP_CAPTURE_TLS_KEY")
 	if len(os.Getenv("MP_API_CORS")) > 0 {
 		server.AccessControlAllowOrigin = os.Getenv("MP_API_CORS")
 	}

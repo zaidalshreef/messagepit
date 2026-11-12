@@ -297,6 +297,14 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 
 Run `messagepit --help` for the full list.
 
+### Transport choices
+
+The web UI and capture APIs use HTTP by default. To serve the UI over HTTPS, set `MP_UI_TLS_CERT` and `MP_UI_TLS_KEY`. To serve the SendGrid, Twilio, OurSMS and webhook capture listeners over HTTPS, set `MP_CAPTURE_TLS_CERT` and `MP_CAPTURE_TLS_KEY`; the same pair is used for all enabled capture listeners, independently of the UI. Each pair can use PEM files or matching `sans:hostname` values for a temporary self-signed certificate.
+
+SMTP accepts unencrypted connections by default. Set `MP_SMTP_TLS_CERT` and `MP_SMTP_TLS_KEY` to offer STARTTLS; add `MP_SMTP_REQUIRE_STARTTLS=true` to require it, or set `MP_SMTP_REQUIRE_TLS=true` for implicit TLS (often called SSL/TLS). These two required modes cannot be enabled together. For local-account mode without SMTP encryption, also set `MP_SMTP_AUTH_ALLOW_INSECURE=true`; the existing standalone mode does not require SMTP authentication by default.
+
+Browsers require HTTPS or a supported loopback origin for PWA installation and Web Push, even when ordinary HTTP access is enabled.
+
 With local shared accounts enabled, integrated metrics at the configured webroot's `metrics` path require a system-administrator session. A separate Prometheus listener is limited to a loopback address such as `127.0.0.1:9090` or `[::1]:9090`; a hostname that resolves to loopback is pinned to that address at startup. Startup fails for a non-loopback shared listener. Separate metrics have no application authentication and can contain instance-wide counts and tag names, so restrict access to the local host and use an authenticated TLS proxy if remote collection is needed. Standalone mode retains its configurable listener behavior.
 
 Metrics are refreshed every 15 seconds and aggregate activity across environments. SMTP counters cover the SMTP listener, while `messagepit_messages_deleted_total` counts deleted email messages, including scoped deletions and retention; SMS and webhook deletions are not included. Selected, delete-all and search deletion each have focused two-request SQLite concurrency coverage. Mixed operations and other storage backends need further verification. These counters are process-local and reset on restart.

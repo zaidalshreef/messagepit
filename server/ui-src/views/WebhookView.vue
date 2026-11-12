@@ -5,7 +5,9 @@ import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
 import DevLabBrand from "../components/DevLabBrand.vue";
 import { useCommon } from "../composables/useCommon";
+import { canDisplayWebhookText } from "../composables/webhookText";
 import { webhooksStore } from "../stores/webhooks";
+import { t } from "../stores/locale";
 import dayjs from "dayjs";
 
 const route = useRoute();
@@ -20,7 +22,14 @@ const errorMessage = ref(false);
 const replayURL = ref("");
 const replayStatus = ref(null);
 const replayPending = ref(false);
+let replayController = null;
 const tick = ref(0);
+const replayBodyUnsupported = computed(
+	() => message.value && ["GET", "HEAD"].includes(message.value.Method) && message.value.BodySize > 0,
+);
+const bodyDisplayable = computed(
+	() => !message.value || canDisplayWebhookText(message.value.Body, message.value.BodyIsUTF8),
+);
 
 const previousID = computed(() => {
 	const l = messagesList.value.length;
@@ -87,6 +96,7 @@ const queryParams = computed(() => {
 });
 
 function loadMessage() {
+	cancelReplay();
 	message.value = false;
 	replayStatus.value = null;
 	const id = route.params.id;
@@ -161,26 +171,48 @@ function deleteMessage() {
 	});
 }
 
-function replayWebhook() {
-	if (!replayURL.value || !message.value) return;
+function cancelReplay() {
+	if (replayController) replayController.abort();
+	replayController = null;
+	replayPending.value = false;
+}
+
+async function replayWebhook() {
+	if (!replayURL.value || !message.value || replayPending.value || replayBodyUnsupported.value) return;
+	const selected = message.value;
+	const destination = replayURL.value;
+	const controller = new AbortController();
+	replayController = controller;
 	replayPending.value = true;
 	replayStatus.value = null;
-
-	const headers = { "Content-Type": message.value.ContentType || "application/octet-stream" };
-	fetch(replayURL.value, {
-		method: message.value.Method,
-		headers,
-		body: ["GET", "HEAD", "OPTIONS"].includes(message.value.Method) ? undefined : message.value.Body,
-	})
-		.then((r) => {
-			replayStatus.value = { ok: r.ok, code: r.status, text: r.statusText };
-		})
-		.catch((e) => {
-			replayStatus.value = { ok: false, code: 0, text: e.message };
-		})
-		.finally(() => {
-			replayPending.value = false;
+	try {
+		let body;
+		if (!["GET", "HEAD"].includes(selected.Method)) {
+			const original = await fetch(resolve(`/api/v1/webhook/${encodeURIComponent(selected.ID)}/body`), {
+				cache: "no-store",
+				signal: controller.signal,
+			});
+			if (!original.ok) throw new Error("Unable to load the original webhook body.");
+			body = await original.arrayBuffer();
+		}
+		if (controller.signal.aborted) return;
+		const response = await fetch(destination, {
+			method: selected.Method,
+			headers: { "Content-Type": selected.ContentType || "application/octet-stream" },
+			body,
+			signal: controller.signal,
 		});
+		if (replayController === controller)
+			replayStatus.value = { ok: response.ok, code: response.status, text: response.statusText };
+	} catch (error) {
+		if (replayController === controller && !controller.signal.aborted)
+			replayStatus.value = { ok: false, code: 0, text: error.message };
+	} finally {
+		if (replayController === controller) {
+			replayController = null;
+			replayPending.value = false;
+		}
+	}
 }
 
 const handleWSNew = (data) => {
@@ -222,6 +254,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	cancelReplay();
 	clearInterval(tickIntervalId);
 	eventBus.off("webhook", handleWSNew);
 	eventBus.off("webhook_delete", handleWSDelete);
@@ -385,8 +418,18 @@ onUnmounted(() => {
 							</div>
 						</div>
 
-						<template v-if="message.Body">
-							<h6 class="text-muted mb-2">Body</h6>
+						<div class="d-flex align-items-baseline justify-content-between gap-2 flex-wrap mb-2">
+							<h6 class="text-muted mb-0">{{ t("Request body") }}</h6>
+							<a
+								:href="resolve(`/api/v1/webhook/${encodeURIComponent(message.ID)}/body`)"
+								class="small"
+								>{{ t("Download body") }}</a
+							>
+						</div>
+						<p v-if="!bodyDisplayable" class="small text-muted">
+							{{ t("This body contains bytes that cannot be displayed as text.") }}
+						</p>
+						<template v-else-if="message.Body">
 							<div class="card mb-3">
 								<div class="card-body p-0">
 									<pre
@@ -402,6 +445,7 @@ onUnmounted(() => {
 								</div>
 							</div>
 						</template>
+						<p v-else class="small text-muted">{{ t("No request body.") }}</p>
 
 						<h6 class="text-muted mb-2">Replay</h6>
 						<div class="card mb-3">
@@ -415,7 +459,7 @@ onUnmounted(() => {
 									/>
 									<button
 										class="btn btn-sm btn-outline-secondary"
-										:disabled="!replayURL || replayPending"
+										:disabled="!replayURL || replayPending || replayBodyUnsupported"
 										@click="replayWebhook"
 									>
 										<i class="bi bi-send me-1"></i>
@@ -423,13 +467,17 @@ onUnmounted(() => {
 										<span v-else>Replay</span>
 									</button>
 								</div>
+								<p v-if="replayBodyUnsupported" class="small text-muted mt-2 mb-0">
+									{{ t("Browser replay cannot send a body with GET or HEAD.") }}
+								</p>
 								<div v-if="replayStatus" class="mt-2 small">
 									<span :class="replayStatus.ok ? 'text-success' : 'text-danger'">
 										<i
 											class="bi"
 											:class="replayStatus.ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"
 										></i>
-										{{ replayStatus.code }} {{ replayStatus.text }}
+										<span v-if="replayStatus.code">{{ replayStatus.code }} </span
+										>{{ t(replayStatus.text) }}
 									</span>
 								</div>
 							</div>

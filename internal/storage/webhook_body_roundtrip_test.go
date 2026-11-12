@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestWebhookBodyRoundTrip(t *testing.T) {
@@ -18,6 +19,7 @@ func TestWebhookBodyRoundTrip(t *testing.T) {
 		{"base64-looking text", []byte("YWJj")},
 		{"Unicode", []byte("مرحبا")},
 		{"binary", []byte{0xff, 0, 'A', 'B'}},
+		{"truncated Unicode snippet", []byte(strings.Repeat("a", 249) + "م")},
 		{"empty", []byte{}},
 		{"nil", nil},
 	}
@@ -34,8 +36,28 @@ func TestWebhookBodyRoundTrip(t *testing.T) {
 			}
 			t.Logf("stored type=%s, stored length=%d, body size=%d", kind, storedSize, bodySize)
 			got, err := GetWebhook(id)
-			if err != nil || got.Body != string(tc.body) || got.BodySize != int64(len(tc.body)) {
+			if err != nil || got.Body != string(tc.body) || got.BodySize != int64(len(tc.body)) || got.BodyIsUTF8 != utf8.Valid(tc.body) {
 				t.Errorf("webhook body did not round trip: got %q, size %d, error %v", got.Body, got.BodySize, err)
+			}
+			items, err := ListWebhooks(0, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			prefix := tc.body
+			if len(prefix) > 250 {
+				prefix = prefix[:250]
+			}
+			found := false
+			for _, item := range items {
+				if item.ID == id {
+					found = true
+					if item.SnippetIsUTF8 != utf8.Valid(prefix) {
+						t.Error("webhook summary reported an incorrect snippet encoding")
+					}
+				}
+			}
+			if !found {
+				t.Fatal("webhook summary was not found")
 			}
 		})
 	}

@@ -8,11 +8,26 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/leporo/sqlf"
 	"github.com/lithammer/shortuuid/v4"
 )
+
+const webhookSnippetBytes = 250
+
+func webhookSnippetIsUTF8(snippet string, bodySize int64) bool {
+	if !utf8.ValidString(snippet) {
+		return false
+	}
+	if sqlDriver == "rqlite" {
+		// rqlite's JSON transport can replace invalid bytes before we read the
+		// snippet. A changed byte count means the original prefix was not kept.
+		return bodySize >= 0 && int64(len(snippet)) == min(bodySize, webhookSnippetBytes)
+	}
+	return true
+}
 
 // StoreWebhook saves an inbound HTTP request to the database.
 // Returns the database ID of the saved request.
@@ -35,8 +50,8 @@ func storeWebhook(ctx context.Context, environmentID, method, path, query string
 	headersJSON, _ := json.Marshal(headers)
 
 	snippet := ""
-	if len(body) > 250 {
-		snippet = string(body[:250])
+	if len(body) > webhookSnippetBytes {
+		snippet = string(body[:webhookSnippetBytes])
 	} else if len(body) > 0 {
 		snippet = string(body)
 	}
@@ -65,15 +80,16 @@ func storeWebhook(ctx context.Context, environmentID, method, path, query string
 	}
 
 	c := &WebhookRequestSummary{
-		ID:          id,
-		Method:      method,
-		Path:        path,
-		ContentType: contentType,
-		SourceIP:    sourceIP,
-		BodySize:    int64(len(body)),
-		Snippet:     snippet,
-		Read:        false,
-		Created:     created,
+		ID:            id,
+		Method:        method,
+		Path:          path,
+		ContentType:   contentType,
+		SourceIP:      sourceIP,
+		BodySize:      int64(len(body)),
+		Snippet:       snippet,
+		SnippetIsUTF8: utf8.ValidString(snippet),
+		Read:          false,
+		Created:       created,
 	}
 
 	broadcast("webhook", c)
@@ -131,6 +147,7 @@ func listWebhooks(ctx context.Context, environmentID string, start, limit int) (
 		}
 
 		msg.Read = read == 1
+		msg.SnippetIsUTF8 = webhookSnippetIsUTF8(msg.Snippet, msg.BodySize)
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {
@@ -183,6 +200,7 @@ func GetWebhookContext(ctx context.Context, id string) (WebhookRequest, error) {
 	msg.Read = read == 1
 	msg.Created = time.UnixMilli(int64(created))
 	msg.Body = string(body)
+	msg.BodyIsUTF8 = utf8.Valid(body)
 	if headersJSON != "" {
 		if err := json.Unmarshal([]byte(headersJSON), &msg.Headers); err != nil {
 			return WebhookRequest{}, unreadableCapture("webhook")
@@ -307,6 +325,7 @@ func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environ
 			return
 		}
 		msg.Read = read == 1
+		msg.SnippetIsUTF8 = webhookSnippetIsUTF8(msg.Snippet, msg.BodySize)
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {

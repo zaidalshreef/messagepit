@@ -1,9 +1,11 @@
 <script setup>
 import { computed } from "vue";
+import { canDisplayWebhookText } from "../composables/webhookText";
 import { locale, t } from "../stores/locale";
 
-const props = defineProps({ message: { type: Object, required: true } });
+const props = defineProps({ message: { type: Object, required: true }, bodyUrl: { type: String, required: true } });
 const headers = computed(() => Object.entries(props.message.Headers || {}).sort(([a], [b]) => a.localeCompare(b)));
+const bodyDisplayable = computed(() => canDisplayWebhookText(props.message.Body, props.message.BodyIsUTF8));
 const bodySize = computed(() =>
 	new Intl.NumberFormat(locale.value === "ar" ? "ar-SA" : "en").format(props.message.BodySize),
 );
@@ -35,9 +37,15 @@ const bodySize = computed(() =>
 			</div>
 		</dl>
 		<section class="devlab-webhook-section">
-			<h4>{{ t("Request body") }}</h4>
+			<div class="d-flex align-items-baseline justify-content-between gap-2 flex-wrap mb-2">
+				<h4 class="mb-0">{{ t("Request body") }}</h4>
+				<a :href="bodyUrl" class="small">{{ t("Download body") }}</a>
+			</div>
+			<p v-if="!bodyDisplayable" class="small text-muted mb-0">
+				{{ t("This body contains bytes that cannot be displayed as text.") }}
+			</p>
 			<pre
-				v-if="message.Body"
+				v-else-if="message.Body"
 				class="devlab-webhook-body"
 				role="region"
 				:aria-label="t('Request body')"

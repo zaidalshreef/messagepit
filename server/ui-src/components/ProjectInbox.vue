@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
+import { canDisplayWebhookText } from "../composables/webhookText";
 import OTPNotifications from "./OTPNotifications.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
@@ -111,6 +112,7 @@ async function load() {
 				_kind: record.kind,
 				Subject: record.title,
 				Snippet: record.snippet,
+				SnippetIsUTF8: record.snippet_is_utf8,
 				Created: record.created,
 			}));
 			total.value = response.data.total;
@@ -536,7 +538,15 @@ onBeforeUnmount(() => {
 							<span v-if="kind === 'all' || kind === 'runs'" class="d-block small text-muted">{{
 								t(item._kind === "messages" ? "Email" : item._kind === "sms" ? "SMS" : "Webhook")
 							}}</span>
-							<span class="small text-break" dir="auto">{{ item.Snippet || item.Body }}</span>
+							<span
+								v-if="
+									(item._kind || kind) === 'webhooks' &&
+									!canDisplayWebhookText(item.Snippet, item.SnippetIsUTF8)
+								"
+								class="small text-muted"
+								>{{ t("Preview unavailable") }}</span
+							>
+							<span v-else class="small text-break" dir="auto">{{ item.Snippet || item.Body }}</span>
 							<span class="d-block small opacity-75">{{
 								new Date(item.Created).toLocaleString(
 									locale === "ar" ? "ar-SA-u-ca-gregory" : undefined,
@@ -685,7 +695,10 @@ onBeforeUnmount(() => {
 							<pre class="text-wrap text-break mb-0" dir="auto">{{ detail.Body }}</pre>
 						</template>
 						<template v-else>
-							<ScopedWebhookDetail :message="detail" />
+							<ScopedWebhookDetail
+								:message="detail"
+								:body-url="path(`/${encodeURIComponent(detail.ID)}/body`, 'webhooks')"
+							/>
 						</template>
 						<div v-if="detailKind !== 'webhooks'" class="mt-3">
 							<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="findCode">

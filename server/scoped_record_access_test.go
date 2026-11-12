@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -162,6 +163,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		{"SMS detail", "sms", smsID, "/sms/" + smsID},
 		{"SMS simulation", "sms", smsID, "/sms/" + smsID + "/simulation"},
 		{"webhook detail", "webhook", hookID, "/webhooks/" + hookID},
+		{"webhook body", "webhook", hookID, "/webhooks/" + hookID + "/body"},
 	}
 	router := apiRoutes()
 	for _, route := range routes {
@@ -316,6 +318,13 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		}
 	})
 
+	const adminUsername, adminPassword = "record-admin", "synthetic-admin-password"
+	if err := storage.CreateLocalUser(ctx, adminUsername, adminPassword); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE local_users SET Admin = 1 WHERE Username = ?`, adminUsername); err != nil {
+		t.Fatal(err)
+	}
 	app := httptest.NewUnstartedServer(nil)
 	defer app.Close()
 	config.LocalAuth, config.OpenWorkspace, config.Webroot = true, false, "/"
@@ -325,14 +334,23 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	}
 	app.Config.Handler = sessionManager.Wrap(apiRoutes())
 	app.Start()
+	type signOutRoute struct{ name, path, user, password string }
+	signOutRoutes := make([]signOutRoute, 0, len(routes)+1)
 	for _, route := range routes {
+		signOutRoutes = append(signOutRoutes, signOutRoute{route.name, "/api/v1/environments/" + env + route.suffix, username, password})
+	}
+	signOutRoutes = append(signOutRoutes, signOutRoute{"standalone webhook body", "/api/v1/webhook/" + hookID + "/body", adminUsername, adminPassword})
+	for index, route := range signOutRoutes {
 		t.Run(route.name+"/sign-out", func(t *testing.T) {
 			jar, err := cookiejar.New(nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			client := &http.Client{Jar: jar, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-			form := url.Values{"username": {username}, "password": {password}}
+			dialer := &net.Dialer{Timeout: 5 * time.Second, LocalAddr: &net.TCPAddr{IP: net.ParseIP(fmt.Sprintf("127.0.0.%d", index+2))}}
+			transport := &http.Transport{DialContext: dialer.DialContext}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Jar: jar, Transport: transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+			form := url.Values{"username": {route.user}, "password": {route.password}}
 			login, err := http.NewRequest(http.MethodPost, app.URL+"/auth/login", strings.NewReader(form.Encode()))
 			if err != nil {
 				t.Fatal(err)
@@ -357,7 +375,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 			defer unblock()
 			done := make(chan result, 1)
 			go func() {
-				response, err := client.Get(app.URL + "/api/v1/environments/" + env + route.suffix)
+				response, err := client.Get(app.URL + route.path)
 				if err != nil {
 					done <- result{err: err}
 					return

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const CorrelationHeader = "X-MessagePit-Correlation-ID"
@@ -90,11 +91,12 @@ type CorrelatedRecord struct {
 
 // CorrelationSummary is a bounded, environment-scoped preview of a capture.
 type CorrelationSummary struct {
-	ID      string    `json:"id"`
-	Kind    string    `json:"kind"`
-	Title   string    `json:"title"`
-	Snippet string    `json:"snippet"`
-	Created time.Time `json:"created"`
+	ID            string    `json:"id"`
+	Kind          string    `json:"kind"`
+	Title         string    `json:"title"`
+	Snippet       string    `json:"snippet"`
+	SnippetIsUTF8 bool      `json:"snippet_is_utf8"`
+	Created       time.Time `json:"created"`
 }
 
 func correlationAPIKind(kind string) string {
@@ -239,6 +241,7 @@ func ListCorrelationTimeline(ctx context.Context, environmentID, correlationID s
 			return nil, 0, err
 		}
 		item.Kind = correlationAPIKind(item.Kind)
+		item.SnippetIsUTF8 = utf8.ValidString(item.Snippet)
 		item.Created = time.UnixMilli(created).UTC()
 		items = append(items, item)
 	}

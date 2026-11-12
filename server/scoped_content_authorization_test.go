@@ -194,6 +194,12 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		check(client, base+"/messages/"+other.email, "", http.StatusNotFound)
 		check(client, base+"/sms/"+other.sms, "", http.StatusNotFound)
 		check(client, base+"/webhooks/"+other.webhook, "", http.StatusNotFound)
+		if got := check(client, base+"/webhooks/"+own.webhook+"/body", "", http.StatusOK); string(got) != "shared "+own.marker {
+			t.Fatal("webhook download returned the wrong body")
+		}
+		check(client, base+"/webhooks/"+other.webhook+"/body", "", http.StatusNotFound)
+		check(client, otherBase+"/webhooks/"+other.webhook+"/body", "", http.StatusNotFound)
+		check(client, "/api/v1/webhook/"+own.webhook+"/body", "", http.StatusForbidden)
 		check(client, otherBase+"/messages/"+other.email+"/raw", "", http.StatusNotFound)
 		check(client, otherBase+"/messages/"+other.email+"/part/"+other.part, "", http.StatusNotFound)
 		check(client, "/api/v1/messages", "", http.StatusForbidden)
@@ -204,6 +210,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		check(client, "/api/v1/message/"+other.email+"/part/"+other.part+"/thumb", "", http.StatusForbidden)
 	}
 	check(admin, "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", "", http.StatusOK)
+	check(admin, "/api/v1/webhook/"+fixtures[0].webhook+"/body", "", http.StatusOK)
 	// Even a user authorized for both projects, or a system administrator,
 	// cannot combine one environment with another environment's record ID.
 	for _, client := range []*http.Client{auditor, admin} {
@@ -231,6 +238,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		base + "/sms/" + fixtures[0].sms,
 		base + "/sms/" + fixtures[0].sms + "/simulation",
 		base + "/webhooks/" + fixtures[0].webhook,
+		base + "/webhooks/" + fixtures[0].webhook + "/body",
 	}
 	for _, path := range recordPaths {
 		check(service, path, secret, http.StatusOK)
@@ -241,6 +249,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 	check(service, base+"/messages/"+fixtures[1].email+"/part/"+fixtures[1].part, secret, http.StatusNotFound)
 	check(service, "/api/v1/environments/"+fixtures[1].environment+"/search?query=shared", secret, http.StatusNotFound)
 	check(service, "/api/v1/message/"+fixtures[0].email+"/raw", secret, http.StatusUnauthorized)
+	check(service, "/api/v1/webhook/"+fixtures[0].webhook+"/body", secret, http.StatusUnauthorized)
 	check(service, "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", secret, http.StatusUnauthorized)
 	check(newClient(), "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", "", http.StatusUnauthorized)
 	check(newClient(), base+"/messages/"+fixtures[0].email+"/raw", "", http.StatusUnauthorized)

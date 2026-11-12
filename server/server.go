@@ -386,6 +386,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/html-check", middleWareFunc(apiv1.EnvironmentHTMLCheck)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/part/{partID}/preview", middleWareFunc(apiv1.EnvironmentCIDImage)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/part/{partID}", middleWareFunc(apiv1.EnvironmentAttachment)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/body", middleWareFunc(apiv1.EnvironmentWebhookBody)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.GetMessages)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.SetReadStatus)).Methods("PUT")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.DeleteMessages)).Methods("DELETE")
@@ -436,6 +437,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/webhooks", middleWareFunc(apiv1.DeleteAllWebhooks)).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/webhook/{id}", middleWareFunc(apiv1.GetWebhook)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/webhook/{id}", middleWareFunc(apiv1.DeleteWebhook)).Methods("DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/webhook/{id}/body", middleWareFunc(apiv1.GetWebhookBody)).Methods("GET")
 
 	// web UI websocket
 	r.HandleFunc(config.Webroot+"api/events", middleWareFunc(apiWebsocket)).Methods("GET")

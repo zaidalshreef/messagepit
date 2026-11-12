@@ -104,8 +104,13 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				Info     struct {
 					Description string `json:"description"`
 				} `json:"info"`
-				Parameters map[string]openAPIParameter `json:"parameters"`
-				Paths      map[string]map[string]struct {
+				Parameters  map[string]openAPIParameter `json:"parameters"`
+				Definitions map[string]struct {
+					Properties map[string]struct {
+						Type string `json:"type"`
+					} `json:"properties"`
+				} `json:"definitions"`
+				Paths map[string]map[string]struct {
 					Summary    string                     `json:"summary"`
 					Schemes    []string                   `json:"schemes"`
 					Parameters []openAPIParameter         `json:"parameters"`
@@ -121,6 +126,12 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if len(spec.Schemes) != 0 {
 				t.Error("document forces a transport instead of using its own origin")
 			}
+			if spec.Definitions["WebhookRequest"].Properties["BodyIsUTF8"].Type != "boolean" {
+				t.Error("webhook detail schema lacks its UTF-8 status")
+			}
+			if spec.Definitions["WebhookRequestSummary"].Properties["SnippetIsUTF8"].Type != "boolean" {
+				t.Error("webhook summary schema lacks its UTF-8 status")
+			}
 			if !strings.Contains(strings.ToLower(spec.Info.Description), "open workspace") || !strings.Contains(strings.ToLower(spec.Info.Description), "local account") {
 				t.Error("document does not explain the supported authentication modes")
 			}
@@ -130,6 +141,8 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				"/api/v1/projects/{id}/environments":                        {"get": "200", "post": "201"},
 				"/api/v1/environments/{env}/{kind}":                         {"get": "200"},
 				"/api/v1/environments/{env}/{kind}/{record}":                {"get": "200", "delete": "204"},
+				"/api/v1/environments/{env}/webhooks/{record}/body":         {"get": "200"},
+				"/api/v1/webhook/{id}/body":                                 {"get": "200"},
 				"/api/v1/environments/{env}/{kind}/{record}/otp":            {"get": "200"},
 				"/api/v1/environments/{env}/correlations/{correlation}":     {"get": "200"},
 				"/api/v1/environments/{env}/correlations/{correlation}/otp": {"get": "200"},

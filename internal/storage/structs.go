@@ -179,6 +179,8 @@ type WebhookRequest struct {
 	Headers map[string][]string
 	// Request body as string
 	Body string
+	// Whether the original body bytes are valid UTF-8
+	BodyIsUTF8 bool
 	// Body size in bytes
 	BodySize int64
 	// Content-Type (without parameters)
@@ -207,8 +209,10 @@ type WebhookRequestSummary struct {
 	SourceIP string
 	// Body size in bytes
 	BodySize int64
-	// Body snippet (up to 250 chars)
+	// Body snippet (up to 250 bytes)
 	Snippet string
+	// Whether the original snippet is valid UTF-8 and was preserved
+	SnippetIsUTF8 bool
 	// Read status
 	Read bool
 	// Received date & time

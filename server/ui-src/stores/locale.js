@@ -73,6 +73,12 @@ const arabic = {
 	"{count} byte": "{count} بايت",
 	"{count} bytes": "{count} بايت",
 	"Request body": "محتوى الطلب",
+	"Preview unavailable": "المعاينة غير متاحة",
+	"Download body": "تنزيل المحتوى",
+	"This body contains bytes that cannot be displayed as text.": "يحتوي هذا المحتوى على بايتات لا يمكن عرضها كنص.",
+	"Unable to load the original webhook body.": "تعذر تحميل المحتوى الأصلي لإشعار الويب.",
+	"Browser replay cannot send a body with GET or HEAD.":
+		"لا يمكن لإعادة الإرسال من المتصفح إرسال محتوى مع GET أو HEAD.",
 	"No request body.": "لا يحتوي الطلب على محتوى.",
 	"Request headers": "ترويسات الطلب",
 	"No request headers.": "لا توجد ترويسات للطلب.",

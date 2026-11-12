@@ -298,6 +298,57 @@ paths:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - $ref: '#/parameters/DevLabChannel'
       - $ref: '#/parameters/DevLabRecordID'
+  /api/v1/environments/{env}/webhooks/{record}/body:
+    get:
+      tags:
+      - Scoped workspace
+      summary: Download the original webhook body
+      operationId: DevLabDownloadWebhookBody
+      description: Requires read access to the selected environment. Returns the original bytes as a non-cacheable attachment; access and ownership are rechecked before sending.
+      produces:
+      - application/octet-stream
+      responses:
+        '200':
+          description: Original webhook body bytes.
+          schema:
+            type: file
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabRecordID'
+  /api/v1/webhook/{id}/body:
+    get:
+      tags:
+      - webhooks
+      summary: Download a standalone webhook body
+      operationId: DownloadWebhookBody
+      description: Returns original body bytes as a non-cacheable attachment. In local-account mode, the legacy mailbox requires a system administrator.
+      produces:
+      - application/octet-stream
+      responses:
+        '200':
+          description: Original webhook body bytes.
+          schema:
+            type: file
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '403':
+          $ref: '#/responses/DevLabForbidden'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        type: string
+        description: Captured webhook ID.
   /api/v1/environments/{env}/{kind}/{record}/otp:
     get:
       tags:

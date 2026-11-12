@@ -2,7 +2,9 @@
 import AppLayout from "../components/AppLayout.vue";
 import Pagination from "../components/NavPagination.vue";
 import { useCommon } from "../composables/useCommon";
+import { canDisplayWebhookText } from "../composables/webhookText";
 import { pagination } from "../stores/pagination";
+import { t } from "../stores/locale";
 import dayjs from "dayjs";
 import { inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -176,7 +178,10 @@ onUnmounted(() => {
 						</div>
 						<div class="col-12 d-flex gap-2 mt-1 overflow-x-hidden">
 							<span class="text-truncate text-muted flex-grow-1">
-								<template v-if="msg.Snippet">{{ msg.Snippet }}</template>
+								<template v-if="!canDisplayWebhookText(msg.Snippet, msg.SnippetIsUTF8)">{{
+									t("Preview unavailable")
+								}}</template>
+								<template v-else-if="msg.Snippet">{{ msg.Snippet }}</template>
 								<template v-else-if="msg.ContentType">{{ msg.ContentType }}</template>
 								<template v-else><em>no body</em></template>
 							</span>

@@ -155,9 +155,8 @@ type webhookRequestsSummaryResponse struct {
 
 // Single webhook request
 //
-// Security note: storage.WebhookRequest.Headers captures all inbound HTTP
-// headers verbatim, which may include Authorization, Cookie, or API signing
-// tokens. Consumers of this endpoint should treat header values as sensitive.
+// Standalone webhook headers can include credentials. Workspace responses omit
+// Authorization, Cookie and Proxy-Authorization; other headers can still be sensitive.
 //
 // swagger:response WebhookRequestResponse
 type webhookRequestResponse struct {

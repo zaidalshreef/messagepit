@@ -1,0 +1,12 @@
+# Local Docker and Podman smoke for capture read errors
+
+Snapshot: 12 November 2026. These checks cover an isolated image, not complete deployment, CI, security or provider compatibility acceptance. [Previous image evidence](container-smoke-8ea638f.md) is retained separately.
+
+- **Source:** clean `git archive` of `2c151ee901f2a72b665d70f8d787cff2be2a32e1`, 462 tracked files, archive file-manifest SHA-256 `de25372e896463eefa92d924f5f4845b86ff7788c450e6af4487a605b45aa288`. The Docker client filtered the archive through `.dockerignore`.
+- **Docker build — PASS:** tag `mim-devlab-local:codex-20261112-2c151ee`, manifest-list digest `sha256:0c901a0e643064a01d9d4676632e8ad0d365d929231fb8ae524ad89006530c56`, image configuration digest `sha256:2accc624ae257bb081cced74e53167b130d0ed93757c9f5f462a92308a5e4f02`.
+- **Docker runtime — PASS:** user `65532:65532`, read-only root filesystem, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Shared capture-read workflow — PASS:** synthetic email, SMS and webhook captures in two environments were tested with scoped service credentials. Injected malformed rows produced an understandable error without disclosing the synthetic value; the other environment remained readable, cross-environment access was denied and repair restored successful requests. [Read-integrity evidence](scoped-read-integrity-verification.md) records previous failures and the fixture correction.
+- **Local capture workflow — PASS:** a separate standalone container bound five dynamically assigned host ports to `127.0.0.1`; SMTP, SendGrid-shaped email, Twilio-shaped SMS and webhook captures produced the expected two email, one SMS and one webhook records. The container was removed.
+- **Podman 6.0.2 — PASS:** the imported Docker archive had the same configuration digest and ran with the same user, read-only root and no network; readiness and PWA manifest succeeded. The imported image and verified archive were removed, and the machine returned to its previously stopped state. The shared and local capture workflows were not run under Podman.
+
+The Docker image remains available locally for review. Its Dockerfile uses mutable base-image tags, package upgrades and `npm install`; reproducibility and dependency disposition remain open. Real mobile push delivery, an external GitLab pipeline and application deployment were not exercised by these smokes.

@@ -1,0 +1,11 @@
+# Local Docker and Podman smoke for capture read errors
+
+Snapshot: 12 November 2026. These checks cover an isolated image, not complete deployment, CI, security or provider compatibility acceptance. [Previous image evidence](container-smoke-04930b8.md) is retained separately.
+
+- **Source:** clean `git archive` of `8ea638f7da4a87a021c3a3a7dd4da4464f7e5a4f`, 462 tracked files, archive file-manifest SHA-256 `7efcb9465cb5f57bb3e16929379db343a493b4658a1ea9bc121d076d591d6de5`. The Docker client filtered the archive through `.dockerignore`.
+- **Docker build — PASS:** tag `mim-devlab-local:codex-20261112-8ea638f`, manifest-list digest `sha256:f0f0de1218c4b40e41c9b418d0bc5a230f0d1a7aa86ca0c4eee8e4db95075118`, image configuration digest `sha256:3574d19b53fb3e5fe1519086f99b6f97454f0661402f7fd89b58a00d5b555a25`.
+- **Docker runtime — PASS:** user `65532:65532`, read-only root filesystem, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Shared capture-read workflow — PASS:** synthetic email, SMS and webhook captures in two environments were tested with scoped service credentials. Injected malformed rows produced errors without disclosing the synthetic value; the other environment remained readable, cross-environment access was denied and repair restored successful requests. The previous image returned incomplete successes and logged the value. [Read-integrity evidence](scoped-read-integrity-verification.md) records the exact cases and fixture correction.
+- **Podman 6.0.2 — PASS:** the imported Docker archive had the same configuration digest and ran with the same user, read-only root and no network; readiness and PWA manifest succeeded. The imported image and verified archive were removed, and the machine returned to its previously stopped state. The shared capture-read workflow was not run under Podman.
+
+The Docker image remains available locally for review. Its Dockerfile uses mutable base-image tags, package upgrades and `npm install`; reproducibility and dependency disposition remain open. Real mobile push delivery, an external GitLab pipeline and application deployment were not exercised by these smokes.

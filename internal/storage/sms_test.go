@@ -241,7 +241,12 @@ func TestSearchSMSEmptyQuery(t *testing.T) {
 	setup("")
 	defer Close()
 
-	_, _ = StoreSMS("+1555", "+1666", "body", "")
+	if err := DeleteAllSMS(); err != nil {
+		t.Fatalf("clear synthetic SMS fixtures: %v", err)
+	}
+	if _, err := StoreSMS("+1555", "+1666", "body", ""); err != nil {
+		t.Fatalf("store synthetic SMS: %v", err)
+	}
 
 	// empty LIKE matches everything — confirm it returns the stored message
 	results, total, err := SearchSMS("", 0, 10)

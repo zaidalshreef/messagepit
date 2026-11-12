@@ -43,7 +43,7 @@ func literalSearchPattern(query string) string {
 	return "%" + escaped + "%"
 }
 
-// scopedSearchReader keeps a scoped SQLite search page and its count in one read transaction.
+// scopedSearchReader keeps scoped SQLite searches in a read transaction.
 func scopedSearchReader(ctx context.Context, environmentID string) (sqlf.Executor, *sql.Tx, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
@@ -60,20 +60,48 @@ func scopedSearchReader(ctx context.Context, environmentID string) (sqlf.Executo
 	return tx, tx, nil
 }
 
+func withSearchReader(ctx context.Context, environmentID string, search func(sqlf.Executor) error) error {
+	reader, tx, err := scopedSearchReader(ctx, environmentID)
+	if err != nil {
+		return err
+	}
+	if tx != nil {
+		defer tx.Rollback()
+	}
+	if err := search(reader); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if tx != nil {
+		return searchContextError(ctx, tx.Commit())
+	}
+	return nil
+}
+
 func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
+	var results []MessageSummary
+	var total int
+	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
+		var err error
+		results, total, err = searchMessagesWithReader(ctx, reader, environmentID, search, timezone, start, beforeTS, limit)
+		return err
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	markDatabaseAction()
+	return results, total, nil
+}
+
+func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
 	results := []MessageSummary{}
 	allResults := []MessageSummary{}
 	tsStart := time.Now()
 	nrResults := 0
 	if limit < 0 {
 		limit = 50
-	}
-	reader, tx, err := scopedSearchReader(ctx, environmentID)
-	if err != nil {
-		return nil, 0, err
-	}
-	if tx != nil {
-		defer tx.Rollback()
 	}
 
 	q := searchQueryBuilderForScope(search, timezone, environmentID != "")
@@ -153,13 +181,6 @@ func searchMessages(ctx context.Context, environmentID, search, timezone string,
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
-	if tx != nil {
-		if err := tx.Commit(); err != nil {
-			return nil, 0, searchContextError(ctx, err)
-		}
-	}
-	markDatabaseAction()
-
 	elapsed := time.Since(tsStart)
 
 	if environmentID != "" {

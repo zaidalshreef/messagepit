@@ -422,7 +422,9 @@ If the application uses Laravel's configuration cache, rebuild it after changing
 
 `GET /api/v1/environments/{env}/search?query=...` searches all three channels at once and returns counts plus the first 20 matches per channel. The project workspace offers the same cross-channel search under **All**, with buttons to load further matches from each channel.
 
-For each channel, a scoped SQLite search reads the page and its total from the same database snapshot. Combined search reads the channels separately, and results can change between page requests as captures are added or deleted.
+Scoped SQLite searches read each page and its total from one database snapshot. A combined-search response uses the same snapshot for all three channels. Later page requests use new snapshots, so results can change as captures are added or deleted.
+
+In local-account mode, the server rechecks the session and project access or the environment service token before returning a combined-search response. Access changes after the final check can still race with a response already being sent.
 
 Developers and project administrators can delete an individual record with `DELETE /api/v1/environments/{env}/{messages|sms|webhooks}/{id}`. Administrators can set `PUT /api/v1/environments/{env}/retention` with `{"max_age_seconds":3600}` or set it to zero to disable automatic cleanup.
 

@@ -126,19 +126,17 @@ func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	const limit = 20
-	email, emailTotal, err := storage.SearchEnvironmentMessagesContext(r.Context(), environment.ID, query, r.URL.Query().Get("timezone"), 0, 0, limit)
+	results, err := storage.SearchEnvironmentCapturesContext(r.Context(), environment.ID, query, r.URL.Query().Get("timezone"), limit)
 	if err != nil {
 		groupError(w, err)
 		return
 	}
-	sms, smsTotal, err := storage.SearchEnvironmentSMSContext(r.Context(), environment.ID, query, 0, limit)
-	if err != nil {
-		groupError(w, err)
+	// The search may outlive the session, token or project grant used to start it.
+	if !currentEnvironmentIdentity(r.Context(), environment.ID, access.ReadMessages) {
+		http.NotFound(w, r)
 		return
 	}
-	webhooks, webhookTotal, err := storage.SearchEnvironmentWebhooksContext(r.Context(), environment.ID, query, 0, limit)
-	if err != nil {
-		groupError(w, err)
+	if _, ok := environmentForRequest(w, r, access.ReadMessages); !ok {
 		return
 	}
 	type matches struct {
@@ -149,7 +147,7 @@ func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
 		Email    matches `json:"email"`
 		SMS      matches `json:"sms"`
 		Webhooks matches `json:"webhooks"`
-	}{matches{email, emailTotal}, matches{sms, smsTotal}, matches{webhooks, webhookTotal}})
+	}{matches{results.Email, results.EmailTotal}, matches{results.SMS, results.SMSTotal}, matches{results.Webhooks, results.WebhookTotal}})
 }
 
 // EnvironmentCorrelation finds related records without crossing environment boundaries.

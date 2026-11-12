@@ -230,13 +230,20 @@ func SearchEnvironmentWebhooksContext(ctx context.Context, environmentID, query 
 }
 
 func searchWebhooks(ctx context.Context, environmentID, query string, start, limit int) ([]WebhookRequestSummary, int, error) {
-	reader, tx, err := scopedSearchReader(ctx, environmentID)
+	var results []WebhookRequestSummary
+	var total int
+	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
+		var err error
+		results, total, err = searchWebhooksWithReader(ctx, reader, environmentID, query, start, limit)
+		return err
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	if tx != nil {
-		defer tx.Rollback()
-	}
+	return results, total, nil
+}
+
+func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query string, start, limit int) ([]WebhookRequestSummary, int, error) {
 	like := "%" + query + "%"
 	results := []WebhookRequestSummary{}
 
@@ -287,11 +294,6 @@ func searchWebhooks(ctx context.Context, environmentID, query string, start, lim
 	}
 	if err := reader.QueryRowContext(ctx, countQuery, args...).Scan(&count); err != nil { // #nosec
 		return nil, 0, searchContextError(ctx, err)
-	}
-	if tx != nil {
-		if err := tx.Commit(); err != nil {
-			return nil, 0, searchContextError(ctx, err)
-		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err

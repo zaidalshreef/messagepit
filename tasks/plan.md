@@ -23,6 +23,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- [Combined-search checks](../docs/sprints/scoped-search-snapshot-verification.md#combined-search-snapshot-and-access-follow-up) cover one cross-channel SQLite snapshot, cancellation, selected in-flight access changes and an isolated four-transport local smoke. Later pages and other endpoints have separate limits.
 - The [email tag read follow-up](../docs/sprints/scoped-read-integrity-verification.md#email-tag-read-and-search-snapshot-follow-up) records initially successful incomplete reads, scoped and standalone reruns, and a controlled concurrent SQLite snapshot check. Tag updates and other read snapshots remain open.
 - [Arabic workspace checks](../docs/sprints/arabic-workspace-verification.md) cover the language switch, selected project and webhook, RTL layout and appearance in local Chromium. English-only panels, native-language review, broader accessibility and physical-device testing remain open.
 - [Capture assertion streaming evidence](../docs/sprints/capture-assertion-streaming-verification.md) records the prior 1,000-ID failure and larger local scans, legacy/cursor handling and observation checks. Time, memory and actual GitLab limits remain explicit.

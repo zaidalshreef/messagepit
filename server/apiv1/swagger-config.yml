@@ -422,8 +422,9 @@ paths:
       - Scoped workspace
       summary: Search all scoped capture channels
       operationId: DevLabSearchCaptures
-      description: Requires read access to the selected environment. Searches email, SMS and webhooks and returns up to 20
-        matches per channel with separate totals.
+      description: Requires read access to the selected environment. Searches email, SMS and webhooks in one SQLite snapshot
+        and returns up to 20 matches per channel with separate totals. Access is rechecked before results are returned. Later
+        requests may see different data.
       produces:
       - application/json
       - text/plain

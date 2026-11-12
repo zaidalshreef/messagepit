@@ -33,13 +33,20 @@ func SearchEnvironmentSMSContext(ctx context.Context, environmentID, query strin
 }
 
 func searchSMS(ctx context.Context, environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
-	reader, tx, err := scopedSearchReader(ctx, environmentID)
+	var results []SMSMessageSummary
+	var total int
+	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
+		var err error
+		results, total, err = searchSMSWithReader(ctx, reader, environmentID, query, start, limit)
+		return err
+	})
 	if err != nil {
 		return nil, 0, err
 	}
-	if tx != nil {
-		defer tx.Rollback()
-	}
+	return results, total, nil
+}
+
+func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
 	like := "%" + query + "%"
 	condition := `(FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`
 	if environmentID != "" {
@@ -89,11 +96,6 @@ func searchSMS(ctx context.Context, environmentID, query string, start, limit in
 	}
 	if err := reader.QueryRowContext(ctx, countQuery, args...).Scan(&count); err != nil { // #nosec
 		return nil, 0, searchContextError(ctx, err)
-	}
-	if tx != nil {
-		if err := tx.Commit(); err != nil {
-			return nil, 0, searchContextError(ctx, err)
-		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err

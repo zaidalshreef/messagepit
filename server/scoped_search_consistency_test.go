@@ -8,12 +8,27 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func TestCombinedSearchCountsMatchReturnedCapturesDuringWrites(t *testing.T) {
+	for _, mode := range []struct {
+		name       string
+		disableWAL bool
+	}{{"wal", false}, {"rollback_journal", true}} {
+		t.Run(mode.name, func(t *testing.T) {
+			previous := config.DisableWAL
+			config.DisableWAL = mode.disableWAL
+			defer func() { config.DisableWAL = previous }()
+			testCombinedSearchCountsMatchReturnedCapturesDuringWrites(t)
+		})
+	}
+}
+
+func testCombinedSearchCountsMatchReturnedCapturesDuringWrites(t *testing.T) {
 	setup()
 	defer storage.Close()
 	ctx := context.Background()

@@ -10,3 +10,5 @@ Snapshot: 12 November 2026. These checks use synthetic data and local SQLite on 
 - **Regression checks — PASS:** the full Go suite, `go vet`, focused race tests, the OpenAPI source/published-document consistency test and JSON formatting checks passed. Temporary synthetic containers and credentials were removed; existing previews were preserved.
 
 Each pass pages through the matching IDs and compares ordered SHA-256 digests before responding. The scan is not a database-wide snapshot: transient changes between pages or after the final check may affect the result. Cancellation cannot interrupt parsing already in progress for an individual message, and large or busy runs may hit the deadline. The process-wide four-scan limit has no cross-process coordination or fairness guarantee. The assertion helper retains its separate 1,000-ID scan bound. Actual GitLab execution, broader backend and capacity testing, and physical-device notification delivery remain open.
+
+The helper's 1,000-ID bound described above was subsequently replaced; see [capture assertion streaming](capture-assertion-streaming-verification.md).

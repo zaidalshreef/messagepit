@@ -79,7 +79,7 @@ time.sleep(0.02)
 basic = base64.b64encode(("ACtest:" + tokens[0]["secret"]).encode()).decode()
 sms = urllib.parse.urlencode({"From": "+15550000001", "To": "+15550000002", "Body": "Synthetic SMS"}).encode()
 headers = {"Authorization": "Basic " + basic, "Content-Type": "application/x-www-form-urlencoded", "X-MessagePit-Correlation-ID": "paged-run"}
-for _ in range(110):
+for _ in range(1105):
     request(direct, "POST", "http://127.0.0.1:8200/2010-04-01/Accounts/ACtest/Messages.json", sms, headers, 201)
 
 
@@ -88,14 +88,14 @@ def assertion(extra, succeeds):
            "MESSAGEPIT_CORRELATION_ID": "paged-run", "MESSAGEPIT_TOKEN": tokens[0]["secret"], "MESSAGEPIT_WAIT_SECONDS": "0"}
     env.update(extra)
     result = subprocess.run(["bash", "/assert.sh"], env=env, capture_output=True, text=True, timeout=45)
-    if tokens[0]["secret"] in result.stdout + result.stderr:
-        raise RuntimeError("synthetic assertion exposed a credential")
+    if any(value in result.stdout + result.stderr for value in (tokens[0]["secret"], "Synthetic SMS", "Older expected message")):
+        raise RuntimeError("synthetic assertion exposed a credential or captured content")
     if (result.returncode == 0) != succeeds:
         raise RuntimeError("synthetic assertion returned an unexpected result: " + result.stderr[-400:])
 
 
 assertion({"MESSAGEPIT_EXPECT_EMAIL_SUBJECT": "Older expected message"}, True)
-assertion({"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_SMS": "110"}, True)
+assertion({"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_SMS": "1105"}, True)
 assertion({"MESSAGEPIT_EXPECT_EMAIL_SUBJECT": "Other project only"}, False)
 assertion({"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_NO_EMAILS": "1"}, False)
 assertion({"MESSAGEPIT_EXPECT_NO_WEBHOOKS": "1"}, True)

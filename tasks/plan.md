@@ -23,6 +23,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- [Capture assertion streaming evidence](../docs/sprints/capture-assertion-streaming-verification.md) records the prior 1,000-ID failure and larger local scans, legacy/cursor handling and observation checks. Time, memory and actual GitLab limits remain explicit.
 - [Correlated OTP pagination evidence](../docs/sprints/correlated-otp-pagination-verification.md) records the previous 100-record failure, larger scoped scans and local CI-style rerun. Deadline, concurrent-change and real GitLab limits remain explicit.
 - [Scoped API documentation evidence](../docs/sprints/scoped-api-documentation-verification.md) records member access, selected OpenAPI contracts, HTTP/HTTPS and subpath checks. Administrative and advanced scoped routes still need documentation and contract verification.
 - [Verification-code authorization evidence](../docs/sprints/verification-code-authorization-verification.md) records initial failures and focused reruns for access changes, sign-out and concurrent correlated captures. It does not establish equivalent rechecks for every API or remove the correlated-code limit.
@@ -114,7 +115,7 @@ Treat incoming messages, HTML, MIME, attachments, webhook content, model output,
 ### Search, inspection and automation
 
 - Provide environment-scoped search, filters and stable pagination for each capture type, including Arabic/Unicode, dates, recipients, status, tags and correlation IDs where meaningful. Safely show email raw/HTML/text, MIME, attachments and webhook bodies.
-- Support one correlation ID across channels, reliable counts, positive and negative assertions, OTP retrieval and reproducible scenario failures. ID-only cursor pages and bounded positive assertions cover more than 100 captures; correlated OTP checks scan relevant-channel pages within a deadline. Absence checks use short-lived scoped observations that retain channel flags across deletion, with the window, process-restart behavior and limits documented in the README.
+- Support one correlation ID across channels, reliable counts, positive and negative assertions, OTP retrieval and reproducible scenario failures. ID-only cursor pages and time- and memory-bounded positive assertions cover more than 1,000 captures; correlated OTP checks scan relevant-channel pages within a deadline. Absence checks use short-lived scoped observations that retain channel flags across deletion, with the window, process-restart behavior and limits documented in the README.
 - Offer clear API and CLI examples in curl, Go, JavaScript and Python. Include appropriate client SDK integration tests, cleanup and machine-readable assertion results. JUnit output must omit secrets and captured content by default.
 - A representative CI workflow must use an isolated environment and scoped, short-lived credentials; capture and assert email, SMS and webhooks; report useful failures; and clean up on success, failure and cancellation. Workload identity exchange is a separately tested enhancement, not a prerequisite to local accounts.
 

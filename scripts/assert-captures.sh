@@ -2,6 +2,8 @@
 # Assert that a correlated workflow produced the requested captured messages.
 set -euo pipefail
 set +x
+# Do not export internal tracking variables if the caller enabled allexport.
+set +a
 
 # The optional report contains only static outcome text and a caller-supplied,
 # restricted test name. Write an error first so an interrupted run cannot leave
@@ -104,6 +106,8 @@ for required in MESSAGEPIT_URL MESSAGEPIT_ENVIRONMENT_ID MESSAGEPIT_CORRELATION_
 	fi
 done
 token=${MESSAGEPIT_TOKEN:-}
+unset MESSAGEPIT_TOKEN
+export -n token
 allow_insecure_http=${MESSAGEPIT_ALLOW_INSECURE_HTTP:-0}
 if [[ $allow_insecure_http != 0 && $allow_insecure_http != 1 ]]; then
 	echo "MESSAGEPIT_ALLOW_INSECURE_HTTP must be 0 or 1." >&2
@@ -128,12 +132,16 @@ export MESSAGEPIT_EXPECT_WEBHOOK_METHOD=${MESSAGEPIT_EXPECT_WEBHOOK_METHOD:-}
 export MESSAGEPIT_EXPECT_WEBHOOK_PATH=${MESSAGEPIT_EXPECT_WEBHOOK_PATH:-}
 export MESSAGEPIT_EXPECT_WEBHOOK_BODY=${MESSAGEPIT_EXPECT_WEBHOOK_BODY:-}
 
-for value in "$expected_email" "$expected_sms" "$expected_webhooks" "$max_wait"; do
-	if ! [[ $value =~ ^(0|[1-9][0-9]{0,2}|1000)$ ]]; then
-		echo "Expected counts and wait time must be whole numbers." >&2
+for value in "$expected_email" "$expected_sms" "$expected_webhooks"; do
+	if ! [[ $value =~ ^(0|[1-9][0-9]{0,5}|1000000)$ ]]; then
+		echo "Expected counts must be whole numbers from 0 to 1000000." >&2
 		exit 2
 	fi
 done
+if ! [[ $max_wait =~ ^(0|[1-9][0-9]{0,2})$ ]] || (( max_wait > 300 )); then
+	echo "Wait time must be a whole number from 0 to 300 seconds." >&2
+	exit 2
+fi
 for value in "$no_emails" "$no_sms" "$no_webhooks"; do
 	if [[ $value != 0 && $value != 1 ]]; then
 		echo "Absence expectations must be 0 or 1." >&2
@@ -171,10 +179,6 @@ if (( (no_emails == 1 && expected_email > 0) || (no_sms == 1 && expected_sms > 0
 	exit 2
 fi
 forbidden_total=$((no_emails + no_sms + no_webhooks))
-if (( expected_email + expected_sms + expected_webhooks > 1000 || max_wait > 300 )); then
-	echo "Expected counts must total at most 1000 and wait time must be at most 300 seconds." >&2
-	exit 2
-fi
 if ! [[ $MESSAGEPIT_ENVIRONMENT_ID =~ ^[A-Za-z0-9_-]{1,128}$ ]] ||
 	! [[ $MESSAGEPIT_CORRELATION_ID =~ ^[A-Za-z0-9._:-]{1,128}$ ]] ||
 	[[ $MESSAGEPIT_CORRELATION_ID == "." || $MESSAGEPIT_CORRELATION_ID == ".." ]] ||
@@ -285,68 +289,118 @@ if (( forbidden_total > 0 )); then
 	request_deadline=$((max_wait + 10))
 fi
 
-# Read bounded ID-only pages. Old servers omit next_cursor; a full legacy
-# response is incomplete because there may be records beyond its limit.
+# Read ID-only pages within the request deadline and a bounded duplicate set.
+# Old servers omit next_cursor; a full legacy response may be incomplete.
+readonly scan_tracking_budget=8388608
 load_index() {
-	local cursor='' next='' page_url page_body page_count page_number=0 has_cursor
-	index_body='{"records":[]}'
+	local cursor='' next='' page_url page_data page_count page_number=0 has_cursor records
+	local seen_cursors='|' seen_bytes=0 encoded_id seen_var kind id minimum matched filtered filter jq_status label
+	found_email=0
+	found_sms=0
+	found_webhooks=0
 	index_incomplete=false
 	while true; do
 		((page_number += 1))
 		page_url="${url}?limit=100"
 		if [[ -n $cursor ]]; then page_url+="&cursor=$cursor"; fi
-		if ! fetch "$page_url" || [[ $fetch_status != 200 ]]; then return 1; fi
-		page_body=$fetch_body
-		if ! jq -e '
-			type == "object" and
-			(.records | type == "array" and length <= 100 and
-				all(.[]; type == "object" and
-					(.kind == "messages" or .kind == "sms" or .kind == "webhooks") and
-					(.id | type == "string" and test("^[A-Za-z0-9_-]{1,128}$")))) and
-			(if has("next_cursor") then
-				(.next_cursor | if type == "string" then test("^[A-Za-z0-9_-]{0,256}$") else false end)
-			else true end)
-		' <<<"$page_body" >/dev/null 2>&1; then return 1; fi
-		page_count=$(jq -r '.records | length' <<<"$page_body")
-		has_cursor=$(jq -r 'has("next_cursor")' <<<"$page_body")
-		next=$(jq -r '.next_cursor // ""' <<<"$page_body")
+		if ! fetch "$page_url"; then
+			if (( SECONDS >= request_deadline )); then index_incomplete=true; return 0; fi
+			return 1
+		fi
+		if [[ $fetch_status != 200 ]]; then return 1; fi
+		if ! page_data=$(jq -ers '
+			if length == 1 then .[0] else error("invalid response") end |
+			if (type == "object" and
+				(.records | type == "array" and length <= 100 and
+					all(.[]; type == "object" and
+						(.kind == "messages" or .kind == "sms" or .kind == "webhooks") and
+						(.id | type == "string" and test("^[A-Za-z0-9_-]{1,128}$")))) and
+				(if has("next_cursor") then
+					(.next_cursor | if type == "string" then test("^[A-Za-z0-9_-]{0,256}$") else false end)
+				else true end)) then
+				(if has("next_cursor") then "true" else "false" end),
+				(.records | length | tostring),
+				("cursor:" + (.next_cursor // "")),
+				(.records[] | "\(.kind):\(.id)")
+			else error("invalid response") end
+		' <<<"$fetch_body" 2>/dev/null); then return 1; fi
+		has_cursor=${page_data%%$'\n'*}
+		page_data=${page_data#*$'\n'}
+		page_count=${page_data%%$'\n'*}
+		page_data=${page_data#*$'\n'}
+		if [[ $page_data == *$'\n'* ]]; then
+			next=${page_data%%$'\n'*}
+			records=${page_data#*$'\n'}
+		else
+			next=$page_data
+			records=''
+		fi
+		next=${next#cursor:}
 		if [[ $has_cursor == false && $page_number -gt 1 ]] ||
 			[[ -n $next && ( $page_count -ne 100 || $next == "$cursor" ) ]]; then return 1; fi
-		if ! index_body=$(jq -sc '{records: [.[].records[]]}' <<<"$index_body"$'\n'"$page_body"); then return 1; fi
-		if ! jq -e '[.records[] | [.kind, .id]] | length == (unique | length)' <<<"$index_body" >/dev/null; then return 1; fi
+		if [[ -n $next ]]; then
+			case $seen_cursors in *"|$next|"*) return 1 ;; esac
+			if (( seen_bytes + ${#seen_cursors} + ${#next} + 1 > scan_tracking_budget )); then index_incomplete=true; return 0; fi
+			seen_cursors+="${next}|"
+		fi
+		if [[ -n $records ]]; then
+			while IFS=: read -r kind id; do
+				if (( SECONDS >= request_deadline )); then index_incomplete=true; return 0; fi
+				# Bash 3 has no associative arrays. These local variable names encode
+				# validated IDs without collisions and disappear when the scan ends.
+				encoded_id=${id//_/_u}
+				encoded_id=${encoded_id//-/_d}
+				seen_var="mim_assert_seen_$$_${kind}_${encoded_id}"
+				if [[ ${!seen_var-} == 1 ]]; then return 1; fi
+				if (( seen_bytes + ${#seen_cursors} + ${#seen_var} + 1 > scan_tracking_budget )); then index_incomplete=true; return 0; fi
+				((seen_bytes += ${#seen_var} + 1))
+				local "$seen_var=1"
+				case $kind in
+					messages) label=email; minimum=$expected_email; matched=$found_email; filtered=$email_filtered; filter=$email_filter ;;
+					sms) label=sms; minimum=$expected_sms; matched=$found_sms; filtered=$sms_filtered; filter=$sms_filter ;;
+					webhooks) label=webhooks; minimum=$expected_webhooks; matched=$found_webhooks; filtered=$webhook_filtered; filter=$webhook_filter ;;
+				esac
+				if [[ ( $kind == messages && $no_emails == 1 ) || ( $kind == sms && $no_sms == 1 ) || ( $kind == webhooks && $no_webhooks == 1 ) ]]; then
+					echo "Unexpected captures in forbidden channels: $label" >&2
+					report_kind=unexpected
+					exit 1
+				fi
+				if (( matched >= minimum )); then continue; fi
+				if [[ $filtered == true ]]; then
+					if ! fetch "$base/$kind/$id"; then
+						if (( SECONDS >= request_deadline )); then index_incomplete=true; return 0; fi
+						return 2
+					fi
+					case $fetch_status in
+						200)
+							if jq -e "$filter" <<<"$fetch_body" >/dev/null 2>&1; then
+								:
+							else
+								jq_status=$?
+								if (( jq_status != 1 )); then return 2; fi
+								continue
+							fi ;;
+						404) continue ;; # Retention or deletion can remove a capture.
+						*) return 2 ;;
+					esac
+				fi
+				case $kind in
+					messages) ((found_email += 1)) ;;
+					sms) ((found_sms += 1)) ;;
+					webhooks) ((found_webhooks += 1)) ;;
+				esac
+			done <<<"$records"
+		fi
+		if (( forbidden_total == 0 && found_email >= expected_email && found_sms >= expected_sms && found_webhooks >= expected_webhooks )); then
+			return 0
+		fi
 		if [[ $has_cursor == false ]]; then
 			if (( page_count >= 100 )); then index_incomplete=true; fi
 			return 0
 		fi
 		if [[ -z $next ]]; then return 0; fi
-		if (( page_number >= 10 )); then index_incomplete=true; return 0; fi
 		cursor=$next
 	done
-}
-
-# Return 0 on a match, 1 when more captures are needed, and 2 on a request error.
-match_channel() {
-	local kind=$1 minimum=$2 filtered=$3 filter=$4 id matched=0 raw_count jq_status
-	raw_count=$(jq -r --arg kind "$kind" '[.records[] | select(.kind == $kind)] | length' <<<"$index_body")
-	if (( raw_count < minimum )); then return 1; fi
-	if (( minimum == 0 )) || [[ $filtered == false ]]; then return 0; fi
-	while IFS= read -r id; do
-		if ! fetch "$base/$kind/$id"; then return 2; fi
-		case $fetch_status in
-			200)
-				if jq -e "$filter" <<<"$fetch_body" >/dev/null 2>&1; then
-					((matched += 1))
-					if (( matched >= minimum )); then return 0; fi
-				else
-					jq_status=$?
-					if (( jq_status != 1 )); then return 2; fi
-				fi
-				;;
-			404) continue ;; # A concurrent deletion or retention cleanup can remove a record.
-			*) return 2 ;;
-		esac
-	done < <(jq -r --arg kind "$kind" '.records[] | select(.kind == $kind) | .id' <<<"$index_body")
-	return 1
 }
 
 # jq expands its own variables; Bash must leave them unchanged.
@@ -381,42 +435,23 @@ while true; do
 	window_ended=false
 	if (( SECONDS >= max_wait )); then window_ended=true; fi
 	if (( forbidden_total > 0 )); then check_observation; fi
-	if ! load_index; then
-		echo "Unable to query the MessagePit environment." >&2
+	if load_index; then
+		:
+	else
+		result=$?
+		if (( result == 2 )); then
+			echo "Unable to inspect a MessagePit capture." >&2
+		else
+			echo "Unable to query the MessagePit environment." >&2
+		fi
 		exit 1
 	fi
-	if (( forbidden_total > 0 )); then
-		unexpected=$(jq -r --argjson emails "$no_emails" --argjson sms "$no_sms" --argjson webhooks "$no_webhooks" '
-			[.records[] | select((.kind == "messages" and $emails == 1) or
-				(.kind == "sms" and $sms == 1) or (.kind == "webhooks" and $webhooks == 1)) |
-				if .kind == "messages" then "email" else .kind end] | unique | join(" ")
-		' <<<"$index_body")
-		if [[ -n $unexpected ]]; then
-			echo "Unexpected captures in forbidden channels: $unexpected" >&2
-			report_kind=unexpected
-			exit 1
-		fi
-	fi
+	if (( SECONDS >= max_wait )); then window_ended=true; fi
 	all_matched=true
 	unmatched_channels=()
-	for kind in messages sms webhooks; do
-		case $kind in
-			messages) label=email; minimum=$expected_email; filtered=$email_filtered; filter=$email_filter ;;
-			sms) label=sms; minimum=$expected_sms; filtered=$sms_filtered; filter=$sms_filter ;;
-			webhooks) label=webhooks; minimum=$expected_webhooks; filtered=$webhook_filtered; filter=$webhook_filter ;;
-		esac
-		if match_channel "$kind" "$minimum" "$filtered" "$filter"; then
-			:
-		else
-			result=$?
-			if (( result != 1 )); then
-				echo "Unable to inspect a MessagePit capture." >&2
-				exit 1
-			fi
-			all_matched=false
-			unmatched_channels+=("$label")
-		fi
-	done
+	if (( found_email < expected_email )); then all_matched=false; unmatched_channels+=(email); fi
+	if (( found_sms < expected_sms )); then all_matched=false; unmatched_channels+=(sms); fi
+	if (( found_webhooks < expected_webhooks )); then all_matched=false; unmatched_channels+=(webhooks); fi
 	if [[ $all_matched == true ]] && { (( forbidden_total == 0 )) || [[ $window_ended == true ]]; }; then
 		if (( forbidden_total > 0 )); then
 			check_observation
@@ -426,7 +461,7 @@ while true; do
 	fi
 	if [[ $window_ended == true ]]; then
 		if [[ $index_incomplete == true ]]; then
-			echo "Cannot complete the MessagePit correlation scan within its safety limit." >&2
+			echo "Cannot complete the MessagePit correlation scan within its budget or with this server." >&2
 			exit 1
 		fi
 		echo "Timed out waiting for the expected MessagePit captures." >&2

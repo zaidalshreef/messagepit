@@ -18,6 +18,8 @@ The earlier absence-check gap was addressed separately in `812d5cb`: [observatio
 
 The 100-record OTP bound described in this historical snapshot was subsequently removed; see [OTP pagination verification](correlated-otp-pagination-verification.md) for the new deadline and remaining limits.
 
+The later [capture assertion streaming checks](capture-assertion-streaming-verification.md) replace the helper's 1,000-ID scan bound with time and memory budgets.
+
 To repeat the isolated packaged workflow, provide a locally available application image and build the test-only tools image containing Python 3, Bash, curl and `jq`:
 
 ```sh

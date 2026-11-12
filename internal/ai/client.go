@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,18 +25,19 @@ type chatMessage struct {
 
 // Config identifies an explicitly configured inference server and model.
 type Config struct {
-	BaseURL         string
-	Model           string
-	APIKey          string
-	DisableThinking bool
+	BaseURL           string
+	Model             string
+	APIKey            string
+	DisableThinking   bool
+	AllowInsecureHTTP bool
 }
 
 // Enabled reports whether any AI configuration was provided.
 func (c Config) Enabled() bool {
-	return c.BaseURL != "" || c.Model != "" || c.APIKey != "" || c.DisableThinking
+	return c.BaseURL != "" || c.Model != "" || c.APIKey != "" || c.DisableThinking || c.AllowInsecureHTTP
 }
 
-// Validate rejects partial configuration and insecure remote endpoints.
+// Validate rejects partial configuration and remote HTTP unless explicitly enabled.
 func (c Config) Validate() error {
 	if !c.Enabled() {
 		return nil
@@ -52,9 +52,7 @@ func (c Config) Validate() error {
 	if err != nil || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("AI base URL must be an absolute URL without credentials, query, or fragment")
 	}
-	ip := net.ParseIP(u.Hostname())
-	loopback := strings.EqualFold(u.Hostname(), "localhost") || (ip != nil && ip.IsLoopback())
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback) {
+	if u.Scheme != "https" && !(u.Scheme == "http" && (loopbackHost(u.Hostname()) || c.AllowInsecureHTTP)) {
 		return errors.New("AI base URL requires HTTPS except on localhost")
 	}
 	return nil

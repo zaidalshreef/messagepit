@@ -50,12 +50,13 @@ type Catalog struct {
 
 type catalogDocument struct {
 	Providers []struct {
-		ID        string `json:"id"`
-		Name      string `json:"name"`
-		Type      string `json:"type"`
-		BaseURL   string `json:"base_url"`
-		APIKeyEnv string `json:"api_key_env"`
-		Models    []struct {
+		ID                string `json:"id"`
+		Name              string `json:"name"`
+		Type              string `json:"type"`
+		BaseURL           string `json:"base_url"`
+		APIKeyEnv         string `json:"api_key_env"`
+		AllowInsecureHTTP bool   `json:"allow_insecure_http"`
+		Models            []struct {
 			ID              string `json:"id"`
 			Name            string `json:"name"`
 			DisableThinking bool   `json:"disable_thinking"`
@@ -130,12 +131,9 @@ func LoadCatalog(path string, legacy Config, lookup func(string) (string, bool))
 				return Catalog{}, errors.New("AI provider credential is missing")
 			}
 		}
-		base := Config{BaseURL: provider.BaseURL, APIKey: key}
+		base := Config{BaseURL: provider.BaseURL, APIKey: key, AllowInsecureHTTP: provider.AllowInsecureHTTP}
 		parsed, err := url.Parse(provider.BaseURL)
 		if err != nil || parsed.Host == "" || (provider.Type != "api" && provider.Type != "local") {
-			return Catalog{}, errors.New("invalid AI provider destination")
-		}
-		if provider.Type == "api" && parsed.Scheme != "https" || provider.Type == "local" && !loopbackHost(parsed.Hostname()) {
 			return Catalog{}, errors.New("invalid AI provider destination")
 		}
 		entry := catalogProvider{info: ProviderInfo{ID: provider.ID, Name: provider.Name, Type: provider.Type,

@@ -26,3 +26,11 @@ python3 scripts/verify-rqlite-storage.py \
 ```
 
 The runner uses the pinned image, an isolated network namespace and temporary database storage. It mounts the source and module cache read-only, uses `GOPROXY=off`, and refuses to report success if tests are skipped or cleanup cannot be verified.
+
+## Webhook body follow-up
+
+On the `099d443` baseline, `TestWebhookGet` against a fresh isolated rqlite 10.6.4 node failed: the captured JSON body was returned as base64 text. The same failure was independently reproduced from a clean archive of that commit. The rqlite driver stored application byte parameters as base64 text and returned native BLOBs as base64; SQLite returned the original bytes.
+
+The focused rerun passed for JSON, base64-looking text, Unicode, binary, empty and nil bodies, plus manually inserted plain-text and native-BLOB rows. An invalid encoded row returned a redacted error. The original rqlite `TestWebhookGet` and the original MIME-email and SMS checks passed on fresh isolated nodes. A source-mounted standalone application also captured, listed, inspected and searched synthetic webhooks over HTTP with the pinned rqlite image. All fixture containers were removed.
+
+For legacy text rows, the reader uses the stored body byte count to distinguish application-encoded data from unencoded text. A manually altered or externally inserted row with an incorrect byte count can be ambiguous or rejected; these tests do not establish recovery for arbitrary corrupt data. This is standalone single-node evidence, not shared-mode support or a multi-node failover test.

@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -152,13 +153,23 @@ func GetWebhook(id string) (WebhookRequest, error) {
 	var read int
 	var headersJSON string
 	var body []byte
+	var bodyType string
 
 	err := db.QueryRow(
-		fmt.Sprintf(`SELECT ID, Method, Path, Query, Headers, Body, BodySize, ContentType, SourceIP, Read, Created FROM %s WHERE ID = ?`, tenant("webhook_requests")), // #nosec
+		fmt.Sprintf(`SELECT ID, Method, Path, Query, Headers, Body, typeof(Body), BodySize, ContentType, SourceIP, Read, Created FROM %s WHERE ID = ?`, tenant("webhook_requests")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.Method, &msg.Path, &msg.Query, &headersJSON, &body, &msg.BodySize, &msg.ContentType, &msg.SourceIP, &read, &created)
+	).Scan(&msg.ID, &msg.Method, &msg.Path, &msg.Query, &headersJSON, &body, &bodyType, &msg.BodySize, &msg.ContentType, &msg.SourceIP, &read, &created)
 	if err != nil {
 		return msg, err
+	}
+	// rqlite returns BLOBs as base64 and stores byte parameters as base64
+	// text. Plain text rows with a matching byte count need no decoding.
+	if sqlDriver == "rqlite" && (bodyType == "blob" || bodyType == "text" && int64(len(body)) != msg.BodySize) {
+		decoded, err := base64.StdEncoding.Strict().DecodeString(string(body))
+		if err != nil || int64(len(decoded)) != msg.BodySize {
+			return WebhookRequest{}, unreadableCapture("webhook")
+		}
+		body = decoded
 	}
 
 	msg.Read = read == 1

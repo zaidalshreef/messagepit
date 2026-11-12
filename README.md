@@ -137,6 +137,8 @@ Requests using `POST`, `GET`, `PUT`, `PATCH`, `DELETE`, `HEAD` and ordinary `OPT
 
 The listener permits cross-origin capture requests from any origin. In local-account mode, the actual request still needs an environment-scoped developer bearer credential; preflights do not carry credentials. Browser clients can send the bearer header with `credentials: "omit"` and an explicitly supplied token. The listener does not support cross-origin cookie credentials. Use an isolated test credential and origin appropriate for the development environment.
 
+In the project inbox, a selected webhook shows its method, path, query string, content type, body size, body and captured header values. The body is presented as text from the JSON API; arbitrary binary data with invalid UTF-8 cannot currently be inspected byte-for-byte or downloaded as raw bytes.
+
 The capture server is enabled by default. Pass `--webhook ""` to disable it. (Setting `MP_WEBHOOK_BIND_ADDR=""` does not disable it — an empty environment variable is ignored and the default is used.)
 
 ### Webhook capture API

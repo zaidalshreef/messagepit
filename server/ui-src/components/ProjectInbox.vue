@@ -5,6 +5,7 @@ import { useCommon } from "../composables/useCommon";
 import OTPNotifications from "./OTPNotifications.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
+import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import { locale, t } from "../stores/locale";
 
 const props = defineProps({
@@ -684,14 +685,7 @@ onBeforeUnmount(() => {
 							<pre class="text-wrap text-break mb-0" dir="auto">{{ detail.Body }}</pre>
 						</template>
 						<template v-else>
-							<h3 class="h6 text-break">
-								<bdi dir="ltr">{{ detail.Method }} {{ detail.Path }}</bdi>
-							</h3>
-							<p class="small text-muted text-break" dir="ltr">{{ detail.Query }}</p>
-							<pre class="text-wrap text-break" dir="ltr">{{
-								JSON.stringify(detail.Headers, null, 2)
-							}}</pre>
-							<pre class="text-wrap text-break mb-0" dir="auto">{{ detail.Body }}</pre>
+							<ScopedWebhookDetail :message="detail" />
 						</template>
 						<div v-if="detailKind !== 'webhooks'" class="mt-3">
 							<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="findCode">

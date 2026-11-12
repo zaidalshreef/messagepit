@@ -651,6 +651,22 @@ body {
 #project-capture-detail { scroll-margin-block-start: 1rem; }
 .devlab-capture-list .list-group-item.active { background: var(--devlab-purple-soft); border-color: var(--devlab-purple); color: var(--devlab-ink); }
 .devlab-record-detail { padding: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.6rem; }
+.devlab-webhook-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.6rem; margin-bottom: 1rem; overflow-wrap: anywhere; }
+.devlab-webhook-heading bdi { min-width: 0; }
+.devlab-webhook-method { padding: 0.2rem 0.4rem; border-radius: 0.3rem; background: var(--devlab-purple-soft); color: var(--devlab-purple); font-family: monospace; font-size: 0.75rem; }
+.devlab-webhook-metadata { display: grid; gap: 0.35rem; margin-bottom: 1.25rem; font-size: 0.82rem; }
+.devlab-webhook-metadata > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.5rem; }
+.devlab-webhook-metadata dt, .devlab-webhook-headers dt { color: var(--devlab-muted); font-weight: 500; }
+.devlab-webhook-metadata dd, .devlab-webhook-headers dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.devlab-webhook-section { margin-top: 1.25rem; }
+.devlab-webhook-section h4 { margin-bottom: 0.6rem; font-size: 0.875rem; font-weight: 600; }
+.devlab-webhook-body { max-height: 22rem; margin: 0; padding: 0.75rem; overflow: auto; border-radius: 0.5rem; background: var(--devlab-canvas); color: var(--devlab-ink); font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.devlab-webhook-headers { margin: 0; font-size: 0.8rem; }
+.devlab-webhook-headers > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px solid var(--devlab-border); }
+.devlab-webhook-headers dt { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+	.devlab-webhook-headers > div { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
+}
 .devlab-email-metadata { display: grid; gap: 0.35rem; margin-bottom: 1rem; font-size: 0.82rem; }
 .devlab-email-metadata > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0.5rem; }
 .devlab-email-metadata dt { color: var(--devlab-muted); font-weight: 500; }

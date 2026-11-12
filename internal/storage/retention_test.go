@@ -136,3 +136,56 @@ func TestLegacyMailboxLimitDoesNotPruneProjectMail(t *testing.T) {
 		t.Fatalf("legacy limit did not apply: %+v %v", legacy, err)
 	}
 }
+
+func TestFailedEnvironmentRetentionDoesNotCountRolledBackEmail(t *testing.T) {
+	setup("retention_metrics_rollback")
+	defer Close()
+	ctx := context.Background()
+	group, err := CreateGroup(ctx, "Retention rollback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := CreateProject(ctx, group.ID, "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs, err := ListProjectEnvironments(ctx, project.ID)
+	if err != nil || len(envs) != 1 {
+		t.Fatalf("environments: %v", err)
+	}
+	env := envs[0].ID
+	if err := SetEnvironmentRetention(ctx, env, 3600); err != nil {
+		t.Fatal(err)
+	}
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+	emailID, err := StoreInEnvironment(ctx, env, &message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StoreSMSInEnvironment(ctx, env, "a", "b", "Synthetic", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	trigger := fmt.Sprintf(`CREATE TRIGGER fail_retention_sms BEFORE DELETE ON %s BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, tenant("sms_mailbox"))
+	if _, err := db.Exec(trigger); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	if err := PruneEnvironmentRecords(ctx, time.Now().Add(2*time.Hour)); err == nil {
+		t.Fatal("retention succeeded despite an injected failure")
+	}
+	if exists, err := RecordInEnvironment(ctx, "email", emailID, env); err != nil || !exists {
+		t.Fatalf("rolled-back email was removed: %v", err)
+	}
+	if got := DeletedCount(); got != before {
+		t.Fatalf("rolled-back deletion was counted: before=%d after=%d", before, got)
+	}
+	if _, err := db.Exec(`DROP TRIGGER fail_retention_sms`); err != nil {
+		t.Fatal(err)
+	}
+	if err := PruneEnvironmentRecords(ctx, time.Now().Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got := DeletedCount(); got != before+1 {
+		t.Fatalf("committed email deletion count: before=%d after=%d", before, got)
+	}
+}

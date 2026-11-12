@@ -86,13 +86,16 @@ func PruneEnvironmentRecords(ctx context.Context, now time.Time) error {
 			_ = tx.Rollback()
 			return err
 		}
-		changed, err := pruneEnvironmentBatch(ctx, tx, p.id, cutoff)
+		changed, emailsDeleted, err := pruneEnvironmentBatch(ctx, tx, p.id, cutoff)
 		if err != nil {
 			_ = tx.Rollback()
 			return err
 		}
 		if err := tx.Commit(); err != nil {
 			return err
+		}
+		if emailsDeleted > 0 {
+			logMessagesDeleted(emailsDeleted)
 		}
 		if changed {
 			scopedevents.Notify(p.id)
@@ -101,8 +104,9 @@ func PruneEnvironmentRecords(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-func pruneEnvironmentBatch(ctx context.Context, tx *sql.Tx, environmentID string, cutoff int64) (bool, error) {
+func pruneEnvironmentBatch(ctx context.Context, tx *sql.Tx, environmentID string, cutoff int64) (bool, int, error) {
 	changed := false
+	emailsDeleted := 0
 	for _, record := range []struct {
 		kind, table string
 		related     []string
@@ -117,16 +121,19 @@ func pruneEnvironmentBatch(ctx context.Context, tx *sql.Tx, environmentID string
 			query := fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, tenant(table), selectIDs)
 			result, err := tx.ExecContext(ctx, query, args...)
 			if err != nil {
-				return false, err
+				return false, 0, err
 			}
 			if table == record.table {
 				count, err := result.RowsAffected()
 				if err != nil {
-					return false, err
+					return false, 0, err
 				}
 				changed = changed || count > 0
+				if record.kind == "email" {
+					emailsDeleted = int(count)
+				}
 			}
 		}
 	}
-	return changed, nil
+	return changed, emailsDeleted, nil
 }

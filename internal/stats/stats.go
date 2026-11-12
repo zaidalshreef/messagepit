@@ -32,6 +32,8 @@ var (
 
 	// sync mutex to prevent race condition with simultaneous requests
 	mu sync.RWMutex
+	// Runtime counters are independent of the potentially slow version lookup.
+	runtimeMu sync.RWMutex
 
 	smtpAccepted     uint64
 	smtpAcceptedSize uint64
@@ -90,12 +92,17 @@ func Load(detectLatestVersion bool) AppInformation {
 	runtime.ReadMemStats(&m)
 
 	info.RuntimeStats.Memory = m.Sys - m.HeapReleased
-	info.RuntimeStats.Uptime = uint64(time.Since(startedAt).Seconds())
-	info.RuntimeStats.MessagesDeleted = storage.StatsDeleted
+	runtimeMu.RLock()
+	start := startedAt
 	info.RuntimeStats.SMTPAccepted = smtpAccepted
 	info.RuntimeStats.SMTPAcceptedSize = smtpAcceptedSize
 	info.RuntimeStats.SMTPRejected = smtpRejected
 	info.RuntimeStats.SMTPIgnored = smtpIgnored
+	runtimeMu.RUnlock()
+	if !start.IsZero() {
+		info.RuntimeStats.Uptime = uint64(time.Since(start).Seconds())
+	}
+	info.RuntimeStats.MessagesDeleted = storage.DeletedCount()
 
 	if config.DisableVersionCheck {
 		info.LatestVersion = "disabled"
@@ -140,27 +147,29 @@ func Load(detectLatestVersion bool) AppInformation {
 
 // Track will start the statistics logging in memory
 func Track() {
+	runtimeMu.Lock()
 	startedAt = time.Now()
+	runtimeMu.Unlock()
 }
 
 // LogSMTPAccepted logs a successful SMTP transaction
 func LogSMTPAccepted(size int) {
-	mu.Lock()
+	runtimeMu.Lock()
 	smtpAccepted = smtpAccepted + 1
 	smtpAcceptedSize = smtpAcceptedSize + tools.SafeUint64(size)
-	mu.Unlock()
+	runtimeMu.Unlock()
 }
 
 // LogSMTPRejected logs a rejected SMTP transaction
 func LogSMTPRejected() {
-	mu.Lock()
+	runtimeMu.Lock()
 	smtpRejected = smtpRejected + 1
-	mu.Unlock()
+	runtimeMu.Unlock()
 }
 
 // LogSMTPIgnored logs an ignored SMTP transaction
 func LogSMTPIgnored() {
-	mu.Lock()
+	runtimeMu.Lock()
 	smtpIgnored = smtpIgnored + 1
-	mu.Unlock()
+	runtimeMu.Unlock()
 }

@@ -4,6 +4,7 @@ package prometheus
 import (
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
@@ -29,6 +30,10 @@ var (
 	uptime           prometheus.Gauge
 	memoryUsage      prometheus.Gauge
 	tagCounters      *prometheus.GaugeVec
+	updateMu         sync.Mutex
+	previousCounters struct {
+		deleted, accepted, rejected, ignored, acceptedSize uint64
+	}
 )
 
 // InitMetrics initializes all Prometheus metrics
@@ -51,7 +56,7 @@ func initMetrics() {
 
 	messagesDeleted = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "messagepit_messages_deleted_total",
-		Help: "Total number of messages deleted",
+		Help: "Total number of email messages deleted",
 	})
 
 	smtpAccepted = prometheus.NewCounter(prometheus.CounterOpts{
@@ -108,16 +113,18 @@ func initMetrics() {
 
 // UpdateMetrics updates all metrics with current values
 func updateMetrics() {
+	updateMu.Lock()
+	defer updateMu.Unlock()
 	info := stats.Load(false)
 
 	totalMessages.Set(float64(info.Messages))
 	unreadMessages.Set(float64(info.Unread))
 	databaseSize.Set(float64(info.DatabaseSize))
-	messagesDeleted.Add(float64(info.RuntimeStats.MessagesDeleted))
-	smtpAccepted.Add(float64(info.RuntimeStats.SMTPAccepted))
-	smtpRejected.Add(float64(info.RuntimeStats.SMTPRejected))
-	smtpIgnored.Add(float64(info.RuntimeStats.SMTPIgnored))
-	smtpAcceptedSize.Add(float64(info.RuntimeStats.SMTPAcceptedSize))
+	addCounterDelta(messagesDeleted, &previousCounters.deleted, info.RuntimeStats.MessagesDeleted)
+	addCounterDelta(smtpAccepted, &previousCounters.accepted, info.RuntimeStats.SMTPAccepted)
+	addCounterDelta(smtpRejected, &previousCounters.rejected, info.RuntimeStats.SMTPRejected)
+	addCounterDelta(smtpIgnored, &previousCounters.ignored, info.RuntimeStats.SMTPIgnored)
+	addCounterDelta(smtpAcceptedSize, &previousCounters.acceptedSize, info.RuntimeStats.SMTPAcceptedSize)
 	uptime.Set(float64(info.RuntimeStats.Uptime))
 	memoryUsage.Set(float64(info.RuntimeStats.Memory))
 
@@ -128,6 +135,16 @@ func updateMetrics() {
 	for tag, count := range info.Tags {
 		tagCounters.WithLabelValues(tag).Set(float64(count))
 	}
+}
+
+// Runtime statistics are cumulative, so only add events since the last update.
+func addCounterDelta(counter prometheus.Counter, previous *uint64, current uint64) {
+	delta := current
+	if current >= *previous {
+		delta = current - *previous
+	}
+	counter.Add(float64(delta))
+	*previous = current
 }
 
 // GetHandler returns the Prometheus handler & disables double compression in middleware

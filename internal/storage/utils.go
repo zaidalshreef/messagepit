@@ -16,7 +16,7 @@ import (
 var (
 	// for stats to prevent import cycle
 	mu sync.RWMutex
-	// StatsDeleted for counting the number of messages deleted
+	// StatsDeleted is maintained under mu; use DeletedCount for concurrent reads.
 	StatsDeleted uint64
 )
 
@@ -91,6 +91,13 @@ func logMessagesDeleted(n int) {
 	mu.Lock()
 	StatsDeleted = StatsDeleted + tools.SafeUint64(n)
 	mu.Unlock()
+}
+
+// DeletedCount returns the process-local number of deleted email messages.
+func DeletedCount() uint64 {
+	mu.RLock()
+	defer mu.RUnlock()
+	return StatsDeleted
 }
 
 // IsFile returns whether a path is a file

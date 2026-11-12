@@ -150,6 +150,9 @@ func DeleteEnvironmentRecord(ctx context.Context, kind, id, environmentID string
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	if kind == "email" {
+		logMessagesDeleted(1)
+	}
 	scopedevents.Notify(environmentID)
 	return nil
 }

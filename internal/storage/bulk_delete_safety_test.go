@@ -160,3 +160,32 @@ func TestConcurrentSearchDeletesCountEachEmailOnce(t *testing.T) {
 		return DeleteSearch("subject:Synthetic", "UTC")
 	})
 }
+
+func TestDeleteSearchRejectsMalformedRowWithoutPartialDeletion(t *testing.T) {
+	setup("delete_search_bad_row")
+	defer Close()
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\nSubject: Synthetic\r\n\r\nSynthetic\r\n")
+	badID, err := Store(&message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Store(&message, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Size = ? WHERE ID = ?`, tenant("mailbox")), "not-a-number", badID); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	if err := DeleteSearch("subject:Synthetic", "UTC"); err == nil {
+		t.Error("malformed matching row was silently ignored")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var remaining int
+	if err := db.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant("mailbox"))).Scan(&remaining); err != nil || remaining != 2 {
+		t.Errorf("search deletion changed messages or retained the connection: remaining=%d error=%v", remaining, err)
+	}
+	if got := DeletedCount(); got != before {
+		t.Errorf("failed search deletion changed the counter: before=%d after=%d", before, got)
+	}
+}

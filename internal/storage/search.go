@@ -169,8 +169,12 @@ func DeleteSearch(search, timezone string) error {
 
 	ids := []string{}
 	deleteSize := uint64(0)
+	var scanErr error
 
 	if err := q.QueryAndClose(context.TODO(), tx, func(row *sql.Rows) {
+		if scanErr != nil {
+			return
+		}
 		var created float64 // use float64 for rqlite compatibility
 		var id string
 		var messageID string
@@ -183,7 +187,7 @@ func DeleteSearch(search, timezone string) error {
 		var ignore string
 
 		if err := row.Scan(&created, &id, &messageID, &subject, &metadata, &size, &attachments, &read, &snippet, &ignore, &ignore, &ignore, &ignore, &ignore); err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
+			scanErr = err
 			return
 		}
 
@@ -191,6 +195,9 @@ func DeleteSearch(search, timezone string) error {
 		deleteSize = deleteSize + uint64(size)
 	}); err != nil {
 		return err
+	}
+	if scanErr != nil {
+		return scanErr
 	}
 
 	if len(ids) > 0 {

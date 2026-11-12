@@ -10,7 +10,10 @@ import (
 	"github.com/coreydaley/messagepit/internal/tools"
 )
 
-var linkRe = regexp.MustCompile(`(?im)\b(http|https):\/\/([\-\w@:%_\+'!.~#?,&\/\/=;]+)`)
+var (
+	linkRe     = regexp.MustCompile(`(?im)\b(http|https):\/\/([\-\w@:%_\+'!.~#?,&\/\/=;]+)`)
+	ipv6LinkRe = regexp.MustCompile(`(?i)\bhttps?:\/\/\[[a-z0-9:.%_-]+\](?::[0-9]+)?[/?#]?[\-\w@:%_+'!.~#?,&\/=;]*`)
+)
 
 // RunTests will run all tests on an HTML string
 func RunTests(msg *storage.Message, followRedirects bool) (Response, error) {
@@ -52,8 +55,13 @@ func extractTextLinks(msg *storage.Message) []string {
 			links = append(links, link)
 		}
 	}
+	links = append(links, ipv6LinkRe.FindAllString(msg.Text, -1)...)
 
 	return links
+}
+
+func isHTTPLinkCandidate(value string) bool {
+	return linkRe.MatchString(value) || ipv6LinkRe.MatchString(value)
 }
 
 func extractHTMLLinks(msg *storage.Message) []string {
@@ -70,7 +78,7 @@ func extractHTMLLinks(msg *storage.Message) []string {
 	aLinks := doc.Find("a[href]").Nodes
 	for _, link := range aLinks {
 		l, err := tools.GetHTMLAttributeVal(link, "href")
-		if err == nil && linkRe.MatchString(l) {
+		if err == nil && isHTTPLinkCandidate(l) {
 			links = append(links, l)
 		}
 	}
@@ -78,7 +86,7 @@ func extractHTMLLinks(msg *storage.Message) []string {
 	cssLinks := doc.Find("link[rel=\"stylesheet\"]").Nodes
 	for _, link := range cssLinks {
 		l, err := tools.GetHTMLAttributeVal(link, "href")
-		if err == nil && linkRe.MatchString(l) {
+		if err == nil && isHTTPLinkCandidate(l) {
 			links = append(links, l)
 		}
 	}
@@ -86,7 +94,7 @@ func extractHTMLLinks(msg *storage.Message) []string {
 	imgLinks := doc.Find("img[src]").Nodes
 	for _, link := range imgLinks {
 		l, err := tools.GetHTMLAttributeVal(link, "src")
-		if err == nil && linkRe.MatchString(l) {
+		if err == nil && isHTTPLinkCandidate(l) {
 			links = append(links, l)
 		}
 	}

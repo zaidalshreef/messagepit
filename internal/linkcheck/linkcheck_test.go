@@ -84,3 +84,18 @@ func TestLinkDetection(t *testing.T) {
 		t.Fatalf("Failed to detect HTML links correctly")
 	}
 }
+
+func TestIPv6LiteralLinksAreDetected(t *testing.T) {
+	message := storage.Message{
+		HTML: `<html><head><link rel="stylesheet" href="https://[2001:db8::1]:8443/style.css"></head><body><a href="http://[64:ff9b::6440:101]/verify">Verify</a><img src="http://[::1]/image.png"></body></html>`,
+		Text: `Visit <https://[2001:db8::1]:8443/verify?x=1> or [http://[::1]/]`,
+	}
+	wantHTML := []string{"http://[64:ff9b::6440:101]/verify", "https://[2001:db8::1]:8443/style.css", "http://[::1]/image.png"}
+	if got := extractHTMLLinks(&message); !reflect.DeepEqual(got, wantHTML) {
+		t.Fatalf("HTML links = %#v, want %#v", got, wantHTML)
+	}
+	wantText := []string{"https://[2001:db8::1]:8443/verify?x=1", "http://[::1]/"}
+	if got := extractTextLinks(&message); !reflect.DeepEqual(got, wantText) {
+		t.Fatalf("text links = %#v, want %#v", got, wantText)
+	}
+}

@@ -550,6 +550,10 @@ The included GitLab pipeline builds and tests MIM DevLab without publishing it. 
 
 The workspace uses the Ministry of Industry and Mineral Resources logo and colors informed by its [published brand identity](https://www.mim.gov.sa/en/media-center/brand-identity). The website's IBM Plex fonts are used as a practical fallback for the guide's licensed typefaces; formal brand approval and a full accessibility review remain open.
 
+### Appearance
+
+Choose **Light**, **Dark**, or **System** from the Appearance menu in the workspace header or on the sign-in screen. System follows the device's current color preference. The choice is saved in the current browser and synchronized across its open tabs; it is not shared between devices. The generic offline page follows the device preference.
+
 ### Installable app and OTP notifications
 
 MIM DevLab can be installed from a supported browser as a progressive web app. It requires HTTPS, except for browser-supported loopback development origins. The service worker is network-only: it shows a generic offline page and does not cache signed-in pages, captured messages, API responses, or OTPs. On iPhone and iPad, add the app to the Home Screen before enabling Web Push.

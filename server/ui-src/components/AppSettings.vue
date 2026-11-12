@@ -1,33 +1,17 @@
 <script setup>
-import { ref, watch, onMounted, nextTick } from "vue";
+import { computed, ref, watch, onMounted, nextTick } from "vue";
 import Tags from "bootstrap5-tags";
 import timezones from "timezones-list";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
+import { setThemePreference, themePreference } from "../stores/theme";
 
 const { get, put, resolve } = useCommon();
 
-const theme = ref(localStorage.getItem("theme") ? localStorage.getItem("theme") : "auto");
+const theme = computed({ get: () => themePreference.value, set: setThemePreference });
 const chaosConfig = ref(false);
 const chaosUpdated = ref(false);
 const defaultReleaseAddressesOptions = ref(mailbox.defaultReleaseAddresses.slice());
-
-function setTheme() {
-	if (theme.value === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches) {
-		document.documentElement.setAttribute("data-bs-theme", "dark");
-	} else {
-		document.documentElement.setAttribute("data-bs-theme", theme.value);
-	}
-}
-
-watch(theme, (v) => {
-	if (v === "auto") {
-		localStorage.removeItem("theme");
-	} else {
-		localStorage.setItem("theme", v);
-	}
-	setTheme();
-});
 
 watch(
 	chaosConfig,
@@ -67,7 +51,6 @@ function saveChaos() {
 }
 
 onMounted(() => {
-	setTheme();
 	mailbox.skipConfirmations = localStorage.getItem("skip-confirmations");
 
 	window.setTimeout(() => {

@@ -10,6 +10,7 @@ import (
 
 // registerPWARoutes exposes only the public install assets; no user data is cached.
 func registerPWARoutes(router *mux.Router) {
+	router.HandleFunc(config.Webroot+"theme.js", embedController).Methods(http.MethodGet, http.MethodHead)
 	router.HandleFunc(config.Webroot+"manifest.webmanifest", pwaManifest).Methods(http.MethodGet, http.MethodHead)
 	router.HandleFunc(config.Webroot+"service-worker.js", pwaServiceWorker).Methods(http.MethodGet, http.MethodHead)
 	for _, name := range []string{"pwa-icon-192.png", "pwa-icon-512.png"} {

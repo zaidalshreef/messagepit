@@ -135,12 +135,17 @@ func (m *Manager) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Manager) localLoginPage(w http.ResponseWriter, status int, returnTo string, failed bool) {
+	nonce, err := randomToken()
+	if err != nil {
+		http.Error(w, "Unable to display sign-in", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	// A no-referrer policy makes browsers send Origin: null on form POSTs,
 	// preventing the same-origin CSRF check from accepting the login form.
 	w.Header().Set("Referrer-Policy", "same-origin")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; img-src 'self'; manifest-src 'self'; script-src 'nonce-%s'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'", nonce))
 	w.WriteHeader(status)
 	message := ""
 	if failed {
@@ -148,7 +153,7 @@ func (m *Manager) localLoginPage(w http.ResponseWriter, status int, returnTo str
 	}
 	_, _ = fmt.Fprintf(w, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Sign in · MIM DevLab</title><meta name="theme-color" content="#413258"><link rel="icon" href="%s"><link rel="manifest" href="%s"><link rel="apple-touch-icon" href="%s"><style>
+<title>Sign in · MIM DevLab</title><meta name="theme-color" content="#413258"><link rel="icon" href="%s"><link rel="manifest" href="%s"><link rel="apple-touch-icon" href="%s"><script src="%s" nonce="%s"></script><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f6f6f7;color:#1a1a1a;font:16px system-ui,sans-serif}
 header{background:#fff;border-bottom:1px solid #e6e6e6;padding:1rem clamp(1rem,4vw,3rem)}
 header img{display:block;width:160px;height:auto}main{width:min(100%%,1080px);margin:0 auto;padding:clamp(2rem,8vh,6rem) 1.25rem;display:grid;grid-template-columns:1fr minmax(300px,420px);gap:clamp(2rem,7vw,7rem);align-items:center}
@@ -158,7 +163,7 @@ header img{display:block;width:160px;height:auto}main{width:min(100%%,1080px);ma
 label{display:block;font-weight:600;font-size:.9rem;margin:1rem 0 .45rem}input,button{width:100%%;font:inherit;padding:.72rem .8rem;border-radius:7px}input{border:1px solid #b3b3b3;background:#fff;color:#1a1a1a}
 button{margin-top:1.5rem;border:0;background:#413258;color:#fff;font-weight:600;cursor:pointer}button:hover{background:#32244b}button:focus-visible,input:focus-visible{outline:3px solid #0e8e9a;outline-offset:2px}.form-panel .error{color:#a21c24;margin:0 0 1rem}.note{margin-top:1.25rem!important;margin-bottom:0!important;font-size:.8rem!important}
 @media(max-width:700px){main{grid-template-columns:1fr;gap:2rem;padding-top:2.5rem}.intro h1{font-size:2rem}.channels{margin-top:1rem}}
-</style></head><body><header><img src="%s" alt="Ministry of Industry and Mineral Resources"></header>
+</style>%s</head><body><header><img src="%s" alt="Ministry of Industry and Mineral Resources">%s</header>
 <main><section class="intro"><h1>MIM DevLab</h1><p>Capture and test messaging workflows in one developer workspace.</p><div class="channels" aria-label="Supported channels"><span>Email</span><span>SMS</span><span>Webhooks</span></div></section>
-<section class="form-panel" aria-labelledby="sign-in-title"><h2 id="sign-in-title">Sign in</h2><p>Use your local account to continue.</p>%s<form method="post" action="%s"><input type="hidden" name="return_to" value="%s"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="64"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="72"><button type="submit">Sign in</button></form><p class="note">Work within your authorized projects and environments.</p></section></main></body></html>`, html.EscapeString(m.webroot+"favicon.svg"), html.EscapeString(m.webroot+"manifest.webmanifest"), html.EscapeString(m.webroot+"pwa-icon-192.png"), html.EscapeString(m.webroot+"mim-logo.png"), message, html.EscapeString(m.webroot+"auth/login"), html.EscapeString(returnTo))
+<section class="form-panel" aria-labelledby="sign-in-title"><h2 id="sign-in-title">Sign in</h2><p>Use your local account to continue.</p>%s<form method="post" action="%s"><input type="hidden" name="return_to" value="%s"><label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="64"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="72"><button type="submit">Sign in</button></form><p class="note">Work within your authorized projects and environments.</p></section></main></body></html>`, html.EscapeString(m.webroot+"favicon.svg"), html.EscapeString(m.webroot+"manifest.webmanifest"), html.EscapeString(m.webroot+"pwa-icon-192.png"), html.EscapeString(m.webroot+"theme.js?dev"), html.EscapeString(nonce), appearanceStyles, html.EscapeString(m.webroot+"mim-logo.png"), appearanceControl, message, html.EscapeString(m.webroot+"auth/login"), html.EscapeString(returnTo))
 }

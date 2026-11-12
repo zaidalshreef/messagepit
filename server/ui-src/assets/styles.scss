@@ -540,6 +540,47 @@ body {
 	flex-shrink: 0;
 }
 
+.devlab-appearance-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
+	border: 1px solid var(--devlab-border);
+	color: var(--devlab-ink);
+}
+
+.devlab-appearance-trigger:hover,
+.devlab-appearance-trigger.show {
+	border-color: var(--devlab-border);
+	background: var(--devlab-purple-soft);
+	color: var(--devlab-ink);
+}
+
+.devlab-appearance-menu {
+	min-width: 10rem;
+	padding: 0.35rem;
+	border-color: var(--devlab-border);
+	background: var(--devlab-surface);
+}
+
+.devlab-appearance-menu .dropdown-header {
+	color: var(--devlab-muted);
+}
+
+.devlab-appearance-menu .dropdown-item {
+	display: flex;
+	align-items: center;
+	gap: 0.65rem;
+	border-radius: 0.35rem;
+	color: var(--devlab-ink);
+}
+
+.devlab-appearance-menu .dropdown-item:hover,
+.devlab-appearance-menu .dropdown-item:focus,
+.devlab-appearance-menu .dropdown-item.active {
+	background: var(--devlab-purple-soft);
+	color: var(--devlab-purple);
+}
+
 .devlab-header-actions .btn.text-white {
 	color: var(--devlab-ink) !important;
 	opacity: 1 !important;
@@ -954,6 +995,34 @@ body {
 	--devlab-surface: #241e2b;
 	--devlab-purple: #ede1f6;
 	--devlab-purple-soft: #383041;
+
+	.btn-outline-primary {
+		--bs-btn-color: #e5d8ee;
+		--bs-btn-border-color: #bda7cd;
+		--bs-btn-hover-color: #17131c;
+		--bs-btn-hover-bg: #e5d8ee;
+		--bs-btn-hover-border-color: #e5d8ee;
+		--bs-btn-active-color: #17131c;
+		--bs-btn-active-bg: #cdb9dc;
+		--bs-btn-active-border-color: #cdb9dc;
+		--bs-btn-disabled-color: #d2c2df;
+		--bs-btn-disabled-border-color: #a890b9;
+	}
+
+	.btn-primary {
+		--bs-btn-color: #241e2b;
+		--bs-btn-bg: #d5b9e8;
+		--bs-btn-border-color: #d5b9e8;
+		--bs-btn-hover-color: #241e2b;
+		--bs-btn-hover-bg: #e8d7f4;
+		--bs-btn-hover-border-color: #e8d7f4;
+		--bs-btn-active-color: #241e2b;
+		--bs-btn-active-bg: #c7a6da;
+		--bs-btn-active-border-color: #c7a6da;
+		--bs-btn-disabled-color: #241e2b;
+		--bs-btn-disabled-bg: #d5b9e8;
+		--bs-btn-disabled-border-color: #d5b9e8;
+	}
 }
 
 @media (max-width: 767px) {

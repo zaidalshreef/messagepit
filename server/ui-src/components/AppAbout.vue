@@ -5,10 +5,19 @@ import { computed } from "vue";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
 import { setOTPNotificationPreference } from "../pwa";
+import { resolvedTheme, setThemePreference, themePreference } from "../stores/theme";
 
 const { loading, get, resolve, getFileSize, secondsToRelative, modal } = useCommon();
 const localAuthEnabled = document.getElementById("app")?.dataset.localAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
+const themeOptions = [
+	{ value: "light", label: "Light", icon: "bi-sun" },
+	{ value: "dark", label: "Dark", icon: "bi-moon-stars" },
+	{ value: "auto", label: "System", icon: "bi-display" },
+];
+const themeLabel = computed(
+	() => themeOptions.find((option) => option.value === themePreference.value)?.label || "System",
+);
 
 async function signOut() {
 	try {
@@ -74,6 +83,36 @@ function requestNotifications() {
 
 <template>
 	<template v-if="navbar">
+		<div class="dropdown devlab-appearance">
+			<button
+				type="button"
+				class="btn btn-sm devlab-appearance-trigger"
+				data-bs-toggle="dropdown"
+				aria-haspopup="true"
+				aria-expanded="false"
+				:aria-label="`Appearance: ${themeLabel}`"
+				title="Change appearance"
+			>
+				<i class="bi" :class="resolvedTheme === 'dark' ? 'bi-moon-stars' : 'bi-sun'" aria-hidden="true"></i>
+				<span class="d-none d-md-inline">Appearance</span>
+			</button>
+			<ul class="dropdown-menu dropdown-menu-end devlab-appearance-menu" aria-label="Appearance">
+				<li><span class="dropdown-header">Appearance</span></li>
+				<li v-for="option in themeOptions" :key="option.value">
+					<button
+						type="button"
+						class="dropdown-item"
+						:class="{ active: themePreference === option.value }"
+						:aria-pressed="themePreference === option.value"
+						@click="setThemePreference(option.value)"
+					>
+						<i class="bi" :class="option.icon" aria-hidden="true"></i>
+						<span>{{ option.label }}</span>
+						<i v-if="themePreference === option.value" class="bi bi-check2 ms-auto" aria-hidden="true"></i>
+					</button>
+				</li>
+			</ul>
+		</div>
 		<button v-if="localAuthEnabled" class="btn btn-sm text-white px-2" title="Sign out" @click="signOut()">
 			Sign out
 		</button>

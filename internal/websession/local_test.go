@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -48,9 +49,22 @@ func TestLocalSignInUsesProtectedSessions(t *testing.T) {
 	if page.Code != http.StatusOK || page.Header().Get("Referrer-Policy") != "same-origin" || !strings.Contains(page.Body.String(), `name="username"`) || !strings.Contains(page.Body.String(), "MIM DevLab") || !strings.Contains(page.Body.String(), `src="/mim-logo.png"`) || strings.Contains(page.Body.String(), "SSO") {
 		t.Fatal("local sign-in page was not displayed")
 	}
+	checkAppearanceCSP := func(page *httptest.ResponseRecorder) string {
+		t.Helper()
+		policy := page.Header().Get("Content-Security-Policy")
+		match := regexp.MustCompile(`script-src 'nonce-([A-Za-z0-9_-]+)'`).FindStringSubmatch(policy)
+		if len(match) != 2 || strings.Contains(policy, "script-src 'self'") || !strings.Contains(page.Body.String(), `src="/theme.js?dev" nonce="`+match[1]+`"`) || !strings.Contains(page.Body.String(), `data-devlab-theme-select`) {
+			t.Fatal("appearance script did not use a matching CSP nonce")
+		}
+		return match[1]
+	}
+	firstNonce := checkAppearanceCSP(page)
 	signedOut := request(http.MethodGet, "/auth/signed-out", nil, "", nil)
 	if signedOut.Code != http.StatusOK || !strings.Contains(signedOut.Body.String(), "MIM DevLab") || !strings.Contains(signedOut.Body.String(), `href="/auth/login"`) {
 		t.Fatal("branded signed-out page was not displayed")
+	}
+	if checkAppearanceCSP(signedOut) == firstNonce {
+		t.Fatal("authentication pages reused a CSP nonce")
 	}
 	form := url.Values{"username": {"alice"}, "password": {"valid-password"}, "return_to": {"/projects"}}
 	if w := request(http.MethodPost, "/auth/login", form, "https://attacker.example", nil); w.Code != http.StatusForbidden {

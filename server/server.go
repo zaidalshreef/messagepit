@@ -609,6 +609,7 @@ func index(w http.ResponseWriter, r *http.Request) {
 	<link rel="icon" href="{{ .Webroot }}favicon.svg">
 	<link rel="manifest" href="{{ .Webroot }}manifest.webmanifest">
 	<link rel="apple-touch-icon" href="{{ .Webroot }}pwa-icon-192.png">
+	<script src="{{ .Webroot }}theme.js?{{ .AssetRevision }}" nonce="{{ .Nonce }}"></script>
 	<title>MIM DevLab</title>
 	<link rel=stylesheet href="{{ .Webroot }}dist/app.css?{{ .AssetRevision }}">
 </head>

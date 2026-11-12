@@ -72,6 +72,13 @@ func TestPWAAssetsRespectWebrootAndDoNotExposePrivateRoutes(t *testing.T) {
 			if w := request(http.MethodPost, root+"service-worker.js"); w.Code != http.StatusUnauthorized {
 				t.Fatalf("unsafe method returned %d", w.Code)
 			}
+			theme := request(http.MethodGet, root+"theme.js?dev")
+			if theme.Code != http.StatusOK || !strings.HasPrefix(theme.Header().Get("Content-Type"), "application/javascript") || !strings.Contains(theme.Body.String(), "MIMDevLabTheme") {
+				t.Fatalf("public appearance script returned %d", theme.Code)
+			}
+			if w := request(http.MethodPost, root+"theme.js"); w.Code != http.StatusUnauthorized {
+				t.Fatalf("unsafe appearance script method returned %d", w.Code)
+			}
 			if w := request(http.MethodGet, root+"api/v1/me"); w.Code != http.StatusUnauthorized {
 				t.Fatalf("private API returned %d without a session", w.Code)
 			}
@@ -84,7 +91,7 @@ func TestPWAIndexVersionsAssetsByContent(t *testing.T) {
 	t.Cleanup(func() { config.Webroot, config.Version, sessionManager = oldRoot, oldVersion, oldManager })
 	config.Webroot, config.Version, sessionManager = "/sandbox/", "dev", nil
 	hash := sha256.New()
-	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css"} {
+	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/theme.js"} {
 		data, err := distFS.ReadFile(name)
 		if err != nil {
 			t.Skip("built UI assets are not present")
@@ -95,7 +102,7 @@ func TestPWAIndexVersionsAssetsByContent(t *testing.T) {
 	index(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/sandbox/", nil))
 	revision := fmt.Sprintf("%x", hash.Sum(nil)[:8])
 	body := w.Body.String()
-	if !strings.Contains(body, "/sandbox/dist/app.js?"+revision) || !strings.Contains(body, "/sandbox/dist/app.css?"+revision) || !strings.Contains(body, `data-version="dev"`) {
+	if !strings.Contains(body, "/sandbox/dist/app.js?"+revision) || !strings.Contains(body, "/sandbox/dist/app.css?"+revision) || !strings.Contains(body, "/sandbox/theme.js?"+revision) || !strings.Contains(body, `data-version="dev"`) {
 		t.Fatal("index did not use a content-derived asset revision while preserving the app version")
 	}
 }

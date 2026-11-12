@@ -135,6 +135,7 @@ func init() {
 	rootCmd.Flags().StringVar(&config.UIAuthFile, "ui-auth-file", config.UIAuthFile, "A password file for web UI & API authentication")
 	rootCmd.Flags().BoolVar(&config.LocalAuth, "local-auth", config.LocalAuth, "Enable local username/password accounts for shared projects")
 	rootCmd.Flags().StringVar(&config.LocalPublicURL, "local-public-url", config.LocalPublicURL, "Public origin for local sign-in")
+	rootCmd.Flags().BoolVar(&config.AllowInsecureHTTP, "allow-insecure-http", config.AllowInsecureHTTP, "Allow credentials over remote HTTP for development")
 	rootCmd.Flags().StringVar(&config.LocalAdminUsername, "local-admin-username", config.LocalAdminUsername, "Initial local administrator username")
 	rootCmd.Flags().StringVar(&config.AI.BaseURL, "ai-base-url", config.AI.BaseURL, "OpenAI-compatible API base URL")
 	rootCmd.Flags().StringVar(&config.AI.Model, "ai-model", config.AI.Model, "Model for optional message summaries")
@@ -311,6 +312,9 @@ func initConfigFromEnv() {
 	}
 	if value := os.Getenv("MP_LOCAL_PUBLIC_URL"); value != "" {
 		config.LocalPublicURL = value
+	}
+	if getEnabledFromEnv("MP_ALLOW_INSECURE_HTTP") {
+		config.AllowInsecureHTTP = true
 	}
 	if value := os.Getenv("MP_LOCAL_ADMIN_USERNAME"); value != "" {
 		config.LocalAdminUsername = value

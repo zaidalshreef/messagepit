@@ -76,15 +76,16 @@ func CurrentServicePrincipal(ctx context.Context) (ServicePrincipal, bool) {
 
 // Manager handles local sign-in and short-lived in-memory browser sessions.
 type Manager struct {
-	webroot       string
-	origin        *url.URL
-	secure        bool
-	validateToken func(context.Context, string) (ServicePrincipal, error)
-	audit         func(Principal, string)
-	localLogin    LocalLogin
-	localValidate LocalValidate
-	localAttempts map[string]*localAttempt
-	loginSlots    chan struct{}
+	webroot           string
+	origin            *url.URL
+	secure            bool
+	allowInsecureHTTP bool
+	validateToken     func(context.Context, string) (ServicePrincipal, error)
+	audit             func(Principal, string)
+	localLogin        LocalLogin
+	localValidate     LocalValidate
+	localAttempts     map[string]*localAttempt
+	loginSlots        chan struct{}
 
 	mu       sync.Mutex
 	sessions map[[sha256.Size]byte]*session
@@ -106,7 +107,7 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		// Apply the same direct-transport boundary to existing sessions as to
 		// sign-in and service tokens. Forwarded headers do not prove TLS.
-		if _, err := r.Cookie(sessionCookie); err == nil && !transport.SecureOrLoopback(r) {
+		if _, err := r.Cookie(sessionCookie); err == nil && !transport.CredentialsAllowed(r, m.allowInsecureHTTP) {
 			http.Error(w, "Secure connection required", http.StatusForbidden)
 			return
 		}
@@ -133,7 +134,7 @@ func (m *Manager) Wrap(next http.Handler) http.Handler {
 			}
 		}
 		if value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-			if m.validateToken == nil || !transport.SecureOrLoopback(r) || !strings.HasPrefix(r.URL.Path, m.webroot+"api/v1/environments/") {
+			if m.validateToken == nil || !transport.CredentialsAllowed(r, m.allowInsecureHTTP) || !strings.HasPrefix(r.URL.Path, m.webroot+"api/v1/environments/") {
 				http.Error(w, "Invalid service token", http.StatusUnauthorized)
 				return
 			}

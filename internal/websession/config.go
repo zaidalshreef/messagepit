@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-func secureOrigin(raw string) (*url.URL, error) {
+func secureOrigin(raw string, allowInsecureHTTP bool) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("must be an absolute URL without user info, query, or fragment")
@@ -19,7 +19,7 @@ func secureOrigin(raw string) (*url.URL, error) {
 	host := u.Hostname()
 	ip := net.ParseIP(host)
 	loopback := strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopback) {
+	if u.Scheme != "https" && !(u.Scheme == "http" && (loopback || allowInsecureHTTP)) {
 		return nil, errors.New("must use HTTPS except on localhost")
 	}
 	return u, nil

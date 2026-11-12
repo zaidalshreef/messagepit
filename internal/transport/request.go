@@ -19,3 +19,8 @@ func SecureOrLoopback(r *http.Request) bool {
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
 }
+
+// CredentialsAllowed permits remote HTTP only when explicitly configured.
+func CredentialsAllowed(r *http.Request, allowInsecureHTTP bool) bool {
+	return allowInsecureHTTP || SecureOrLoopback(r)
+}

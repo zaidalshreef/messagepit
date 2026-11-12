@@ -55,7 +55,7 @@ func InitSharedAuth(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("local account setup: set MP_LOCAL_ADMIN_PASSWORD to at least 12 characters for the first start: %w", err)
 	}
-	manager, err := websession.NewLocal(config.LocalPublicURL, config.Webroot, storage.AuthenticateLocalUser, storage.LocalUserActive)
+	manager, err := websession.NewLocalWithHTTP(config.LocalPublicURL, config.Webroot, storage.AuthenticateLocalUser, storage.LocalUserActive, config.AllowInsecureHTTP)
 	if err != nil {
 		return err
 	}

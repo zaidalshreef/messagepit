@@ -117,6 +117,8 @@ var (
 	LocalPublicURL     = "http://127.0.0.1:8025"
 	LocalAdminUsername = "admin"
 	LocalAdminPassword string
+	// AllowInsecureHTTP permits credentials over HTTP from non-loopback clients.
+	AllowInsecureHTTP bool
 
 	// Webroot to define the base path for the UI and API
 	Webroot = "/"
@@ -669,7 +671,7 @@ func VerifyConfig() error {
 		return errors.New("MP_LOCAL_ADMIN_PASSWORD requires local authentication")
 	}
 	if LocalAuth {
-		if err := websession.ValidateLocalConfig(LocalPublicURL, Webroot); err != nil {
+		if err := websession.ValidateLocalConfigWithHTTP(LocalPublicURL, Webroot, AllowInsecureHTTP); err != nil {
 			return err
 		}
 	}

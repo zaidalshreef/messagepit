@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/transport"
@@ -26,7 +27,7 @@ func Authenticate(ctx context.Context, secret string) (storage.ServiceToken, err
 // Bearer authenticates an ingest request without trusting forwarded headers.
 func Bearer(r *http.Request) (storage.ServiceToken, error) {
 	value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || !transport.SecureOrLoopback(r) {
+	if !ok || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized
 	}
 	return Authenticate(r.Context(), value)
@@ -35,7 +36,7 @@ func Bearer(r *http.Request) (storage.ServiceToken, error) {
 // Basic authenticates a Twilio-compatible request using its account and token.
 func Basic(r *http.Request, account string) (storage.ServiceToken, error) {
 	username, password, ok := r.BasicAuth()
-	if !ok || username != account || !transport.SecureOrLoopback(r) {
+	if !ok || username != account || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized
 	}
 	return Authenticate(r.Context(), password)

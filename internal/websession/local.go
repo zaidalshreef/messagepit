@@ -27,7 +27,12 @@ type localAttempt struct {
 
 // ValidateLocalConfig validates the public origin and webroot for local sign-in.
 func ValidateLocalConfig(publicURL, webroot string) error {
-	if _, err := secureOrigin(publicURL); err != nil {
+	return ValidateLocalConfigWithHTTP(publicURL, webroot, false)
+}
+
+// ValidateLocalConfigWithHTTP permits an HTTP public origin when configured.
+func ValidateLocalConfigWithHTTP(publicURL, webroot string, allowInsecureHTTP bool) error {
+	if _, err := secureOrigin(publicURL, allowInsecureHTTP); err != nil {
 		return fmt.Errorf("local authentication public URL: %w", err)
 	}
 	if !strings.HasPrefix(webroot, "/") || !strings.HasSuffix(webroot, "/") || strings.HasPrefix(webroot, "//") {
@@ -38,15 +43,20 @@ func ValidateLocalConfig(publicURL, webroot string) error {
 
 // NewLocal creates a session manager with a local password boundary.
 func NewLocal(publicURL, webroot string, login LocalLogin, validate LocalValidate) (*Manager, error) {
-	if err := ValidateLocalConfig(publicURL, webroot); err != nil {
+	return NewLocalWithHTTP(publicURL, webroot, login, validate, false)
+}
+
+// NewLocalWithHTTP creates a local session manager with an optional HTTP mode.
+func NewLocalWithHTTP(publicURL, webroot string, login LocalLogin, validate LocalValidate, allowInsecureHTTP bool) (*Manager, error) {
+	if err := ValidateLocalConfigWithHTTP(publicURL, webroot, allowInsecureHTTP); err != nil {
 		return nil, err
 	}
 	if login == nil || validate == nil {
 		return nil, errors.New("local authentication requires account checks")
 	}
-	origin, _ := secureOrigin(publicURL)
+	origin, _ := secureOrigin(publicURL, allowInsecureHTTP)
 	return &Manager{
-		webroot: webroot, origin: origin, secure: origin.Scheme == "https",
+		webroot: webroot, origin: origin, secure: origin.Scheme == "https", allowInsecureHTTP: allowInsecureHTTP,
 		localLogin: login, localValidate: validate, localAttempts: make(map[string]*localAttempt), loginSlots: make(chan struct{}, 4),
 		sessions: make(map[[32]byte]*session),
 	}, nil
@@ -82,7 +92,7 @@ func (m *Manager) allowLocalAttempt(r *http.Request) bool {
 }
 
 func (m *Manager) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
-	if !transport.SecureOrLoopback(r) {
+	if !transport.CredentialsAllowed(r, m.allowInsecureHTTP) {
 		http.Error(w, "Secure connection required", http.StatusForbidden)
 		return
 	}

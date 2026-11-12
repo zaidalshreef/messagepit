@@ -14,9 +14,11 @@ func TestLocalAuthenticationConfiguration(t *testing.T) {
 	resetAuthentication(t)
 	oldLocal, oldURL, oldPassword, oldDB, oldAI := LocalAuth, LocalPublicURL, LocalAdminPassword, Database, AI
 	oldFile, oldCatalog := AIProvidersFile, AICatalog
+	oldHTTP := AllowInsecureHTTP
 	t.Cleanup(func() {
 		LocalAuth, LocalPublicURL, LocalAdminPassword, Database, AI = oldLocal, oldURL, oldPassword, oldDB, oldAI
 		AIProvidersFile, AICatalog = oldFile, oldCatalog
+		AllowInsecureHTTP = oldHTTP
 	})
 	LocalAuth, LocalPublicURL, LocalAdminPassword, Database, AI = true, "http://127.0.0.1:8025", "", "", ai.Config{}
 	AIProvidersFile = ""
@@ -27,6 +29,11 @@ func TestLocalAuthenticationConfiguration(t *testing.T) {
 	if err := VerifyConfig(); err == nil {
 		t.Fatal("insecure remote local-login origin was accepted")
 	}
+	AllowInsecureHTTP = true
+	if err := VerifyConfig(); err != nil {
+		t.Fatalf("explicit remote HTTP configuration rejected: %v", err)
+	}
+	AllowInsecureHTTP = false
 	LocalPublicURL = "https://sandbox.example"
 	if err := auth.SetUIAuth("user:password"); err != nil {
 		t.Fatal(err)

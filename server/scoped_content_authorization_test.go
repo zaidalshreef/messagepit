@@ -95,7 +95,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		}
 		fixtures = append(fixtures, fixture{envs[0].ID, email, parsed.Attachments[0].PartID, sms, hook, marker, attachment})
 	}
-	_, secret, err := storage.IssueServiceToken(ctx, fixtures[0].environment, "viewer", access.Viewer, time.Hour)
+	token, secret, err := storage.IssueServiceToken(ctx, fixtures[0].environment, "viewer", access.Viewer, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,6 +214,11 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 	service := newClient()
 	base := "/api/v1/environments/" + fixtures[0].environment
 	check(service, base+"/search?query=shared", secret, http.StatusOK)
+	for _, kind := range []string{"messages", "sms", "webhooks"} {
+		check(service, base+"/"+kind, secret, http.StatusOK)
+		check(service, base+"/"+kind+"?query=shared", secret, http.StatusOK)
+		check(service, "/api/v1/environments/"+fixtures[1].environment+"/"+kind, secret, http.StatusNotFound)
+	}
 	check(service, base+"/messages/"+fixtures[0].email+"/raw", secret, http.StatusOK)
 	check(service, base+"/messages/"+fixtures[0].email+"/part/"+fixtures[0].part, secret, http.StatusOK)
 	check(service, base+"/messages/"+fixtures[1].email+"/raw", secret, http.StatusNotFound)
@@ -330,4 +335,11 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		check(alice, base+"/messages?query=shared", "", http.StatusOK)
 		check(alice, base+"/messages/"+fixtures[0].email, "", http.StatusOK)
 	})
+	if err := storage.RevokeServiceToken(ctx, fixtures[0].environment, token.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"messages", "sms", "webhooks"} {
+		check(service, base+"/"+kind, secret, http.StatusUnauthorized)
+		check(service, base+"/"+kind+"?query=shared", secret, http.StatusUnauthorized)
+	}
 }

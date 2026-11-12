@@ -205,7 +205,7 @@ paths:
       summary: List scoped captures
       operationId: DevLabListCaptures
       description: Requires read access to the selected environment. Returns email, SMS, or webhook summaries in `messages`.
-        `total` is included when a query is supplied; items have channel-specific fields.
+        `total` is included when a query is supplied; items have channel-specific fields. Access is rechecked before results are returned.
       produces:
       - application/json
       - text/plain

@@ -67,6 +67,15 @@ func currentEnvironmentIdentity(ctx context.Context, environmentID string, permi
 	return ok && (principal.Issuer != websession.LocalIssuer || storage.LocalUserActive(ctx, principal))
 }
 
+func recheckEnvironmentRead(w http.ResponseWriter, r *http.Request, environmentID string) bool {
+	if !currentEnvironmentIdentity(r.Context(), environmentID, access.ReadMessages) {
+		http.NotFound(w, r)
+		return false
+	}
+	_, ok := environmentForRequest(w, r, access.ReadMessages)
+	return ok
+}
+
 // EnvironmentSimulation reports the test delivery scenario for an authorized record.
 func EnvironmentSimulation(w http.ResponseWriter, r *http.Request) {
 	id, ok := scopedRecord(w, r)
@@ -132,11 +141,7 @@ func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The search may outlive the session, token or project grant used to start it.
-	if !currentEnvironmentIdentity(r.Context(), environment.ID, access.ReadMessages) {
-		http.NotFound(w, r)
-		return
-	}
-	if _, ok := environmentForRequest(w, r, access.ReadMessages); !ok {
+	if !recheckEnvironmentRead(w, r, environment.ID) {
 		return
 	}
 	type matches struct {
@@ -317,11 +322,7 @@ func environmentCorrelationCode(w http.ResponseWriter, r *http.Request, readCode
 	if err != nil {
 		status, message = http.StatusServiceUnavailable, "Correlated captures changed or could not be read; retry the request"
 	}
-	if !currentEnvironmentIdentity(r.Context(), environment.ID, access.ReadMessages) {
-		http.NotFound(w, r)
-		return
-	}
-	if _, ok := environmentForRequest(w, r, access.ReadMessages); !ok {
+	if !recheckEnvironmentRead(w, r, environment.ID) {
 		return
 	}
 	if status != http.StatusOK {
@@ -689,19 +690,19 @@ func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 		if query != "" {
 			items, count, err = storage.SearchEnvironmentMessagesContext(r.Context(), environment.ID, query, r.URL.Query().Get("timezone"), start, before, limit)
 		} else {
-			items, err = storage.ListEnvironmentMessages(environment.ID, start, before, limit)
+			items, err = storage.ListEnvironmentMessagesContext(r.Context(), environment.ID, start, before, limit)
 		}
 	case "sms":
 		if query != "" {
 			items, count, err = storage.SearchEnvironmentSMSContext(r.Context(), environment.ID, query, start, limit)
 		} else {
-			items, err = storage.ListEnvironmentSMS(environment.ID, start, limit)
+			items, err = storage.ListEnvironmentSMSContext(r.Context(), environment.ID, start, limit)
 		}
 	case "webhook":
 		if query != "" {
 			items, count, err = storage.SearchEnvironmentWebhooksContext(r.Context(), environment.ID, query, start, limit)
 		} else {
-			items, err = storage.ListEnvironmentWebhooks(environment.ID, start, limit)
+			items, err = storage.ListEnvironmentWebhooksContext(r.Context(), environment.ID, start, limit)
 		}
 	default:
 		http.NotFound(w, r)
@@ -709,6 +710,9 @@ func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		groupError(w, err)
+		return
+	}
+	if !recheckEnvironmentRead(w, r, environment.ID) {
 		return
 	}
 	if query != "" {

@@ -61,7 +61,7 @@ func TestEnvironmentServiceTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := websession.ServicePrincipal{EnvironmentID: token.EnvironmentID, Role: token.Role}
+	service := websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role}
 	if w := request(http.MethodGet, base+"/messages", "", admin, &service); w.Code != http.StatusOK {
 		t.Fatalf("viewer could not read its environment: %d", w.Code)
 	}
@@ -114,6 +114,9 @@ func TestEnvironmentServiceTokens(t *testing.T) {
 	}
 	if _, err := storage.AuthenticateServiceToken(ctx, result.Secret); err == nil {
 		t.Fatal("revoked credential still authenticates")
+	}
+	if w := request(http.MethodGet, base+"/messages", "", admin, &service); w.Code != http.StatusNotFound {
+		t.Fatalf("revoked service principal could read its environment: %d", w.Code)
 	}
 	if w := request(http.MethodPost, base+"/tokens", `{"name":"bad","role":"admin"}`, admin, nil); w.Code != http.StatusBadRequest {
 		t.Fatalf("issued admin service token: %d", w.Code)

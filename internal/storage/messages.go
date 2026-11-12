@@ -248,18 +248,23 @@ func storeMessage(ctx context.Context, environmentID string, body *[]byte, usern
 // List returns a subset of messages from the mailbox,
 // sorted latest to oldest
 func List(start int, beforeTS int64, limit int) ([]MessageSummary, error) {
-	return listMessages("", start, beforeTS, limit)
+	return listMessages(context.Background(), "", start, beforeTS, limit)
 }
 
 // ListEnvironmentMessages returns messages belonging to one environment.
 func ListEnvironmentMessages(environmentID string, start int, beforeTS int64, limit int) ([]MessageSummary, error) {
+	return ListEnvironmentMessagesContext(context.Background(), environmentID, start, beforeTS, limit)
+}
+
+// ListEnvironmentMessagesContext stops reading when the context is canceled.
+func ListEnvironmentMessagesContext(ctx context.Context, environmentID string, start int, beforeTS int64, limit int) ([]MessageSummary, error) {
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return listMessages(environmentID, start, beforeTS, limit)
+	return listMessages(ctx, environmentID, start, beforeTS, limit)
 }
 
-func listMessages(environmentID string, start int, beforeTS int64, limit int) ([]MessageSummary, error) {
+func listMessages(ctx context.Context, environmentID string, start int, beforeTS int64, limit int) ([]MessageSummary, error) {
 	results := []MessageSummary{}
 	tsStart := time.Now()
 
@@ -279,7 +284,7 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 	}
 
 	var scanErr error
-	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+	if err := q.QueryAndClose(ctx, db, func(row *sql.Rows) {
 		if scanErr != nil {
 			return
 		}
@@ -328,7 +333,7 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 
 		results = append(results, em)
 	}); err != nil {
-		return nil, err
+		return nil, preferContextError(ctx, err)
 	}
 	if scanErr != nil {
 		return nil, scanErr
@@ -336,11 +341,14 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 
 	// set tags for listed messages only
 	for i, m := range results {
-		tags, err := getMessageTags(context.Background(), db, m.ID)
+		tags, err := getMessageTags(ctx, db, m.ID)
 		if err != nil {
 			return nil, err
 		}
 		results[i].Tags = tags
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	markDatabaseAction()

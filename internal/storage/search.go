@@ -75,7 +75,7 @@ func withSearchReader(ctx context.Context, environmentID string, search func(sql
 		return err
 	}
 	if tx != nil {
-		return searchContextError(ctx, tx.Commit())
+		return preferContextError(ctx, tx.Commit())
 	}
 	return nil
 }
@@ -112,7 +112,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, environmentID)
 		if err := reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
-			return nil, 0, searchContextError(ctx, err)
+			return nil, 0, preferContextError(ctx, err)
 		}
 		q = q.Limit(limit).Offset(start)
 	}
@@ -155,7 +155,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 
 		allResults = append(allResults, em)
 	}); err != nil {
-		return nil, 0, searchContextError(ctx, err)
+		return nil, 0, preferContextError(ctx, err)
 	}
 	if scanErr != nil {
 		return nil, 0, scanErr
@@ -192,7 +192,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 	return results, nrResults, nil
 }
 
-func searchContextError(ctx context.Context, err error) error {
+func preferContextError(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

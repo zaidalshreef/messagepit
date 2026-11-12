@@ -87,18 +87,23 @@ func storeWebhook(ctx context.Context, environmentID, method, path, query string
 
 // ListWebhooks returns a subset of webhook requests, sorted latest to oldest.
 func ListWebhooks(start, limit int) ([]WebhookRequestSummary, error) {
-	return listWebhooks("", start, limit)
+	return listWebhooks(context.Background(), "", start, limit)
 }
 
 // ListEnvironmentWebhooks returns captured requests belonging to one environment.
 func ListEnvironmentWebhooks(environmentID string, start, limit int) ([]WebhookRequestSummary, error) {
+	return ListEnvironmentWebhooksContext(context.Background(), environmentID, start, limit)
+}
+
+// ListEnvironmentWebhooksContext stops reading when the context is canceled.
+func ListEnvironmentWebhooksContext(ctx context.Context, environmentID string, start, limit int) ([]WebhookRequestSummary, error) {
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return listWebhooks(environmentID, start, limit)
+	return listWebhooks(ctx, environmentID, start, limit)
 }
 
-func listWebhooks(environmentID string, start, limit int) ([]WebhookRequestSummary, error) {
+func listWebhooks(ctx context.Context, environmentID string, start, limit int) ([]WebhookRequestSummary, error) {
 	results := []WebhookRequestSummary{}
 
 	q := sqlf.From(tenant("webhook_requests") + " m").
@@ -111,7 +116,7 @@ func listWebhooks(environmentID string, start, limit int) ([]WebhookRequestSumma
 	}
 
 	var scanErr error
-	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+	if err := q.QueryAndClose(ctx, db, func(row *sql.Rows) {
 		if scanErr != nil {
 			return
 		}
@@ -128,10 +133,13 @@ func listWebhooks(environmentID string, start, limit int) ([]WebhookRequestSumma
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {
-		return nil, err
+		return nil, preferContextError(ctx, err)
 	}
 	if scanErr != nil {
 		return nil, scanErr
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	return results, nil
@@ -280,7 +288,7 @@ func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environ
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {
-		return nil, 0, searchContextError(ctx, err)
+		return nil, 0, preferContextError(ctx, err)
 	}
 	if scanErr != nil {
 		return nil, 0, scanErr
@@ -293,7 +301,7 @@ func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environ
 		args = append(args, "webhook", LegacyEnvironmentID, environmentID)
 	}
 	if err := reader.QueryRowContext(ctx, countQuery, args...).Scan(&count); err != nil { // #nosec
-		return nil, 0, searchContextError(ctx, err)
+		return nil, 0, preferContextError(ctx, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err

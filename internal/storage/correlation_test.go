@@ -78,7 +78,7 @@ func TestCorrelationIDValidation(t *testing.T) {
 	}
 }
 
-func TestCorrelatedCodeRecordsAreScopedAndBounded(t *testing.T) {
+func TestCorrelatedCodeRecordsAreScopedAndPaged(t *testing.T) {
 	setup("correlation_code_records")
 	defer Close()
 	ctx := context.Background()
@@ -99,7 +99,7 @@ func TestCorrelatedCodeRecordsAreScopedAndBounded(t *testing.T) {
 		environments = append(environments, envs[0].ID)
 	}
 	want := make(map[string]bool)
-	for range MaxCorrelatedCodeRecords + 10 {
+	for range 250 {
 		id, err := StoreSMSInEnvironment(ctx, environments[0], "a", "b", "Synthetic", "", "code-run")
 		if err != nil {
 			t.Fatal(err)
@@ -113,23 +113,43 @@ func TestCorrelatedCodeRecordsAreScopedAndBounded(t *testing.T) {
 	if _, err := StoreWebhookInEnvironment(ctx, environments[0], "POST", "/", "", map[string][]string{CorrelationHeader: {"code-run"}}, []byte("Synthetic"), "text/plain", ""); err != nil {
 		t.Fatal(err)
 	}
-	ids, err := ListCorrelatedCodeRecords(ctx, environments[0], "code-run", "sms")
-	if err != nil || len(ids) != MaxCorrelatedCodeRecords+1 {
-		t.Fatalf("bounded SMS records: length=%d error=%v", len(ids), err)
+	if _, err := db.Exec(`UPDATE ` + tenant("capture_correlations") + ` SET Created = 12345`); err != nil {
+		t.Fatal(err)
 	}
-	for _, id := range ids {
-		if !want[id] || id == other {
-			t.Fatal("code lookup included another environment or channel")
+	seen := make(map[string]bool)
+	var cursor *CorrelatedCodeCursor
+	for {
+		ids, next, err := ListCorrelatedCodeRecordsPage(ctx, environments[0], "code-run", "sms", cursor)
+		if err != nil || len(ids) > correlatedCodePageSize {
+			t.Fatalf("SMS page length=%d error=%v", len(ids), err)
 		}
+		for _, id := range ids {
+			if !want[id] || id == other || seen[id] {
+				t.Fatal("code pages included a duplicate or another environment or channel")
+			}
+			seen[id] = true
+		}
+		if next == nil {
+			break
+		}
+		cursor = next
 	}
-	emails, err := ListCorrelatedCodeRecords(ctx, environments[0], "code-run", "email")
-	if err != nil || len(emails) != 0 {
+	if len(seen) != len(want) {
+		t.Fatalf("code pages returned %d of %d SMS records", len(seen), len(want))
+	}
+	emails, next, err := ListCorrelatedCodeRecordsPage(ctx, environments[0], "code-run", "email", nil)
+	if err != nil || len(emails) != 0 || next != nil {
 		t.Fatal("code lookup included a different channel")
 	}
-	if _, err := ListCorrelatedCodeRecords(ctx, environments[0], "code-run", "webhook"); !errors.Is(err, ErrInvalidCorrelationKind) {
+	if _, _, err := ListCorrelatedCodeRecordsPage(ctx, environments[0], "code-run", "webhook", nil); !errors.Is(err, ErrInvalidCorrelationKind) {
 		t.Fatal("code lookup accepted an unsupported channel")
 	}
-	if _, err := ListCorrelatedCodeRecords(ctx, environments[0], "bad id", "sms"); !errors.Is(err, ErrInvalidCorrelationID) {
+	if _, _, err := ListCorrelatedCodeRecordsPage(ctx, environments[0], "bad id", "sms", nil); !errors.Is(err, ErrInvalidCorrelationID) {
 		t.Fatal("code lookup accepted an invalid correlation ID")
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := ListCorrelatedCodeRecordsPage(canceled, environments[0], "code-run", "sms", nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled code page returned %v", err)
 	}
 }

@@ -3,6 +3,7 @@ package apiv1
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -173,7 +175,7 @@ func TestVerificationCodeRechecksAccessAndCorrelatedRecords(t *testing.T) {
 						r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: websession.OpenIssuer, Subject: "open-workspace", Admin: true}))
 					}
 					if correlated {
-						environmentCorrelationCode(w, r, readCode)
+						environmentCorrelationCode(w, r, func(_ context.Context, kind, id string) (string, error) { return readCode(kind, id) })
 					} else {
 						environmentVerificationCode(w, r, readCode)
 					}
@@ -216,6 +218,145 @@ func TestVerificationCodeRechecksAccessAndCorrelatedRecords(t *testing.T) {
 	}
 }
 
+func TestCorrelatedCodeRechecksChangesOnLaterPages(t *testing.T) {
+	for _, channel := range []string{"sms", "messages"} {
+		for _, change := range []string{"added capture", "deleted capture", "revoked role"} {
+			t.Run(channel+"/"+change, func(t *testing.T) {
+				f := newVerificationFixture(t, channel, "OTP: 004201")
+				for range 125 {
+					f.store(t, channel, "test-run", "No verification code")
+				}
+				reads := 0
+				readCode := func(ctx context.Context, kind, id string) (string, error) {
+					code, err := verificationCodeForRecordContext(ctx, kind, id)
+					reads++
+					if reads == 105 {
+						switch change {
+						case "added capture":
+							f.store(t, channel, "test-run", "OTP: 998877")
+						case "deleted capture":
+							if err := storage.DeleteEnvironmentRecord(context.Background(), kind, id, f.environment); err != nil {
+								t.Fatal(err)
+							}
+						case "revoked role":
+							if err := storage.RevokeProjectRole(context.Background(), f.project.ID, websession.LocalIssuer, "alice"); err != nil {
+								t.Fatal(err)
+							}
+						}
+					}
+					return code, err
+				}
+				w := httptest.NewRecorder()
+				environmentCorrelationCode(w, f.request(true, nil), readCode)
+				want := http.StatusServiceUnavailable
+				if change == "revoked role" {
+					want = http.StatusNotFound
+				}
+				if reads < 105 || w.Code != want || strings.Contains(w.Body.String(), "004201") || strings.Contains(w.Body.String(), "998877") {
+					t.Fatalf("later-page change: reads=%d status=%d", reads, w.Code)
+				}
+				if change == "added capture" {
+					retry := httptest.NewRecorder()
+					EnvironmentCorrelationCode(retry, f.request(true, nil))
+					if retry.Code != http.StatusConflict {
+						t.Fatalf("retry did not detect the conflicting code: %d", retry.Code)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCorrelatedCodeStopsWhenRequestIsCanceled(t *testing.T) {
+	f := newVerificationFixture(t, "sms", "OTP: 004201")
+	ctx, cancel := context.WithCancel(f.request(true, nil).Context())
+	defer cancel()
+	request := f.request(true, nil).WithContext(ctx)
+	reads := 0
+	w := httptest.NewRecorder()
+	environmentCorrelationCode(w, request, func(ctx context.Context, kind, id string) (string, error) {
+		reads++
+		cancel()
+		return verificationCodeForRecordContext(ctx, kind, id)
+	})
+	if reads != 1 || w.Code == http.StatusOK || strings.Contains(w.Body.String(), "004201") {
+		t.Fatalf("canceled lookup returned a result: reads=%d status=%d", reads, w.Code)
+	}
+	retry := httptest.NewRecorder()
+	EnvironmentCorrelationCode(retry, f.request(true, nil))
+	if retry.Code != http.StatusOK {
+		t.Fatalf("lookup after cancellation returned %d", retry.Code)
+	}
+}
+
+func TestCorrelatedCodeScanHonorsDeadline(t *testing.T) {
+	f := newVerificationFixture(t, "sms", "OTP: 004201")
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := scanCorrelatedCodeRecords(ctx, f.environment, "test-run", "sms", func(string) {
+		<-ctx.Done()
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("timed-out scan returned %v", err)
+	}
+}
+
+func TestCorrelatedCodeLimitsConcurrentScans(t *testing.T) {
+	f := newVerificationFixture(t, "sms", "OTP: 004201")
+	started := make(chan struct{}, 4)
+	results := make(chan int, 4)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	var wg sync.WaitGroup
+	defer func() { unblock(); wg.Wait() }()
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			w := httptest.NewRecorder()
+			environmentCorrelationCode(w, f.request(true, nil), func(ctx context.Context, kind, id string) (string, error) {
+				started <- struct{}{}
+				select {
+				case <-release:
+					return verificationCodeForRecordContext(ctx, kind, id)
+				case <-ctx.Done():
+					return "", ctx.Err()
+				}
+			})
+			results <- w.Code
+		}()
+	}
+	for range 4 {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("concurrent code lookup did not start")
+		}
+	}
+	busy := httptest.NewRecorder()
+	EnvironmentCorrelationCode(busy, f.request(true, nil))
+	if busy.Code != http.StatusServiceUnavailable || strings.Contains(busy.Body.String(), "004201") {
+		t.Fatalf("excess lookup returned %d", busy.Code)
+	}
+	unblock()
+	for range 4 {
+		select {
+		case status := <-results:
+			if status != http.StatusOK {
+				t.Fatalf("active lookup returned %d", status)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("active lookup did not finish after release")
+		}
+	}
+	retry := httptest.NewRecorder()
+	EnvironmentCorrelationCode(retry, f.request(true, nil))
+	if retry.Code != http.StatusOK {
+		t.Fatalf("lookup after capacity was released returned %d", retry.Code)
+	}
+}
+
 func TestVerificationCodeStopsAfterSessionLogout(t *testing.T) {
 	for _, correlated := range []bool{false, true} {
 		t.Run(fmt.Sprintf("correlated=%t", correlated), func(t *testing.T) {
@@ -252,7 +393,7 @@ func TestVerificationCodeStopsAfterSessionLogout(t *testing.T) {
 			router := mux.NewRouter()
 			if correlated {
 				router.HandleFunc("/api/v1/environments/{env}/correlations/{correlation}/otp", func(w http.ResponseWriter, r *http.Request) {
-					environmentCorrelationCode(w, r, readCode)
+					environmentCorrelationCode(w, r, func(_ context.Context, kind, id string) (string, error) { return readCode(kind, id) })
 				})
 			} else {
 				router.HandleFunc("/api/v1/environments/{env}/{kind}/{record}/otp", func(w http.ResponseWriter, r *http.Request) {

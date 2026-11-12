@@ -203,11 +203,16 @@ func listSMS(environmentID string, start, limit int) ([]SMSMessageSummary, error
 
 // GetSMS returns a single SMS message by ID.
 func GetSMS(id string) (SMSMessage, error) {
+	return GetSMSContext(context.Background(), id)
+}
+
+// GetSMSContext stops waiting for the database when the context is canceled.
+func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var msg SMSMessage
 	var created float64
 	var read int
 
-	err := db.QueryRow(
+	err := db.QueryRowContext(ctx,
 		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
 		id,
 	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created)

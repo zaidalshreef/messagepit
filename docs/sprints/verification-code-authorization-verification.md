@@ -9,3 +9,5 @@ Snapshot: 12 November 2026. These checks use synthetic messages and local SQLite
 - **Automated checks — PASS:** `go test -count=1 ./...`, `go vet ./...`, and focused race tests for sign-out and selected access/capture changes passed in the network-isolated Go tools container.
 
 The rechecks reduce the window for returning stale results; they cannot make response delivery atomic with a later access change or recall data already sent. A capture arriving after the final list check can still introduce another code. The 100-record bound, other scoped APIs, actual GitLab execution and physical-device delivery remain separate work.
+
+Subsequent [OTP pagination verification](correlated-otp-pagination-verification.md) replaces the 100-record bound with a timed scan and retains the authorization rechecks.

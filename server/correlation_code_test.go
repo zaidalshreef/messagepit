@@ -277,7 +277,7 @@ test "$code" = 654321
 	storeSMS(env.ID, "limit-run", "no code")
 	check(request(env.ID, "limit-run", "sms", &alice, nil), http.StatusOK, "{\"code\":\"123456\"}\n")
 	storeSMS(env.ID, "limit-run", "no code")
-	check(request(env.ID, "limit-run", "sms", &alice, nil), http.StatusConflict, "")
+	check(request(env.ID, "limit-run", "sms", &alice, nil), http.StatusOK, "{\"code\":\"123456\"}\n")
 
 	storeSMS(env.ID, "oldest-conflict-run", "OTP: 777777")
 	time.Sleep(20 * time.Millisecond)
@@ -289,4 +289,33 @@ test "$code" = 654321
 	if strings.Contains(oldestConflict.Body.String(), "777777") || strings.Contains(oldestConflict.Body.String(), "123456") {
 		t.Fatal("ambiguous response revealed a verification code")
 	}
+
+	// The only code is older than more than a thousand same-channel captures.
+	storeSMS(env.ID, "large-sms-run", "OTP: 314159")
+	storeSMS(other.ID, "large-sms-run", "OTP: 777777")
+	time.Sleep(20 * time.Millisecond)
+	for range 1005 {
+		storeSMS(env.ID, "large-sms-run", "No code here")
+	}
+	check(request(env.ID, "large-sms-run", "sms", nil, &viewer), http.StatusOK, "{\"code\":\"314159\"}\n")
+	check(request(other.ID, "large-sms-run", "sms", nil, &viewer), http.StatusNotFound, "")
+
+	// A conflicting code on an older page must never be overlooked.
+	storeSMS(env.ID, "large-conflict-run", "OTP: 777777")
+	time.Sleep(20 * time.Millisecond)
+	for range 120 {
+		storeSMS(env.ID, "large-conflict-run", "OTP: 123456")
+	}
+	largeConflict := request(env.ID, "large-conflict-run", "sms", &alice, nil)
+	check(largeConflict, http.StatusConflict, "")
+	if strings.Contains(largeConflict.Body.String(), "777777") || strings.Contains(largeConflict.Body.String(), "123456") {
+		t.Fatal("ambiguous paged response revealed a verification code")
+	}
+
+	storeEmail(env.ID, "large-email-run", "text/plain", "OTP: 246810")
+	time.Sleep(20 * time.Millisecond)
+	for range 120 {
+		storeEmail(env.ID, "large-email-run", "text/plain", "No code here")
+	}
+	check(request(env.ID, "large-email-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"246810\"}\n")
 }

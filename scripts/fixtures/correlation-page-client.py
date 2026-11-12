@@ -219,8 +219,24 @@ if code.get("code") != "445566":
     raise RuntimeError("mixed-channel OTP lookup did not return the synthetic code")
 request(direct, "GET", origin + bases[1] + "/correlations/otp-mixed-run/otp?kind=messages", headers=bearer, expected=404)
 
+# The code remains reachable when more than one page of the same channel
+# belongs to the run, and a later conflicting code makes the result ambiguous.
+headers["X-MessagePit-Correlation-ID"] = "otp-paged-run"
+paged_code = urllib.parse.urlencode({"From": "+15550000001", "To": "+15550000002", "Body": "OTP: 314159"}).encode()
+request(direct, "POST", "http://127.0.0.1:8200/2010-04-01/Accounts/ACtest/Messages.json", paged_code, headers, 201)
+time.sleep(0.02)
+for _ in range(125):
+    request(direct, "POST", "http://127.0.0.1:8200/2010-04-01/Accounts/ACtest/Messages.json", sms, headers, 201)
+code = request(direct, "GET", origin + bases[0] + "/correlations/otp-paged-run/otp?kind=sms", headers=bearer)
+if code.get("code") != "314159":
+    raise RuntimeError("paged OTP lookup did not return the synthetic code")
+request(direct, "GET", origin + bases[1] + "/correlations/otp-paged-run/otp?kind=sms", headers=bearer, expected=404)
+conflicting_code = urllib.parse.urlencode({"From": "+15550000001", "To": "+15550000002", "Body": "OTP: 271828"}).encode()
+request(direct, "POST", "http://127.0.0.1:8200/2010-04-01/Accounts/ACtest/Messages.json", conflicting_code, headers, 201)
+request(direct, "GET", origin + bases[0] + "/correlations/otp-paged-run/otp?kind=sms", headers=bearer, expected=409)
+
 for base, token in zip(bases, tokens):
-    for correlation in ("paged-run", "otp-mixed-run", report_run):
+    for correlation in ("paged-run", "otp-mixed-run", "otp-paged-run", report_run):
         records = []
         cursor = ""
         while True:
@@ -237,4 +253,4 @@ for base, token in zip(bases, tokens):
         if api("GET", base + "/correlations/" + correlation + "?limit=100")["records"]:
             raise RuntimeError("synthetic captures remain")
     api("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
-print("PASS: paged assertions, three-channel JUnit reports, transient-capture rejection, mixed-channel OTP, cross-environment denial and cleanup")
+print("PASS: paged assertions, three-channel JUnit reports, transient-capture rejection, mixed-channel and paged OTP, cross-environment denial and cleanup")

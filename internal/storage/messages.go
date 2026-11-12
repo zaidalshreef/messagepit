@@ -351,16 +351,21 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 // GetMessage returns a Message generated from the mailbox_data collection.
 // If the message lacks a date header, then the received datetime is used.
 func GetMessage(id string) (*Message, error) {
-	return getMessage(id, true)
+	return getMessage(context.Background(), id, true)
 }
 
 // ReadMessage returns a message without changing its read status.
 func ReadMessage(id string) (*Message, error) {
-	return getMessage(id, false)
+	return ReadMessageContext(context.Background(), id)
 }
 
-func getMessage(id string, markRead bool) (*Message, error) {
-	raw, err := GetMessageRaw(id)
+// ReadMessageContext stops waiting for database work when the context is canceled.
+func ReadMessageContext(ctx context.Context, id string) (*Message, error) {
+	return getMessage(ctx, id, false)
+}
+
+func getMessage(ctx context.Context, id string, markRead bool) (*Message, error) {
+	raw, err := getMessageRawContext(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -373,10 +378,16 @@ func getMessage(id string, markRead bool) (*Message, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	// Load metadata from DB
-	meta, err := GetMetadata(id)
+	meta, err := getMetadataContext(ctx, id)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		meta = Metadata{}
 	}
 
@@ -404,7 +415,7 @@ func getMessage(id string, markRead bool) (*Message, error) {
 			Select(`Created`).
 			Where(`ID = ?`, id)
 
-		if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+		if err := q.QueryAndClose(ctx, db, func(row *sql.Rows) {
 			var created float64 // use float64 for rqlite compatibility
 
 			if err := row.Scan(&created); err != nil {
@@ -415,6 +426,9 @@ func getMessage(id string, markRead bool) (*Message, error) {
 			logger.Log().Debugf("[db] %s does not contain a date header, using received datetime", id)
 			date = time.UnixMilli(int64(created))
 		}); err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
 			logger.Log().Errorf("[db] %s", err.Error())
 		}
 	}
@@ -430,10 +444,13 @@ func getMessage(id string, markRead bool) (*Message, error) {
 		ReplyTo:    addressToSlice(env, "Reply-To"),
 		ReturnPath: returnPath,
 		Subject:    env.GetHeader("Subject"),
-		Tags:       getMessageTags(id),
+		Tags:       getMessageTagsContext(ctx, id),
 		Size:       uint64(len(raw)),
 		Text:       env.Text,
 		Username:   meta.Username,
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	obj.HTML = env.HTML
 	obj.Inline = []Attachment{}
@@ -485,6 +502,10 @@ func getMessage(id string, markRead bool) (*Message, error) {
 
 // GetMessageRaw returns an []byte of the full message
 func GetMessageRaw(id string) ([]byte, error) {
+	return getMessageRawContext(context.Background(), id)
+}
+
+func getMessageRawContext(ctx context.Context, id string) ([]byte, error) {
 	var i, msg string
 	var compressed int
 	q := sqlf.From(tenant("mailbox_data")).
@@ -492,7 +513,7 @@ func GetMessageRaw(id string) ([]byte, error) {
 		Select(`Email`).To(&msg).
 		Select(`Compressed`).To(&compressed).
 		Where(`ID = ?`, id)
-	err := q.QueryRowAndClose(context.Background(), db)
+	err := q.QueryRowAndClose(ctx, db)
 	if err != nil {
 		return nil, err
 	}
@@ -901,8 +922,12 @@ func deleteAllSQLiteMessages() (int, error) {
 
 // GetMetadata retrieves the metadata for a message by its ID
 func GetMetadata(id string) (Metadata, error) {
+	return getMetadataContext(context.Background(), id)
+}
+
+func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 	var metadataJSON string
-	row := db.QueryRow(fmt.Sprintf("SELECT Metadata FROM %s WHERE ID = ?", tenant("mailbox")), id)
+	row := db.QueryRowContext(ctx, fmt.Sprintf("SELECT Metadata FROM %s WHERE ID = ?", tenant("mailbox")), id)
 	if err := row.Scan(&metadataJSON); err != nil {
 		return Metadata{}, err
 	}

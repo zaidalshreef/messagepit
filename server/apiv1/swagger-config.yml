@@ -371,8 +371,8 @@ paths:
       - Scoped workspace
       summary: Extract a verification code for a test run
       operationId: DevLabGetCorrelatedCode
-      description: Requires read access to the selected environment. Inspects at most 100 captures in the requested channel.
-        A changed capture set or unreadable capture returns 503 and may be retried.
+      description: Requires read access to the selected environment. Scans the requested channel in pages. A changed capture
+        set, unreadable capture, busy service or scan that exceeds its 20-second deadline returns 503 and may be retried.
       produces:
       - application/json
       - text/plain
@@ -390,7 +390,7 @@ paths:
           schema:
             type: string
         '409':
-          description: Different codes or more than 100 relevant captures.
+          description: Different codes in matching captures.
           schema:
             type: string
         '422':
@@ -398,7 +398,7 @@ paths:
           schema:
             type: string
         '503':
-          description: Capture data changed or could not be read; retry.
+          description: Capture data changed, could not be read, the service is busy or the scan timed out; retry.
           schema:
             type: string
       parameters:

@@ -12,8 +12,14 @@ import (
 
 const CorrelationHeader = "X-MessagePit-Correlation-ID"
 
-// MaxCorrelatedCodeRecords bounds the number of captures a code lookup inspects.
-const MaxCorrelatedCodeRecords = 100
+// A page releases the single database connection before message contents are read.
+const correlatedCodePageSize = 100
+
+// CorrelatedCodeCursor is an internal continuation for one code-inspection scan.
+type CorrelatedCodeCursor struct {
+	created int64
+	id      string
+}
 
 var (
 	ErrInvalidCorrelationID   = errors.New("invalid correlation ID")
@@ -34,29 +40,47 @@ func ValidCorrelationID(value string) bool {
 	return true
 }
 
-// ListCorrelatedCodeRecords returns at most one more than the code-inspection limit.
-func ListCorrelatedCodeRecords(ctx context.Context, environmentID, correlationID, kind string) ([]string, error) {
+// ListCorrelatedCodeRecordsPage returns one scoped channel page in stable order.
+func ListCorrelatedCodeRecordsPage(ctx context.Context, environmentID, correlationID, kind string, cursor *CorrelatedCodeCursor) ([]string, *CorrelatedCodeCursor, error) {
 	if environmentID == "" || correlationID == "" || !ValidCorrelationID(correlationID) {
-		return nil, ErrInvalidCorrelationID
+		return nil, nil, ErrInvalidCorrelationID
 	}
 	if kind != "email" && kind != "sms" {
-		return nil, ErrInvalidCorrelationKind
+		return nil, nil, ErrInvalidCorrelationKind
 	}
-	query := fmt.Sprintf(`SELECT c.RecordID FROM %s c JOIN %s o ON o.Kind = c.Kind AND o.RecordID = c.RecordID WHERE o.EnvironmentID = ? AND c.CorrelationID = ? AND c.Kind = ? ORDER BY c.Created DESC, c.RecordID LIMIT ?`, tenant("capture_correlations"), tenant("message_ownership"))
-	rows, err := db.QueryContext(ctx, query, environmentID, correlationID, kind, MaxCorrelatedCodeRecords+1)
+	query := fmt.Sprintf(`SELECT c.RecordID, c.Created FROM %s c JOIN %s o ON o.Kind = c.Kind AND o.RecordID = c.RecordID WHERE o.EnvironmentID = ? AND c.CorrelationID = ? AND c.Kind = ?`, tenant("capture_correlations"), tenant("message_ownership"))
+	args := []any{environmentID, correlationID, kind}
+	if cursor != nil {
+		query += ` AND (c.Created < ? OR (c.Created = ? AND c.RecordID > ?))`
+		args = append(args, cursor.created, cursor.created, cursor.id)
+	}
+	query += ` ORDER BY c.Created DESC, c.RecordID LIMIT ?`
+	args = append(args, correlatedCodePageSize+1)
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
 	ids := []string{}
+	var last CorrelatedCodeCursor
+	more := false
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
+		if len(ids) == correlatedCodePageSize {
+			more = true
+			break
 		}
-		ids = append(ids, id)
+		if err := rows.Scan(&last.id, &last.created); err != nil {
+			return nil, nil, err
+		}
+		ids = append(ids, last.id)
 	}
-	return ids, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+	if more {
+		return ids, &last, nil
+	}
+	return ids, nil, nil
 }
 
 type CorrelatedRecord struct {

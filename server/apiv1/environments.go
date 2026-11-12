@@ -3,10 +3,10 @@ package apiv1
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"net/mail"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -240,12 +240,17 @@ func EnvironmentCorrelationTimeline(w http.ResponseWriter, r *http.Request) {
 	}{records, total})
 }
 
+const correlationCodeScanTimeout = 20 * time.Second
+
+// Bound concurrent large scans sharing the single database connection.
+var correlationCodeSlots = make(chan struct{}, 4)
+
 // EnvironmentCorrelationCode finds one unambiguous code in a correlated test run.
 func EnvironmentCorrelationCode(w http.ResponseWriter, r *http.Request) {
-	environmentCorrelationCode(w, r, verificationCodeForRecord)
+	environmentCorrelationCode(w, r, verificationCodeForRecordContext)
 }
 
-func environmentCorrelationCode(w http.ResponseWriter, r *http.Request, readCode func(string, string) (string, error)) {
+func environmentCorrelationCode(w http.ResponseWriter, r *http.Request, readCode func(context.Context, string, string) (string, error)) {
 	w.Header().Set("Cache-Control", "no-store")
 	environment, ok := environmentForRequest(w, r, access.ReadMessages)
 	if !ok {
@@ -260,44 +265,58 @@ func environmentCorrelationCode(w http.ResponseWriter, r *http.Request, readCode
 	if kind == "messages" {
 		kind = "email"
 	}
-	records, err := storage.ListCorrelatedCodeRecords(r.Context(), environment.ID, mux.Vars(r)["correlation"], kind)
-	if err != nil {
-		groupError(w, err)
+	select {
+	case correlationCodeSlots <- struct{}{}:
+		defer func() { <-correlationCodeSlots }()
+	default:
+		http.Error(w, "Verification code lookup is busy; retry the request", http.StatusServiceUnavailable)
 		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), correlationCodeScanTimeout)
+	defer cancel()
+	if lifetime := websession.Lifetime(r.Context()); lifetime != nil {
+		stop := context.AfterFunc(lifetime, cancel)
+		defer stop()
 	}
 	status, message := http.StatusOK, ""
 	var code string
-	// Do not claim a unique code if any relevant capture is beyond this bound.
-	if len(records) > storage.MaxCorrelatedCodeRecords {
-		status, message = http.StatusConflict, "Too many correlated records to verify a unique code"
-	} else {
-		for _, id := range records {
-			candidate, err := readCode(kind, id)
-			switch {
-			case errors.Is(err, qa.ErrNoCode):
-				continue
-			case errors.Is(err, qa.ErrAmbiguousCode):
-				status, message = http.StatusConflict, "Multiple verification codes found"
-			case errors.Is(err, qa.ErrUnsupportedCode):
-				status, message = http.StatusUnprocessableEntity, "Unsupported verification code digits"
-			case err != nil:
-				status, message = http.StatusServiceUnavailable, "A correlated capture could not be read; retry the request"
-			case code != "" && code != candidate:
-				status, message = http.StatusConflict, "Multiple verification codes found"
-			default:
-				code = candidate
-			}
-			if status != http.StatusOK {
-				break
-			}
+	correlationID := mux.Vars(r)["correlation"]
+	initial, err := scanCorrelatedCodeRecords(ctx, environment.ID, correlationID, kind, func(id string) {
+		if status != http.StatusOK {
+			return
 		}
-		if status == http.StatusOK && code == "" {
-			status, message = http.StatusNotFound, "No verification code found"
+		candidate, err := readCode(ctx, kind, id)
+		switch {
+		case errors.Is(err, qa.ErrNoCode):
+			return
+		case errors.Is(err, qa.ErrAmbiguousCode):
+			status, message = http.StatusConflict, "Multiple verification codes found"
+		case errors.Is(err, qa.ErrUnsupportedCode):
+			status, message = http.StatusUnprocessableEntity, "Unsupported verification code digits"
+		case err != nil:
+			status, message = http.StatusServiceUnavailable, "A correlated capture could not be read; retry the request"
+		case code != "" && code != candidate:
+			status, message = http.StatusConflict, "Multiple verification codes found"
+		default:
+			code = candidate
+		}
+	})
+	if errors.Is(err, storage.ErrInvalidCorrelationID) {
+		groupError(w, err)
+		return
+	}
+	if err == nil && status == http.StatusOK && code == "" {
+		status, message = http.StatusNotFound, "No verification code found"
+	}
+	// Compare ordered-ID digests so a change during inspection fails closed.
+	if err == nil {
+		var current [sha256.Size]byte
+		current, err = scanCorrelatedCodeRecords(ctx, environment.ID, correlationID, kind, nil)
+		if current != initial {
+			err = errors.New("correlated captures changed")
 		}
 	}
-	// A capture can arrive or be deleted while the bounded list is inspected.
-	current, err := storage.ListCorrelatedCodeRecords(r.Context(), environment.ID, mux.Vars(r)["correlation"], kind)
-	if err != nil || !slices.Equal(records, current) {
+	if err != nil {
 		status, message = http.StatusServiceUnavailable, "Correlated captures changed or could not be read; retry the request"
 	}
 	if !currentEnvironmentIdentity(r.Context(), environment.ID, access.ReadMessages) {
@@ -314,6 +333,35 @@ func environmentCorrelationCode(w http.ResponseWriter, r *http.Request, readCode
 	groupJSON(w, http.StatusOK, struct {
 		Code string `json:"code"`
 	}{code})
+}
+
+// scanCorrelatedCodeRecords compares complete page sequences using constant memory.
+func scanCorrelatedCodeRecords(ctx context.Context, environmentID, correlationID, kind string, visit func(string)) ([sha256.Size]byte, error) {
+	hash := sha256.New()
+	var cursor *storage.CorrelatedCodeCursor
+	for {
+		ids, next, err := storage.ListCorrelatedCodeRecordsPage(ctx, environmentID, correlationID, kind, cursor)
+		if err != nil {
+			return [sha256.Size]byte{}, err
+		}
+		for _, id := range ids {
+			_, _ = hash.Write([]byte(id))
+			_, _ = hash.Write([]byte{0})
+			if visit != nil {
+				visit(id)
+			}
+			if err := ctx.Err(); err != nil {
+				return [sha256.Size]byte{}, err
+			}
+		}
+		if next == nil {
+			break
+		}
+		cursor = next
+	}
+	var result [sha256.Size]byte
+	copy(result[:], hash.Sum(nil))
+	return result, nil
 }
 
 // EnvironmentRetention reads or updates the opt-in cleanup policy.
@@ -457,10 +505,14 @@ func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(co
 }
 
 func verificationCodeForRecord(kind, id string) (string, error) {
+	return verificationCodeForRecordContext(context.Background(), kind, id)
+}
+
+func verificationCodeForRecordContext(ctx context.Context, kind, id string) (string, error) {
 	var body string
 	switch kind {
 	case "email":
-		message, err := storage.ReadMessage(id)
+		message, err := storage.ReadMessageContext(ctx, id)
 		if err != nil {
 			return "", err
 		}
@@ -470,7 +522,7 @@ func verificationCodeForRecord(kind, id string) (string, error) {
 		}
 		return qa.EmailVerificationCode(message.Subject, body)
 	case "sms":
-		message, err := storage.GetSMS(id)
+		message, err := storage.GetSMSContext(ctx, id)
 		if err != nil {
 			return "", err
 		}

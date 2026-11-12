@@ -16,6 +16,8 @@ Snapshot: 12 November 2026. Application commit `a9d4a1fa7a5e79fcf821f357efba25f5
 
 The earlier absence-check gap was addressed separately in `812d5cb`: [observation verification](correlation-observation-verification.md) records the initial failure, the bounded observation window and local reruns. The correlated OTP endpoint retains a conservative 100-record limit for the requested channel. Live rqlite, long-running workloads and a real GitLab job remain unverified.
 
+The 100-record OTP bound described in this historical snapshot was subsequently removed; see [OTP pagination verification](correlated-otp-pagination-verification.md) for the new deadline and remaining limits.
+
 To repeat the isolated packaged workflow, provide a locally available application image and build the test-only tools image containing Python 3, Bash, curl and `jq`:
 
 ```sh

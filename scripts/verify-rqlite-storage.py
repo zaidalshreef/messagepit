@@ -130,12 +130,19 @@ except Exception as error:
 finally:
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    listed = subprocess.run(["docker", "ps", "-aq", "--filter", "label=" + label], capture_output=True, text=True, timeout=15)
-    if listed.returncode == 0:
-        for container in listed.stdout.splitlines():
-            subprocess.run(["docker", "rm", "-f", container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-    remaining = subprocess.run(["docker", "ps", "-aq", "--filter", "label=" + label], capture_output=True, text=True, timeout=15)
-    result["cleanup"] = "PASS" if listed.returncode == 0 and remaining.returncode == 0 and not remaining.stdout.strip() else "FAIL"
+    try:
+        listed = subprocess.run(["docker", "ps", "-aq", "--filter", "label=" + label], capture_output=True, text=True, timeout=15)
+        if listed.returncode == 0:
+            for container in listed.stdout.splitlines():
+                subprocess.run(["docker", "rm", "-f", container], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+        remaining = subprocess.run(["docker", "ps", "-aq", "--filter", "label=" + label], capture_output=True, text=True, timeout=15)
+        result["cleanup"] = "PASS" if listed.returncode == 0 and remaining.returncode == 0 and not remaining.stdout.strip() else "FAIL"
+    except (OSError, subprocess.TimeoutExpired):
+        result["cleanup"] = "FAIL"
+    if result["cleanup"] != "PASS":
+        result["status"] = "FAIL"
+        prior = result.get("reason", "")
+        result["reason"] = (prior + "; " if prior else "") + "test resource cleanup could not be verified"
     print(json.dumps(result), flush=True)
 if pending_signal:
     raise SystemExit(128 + pending_signal)

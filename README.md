@@ -288,7 +288,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--webhook` | `MP_WEBHOOK_BIND_ADDR` | `[::]:8300` | HTTP webhook capture bind address (`--webhook ""` to disable) |
 | `--listen` | `MP_UI_BIND_ADDR` | `0.0.0.0:8025` | HTTP UI/API bind address |
 | `--enable-prometheus` | `MP_ENABLE_PROMETHEUS` | disabled | `true` serves metrics through the UI; an address starts a separate listener |
-| `--database` | `MP_DATABASE` | *(in-memory)* | SQLite database file path |
+| `--database` | `MP_DATABASE` | *(temporary file)* | SQLite database file path, or rqlite URL in standalone mode |
 | `--email-webhook-url` | `MP_EMAIL_WEBHOOK_URL` | | URL to POST email delivery event webhooks to |
 | `--email-webhook-signing-key` | `MP_EMAIL_WEBHOOK_SIGNING_KEY` | | Base64-encoded SEC1 DER ECDSA P-256 private key (auto-generated when empty) |
 | `--email-webhook-event-delay` | `MP_EMAIL_WEBHOOK_EVENT_DELAY` | `0s` | Delay between events in the email delivery lifecycle |
@@ -324,7 +324,7 @@ For offline administrator recovery, stop MIM DevLab, set `MP_LOCAL_ADMIN_PASSWOR
 
 ### Shared access
 
-Shared local-account mode requires a local SQLite database. The existing rqlite driver does not provide transactional commits or rollbacks, so it is rejected in shared mode to protect project isolation. Standalone rqlite use remains available. New shared database files are created with owner-only permissions; restrict access to existing database files and backups as well.
+Shared local-account mode requires a local SQLite database. The existing rqlite driver does not provide transactional commits or rollbacks, so it is rejected in shared mode to protect project isolation. Standalone rqlite remains available: email capture and selected-email deletion use atomic rqlite batches, while delete-all, search deletion and some migration paths have not been converted to atomic batches. Use HTTPS and appropriate access controls for a remote rqlite service. New shared database files are created with owner-only permissions; restrict access to existing database files and backups as well.
 
 Old `MP_OIDC_*` settings are rejected at startup. Existing external identities do not become local accounts: create local users and explicitly grant their group and project access.
 

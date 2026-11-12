@@ -1,0 +1,11 @@
+# Local Docker and Podman smoke for rqlite email storage
+
+Snapshot: 12 November 2026. These checks cover an isolated image, not complete deployment, CI, security or provider compatibility acceptance. [Previous image evidence](container-smoke-f2a280e.md) is retained separately.
+
+- **Source:** clean `git archive` of `43bcb1ddb1e2ed5920a7e78b8ee76a4855fe47af`, 454 tracked files, source-context manifest SHA-256 `19542a47683ec2b3a79c527e1707fa653118923d65a1dc1abe21dc4d2a7e9b91`.
+- **Docker build — PASS:** tag `mim-devlab-local:codex-20261112-43bcb1d`, manifest-list digest `sha256:73d7fd2102dbe36460fe7d41968e9a3ae35421d210fd10a0c4f00b45345ae38f`, image configuration digest `sha256:779c4a77e3599f3fa7df04cd9cd1709cf4d84088d9917ff368dad74a89fd8669`.
+- **Docker runtime — PASS:** user `65532:65532`, read-only root filesystem, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Docker storage workflows — PASS:** with a synthetic rqlite node sharing only an isolated loopback namespace, SMTP capture rolled back an injected data-write failure and succeeded on retry with compression both off and on. Selected-email deletion likewise rolled back an injected failure and succeeded on retry. A separate SQLite workflow passed invalid, selected and explicit empty deletion plus tag checks. [Rqlite evidence](rqlite-storage-verification.md) records prior failures and limits.
+- **Podman 6.0.2 — PASS:** the imported Docker archive had the same configuration digest and ran with the same user, read-only root and no network; readiness and PWA manifest succeeded. The imported image and archive were removed, and the machine returned to its previously stopped state. The rqlite and SMTP/deletion workflows were not run under Podman.
+
+The Docker image remains available locally for review. Its Dockerfile uses mutable base-image tags and package upgrades, so reproducibility and dependency disposition remain open. The build upgraded its cached Alpine zlib package; no claim of a reproducible or vulnerability-free image is made. Real mobile push delivery, an external GitLab pipeline and application deployment were not exercised by these smokes.

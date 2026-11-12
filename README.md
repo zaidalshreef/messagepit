@@ -402,7 +402,7 @@ MESSAGEPIT_EXPECT_EMAILS=1 MESSAGEPIT_EXPECT_SMS=1 MESSAGEPIT_WAIT_SECONDS=60 \
   bash scripts/assert-captures.sh
 ```
 
-Set `MESSAGEPIT_EXPECT_WEBHOOKS` to include webhook captures. The default is one email, no SMS or webhooks, and a 30-second wait. Counts are minimums: zero means no minimum, not an assertion that a channel is empty. The correlation lookup returns at most the newest 100 records, and the requested counts must total at most 100.
+Set `MESSAGEPIT_EXPECT_WEBHOOKS` to include webhook captures. The default is one email, no SMS or webhooks, and a 30-second wait. Counts are minimums: zero means no minimum, not an assertion that a channel is empty. The helper pages through at most 1,000 correlated IDs per poll, and requested counts must total at most 1,000. A positive assertion can pass from the records observed; if its expectations are not met and the scan is incomplete, it fails instead of treating missing pages as empty. With an older server that does not support paging, a full 100-record response is treated as incomplete.
 
 To check that a channel has no captures for the correlation ID, set `MESSAGEPIT_EXPECT_NO_EMAILS=1`, `MESSAGEPIT_EXPECT_NO_SMS=1`, or `MESSAGEPIT_EXPECT_NO_WEBHOOKS=1`. For example, this waits five seconds for an email while checking that no SMS is captured:
 
@@ -411,7 +411,7 @@ MESSAGEPIT_EXPECT_EMAIL_SUBJECT='Welcome' MESSAGEPIT_EXPECT_NO_SMS=1 \
   MESSAGEPIT_WAIT_SECONDS=5 bash scripts/assert-captures.sh
 ```
 
-The helper polls approximately once per second and takes a final snapshot after the full wait. A wait of zero checks once. If an absence check reaches the 100-record correlation limit, it fails because older records might be hidden. It observes records still retained at each poll; a capture deleted between polls can be missed, so use a unique correlation ID and avoid cleanup during the test. Presence and absence cannot be required for the same channel. `MESSAGEPIT_EXPECT_NO_EMAILS=1` changes the default email minimum to zero unless an explicit minimum is supplied.
+The helper polls approximately once per second and takes a final scan after the full wait. A wait of zero checks once. Absence checks still fail at 100 records as a conservative safety limit; paging does not make an absence check atomic. It observes records still retained at each poll; a capture deleted between polls can be missed, so use a unique correlation ID and avoid cleanup during the test. Presence and absence cannot be required for the same channel. `MESSAGEPIT_EXPECT_NO_EMAILS=1` changes the default email minimum to zero unless an explicit minimum is supplied.
 
 Use the optional expectations below to require matching content. When several expectations are given for one channel, all must match the same record, and that channel's minimum applies to matching records. An expectation with a minimum of zero requires at least one match. Empty expectations are ignored.
 

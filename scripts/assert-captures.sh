@@ -27,7 +27,7 @@ export MESSAGEPIT_EXPECT_WEBHOOK_PATH=${MESSAGEPIT_EXPECT_WEBHOOK_PATH:-}
 export MESSAGEPIT_EXPECT_WEBHOOK_BODY=${MESSAGEPIT_EXPECT_WEBHOOK_BODY:-}
 
 for value in "$expected_email" "$expected_sms" "$expected_webhooks" "$max_wait"; do
-	if ! [[ $value =~ ^(0|[1-9][0-9]{0,2})$ ]]; then
+	if ! [[ $value =~ ^(0|[1-9][0-9]{0,2}|1000)$ ]]; then
 		echo "Expected counts and wait time must be whole numbers." >&2
 		exit 2
 	fi
@@ -69,8 +69,8 @@ if (( (no_emails == 1 && expected_email > 0) || (no_sms == 1 && expected_sms > 0
 	exit 2
 fi
 forbidden_total=$((no_emails + no_sms + no_webhooks))
-if (( expected_email + expected_sms + expected_webhooks > 100 || max_wait > 300 )); then
-	echo "Expected counts must total at most 100 and wait time must be at most 300 seconds." >&2
+if (( expected_email + expected_sms + expected_webhooks > 1000 || max_wait > 300 )); then
+	echo "Expected counts must total at most 1000 and wait time must be at most 300 seconds." >&2
 	exit 2
 fi
 if ! [[ $MESSAGEPIT_ENVIRONMENT_ID =~ ^[A-Za-z0-9_-]{1,128}$ ]] ||
@@ -121,6 +121,45 @@ fetch() {
 	fi
 	fetch_status=${response##*$'\n'}
 	fetch_body=${response%$'\n'*}
+}
+
+# Read bounded ID-only pages. Old servers omit next_cursor; a full legacy
+# response is incomplete because there may be records beyond its limit.
+load_index() {
+	local cursor='' next='' page_url page_body page_count page_number=0 has_cursor
+	index_body='{"records":[]}'
+	index_incomplete=false
+	while true; do
+		((page_number += 1))
+		page_url="${url}?limit=100"
+		if [[ -n $cursor ]]; then page_url+="&cursor=$cursor"; fi
+		if ! fetch "$page_url" || [[ $fetch_status != 200 ]]; then return 1; fi
+		page_body=$fetch_body
+		if ! jq -e '
+			type == "object" and
+			(.records | type == "array" and length <= 100 and
+				all(.[]; type == "object" and
+					(.kind == "messages" or .kind == "sms" or .kind == "webhooks") and
+					(.id | type == "string" and test("^[A-Za-z0-9_-]{1,128}$")))) and
+			(if has("next_cursor") then
+				(.next_cursor | if type == "string" then test("^[A-Za-z0-9_-]{0,256}$") else false end)
+			else true end)
+		' <<<"$page_body" >/dev/null 2>&1; then return 1; fi
+		page_count=$(jq -r '.records | length' <<<"$page_body")
+		has_cursor=$(jq -r 'has("next_cursor")' <<<"$page_body")
+		next=$(jq -r '.next_cursor // ""' <<<"$page_body")
+		if [[ $has_cursor == false && $page_number -gt 1 ]] ||
+			[[ -n $next && ( $page_count -ne 100 || $next == "$cursor" ) ]]; then return 1; fi
+		if ! index_body=$(jq -sc '{records: [.[].records[]]}' <<<"$index_body"$'\n'"$page_body"); then return 1; fi
+		if ! jq -e '[.records[] | [.kind, .id]] | length == (unique | length)' <<<"$index_body" >/dev/null; then return 1; fi
+		if [[ $has_cursor == false ]]; then
+			if (( page_count >= 100 )); then index_incomplete=true; fi
+			return 0
+		fi
+		if [[ -z $next ]]; then return 0; fi
+		if (( page_number >= 10 )); then index_incomplete=true; return 0; fi
+		cursor=$next
+	done
 }
 
 # Return 0 on a match, 1 when more captures are needed, and 2 on a request error.
@@ -179,18 +218,8 @@ while true; do
 	# For an absence check, take the final snapshot only after the full window.
 	window_ended=false
 	if (( SECONDS >= max_wait )); then window_ended=true; fi
-	if ! fetch "$url" || [[ $fetch_status != 200 ]]; then
+	if ! load_index; then
 		echo "Unable to query the MessagePit environment." >&2
-		exit 1
-	fi
-	index_body=$fetch_body
-	if ! jq -e '
-		.records | type == "array" and length <= 100 and
-		all(.[]; type == "object" and
-			(.kind == "messages" or .kind == "sms" or .kind == "webhooks") and
-			(.id | type == "string" and test("^[A-Za-z0-9_-]{1,128}$")))
-	' <<<"$index_body" >/dev/null 2>&1; then
-		echo "Invalid MessagePit correlation response." >&2
 		exit 1
 	fi
 	if (( forbidden_total > 0 )); then
@@ -203,10 +232,10 @@ while true; do
 			echo "Unexpected captures in forbidden channels: $unexpected" >&2
 			exit 1
 		fi
-		# The correlation API returns no more than 100 records. At the limit it
-		# cannot establish absence because older records may be hidden.
-		if jq -e '.records | length >= 100' <<<"$index_body" >/dev/null; then
-			echo "Cannot verify absence: the 100-record correlation limit was reached." >&2
+		# Preserve the existing conservative absence bound until deleted-between-
+		# polls and multi-page concurrency can be verified reliably.
+		if [[ $index_incomplete == true ]] || jq -e '.records | length >= 100' <<<"$index_body" >/dev/null; then
+			echo "Cannot verify absence: the 100-record absence-check limit was reached." >&2
 			exit 1
 		fi
 	fi
@@ -235,6 +264,10 @@ while true; do
 		exit 0
 	fi
 	if [[ $window_ended == true ]]; then
+		if [[ $index_incomplete == true ]]; then
+			echo "Cannot complete the MessagePit correlation scan within its safety limit." >&2
+			exit 1
+		fi
 		echo "Timed out waiting for the expected MessagePit captures." >&2
 		echo "Unmatched channels: ${unmatched_channels[*]}" >&2
 		exit 1

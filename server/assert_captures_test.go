@@ -288,7 +288,7 @@ func TestCaptureAssertionScriptScopesAndMatchesRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if out, err := run(map[string]string{"MESSAGEPIT_EXPECT_NO_EMAILS": "1", "MESSAGEPIT_CORRELATION_ID": "capped-flow"}); err == nil || !strings.Contains(out, "100-record correlation limit") {
+	if out, err := run(map[string]string{"MESSAGEPIT_EXPECT_NO_EMAILS": "1", "MESSAGEPIT_CORRELATION_ID": "capped-flow"}); err == nil || !strings.Contains(out, "100-record absence-check limit") {
 		t.Fatalf("a truncated response was used to claim absence: %s %v", out, err)
 	}
 	revoked := make(chan error, 1)

@@ -3,7 +3,9 @@ FROM alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f
 RUN apk upgrade --no-cache && apk add --no-cache bash ca-certificates curl jq
 
 COPY scripts/assert-captures.sh /usr/local/bin/mim-devlab-assert-captures
-RUN test -f /usr/local/bin/mim-devlab-assert-captures && test -x /usr/local/bin/mim-devlab-assert-captures
+RUN test -f /usr/local/bin/mim-devlab-assert-captures && \
+    test ! -L /usr/local/bin/mim-devlab-assert-captures && \
+    chmod 0555 /usr/local/bin/mim-devlab-assert-captures
 
 # GitLab Runner supplies its own shell command and working directory.
 USER 65532:65532

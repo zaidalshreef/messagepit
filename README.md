@@ -469,6 +469,35 @@ capture-check:
 
 JUnit reports display the result but do not determine the job's status; the helper exits nonzero on failure. See [GitLab's unit test report documentation](https://docs.gitlab.com/ci/testing/unit_test_reports/) for artifact and naming requirements.
 
+### Standalone CI helper image
+
+The optional helper image packages the same assertion script with Bash, curl, jq and CA certificates. It has no custom entrypoint, so a GitLab Docker executor can supply its shell, and it runs as UID/GID `65532:65532` by default. Build it from the MIM DevLab checkout:
+
+```sh
+docker build -f Dockerfile.ci-helper -t mim-devlab-ci-helper:local .
+# Or with Podman, explicitly select the helper's restricted build context:
+podman build --ignorefile Dockerfile.ci-helper.dockerignore -f Dockerfile.ci-helper -t mim-devlab-ci-helper:local .
+```
+
+These commands build for the host architecture; build the architecture used by your runner. The local tag is not published automatically. A separate QA pipeline can use the helper against a running application configured at runtime, without changing the application's repository. After the image is placed in a registry accessible to your runner, configure a job to use its approved immutable digest. For example, replace the image placeholder and provide the usual `MESSAGEPIT_*` connection and correlation variables through the job configuration:
+
+```yaml
+capture-check:
+  stage: test
+  image: "registry.example.test/devlab/ci-helper@sha256:<approved-digest>"
+  script:
+    - mkdir -p test-results
+    - export MESSAGEPIT_JUNIT_REPORT="$CI_PROJECT_DIR/test-results/capture.xml"
+    - export MESSAGEPIT_JUNIT_NAME=signup-capture
+    - mim-devlab-assert-captures
+  artifacts:
+    when: always
+    reports:
+      junit: test-results/capture.xml
+```
+
+The runner must provide a job workspace writable by the image user and allow its artifact collector to read the resulting owner-only report. For a DevLab endpoint outside the job's own loopback network namespace, use HTTPS; a plain HTTP service hostname is intentionally rejected. For a privately issued test certificate, supply the trusted CA file to the job and set `CURL_CA_BUNDLE` to that file. Do not disable certificate verification. The helper image uses a pinned Alpine base, but its `apk` packages are resolved at build time, so the base pin alone does not make the build reproducible.
+
 `GET` and `POST /api/v1/environments/{env}/tokens` list metadata and issue credentials; `DELETE /api/v1/environments/{env}/tokens/{id}` revokes one. For example, a project administrator can issue a one-hour developer credential with:
 
 ```json

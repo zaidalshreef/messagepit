@@ -1,0 +1,6 @@
+# The helper image needs only the maintained assertion script.
+**
+!scripts/
+scripts/**
+!scripts/assert-captures.sh
+scripts/assert-captures.sh/**

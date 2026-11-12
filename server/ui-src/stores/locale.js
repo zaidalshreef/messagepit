@@ -155,6 +155,13 @@ const arabic = {
 	"Back to captures": "العودة إلى السجلات",
 	"Email view": "عرض البريد الإلكتروني",
 	"Email preview": "معاينة البريد الإلكتروني",
+	"Email preview area": "منطقة معاينة البريد الإلكتروني",
+	"Preview width": "عرض المعاينة",
+	Fit: "ملاءمة",
+	Tablet: "الجهاز اللوحي",
+	Phone: "الهاتف",
+	"Browser-width preview only; email clients may render differently. Scroll horizontally if needed.":
+		"معاينة لعرض المتصفح فقط؛ قد يختلف العرض في تطبيقات البريد. مرّر أفقيًا عند الحاجة.",
 	Preview: "معاينة",
 	"Plain text": "النص العادي",
 	"HTML source": "مصدر HTML",

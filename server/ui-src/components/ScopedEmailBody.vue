@@ -13,6 +13,7 @@ const props = defineProps({
 });
 
 const view = ref(props.html ? "preview" : "text");
+const previewWidth = ref("fit");
 // Keep the scoped preview independent of hooks installed by the legacy mailbox.
 const purifier = createDOMPurify(window);
 const maxPreviewCharacters = 1_000_000;
@@ -166,15 +167,46 @@ const preview = computed(() => {
 				{{ t("Some embedded images could not be displayed.") }}
 			</p>
 			<p v-if="preview.error" class="alert alert-warning" role="status">{{ t(preview.error) }}</p>
-			<iframe
-				v-else-if="preview.document"
-				:key="imagesLoading ? 'loading' : 'ready'"
-				class="devlab-email-preview"
-				:title="t('Email preview')"
-				:srcdoc="preview.document"
-				sandbox=""
-				referrerpolicy="no-referrer"
-			></iframe>
+			<template v-else-if="preview.document">
+				<div class="devlab-preview-controls mb-2">
+					<span class="small text-muted">{{ t("Preview width") }}</span>
+					<div class="d-flex flex-wrap gap-1" role="group" :aria-label="t('Preview width')">
+						<button
+							v-for="option in [
+								{ id: 'fit', label: 'Fit', width: '' },
+								{ id: 'tablet', label: 'Tablet', width: '768 px' },
+								{ id: 'phone', label: 'Phone', width: '375 px' },
+							]"
+							:key="option.id"
+							type="button"
+							class="btn btn-sm btn-outline-secondary"
+							:class="{ active: previewWidth === option.id }"
+							:aria-pressed="previewWidth === option.id"
+							@click="previewWidth = option.id"
+						>
+							{{ t(option.label) }} <span v-if="option.width" dir="ltr">{{ option.width }}</span>
+						</button>
+					</div>
+				</div>
+				<p class="small text-muted">
+					{{
+						t(
+							"Browser-width preview only; email clients may render differently. Scroll horizontally if needed.",
+						)
+					}}
+				</p>
+				<div class="devlab-preview-stage" role="region" tabindex="0" :aria-label="t('Email preview area')">
+					<iframe
+						:key="imagesLoading ? 'loading' : 'ready'"
+						class="devlab-email-preview"
+						:class="`devlab-email-preview--${previewWidth}`"
+						:title="t('Email preview')"
+						:srcdoc="preview.document"
+						sandbox=""
+						referrerpolicy="no-referrer"
+					></iframe>
+				</div>
+			</template>
 		</template>
 		<template v-else>
 			<p v-if="view === 'text' && textGenerated" class="small text-muted">

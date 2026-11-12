@@ -4,7 +4,7 @@ Date: 12 November 2026. Starting candidate: `811ddbf` plus this change.
 
 ## Design reference
 
-[Mailtrap's template inspector](https://docs.mailtrap.io/email-sandbox/testing/email-template) opens a rendered message and provides text and HTML inspection, as well as device-size controls and more detailed compatibility analysis. MIM DevLab now offers the first three views in its project inbox. The rendering is a browser preview, not an emulation of particular email clients. Device-size controls and richer compatibility reports remain open.
+[Mailtrap's template inspector](https://docs.mailtrap.io/email-sandbox/testing/email-template) opens a rendered message and provides text and HTML inspection, as well as device-size controls and more detailed compatibility analysis. At this checkpoint MIM DevLab offered the first three views in its project inbox. The later [width-preview follow-up](mailtrap-width-preview-verification.md) adds selectable browser widths; richer compatibility reports remain open.
 
 Captured HTML is sanitized in a separate DOMPurify instance and displayed in an opaque-origin sandboxed iframe with its own restrictive content policy. This follows the isolation concerns described in [MDN's `srcdoc` guidance](https://developer.mozilla.org/en-US/docs/Web/API/HTMLIFrameElement/srcdoc). At this checkpoint inline styles and `data:` images were supported; remote resources, `cid:` images, links, forms, scripts and nested frames were not. A later [CID preview follow-up](scoped-cid-preview-verification.md) adds selected embedded images. The legacy preview has different behavior and remains unchanged.
 

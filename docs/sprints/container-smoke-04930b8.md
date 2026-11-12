@@ -1,0 +1,11 @@
+# Local Docker and Podman smoke for the restricted build context
+
+Snapshot: 12 November 2026. These checks cover an isolated image, not complete deployment, CI, security or provider compatibility acceptance. [Previous image evidence](container-smoke-b808dc6.md) is retained separately.
+
+- **Source:** clean `git archive` of `04930b80eeea06670ea24c2f76cfcd62b5bbc5e6`, 459 tracked files, archive file-manifest SHA-256 `1453653cf2f9756b72df0785032f10806b65a7a17af36babc8c2e0d42ce41c7c`. The Docker client filtered this archive through `.dockerignore` before the build.
+- **Docker build — PASS:** tag `mim-devlab-local:codex-20261112-04930b8`, manifest-list digest `sha256:bca04903e8fa54d32214569bb831a49dda24772a2038b569cd7740ae00f775d1`, image configuration digest `sha256:4c5ce8122cb760efa4169d5e0dfa33c0a2b1702b020a48a338c1256ccf54a63d`.
+- **Docker runtime — PASS:** user `65532:65532`, read-only root filesystem, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Local quick-start workflow — PASS:** a separate non-root, read-only standalone container published five dynamically allocated host ports bound to `127.0.0.1`. SMTP, SendGrid-shaped email, Twilio-shaped SMS and webhook requests captured synthetic data; the UI API reported two email messages, one SMS and one webhook. Readiness and PWA assets responded. The container was removed. This validates the local published-port pattern, not remote access or provider parity.
+- **Podman 6.0.2 — PASS:** the imported Docker archive had the same configuration digest and ran with the same user, read-only root and no network; readiness and PWA manifest succeeded. The imported image and verified archive were removed, and the machine returned to its previously stopped state. The capture workflow and a complete Podman application build were not run under Podman.
+
+The Docker image remains available locally for review. Its Dockerfile uses mutable base-image tags, package upgrades and `npm install`; reproducibility and dependency disposition remain open. Real mobile push delivery, an external GitLab pipeline and application deployment were not exercised by these smokes. [Context evidence](build-context-verification.md) records the earlier synthetic exposure and the allowlist limits.

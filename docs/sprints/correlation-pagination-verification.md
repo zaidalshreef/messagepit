@@ -14,7 +14,7 @@ Snapshot: 12 November 2026. Application commit `a9d4a1fa7a5e79fcf821f357efba25f5
 - **Offline packaged workflow — FAIL and rerun:** an extended synthetic drill on the previous `c6ea0bc` image returned 409 for one email code with 110 unrelated SMS captures. The clean `6e0de47` image returned the synthetic code, denied another environment and cleaned up, in addition to passing the paged assertions. [Updated container evidence](container-smoke-6e0de47.md) records the image identity.
 - **PASS:** focused storage/API tests and race checks, Go vet, and the full Go suite of 659 tests with no test skips passed with the new lookup. The tests do not establish lookup performance on very large correlation sets or actual mobile notification delivery.
 
-The helper deliberately refuses absence checks at 100 or more records, and a capture created and deleted between polls can still be missed. The correlated OTP endpoint retains a conservative 100-record limit for the requested channel. The cursor API and positive helper checks do not close those separate gaps. Live rqlite, long-running workloads, a real GitLab job and concurrent capture/deletion guarantees remain unverified.
+The earlier absence-check gap was addressed separately in `812d5cb`: [observation verification](correlation-observation-verification.md) records the initial failure, the bounded observation window and local reruns. The correlated OTP endpoint retains a conservative 100-record limit for the requested channel. Live rqlite, long-running workloads and a real GitLab job remain unverified.
 
 To repeat the isolated packaged workflow, provide a locally available application image and build the test-only tools image containing Python 3, Bash, curl and `jq`:
 

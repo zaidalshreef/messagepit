@@ -5,6 +5,7 @@ import { useCommon } from "../composables/useCommon";
 import { canDisplayWebhookText } from "../composables/webhookText";
 import OTPNotifications from "./OTPNotifications.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
+import ScopedEmailInspection from "./ScopedEmailInspection.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import { locale, t } from "../stores/locale";
@@ -42,6 +43,7 @@ const aiResultType = ref("");
 const aiError = ref("");
 const aiPending = ref(false);
 const inspection = ref(null);
+const inspectionType = ref("");
 const inspectionError = ref("");
 const simulation = ref(null);
 const simulationError = ref("");
@@ -75,6 +77,7 @@ async function load() {
 	codeError.value = "";
 	resetAIResult();
 	inspection.value = null;
+	inspectionType.value = "";
 	inspectionError.value = "";
 	simulation.value = null;
 	simulationError.value = "";
@@ -241,6 +244,7 @@ async function show(item) {
 	codeError.value = "";
 	resetAIResult();
 	inspection.value = null;
+	inspectionType.value = "";
 	inspectionError.value = "";
 	simulation.value = null;
 	simulationError.value = "";
@@ -273,9 +277,15 @@ function returnToList() {
 
 async function inspect(operation) {
 	if (!detail.value || busy.value) return;
+	if (inspection.value && inspectionType.value === operation) {
+		inspection.value = null;
+		inspectionType.value = "";
+		return;
+	}
 	const version = requestVersion;
 	busy.value = true;
 	inspection.value = null;
+	inspectionType.value = operation;
 	inspectionError.value = "";
 	try {
 		const response = await axios.get(
@@ -653,40 +663,65 @@ onBeforeUnmount(() => {
 									</li>
 								</ul>
 							</section>
+							<div class="devlab-inspection-actions d-flex flex-wrap gap-2 mb-3">
+								<a
+									:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"
+									class="btn btn-sm btn-outline-primary"
+									>{{ t("Download raw email") }}</a
+								>
+								<button
+									class="btn btn-sm btn-outline-secondary"
+									:class="{ active: inspection && inspectionType === 'headers' }"
+									:disabled="busy"
+									:aria-pressed="inspection !== null && inspectionType === 'headers'"
+									@click="inspect('headers')"
+								>
+									{{
+										t(inspection && inspectionType === "headers" ? "Hide headers" : "View headers")
+									}}
+								</button>
+								<button
+									v-if="detail.HTML"
+									class="btn btn-sm btn-outline-secondary"
+									:class="{ active: inspection && inspectionType === 'html-check' }"
+									:disabled="busy"
+									:aria-pressed="inspection !== null && inspectionType === 'html-check'"
+									@click="inspect('html-check')"
+								>
+									{{
+										t(
+											inspection && inspectionType === "html-check"
+												? "Hide HTML check"
+												: "Check HTML",
+										)
+									}}
+								</button>
+							</div>
+							<p
+								v-if="busy && inspectionType && !inspection && !inspectionError"
+								class="small text-muted mt-2"
+								role="status"
+							>
+								{{ t(inspectionType === "headers" ? "Loading headers…" : "Checking HTML…") }}
+							</p>
+							<ScopedEmailInspection
+								v-if="inspection"
+								:key="`${detail.ID}:${inspectionType}`"
+								:type="inspectionType"
+								:result="inspection"
+							/>
+							<p v-if="inspectionError" class="small text-danger mt-2" role="status">
+								{{ t(inspectionError) }}
+							</p>
 							<ScopedEmailBody
 								:key="detail.ID"
+								class="mt-3"
 								:html="detail.HTML"
 								:text="detail.Text"
 								:text-generated="detail.TextIsGenerated === true"
 								:parts="emailParts"
 								:part-prefix="path(`/${encodeURIComponent(detail.ID)}/part/`, 'messages')"
 							/>
-							<a
-								:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"
-								class="btn btn-sm btn-outline-primary"
-								>{{ t("Download raw email") }}</a
-							>
-							<button
-								class="btn btn-sm btn-outline-secondary ms-2"
-								:disabled="busy"
-								@click="inspect('headers')"
-							>
-								{{ t("View headers") }}
-							</button>
-							<button
-								v-if="detail.HTML"
-								class="btn btn-sm btn-outline-secondary ms-2"
-								:disabled="busy"
-								@click="inspect('html-check')"
-							>
-								{{ t("Check HTML") }}
-							</button>
-							<pre v-if="inspection" class="text-wrap text-break mt-3" dir="ltr">{{
-								JSON.stringify(inspection, null, 2)
-							}}</pre>
-							<p v-if="inspectionError" class="small text-danger mt-2" role="status">
-								{{ t(inspectionError) }}
-							</p>
 						</template>
 						<template v-else-if="detailKind === 'sms'">
 							<h3 class="h6">

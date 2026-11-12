@@ -1,0 +1,211 @@
+<script setup>
+import { computed, ref } from "vue";
+import DOMPurify from "dompurify";
+import { locale, t } from "../stores/locale";
+
+const props = defineProps({
+	type: { type: String, required: true },
+	result: { type: Object, required: true },
+});
+
+const filter = ref("");
+const expanded = ref(new Set());
+const includeSupported = ref(new Set());
+const rawOpen = ref(false);
+const headers = computed(() => {
+	const query = filter.value.trim().toLowerCase();
+	return Object.entries(props.result).filter(
+		([name, values]) =>
+			name.toLowerCase().includes(query) ||
+			(Array.isArray(values) && values.some((value) => String(value).toLowerCase().includes(query))),
+	);
+});
+const findings = computed(() => (Array.isArray(props.result.Warnings) ? props.result.Warnings : null));
+
+function toggleFinding(index, open) {
+	const next = new Set(expanded.value);
+	if (open) next.add(index);
+	else next.delete(index);
+	expanded.value = next;
+}
+
+function toggleSupported(index) {
+	const next = new Set(includeSupported.value);
+	if (next.has(index)) next.delete(index);
+	else next.add(index);
+	includeSupported.value = next;
+}
+
+function visibleClients(finding, index) {
+	return finding.Results.filter((client) => includeSupported.value.has(index) || client.Support !== "yes");
+}
+
+function supportedCount(finding) {
+	return finding.Results.filter((client) => client.Support === "yes").length;
+}
+
+function plainText(markup) {
+	return DOMPurify.sanitize(String(markup || ""), {
+		ALLOWED_TAGS: [],
+		ALLOWED_ATTR: [],
+		RETURN_DOM_FRAGMENT: true,
+	}).textContent;
+}
+
+function percent(value) {
+	if (typeof value !== "number" || !Number.isFinite(value)) return t("Unavailable");
+	return new Intl.NumberFormat(locale.value === "ar" ? "ar-SA" : "en", {
+		style: "percent",
+		maximumFractionDigits: 1,
+	}).format(value / 100);
+}
+
+function support(value) {
+	return t({ yes: "Supported", partial: "Partially supported", no: "Not supported" }[value] || "Unknown support");
+}
+</script>
+
+<template>
+	<section v-if="type === 'headers'" class="devlab-inspection mt-3" role="region" :aria-label="t('Email headers')">
+		<h4 class="h6">{{ t("Email headers") }}</h4>
+		<label class="visually-hidden" for="email-header-filter">{{ t("Filter headers") }}</label>
+		<input
+			id="email-header-filter"
+			v-model="filter"
+			type="search"
+			class="form-control form-control-sm mb-3"
+			:placeholder="t('Filter headers')"
+		/>
+		<dl v-if="headers.length" class="devlab-inspection-list mb-0">
+			<div v-for="[name, values] in headers" :key="name">
+				<dt>
+					<bdi dir="ltr">{{ name }}</bdi>
+				</dt>
+				<dd>
+					<ul class="list-unstyled mb-0">
+						<li v-for="(value, index) in values" :key="index">
+							<bdi dir="auto">{{ value }}</bdi>
+						</li>
+					</ul>
+				</dd>
+			</div>
+		</dl>
+		<p v-else class="small text-muted mb-0">{{ t("No matching headers.") }}</p>
+	</section>
+	<section v-else class="devlab-inspection mt-3" role="region" :aria-label="t('HTML compatibility')">
+		<h4 class="h6">{{ t("HTML compatibility") }}</h4>
+		<p class="small text-muted">
+			{{ t("Estimated from bundled compatibility data; email clients may render differently.") }}
+		</p>
+		<dl v-if="result.Total" class="devlab-inspection-metrics">
+			<div>
+				<dt>{{ t("Checks") }}</dt>
+				<dd>{{ result.Total.Tests }}</dd>
+			</div>
+			<div>
+				<dt>{{ t("HTML elements") }}</dt>
+				<dd>{{ result.Total.Nodes }}</dd>
+			</div>
+			<template v-if="result.Total.Tests > 0">
+				<div>
+					<dt>{{ t("Supported") }}</dt>
+					<dd>
+						<bdi>{{ percent(result.Total.Supported) }}</bdi>
+					</dd>
+				</div>
+				<div>
+					<dt>{{ t("Partially supported") }}</dt>
+					<dd>
+						<bdi>{{ percent(result.Total.Partial) }}</bdi>
+					</dd>
+				</div>
+				<div>
+					<dt>{{ t("Not supported") }}</dt>
+					<dd>
+						<bdi>{{ percent(result.Total.Unsupported) }}</bdi>
+					</dd>
+				</div>
+			</template>
+		</dl>
+		<template v-if="findings">
+			<h5 class="h6">{{ t("Findings: {count}", { count: findings.length }) }}</h5>
+			<p v-if="!findings.length" class="small text-muted">{{ t("No compatibility findings were returned.") }}</p>
+			<details
+				v-for="(finding, index) in findings"
+				:key="index"
+				class="devlab-inspection-finding"
+				@toggle="toggleFinding(index, $event.target.open)"
+			>
+				<summary>
+					<bdi lang="en" dir="auto">{{ finding.Title }}</bdi>
+					<span class="small text-muted"
+						>(<bdi lang="en" dir="ltr">{{ finding.Category }}</bdi
+						>)</span
+					>
+				</summary>
+				<div v-if="expanded.has(index)" class="small mt-2">
+					<p v-if="finding.Description" lang="en" dir="auto">{{ plainText(finding.Description) }}</p>
+					<p v-if="finding.Score">{{ t("Occurrences: {count}", { count: finding.Score.Found }) }}</p>
+					<template v-if="Array.isArray(finding.Results) && finding.Results.length">
+						<h6>{{ t("Client results") }}</h6>
+						<p class="text-muted">
+							{{
+								t(
+									includeSupported.has(index)
+										? "Showing all returned clients."
+										: "Showing clients with partial, no, or unknown support.",
+								)
+							}}
+						</p>
+						<ul v-if="visibleClients(finding, index).length" class="list-unstyled devlab-client-results">
+							<li v-for="(client, clientIndex) in visibleClients(finding, index)" :key="clientIndex">
+								<bdi lang="en" dir="auto">{{ client.Name }}</bdi>
+								<span
+									>{{ support(client.Support)
+									}}<template v-if="client.NoteNumber">
+										— {{ t("Note {number}", { number: client.NoteNumber }) }}</template
+									></span
+								>
+							</li>
+						</ul>
+						<p v-else class="text-muted">
+							{{ t("No clients with partial, no, or unknown support were returned.") }}
+						</p>
+						<button
+							v-if="supportedCount(finding)"
+							type="button"
+							class="btn btn-sm btn-outline-secondary mb-3"
+							:aria-pressed="includeSupported.has(index)"
+							@click="toggleSupported(index)"
+						>
+							{{
+								t(
+									includeSupported.has(index)
+										? "Hide supported clients ({count})"
+										: "Show supported clients ({count})",
+									{ count: supportedCount(finding) },
+								)
+							}}
+						</button>
+					</template>
+					<template v-if="finding.NotesByNumber && Object.keys(finding.NotesByNumber).length">
+						<h6>{{ t("Notes") }}</h6>
+						<ul class="list-unstyled">
+							<li v-for="(note, number) in finding.NotesByNumber" :key="number">
+								{{ t("Note {number}", { number }) }}:
+								<span lang="en" dir="auto">{{ plainText(note) }}</span>
+							</li>
+						</ul>
+					</template>
+				</div>
+			</details>
+		</template>
+		<p v-else class="small text-muted">
+			{{ t("Compatibility findings are unavailable. View the raw response for details.") }}
+		</p>
+		<details class="mt-3" @toggle="rawOpen = $event.target.open">
+			<summary>{{ t("View raw response") }}</summary>
+			<pre v-if="rawOpen" class="text-wrap text-break mt-2" dir="ltr">{{ JSON.stringify(result, null, 2) }}</pre>
+		</details>
+	</section>
+</template>

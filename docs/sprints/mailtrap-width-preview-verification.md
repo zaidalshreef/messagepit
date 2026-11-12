@@ -10,7 +10,7 @@ Date: 13 November 2026. Starting candidate: `fd7d71a` plus this change.
 
 The first keyboard assertion read the iframe width before the asynchronous resize had completed. The corrected check waits for the selected size, then verifies the iframe viewport and media query.
 
-The viewport presets test browser widths only; they do not emulate Gmail, Outlook or another email client's rendering engine. A viewport wider than the available pane requires horizontal scrolling. External images, links and forms remain disabled in the preview. The scoped HTML-check result still appears as raw JSON, and real-client screenshots, broader mobile testing and a more readable compatibility report remain open.
+The viewport presets test browser widths only; they do not emulate Gmail, Outlook or another email client's rendering engine. A viewport wider than the available pane requires horizontal scrolling. External images, links and forms remain disabled in the preview. The later [inspection report follow-up](email-inspection-report-verification.md) replaces the raw-only display; real-client screenshots and broader mobile testing remain open.
 
 To repeat the browser checks, start a fresh isolated open workspace with HTTP on `8043` and SMTP on `1043`. The seeder adds synthetic messages and must not be used against an existing workspace:
 

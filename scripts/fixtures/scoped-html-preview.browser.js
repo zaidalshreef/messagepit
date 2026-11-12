@@ -66,8 +66,8 @@ async (page) => {
 	await page.getByRole("button", { name: "Plain text", exact: true }).click();
 	check(await page.getByText(/This text was generated from HTML/).isVisible(), "Generated text was not identified.");
 	await page.getByRole("button", { name: /Plain text fixture/ }).click();
-	await page.getByText("Only plain text is available.").waitFor();
-	check(await page.getByText("Only plain text is available.").isVisible(), "Plain-only email is not readable.");
+	await page.locator("#project-capture-detail").getByText("Only plain text is available.").waitFor();
+	check(await page.locator("#project-capture-detail").getByText("Only plain text is available.").isVisible(), "Plain-only email is not readable.");
 	check(
 		(await page.getByRole("button", { name: "Preview", exact: true }).count()) === 0,
 		"Plain-only email offered HTML preview.",

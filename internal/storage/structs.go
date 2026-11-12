@@ -38,6 +38,9 @@ type Message struct {
 	Username string
 	// Message body text
 	Text string
+	// TextIsGenerated indicates that the parser generated Text from HTML.
+	// Scoped API responses expose it separately; legacy message JSON stays unchanged.
+	TextIsGenerated bool `json:"-"`
 	// Message body HTML
 	HTML string
 	// Message size in bytes

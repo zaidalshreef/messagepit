@@ -648,8 +648,14 @@ body {
 .devlab-channel-tabs .nav-link.active { background: var(--devlab-surface); color: var(--devlab-purple); box-shadow: 0 1px 3px rgba(26, 26, 26, 0.14); }
 .devlab-channel-tabs .nav-link:focus-visible { outline: 3px solid #0b8390; outline-offset: 2px; }
 .devlab-capture-list .list-group-item { padding: 0.9rem; font-size: 0.875rem; }
+#project-capture-detail { scroll-margin-block-start: 1rem; }
 .devlab-capture-list .list-group-item.active { background: var(--devlab-purple-soft); border-color: var(--devlab-purple); color: var(--devlab-ink); }
 .devlab-record-detail { padding: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.6rem; }
+.devlab-email-tabs { width: fit-content; max-width: 100%; padding: 0.2rem; border-radius: 0.5rem; background: var(--devlab-canvas); }
+.devlab-email-tabs .nav-link { padding: 0.4rem 0.7rem; color: var(--devlab-muted); font-size: 0.8rem; }
+.devlab-email-tabs .nav-link.active { background: var(--devlab-surface); color: var(--devlab-purple); }
+.devlab-email-tabs .nav-link:focus-visible { outline: 3px solid #0b8390; outline-offset: 2px; }
+.devlab-email-preview { display: block; width: 100%; height: min(60vh, 30rem); min-height: 18rem; margin-bottom: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.5rem; background: #fff; }
 .devlab-record-empty { min-height: 16rem; border: 1px dashed var(--devlab-border); border-radius: 0.6rem; }
 .list-group-item.message:not(.active):not(.read) { background: var(--devlab-purple-soft); }
 .list-group-item.message.read:not(.active) > div { opacity: 0.55; }

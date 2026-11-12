@@ -743,7 +743,14 @@ func EnvironmentMessage(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch scopedKind(r) {
 	case "email":
-		item, err = storage.ReadMessageContext(r.Context(), id)
+		var message *storage.Message
+		message, err = storage.ReadMessageContext(r.Context(), id)
+		if err == nil {
+			item = struct {
+				*storage.Message
+				TextIsGenerated bool `json:"TextIsGenerated"`
+			}{message, message.TextIsGenerated}
+		}
 	case "sms":
 		item, err = storage.GetSMSContext(r.Context(), id)
 	case "webhook":

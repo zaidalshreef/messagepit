@@ -354,6 +354,8 @@ In shared mode, SMTP and webhook capture reject bodies over 10 MiB; SendGrid use
 
 Legacy mailbox attachments can still display inline, but their response is sandboxed and cannot load remote resources. Scoped attachments are served as downloads.
 
+The scoped project inbox offers **Preview**, **Plain text**, and **HTML source** views for HTML emails. Preview allows embedded `data:` images and inline styling, but blocks external resources, links, forms, scripts, nested frames, and `cid:` images. HTML over one million UTF-16 code units remains available as source or as a raw download, but is not rendered. When the parser generated text from an HTML-only message, the text view says so; it is not the sender's original text alternative. A browser preview is not a substitute for testing in specific email clients.
+
 Attachment names using supported RFC 2231 character sets, including ISO-8859-1 and Windows-1252, are decoded when messages are inspected and indexed. Existing captured emails are decoded when opened. To add newly recognized filenames to the search index for older messages, stop the instance and run `messagepit reindex /path/to/messagepit.db` against its database.
 
 Legacy image thumbnails support JPEG, PNG, GIF, BMP and WebP, using the first or default frame for animations. Images over 20 million pixels, invalid images and unsupported formats such as TIFF show a blank thumbnail; the original attachment remains available. JPEG EXIF orientation is applied, while orientation metadata in other formats is not. The pixel limit does not cap total memory across concurrent requests.
@@ -413,6 +415,8 @@ Open the API documentation from the workspace header or at [http://localhost:802
 With shared authentication enabled, `GET /api/v1/me` returns the current identity, and `/api/v1/groups` provides group listing and administrator-only creation. Administrators can delete `/api/v1/groups/{id}` and add or remove members with `/api/v1/groups/{id}/members`. Group members can list their own group's members.
 
 Project metadata is available through `/api/v1/groups/{id}/projects`, and explicit viewer, developer, or administrator grants can be managed through `/api/v1/projects/{id}/members`. Project environments are available through `/api/v1/projects/{id}/environments`. Within an authorized environment, use `/api/v1/environments/{env}/messages`, `/sms`, or `/webhooks` to list records; append a record ID to inspect it. Email raw content, headers, HTML checks, and attachments are available under `/messages/{id}/raw`, `/headers`, `/html-check`, and `/part/{partID}`. Add `?query=...` to search: email supports existing search filters, SMS searches addresses and body, and webhook search includes request headers and the full body. Scoped searches treat `%`, `_` and backslashes in search text as literal characters; standalone search retains its previous wildcard behavior.
+
+The scoped email detail response includes `TextIsGenerated`, which is true when the parser generated a nonempty text body from HTML. The legacy message response is unchanged.
 
 Under **Settings → Projects and environments**, **Connect an application or CI** shows the selected environment ID and API base, explains the supported authentication methods, and points project administrators to service credentials. Capture listener addresses and TLS settings depend on the deployment and must be supplied by its administrator.
 

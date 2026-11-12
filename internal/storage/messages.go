@@ -450,21 +450,29 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 	if err != nil {
 		return nil, err
 	}
+	textIsGenerated := false
+	for _, problem := range env.Errors {
+		if problem.Name == enmime.ErrorPlainTextFromHTML && !problem.Severe && env.Text != "" {
+			textIsGenerated = true
+			break
+		}
+	}
 	obj := Message{
-		ID:         id,
-		MessageID:  messageID,
-		From:       from,
-		Date:       date,
-		To:         addressToSlice(env, "To"),
-		Cc:         addressToSlice(env, "Cc"),
-		Bcc:        addressToSlice(env, "Bcc"),
-		ReplyTo:    addressToSlice(env, "Reply-To"),
-		ReturnPath: returnPath,
-		Subject:    env.GetHeader("Subject"),
-		Tags:       tags,
-		Size:       uint64(len(raw)),
-		Text:       env.Text,
-		Username:   meta.Username,
+		ID:              id,
+		MessageID:       messageID,
+		From:            from,
+		Date:            date,
+		To:              addressToSlice(env, "To"),
+		Cc:              addressToSlice(env, "Cc"),
+		Bcc:             addressToSlice(env, "Bcc"),
+		ReplyTo:         addressToSlice(env, "Reply-To"),
+		ReturnPath:      returnPath,
+		Subject:         env.GetHeader("Subject"),
+		Tags:            tags,
+		Size:            uint64(len(raw)),
+		Text:            env.Text,
+		TextIsGenerated: textIsGenerated,
+		Username:        meta.Username,
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

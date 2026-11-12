@@ -136,6 +136,20 @@ const arabic = {
 	"Choose a group to view its members and access.": "اختر مجموعة لعرض أعضائها وصلاحياتها.",
 	"Unable to update groups. Please try again.": "تعذر تحديث المجموعات. حاول مرة أخرى.",
 	"Captured data": "البيانات المستقبلة",
+	"Back to captures": "العودة إلى السجلات",
+	"Email view": "عرض البريد الإلكتروني",
+	"Email preview": "معاينة البريد الإلكتروني",
+	Preview: "معاينة",
+	"Plain text": "النص العادي",
+	"HTML source": "مصدر HTML",
+	"This text was generated from HTML because no non-empty text version was available.":
+		"تم إنشاء هذا النص من HTML لعدم توفر نسخة نصية غير فارغة.",
+	"External images, links and forms are disabled in this preview.":
+		"الصور الخارجية والروابط والنماذج معطلة في هذه المعاينة.",
+	"This HTML is too large to preview. View the source or download the raw email.":
+		"حجم HTML كبير جدًا للمعاينة. اعرض المصدر أو نزّل البريد الأصلي.",
+	"Unable to prepare the HTML preview. View the source or download the raw email.":
+		"تعذر إعداد معاينة HTML. اعرض المصدر أو نزّل البريد الأصلي.",
 	"Live updates on": "التحديثات المباشرة مفعّلة",
 	Connecting: "جارٍ الاتصال",
 	"New activity · Refresh": "نشاط جديد · تحديث",

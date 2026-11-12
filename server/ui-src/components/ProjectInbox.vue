@@ -1,8 +1,9 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import OTPNotifications from "./OTPNotifications.vue";
+import ScopedEmailBody from "./ScopedEmailBody.vue";
 import { locale, t } from "../stores/locale";
 
 const props = defineProps({
@@ -17,6 +18,8 @@ const submittedQuery = ref("");
 const start = ref(0);
 const items = ref([]);
 const detail = ref(null);
+const detailRegion = ref(null);
+const listRegion = ref(null);
 const code = ref("");
 const codeError = ref("");
 const aiEnabled = ref(false);
@@ -232,11 +235,28 @@ async function show(item) {
 	simulationError.value = "";
 	try {
 		const response = await axios.get(path(`/${encodeURIComponent(item.ID)}`, detailKind.value));
-		if (version === requestVersion) detail.value = response.data;
+		if (version === requestVersion) {
+			detail.value = response.data;
+			await nextTick();
+			if (version === requestVersion && window.matchMedia("(max-width: 991px)").matches) {
+				detailRegion.value?.focus({ preventScroll: true });
+				detailRegion.value?.scrollIntoView({ block: "start", behavior: "instant" });
+			}
+		}
 	} catch {
 		if (version === requestVersion) error.value = "Unable to load this record.";
 	} finally {
 		if (version === requestVersion) busy.value = false;
+	}
+}
+
+function returnToList() {
+	const selected = listRegion.value?.querySelector('[aria-pressed="true"]');
+	if (selected) {
+		selected.focus({ preventScroll: true });
+		selected.scrollIntoView({ block: "center", behavior: "instant" });
+	} else {
+		listRegion.value?.scrollIntoView({ block: "start", behavior: "instant" });
 	}
 }
 
@@ -472,7 +492,7 @@ onBeforeUnmount(() => {
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
 			<div class="row g-3">
-				<div class="col-lg-5">
+				<div id="project-capture-list" ref="listRegion" class="col-lg-5">
 					<p v-if="!busy && !error && !items.length" class="text-muted">
 						{{
 							t(
@@ -564,22 +584,35 @@ onBeforeUnmount(() => {
 				</div>
 				<div
 					id="project-capture-detail"
+					ref="detailRegion"
 					class="col-lg-7"
 					role="region"
+					tabindex="-1"
 					:aria-label="t('Selected record details')"
 				>
 					<p class="visually-hidden" role="status">
 						{{ detail ? t("Record selected. Details are available after the list.") : "" }}
 					</p>
 					<div v-if="detail" class="devlab-record-detail h-100 overflow-auto">
+						<button
+							type="button"
+							class="btn btn-link d-lg-none p-0 mb-3"
+							aria-controls="project-capture-list"
+							@click="returnToList"
+						>
+							{{ t("Back to captures") }}
+						</button>
 						<template v-if="detailKind === 'messages'">
 							<h3 class="h6 text-break" dir="auto">{{ detail.Subject || t("(No subject)") }}</h3>
 							<p class="small text-muted text-break">
 								{{ t("From") }}: <bdi dir="auto">{{ detail.From?.Address || t("Unknown") }}</bdi>
 							</p>
-							<pre class="text-wrap text-break" dir="auto">{{
-								detail.Text || detail.HTML || t("(No body)")
-							}}</pre>
+							<ScopedEmailBody
+								:key="detail.ID"
+								:html="detail.HTML"
+								:text="detail.Text"
+								:text-generated="detail.TextIsGenerated === true"
+							/>
 							<a
 								:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"
 								class="btn btn-sm btn-outline-primary"

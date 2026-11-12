@@ -132,14 +132,6 @@ func searchMessages(ctx context.Context, environmentID, search, timezone string,
 	if scanErr != nil {
 		return nil, 0, scanErr
 	}
-	if tx != nil {
-		if err := tx.Commit(); err != nil {
-			return nil, 0, searchContextError(ctx, err)
-		}
-	}
-
-	markDatabaseAction()
-
 	if environmentID != "" {
 		results = allResults
 	} else {
@@ -152,14 +144,21 @@ func searchMessages(ctx context.Context, environmentID, search, timezone string,
 
 	// set tags for listed messages only
 	for i, m := range results {
-		results[i].Tags = getMessageTagsContext(ctx, m.ID)
-		if err := ctx.Err(); err != nil {
+		tags, err := getMessageTags(ctx, reader, m.ID)
+		if err != nil {
 			return nil, 0, err
 		}
+		results[i].Tags = tags
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, 0, err
 	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, 0, searchContextError(ctx, err)
+		}
+	}
+	markDatabaseAction()
 
 	elapsed := time.Since(tsStart)
 

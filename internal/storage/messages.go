@@ -336,7 +336,11 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 
 	// set tags for listed messages only
 	for i, m := range results {
-		results[i].Tags = getMessageTags(m.ID)
+		tags, err := getMessageTags(context.Background(), db, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		results[i].Tags = tags
 	}
 
 	markDatabaseAction()
@@ -433,6 +437,10 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		}
 	}
 
+	tags, err := getMessageTags(ctx, db, id)
+	if err != nil {
+		return nil, err
+	}
 	obj := Message{
 		ID:         id,
 		MessageID:  messageID,
@@ -444,7 +452,7 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		ReplyTo:    addressToSlice(env, "Reply-To"),
 		ReturnPath: returnPath,
 		Subject:    env.GetHeader("Subject"),
-		Tags:       getMessageTagsContext(ctx, id),
+		Tags:       tags,
 		Size:       uint64(len(raw)),
 		Text:       env.Text,
 		Username:   meta.Username,

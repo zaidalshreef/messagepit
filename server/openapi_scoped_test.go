@@ -176,6 +176,15 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 					}
 				}
 			}
+			for _, path := range []string{
+				"/api/v1/environments/{env}/{kind}",
+				"/api/v1/environments/{env}/{kind}/{record}",
+				"/api/v1/environments/{env}/search",
+			} {
+				if spec.Paths[path]["get"].Responses["500"] == nil {
+					t.Errorf("GET %s does not document unreadable capture failures", path)
+				}
+			}
 			for path, methods := range spec.Paths {
 				for method, op := range methods {
 					if len(op.Schemes) != 0 {

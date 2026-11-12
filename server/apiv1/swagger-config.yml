@@ -220,6 +220,8 @@ paths:
           $ref: '#/responses/DevLabUnauthorized'
         '404':
           $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - $ref: '#/parameters/DevLabChannel'
@@ -269,6 +271,8 @@ paths:
           $ref: '#/responses/DevLabUnauthorized'
         '404':
           $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - $ref: '#/parameters/DevLabChannel'
@@ -445,6 +449,8 @@ paths:
           $ref: '#/responses/DevLabUnauthorized'
         '404':
           $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - name: query
@@ -941,5 +947,9 @@ responses:
       type: string
   DevLabConflict:
     description: A conflicting name, result, or capture prevents this request.
+    schema:
+      type: string
+  DevLabStorageError:
+    description: Stored capture data could not be read or another server error occurred.
     schema:
       type: string

@@ -328,7 +328,7 @@ func assertTagCleanupFailureRollsBackDeletion(t *testing.T, tenantID string, del
 		t.Errorf("rolled-back deletion changed the counter: before=%d after=%d", before, got)
 	}
 	if remaining == 1 {
-		if tags := getMessageTags(id); len(tags) != 1 || tags[0] != "Synthetic" {
+		if tags := mustMessageTags(t, id); len(tags) != 1 || tags[0] != "Synthetic" {
 			t.Errorf("cleanup failure changed the message tags: %v", tags)
 		}
 	}
@@ -344,7 +344,7 @@ func assertTagCleanupFailureRollsBackDeletion(t *testing.T, tenantID string, del
 	if got := DeletedCount(); got != before+1 {
 		t.Errorf("retry deletion count: before=%d after=%d", before, got)
 	}
-	if tags := getMessageTags(id); len(tags) != 0 {
+	if tags := mustMessageTags(t, id); len(tags) != 0 {
 		t.Errorf("deleted message retained tags: %v", tags)
 	}
 	if tags := GetAllTags(); len(tags) != 0 {

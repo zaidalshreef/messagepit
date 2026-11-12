@@ -47,6 +47,9 @@ Notable MessagePit changes are listed here. Changes inherited from Mailpit upstr
 - Remove the Mailtrap sending API stub; the SendGrid listener remains available on port 8100
 - The email event webhook now fires for **every** captured message, not only those carrying a `notification_id` custom arg — matching real SendGrid, which fires for everything it accepts over both the v3 API and its SMTP relay. Handlers that assumed a `notification_id` was always present must guard for its absence
 
+#### Fix
+- Report unreadable email tags as an error instead of returning incomplete captures, and keep scoped email search results and tags in the same SQLite snapshot
+
 #### Security
 - Reject unapproved AI destinations or models, incomplete responses, unsafe configuration and redirects
 - Apply internal network restrictions to HTML stylesheet checks, and keep inspection URLs out of server logs

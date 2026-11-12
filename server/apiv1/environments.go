@@ -742,7 +742,11 @@ func EnvironmentMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		http.NotFound(w, r)
+		if errors.Is(err, storage.ErrUnreadableCapture) {
+			groupError(w, err)
+		} else {
+			http.NotFound(w, r)
+		}
 		return
 	}
 	groupJSON(w, http.StatusOK, item)

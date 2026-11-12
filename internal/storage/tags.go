@@ -32,7 +32,10 @@ func SetMessageTags(id string, tags []string) ([]string, error) {
 	}
 
 	tagNames := []string{}
-	currentTags := getMessageTags(id)
+	currentTags, err := getMessageTags(context.Background(), db, id)
+	if err != nil {
+		return nil, err
+	}
 	origTagCount := len(currentTags)
 
 	for _, t := range applyTags {
@@ -49,7 +52,10 @@ func SetMessageTags(id string, tags []string) ([]string, error) {
 	}
 
 	if origTagCount > 0 {
-		currentTags = getMessageTags(id)
+		currentTags, err = getMessageTags(context.Background(), db, id)
+		if err != nil {
+			return nil, err
+		}
 
 		for _, t := range currentTags {
 			if !tools.InArray(t, applyTags) {
@@ -350,32 +356,27 @@ func (d Metadata) tagsFromPlusAddresses() []string {
 	return tools.SetTagCasing(tags)
 }
 
-// Get message tags from the database for a given database ID
-// Used when parsing a raw email.
-func getMessageTags(id string) []string {
-	return getMessageTagsContext(context.Background(), id)
-}
-
-func getMessageTagsContext(ctx context.Context, id string) []string {
+// getMessageTags returns no partial tag list when a lookup fails.
+func getMessageTags(ctx context.Context, reader sqlf.Executor, id string) ([]string, error) {
 	tags := []string{}
 	var name string
 
 	if err := sqlf.
 		Select(`Name`).To(&name).
-		From(tenant("Tags")).
-		LeftJoin(tenant("message_tags"), tenant("Tags.ID")+"="+tenant("message_tags.TagID")).
+		From(tenant("message_tags")).
+		LeftJoin(tenant("tags"), tenant("tags.ID")+"="+tenant("message_tags.TagID")).
 		Where(tenant("message_tags.ID")+` = ?`, id).
 		OrderBy("Name").
-		QueryAndClose(ctx, db, func(_ *sql.Rows) {
+		QueryAndClose(ctx, reader, func(_ *sql.Rows) {
 			tags = append(tags, name)
 		}); err != nil {
-		if ctx.Err() == nil {
-			logger.Log().Errorf("[tags] %s", err.Error())
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-		return tags
+		return nil, unreadableCapture("email tags")
 	}
 
-	return tags
+	return tags, nil
 }
 
 // SortedUniqueTags will return a unique slice of normalised tags

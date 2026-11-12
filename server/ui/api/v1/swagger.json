@@ -311,6 +311,9 @@
           },
           "404": {
             "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
           }
         },
         "parameters": [
@@ -383,6 +386,9 @@
           },
           "404": {
             "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
           }
         },
         "parameters": [
@@ -655,6 +661,9 @@
           },
           "404": {
             "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
           }
         },
         "parameters": [
@@ -3988,6 +3997,12 @@
     },
     "DevLabConflict": {
       "description": "A conflicting name, result, or capture prevents this request.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    "DevLabStorageError": {
+      "description": "Stored capture data could not be read or another server error occurred.",
       "schema": {
         "type": "string"
       }

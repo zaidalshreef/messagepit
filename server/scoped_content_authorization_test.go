@@ -291,4 +291,43 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 			check(alice, base+"/search?query=shared", "", http.StatusOK)
 		})
 	}
+
+	t.Run("unreadable email tags", func(t *testing.T) {
+		if _, err := storage.SetMessageTags(fixtures[0].email, []string{"SyntheticTag"}); err != nil {
+			t.Fatal(err)
+		}
+		var tagID int
+		if err := database.QueryRow(`SELECT ID FROM tags WHERE Name = ?`, "SyntheticTag").Scan(&tagID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := database.Exec(`UPDATE tags SET Name = NULL WHERE ID = ?`, tagID); err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if _, err := database.Exec(`UPDATE tags SET Name = ? WHERE ID = ?`, "SyntheticTag", tagID); err != nil {
+				t.Errorf("restore synthetic tag: %v", err)
+			}
+		}()
+		for _, path := range []string{base + "/messages", base + "/messages?query=shared", base + "/search?query=shared", base + "/messages/" + fixtures[0].email} {
+			for _, client := range []struct {
+				name   string
+				client *http.Client
+				bearer string
+			}{{"viewer", alice, ""}, {"service token", service, secret}} {
+				status, body := request(client.client, http.MethodGet, path, "", client.bearer)
+				if status != http.StatusInternalServerError || !strings.Contains(string(body), "Unable to read stored capture data") || strings.Contains(string(body), fixtures[0].email) {
+					t.Errorf("%s received an incomplete result for %s: status=%d", client.name, path, status)
+				}
+			}
+		}
+		otherBase := "/api/v1/environments/" + fixtures[1].environment
+		check(bob, otherBase+"/messages?query=shared", "", http.StatusOK)
+		check(bob, otherBase+"/messages/"+fixtures[1].email, "", http.StatusOK)
+		check(service, otherBase+"/messages/"+fixtures[1].email, secret, http.StatusNotFound)
+		if _, err := database.Exec(`UPDATE tags SET Name = ? WHERE ID = ?`, "SyntheticTag", tagID); err != nil {
+			t.Fatal(err)
+		}
+		check(alice, base+"/messages?query=shared", "", http.StatusOK)
+		check(alice, base+"/messages/"+fixtures[0].email, "", http.StatusOK)
+	})
 }

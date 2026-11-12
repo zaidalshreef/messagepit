@@ -11,6 +11,15 @@ import (
 	"github.com/leporo/sqlf"
 )
 
+func mustMessageTags(t *testing.T, id string) []string {
+	t.Helper()
+	tags, err := getMessageTags(context.Background(), db, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tags
+}
+
 func TestTags(t *testing.T) {
 
 	for _, tenantID := range []string{"", "MyServer 3", "host.example.com"} {
@@ -74,7 +83,7 @@ func TestTags(t *testing.T) {
 			t.Log("error ", err)
 			t.Fail()
 		}
-		returnedTags := getMessageTags(id)
+		returnedTags := mustMessageTags(t, id)
 		assertEqual(t, strings.Join(newTags, "|"), strings.Join(returnedTags, "|"), "Message tags do not match")
 
 		// remove first tag
@@ -82,7 +91,7 @@ func TestTags(t *testing.T) {
 			t.Log("error ", err)
 			t.Fail()
 		}
-		returnedTags = getMessageTags(id)
+		returnedTags = mustMessageTags(t, id)
 		assertEqual(t, strings.Join(newTags[1:], "|"), strings.Join(returnedTags, "|"), "Message tags do not match after deleting 1")
 
 		// remove all tags
@@ -90,7 +99,7 @@ func TestTags(t *testing.T) {
 			t.Log("error ", err)
 			t.Fail()
 		}
-		returnedTags = getMessageTags(id)
+		returnedTags = mustMessageTags(t, id)
 		assertEqual(t, "", strings.Join(returnedTags, "|"), "Message tags should be empty")
 
 		// apply the same tag twice
@@ -98,7 +107,7 @@ func TestTags(t *testing.T) {
 			t.Log("error ", err)
 			t.Fail()
 		}
-		returnedTags = getMessageTags(id)
+		returnedTags = mustMessageTags(t, id)
 		assertEqual(t, "Duplicate Tag", strings.Join(returnedTags, "|"), "Message tags should be duplicated")
 		if err := deleteAllMessageTags(id); err != nil {
 			t.Log("error ", err)
@@ -110,7 +119,7 @@ func TestTags(t *testing.T) {
 			t.Log("error ", err)
 			t.Fail()
 		}
-		returnedTags = getMessageTags(id)
+		returnedTags = mustMessageTags(t, id)
 		assertEqual(t, "Dirty Tag", strings.Join(returnedTags, "|"), "Dirty message tag did not clean as expected")
 		if err := deleteAllMessageTags(id); err != nil {
 			t.Log("error ", err)
@@ -133,7 +142,7 @@ func TestTags(t *testing.T) {
 			t.Fail()
 		}
 
-		returnedTags = getMessageTags(id)
+		returnedTags = mustMessageTags(t, id)
 		assertEqual(t, "BccTag|CcTag|FromFag|ToTag|X-tag1|X-tag2", strings.Join(returnedTags, "|"), "Tags not detected correctly")
 		if err := deleteAllMessageTags(id); err != nil {
 			t.Log("error ", err)

@@ -772,6 +772,9 @@ func DeleteMessages(ids []string) error {
 			return err
 		}
 	}
+	if err := pruneUnusedTagsWith(tx); err != nil {
+		return err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return err
@@ -781,8 +784,6 @@ func DeleteMessages(ids []string) error {
 	addDeletedSize(totalSize)
 
 	logMessagesDeleted(len(toDelete))
-
-	_ = pruneUnusedTags()
 
 	elapsed := time.Since(start)
 

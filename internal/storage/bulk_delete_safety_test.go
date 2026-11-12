@@ -189,3 +189,98 @@ func TestDeleteSearchRejectsMalformedRowWithoutPartialDeletion(t *testing.T) {
 		t.Errorf("failed search deletion changed the counter: before=%d after=%d", before, got)
 	}
 }
+
+func assertTagCleanupFailureRollsBackDeletion(t *testing.T, tenantID string, deleteEmail func(string) error) {
+	t.Helper()
+	setup(tenantID)
+	defer Close()
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\nSubject: Synthetic\r\n\r\nSynthetic\r\n")
+	id, err := Store(&message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetMessageTags(id, []string{"Synthetic"}); err != nil {
+		t.Fatal(err)
+	}
+	trigger := fmt.Sprintf(`CREATE TRIGGER fail_tag_cleanup BEFORE DELETE ON %s BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, tenant("tags"))
+	if _, err := db.Exec(trigger); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	if err := deleteEmail(id); err == nil {
+		t.Error("deletion succeeded despite a tag cleanup failure")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var remaining int
+	if err := db.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE ID = ?`, tenant("mailbox")), id).Scan(&remaining); err != nil || remaining != 1 {
+		t.Errorf("cleanup failure changed the mailbox or retained the connection: remaining=%d error=%v", remaining, err)
+	}
+	if got := DeletedCount(); got != before {
+		t.Errorf("rolled-back deletion changed the counter: before=%d after=%d", before, got)
+	}
+	if remaining == 1 {
+		if tags := getMessageTags(id); len(tags) != 1 || tags[0] != "Synthetic" {
+			t.Errorf("cleanup failure changed the message tags: %v", tags)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `DROP TRIGGER fail_tag_cleanup`); err != nil {
+		t.Fatal(err)
+	}
+	if remaining != 1 {
+		return
+	}
+	if err := deleteEmail(id); err != nil {
+		t.Fatalf("retry after cleanup failure: %v", err)
+	}
+	if got := DeletedCount(); got != before+1 {
+		t.Errorf("retry deletion count: before=%d after=%d", before, got)
+	}
+	if tags := getMessageTags(id); len(tags) != 0 {
+		t.Errorf("deleted message retained tags: %v", tags)
+	}
+	if tags := GetAllTags(); len(tags) != 0 {
+		t.Errorf("unused tags remained after retry: %v", tags)
+	}
+}
+
+func TestSelectedDeleteRollsBackOnTagCleanupFailure(t *testing.T) {
+	assertTagCleanupFailureRollsBackDeletion(t, "bulk_tag_cleanup_failure", func(id string) error {
+		return DeleteMessages([]string{id})
+	})
+}
+
+func TestSearchDeleteRollsBackOnTagCleanupFailure(t *testing.T) {
+	assertTagCleanupFailureRollsBackDeletion(t, "search_tag_cleanup_failure", func(string) error {
+		return DeleteSearch("subject:Synthetic", "UTC")
+	})
+}
+
+func TestSelectedDeleteRejectsMalformedTagWithoutDeleting(t *testing.T) {
+	setup("bulk_tag_scan_failure")
+	defer Close()
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+	id, err := Store(&message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetMessageTags(id, []string{"Synthetic"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Name = NULL WHERE Name = ?`, tenant("tags")), "Synthetic"); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	if err := DeleteMessages([]string{id}); err == nil {
+		t.Error("malformed tag was silently ignored")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var remaining int
+	if err := db.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE ID = ?`, tenant("mailbox")), id).Scan(&remaining); err != nil || remaining != 1 {
+		t.Errorf("malformed tag changed the mailbox or retained the connection: remaining=%d error=%v", remaining, err)
+	}
+	if got := DeletedCount(); got != before {
+		t.Errorf("failed tag cleanup changed the counter: before=%d after=%d", before, got)
+	}
+}

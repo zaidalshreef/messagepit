@@ -246,12 +246,11 @@ func DeleteSearch(search, timezone string) error {
 				return err
 			}
 		}
-
-		if err := tx.Commit(); err != nil {
+		if err := pruneUnusedTagsWith(tx); err != nil {
 			return err
 		}
 
-		if err := pruneUnusedTags(); err != nil {
+		if err := tx.Commit(); err != nil {
 			return err
 		}
 

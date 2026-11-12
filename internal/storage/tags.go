@@ -252,20 +252,28 @@ func DeleteTag(tag string) error {
 
 // PruneUnusedTags will delete all unused tags from the database
 func pruneUnusedTags() error {
+	return pruneUnusedTagsWith(db)
+}
+
+func pruneUnusedTagsWith(executor sqlf.Executor) error {
 	q := sqlf.From(tenant("tags")).
 		Select(tenant("tags.ID")+", "+tenant("tags.Name")+", COUNT("+tenant("message_tags.ID")+") as COUNT").
 		LeftJoin(tenant("message_tags"), tenant("tags.ID")+" = "+tenant("message_tags.TagID")).
 		GroupBy(tenant("tags.ID"))
 
 	toDel := []int{}
+	var scanErr error
 
-	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+	if err := q.QueryAndClose(context.TODO(), executor, func(row *sql.Rows) {
+		if scanErr != nil {
+			return
+		}
 		var n string
 		var id int
 		var c int
 
 		if err := row.Scan(&id, &n, &c); err != nil {
-			logger.Log().Errorf("[tags] %s", err.Error())
+			scanErr = err
 			return
 		}
 
@@ -276,12 +284,15 @@ func pruneUnusedTags() error {
 	}); err != nil {
 		return err
 	}
+	if scanErr != nil {
+		return scanErr
+	}
 
 	if len(toDel) > 0 {
 		for _, id := range toDel {
 			if _, err := sqlf.DeleteFrom(tenant("tags")).
 				Where("ID = ?", id).
-				ExecAndClose(context.TODO(), db); err != nil {
+				ExecAndClose(context.TODO(), executor); err != nil {
 				return err
 			}
 		}

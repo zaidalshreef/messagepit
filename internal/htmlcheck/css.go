@@ -23,12 +23,15 @@ import (
 
 // Go cannot calculate any rendered CSS attributes, so we merge all styles
 // into the HTML and detect elements with styles containing the keywords.
-func runCSSTests(html string) ([]Warning, int, error) {
+func runCSSTests(ctx context.Context, html string) ([]Warning, int, error) {
 	results := []Warning{}
 	totalTests := 0
 
-	inlined, err := inlineRemoteCSS(html)
+	inlined, err := inlineRemoteCSS(ctx, html)
 	if err != nil {
+		if ctx.Err() != nil {
+			return results, totalTests, ctx.Err()
+		}
 		inlined = html
 	}
 
@@ -131,7 +134,7 @@ func mergeInlineCSS(html string) (string, error) {
 
 // InlineRemoteCSS searches the HTML for linked stylesheets, downloads the content, and
 // inserts new <style> blocks into the head, unless BlockRemoteCSSAndFonts is set
-func inlineRemoteCSS(h string) (string, error) {
+func inlineRemoteCSS(ctx context.Context, h string) (string, error) {
 	reader := strings.NewReader(h)
 
 	// Load the HTML document
@@ -142,6 +145,9 @@ func inlineRemoteCSS(h string) (string, error) {
 
 	remoteCSS := doc.Find("link[rel=\"stylesheet\"]").Nodes
 	for _, link := range remoteCSS {
+		if err := ctx.Err(); err != nil {
+			return h, err
+		}
 		attributes := link.Attr
 		for _, a := range attributes {
 			if a.Key == "href" {
@@ -156,8 +162,11 @@ func inlineRemoteCSS(h string) (string, error) {
 					continue
 				}
 
-				resp, err := downloadCSSToBytes(a.Val)
+				resp, err := downloadCSSToBytes(ctx, a.Val)
 				if err != nil {
+					if ctx.Err() != nil {
+						return h, ctx.Err()
+					}
 					logger.Log().Warnf("[html-check] could not download stylesheet: %s", logger.HTTPErrorSummary(err))
 					continue
 				}
@@ -190,9 +199,9 @@ func inlineRemoteCSS(h string) (string, error) {
 // DownloadCSSToBytes returns a []byte slice from a URL.
 // It requires the HTTP response code to be 200 and the content-type to be text/css.
 // It will download a maximum of 5MB.
-func downloadCSSToBytes(url string) ([]byte, error) {
+func downloadCSSToBytes(ctx context.Context, url string) ([]byte, error) {
 	client := newSafeHTTPClient()
-	req, err := http.NewRequestWithContext(context.TODO(), http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}

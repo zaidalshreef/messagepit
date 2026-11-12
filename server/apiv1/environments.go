@@ -85,12 +85,12 @@ func EnvironmentSimulation(w http.ResponseWriter, r *http.Request) {
 	var steps []qa.DeliveryStep
 	switch scopedKind(r) {
 	case "email":
-		message, err := storage.ReadMessage(id)
+		message, err := storage.ReadMessageContext(r.Context(), id)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		raw, err := storage.GetMessageRaw(id)
+		raw, err := storage.GetMessageRawContext(r.Context(), id)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -108,7 +108,7 @@ func EnvironmentSimulation(w http.ResponseWriter, r *http.Request) {
 			steps = append(steps, qa.DeliveryStep{Status: event})
 		}
 	case "sms":
-		message, err := storage.GetSMS(id)
+		message, err := storage.GetSMSContext(r.Context(), id)
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -116,6 +116,9 @@ func EnvironmentSimulation(w http.ResponseWriter, r *http.Request) {
 		steps = twilio.SimulatedProgression(message.To)
 	default:
 		http.NotFound(w, r)
+		return
+	}
+	if !recheckScopedRecord(w, r) {
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {
@@ -544,11 +547,7 @@ func environmentVerificationCode(w http.ResponseWriter, r *http.Request, readCod
 		return
 	}
 	code, err := readCode(scopedKind(r), id)
-	if !currentEnvironmentIdentity(r.Context(), mux.Vars(r)["env"], access.ReadMessages) {
-		http.NotFound(w, r)
-		return
-	}
-	if _, ok := scopedRecord(w, r); !ok {
+	if !recheckScopedRecord(w, r) {
 		return
 	}
 	if errors.Is(err, qa.ErrNoCode) {
@@ -666,6 +665,15 @@ func scopedRecord(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return id, true
 }
 
+func recheckScopedRecord(w http.ResponseWriter, r *http.Request) bool {
+	if !currentEnvironmentIdentity(r.Context(), mux.Vars(r)["env"], access.ReadMessages) {
+		http.NotFound(w, r)
+		return false
+	}
+	_, ok := scopedRecord(w, r)
+	return ok
+}
+
 // EnvironmentMessages lists records only from an authorized environment.
 func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 	environment, ok := environmentForRequest(w, r, access.ReadMessages)
@@ -734,13 +742,16 @@ func EnvironmentMessage(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch scopedKind(r) {
 	case "email":
-		item, err = storage.ReadMessage(id)
+		item, err = storage.ReadMessageContext(r.Context(), id)
 	case "sms":
-		item, err = storage.GetSMS(id)
+		item, err = storage.GetSMSContext(r.Context(), id)
 	case "webhook":
-		item, err = storage.GetWebhook(id)
+		item, err = storage.GetWebhookContext(r.Context(), id)
 	default:
 		http.NotFound(w, r)
+		return
+	}
+	if !recheckScopedRecord(w, r) {
 		return
 	}
 	if err != nil {
@@ -774,7 +785,7 @@ func EnvironmentMessageRaw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	DownloadRaw(w, mux.SetURLVars(r, map[string]string{"id": id}))
+	downloadRaw(w, mux.SetURLVars(r, map[string]string{"id": id}), func() bool { return recheckScopedRecord(w, r) })
 }
 
 // EnvironmentMessageHeaders returns headers for an authorized email.
@@ -783,7 +794,7 @@ func EnvironmentMessageHeaders(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	GetHeaders(w, mux.SetURLVars(r, map[string]string{"id": id}))
+	getHeaders(w, mux.SetURLVars(r, map[string]string{"id": id}), func() bool { return recheckScopedRecord(w, r) })
 }
 
 // EnvironmentHTMLCheck checks an authorized email's HTML compatibility.
@@ -792,7 +803,7 @@ func EnvironmentHTMLCheck(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	HTMLCheck(w, mux.SetURLVars(r, map[string]string{"id": id}))
+	htmlCheck(w, mux.SetURLVars(r, map[string]string{"id": id}), func() bool { return recheckScopedRecord(w, r) })
 }
 
 // EnvironmentAttachment returns an attachment from an authorized email.
@@ -801,5 +812,5 @@ func EnvironmentAttachment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	downloadAttachment(w, mux.SetURLVars(r, map[string]string{"id": id, "partID": mux.Vars(r)["partID"]}), true)
+	downloadAttachment(w, mux.SetURLVars(r, map[string]string{"id": id, "partID": mux.Vars(r)["partID"]}), true, func() bool { return recheckScopedRecord(w, r) })
 }

@@ -2,6 +2,7 @@ package apiv1
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/linkcheck"
 	"github.com/coreydaley/messagepit/internal/spamassassin"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
 	"github.com/jhillyerd/enmime/v2"
 )
@@ -33,6 +35,10 @@ func HTMLCheck(w http.ResponseWriter, r *http.Request) {
 	//    400: ErrorResponse
 	//    404: NotFoundResponse
 
+	htmlCheck(w, r, nil)
+}
+
+func htmlCheck(w http.ResponseWriter, r *http.Request, authorize func() bool) {
 	vars := mux.Vars(r)
 	id := vars["id"]
 
@@ -45,7 +51,7 @@ func HTMLCheck(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	raw, err := storage.GetMessageRaw(id)
+	raw, err := storage.GetMessageRawContext(r.Context(), id)
 	if err != nil {
 		fourOFour(w)
 		return
@@ -56,6 +62,10 @@ func HTMLCheck(w http.ResponseWriter, r *http.Request) {
 	parser := enmime.NewParser(enmime.DisableCharacterDetection(true))
 
 	msg, err := parser.ReadEnvelope(e)
+	// HTML checks may fetch remote stylesheets, so recheck before starting them.
+	if authorize != nil && !authorize() {
+		return
+	}
 	if err != nil {
 		httpError(w, err.Error())
 		return
@@ -66,7 +76,17 @@ func HTMLCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	checks, err := htmlcheck.RunTests(msg.HTML)
+	ctx := r.Context()
+	if lifetime := websession.Lifetime(ctx); lifetime != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		stop := context.AfterFunc(lifetime, cancel)
+		defer func() { stop(); cancel() }()
+	}
+	checks, err := htmlcheck.RunTestsContext(ctx, msg.HTML)
+	if authorize != nil && !authorize() {
+		return
+	}
 	if err != nil {
 		httpError(w, err.Error())
 		return

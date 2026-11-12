@@ -377,7 +377,7 @@ func ReadMessageContext(ctx context.Context, id string) (*Message, error) {
 }
 
 func getMessage(ctx context.Context, id string, markRead bool) (*Message, error) {
-	raw, err := getMessageRawContext(ctx, id)
+	raw, err := GetMessageRawContext(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -518,10 +518,11 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 
 // GetMessageRaw returns an []byte of the full message
 func GetMessageRaw(id string) ([]byte, error) {
-	return getMessageRawContext(context.Background(), id)
+	return GetMessageRawContext(context.Background(), id)
 }
 
-func getMessageRawContext(ctx context.Context, id string) ([]byte, error) {
+// GetMessageRawContext stops waiting for database work when the context is canceled.
+func GetMessageRawContext(ctx context.Context, id string) ([]byte, error) {
 	var i, msg string
 	var compressed int
 	q := sqlf.From(tenant("mailbox_data")).
@@ -531,6 +532,9 @@ func getMessageRawContext(ctx context.Context, id string) ([]byte, error) {
 		Where(`ID = ?`, id)
 	err := q.QueryRowAndClose(ctx, db)
 	if err != nil {
+		return nil, preferContextError(ctx, err)
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
@@ -555,6 +559,9 @@ func getMessageRawContext(ctx context.Context, id string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("error decompressing message: %s", err.Error())
 		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 
 		return raw, err
 	}
@@ -564,7 +571,12 @@ func getMessageRawContext(ctx context.Context, id string) ([]byte, error) {
 
 // GetAttachmentPart returns an *enmime.Part (attachment or inline) from a message
 func GetAttachmentPart(id, partID string) (*enmime.Part, error) {
-	raw, err := GetMessageRaw(id)
+	return GetAttachmentPartContext(context.Background(), id, partID)
+}
+
+// GetAttachmentPartContext stops waiting for database work when the context is canceled.
+func GetAttachmentPartContext(ctx context.Context, id, partID string) (*enmime.Part, error) {
+	raw, err := GetMessageRawContext(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -575,6 +587,9 @@ func GetAttachmentPart(id, partID string) (*enmime.Part, error) {
 
 	env, err := parser.ReadEnvelope(r)
 	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 

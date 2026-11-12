@@ -74,6 +74,10 @@ func GetHeaders(w http.ResponseWriter, r *http.Request) {
 	//    400: ErrorResponse
 	//    404: NotFoundResponse
 
+	getHeaders(w, r, nil)
+}
+
+func getHeaders(w http.ResponseWriter, r *http.Request, authorize func() bool) {
 	vars := mux.Vars(r)
 
 	id := vars["id"]
@@ -88,7 +92,7 @@ func GetHeaders(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	data, err := storage.GetMessageRaw(id)
+	data, err := storage.GetMessageRawContext(r.Context(), id)
 	if err != nil {
 		fourOFour(w)
 		return
@@ -96,6 +100,9 @@ func GetHeaders(w http.ResponseWriter, r *http.Request) {
 
 	reader := bytes.NewReader(data)
 	m, err := mail.ReadMessage(reader)
+	if authorize != nil && !authorize() {
+		return
+	}
 	if err != nil {
 		httpError(w, err.Error())
 		return
@@ -126,10 +133,10 @@ func DownloadAttachment(w http.ResponseWriter, r *http.Request) {
 	//	  200: BinaryResponse
 	//    400: ErrorResponse
 	//    404: NotFoundResponse
-	downloadAttachment(w, r, false)
+	downloadAttachment(w, r, false, nil)
 }
 
-func downloadAttachment(w http.ResponseWriter, r *http.Request, forceDownload bool) {
+func downloadAttachment(w http.ResponseWriter, r *http.Request, forceDownload bool, authorize func() bool) {
 	vars := mux.Vars(r)
 
 	id := vars["id"]
@@ -145,9 +152,12 @@ func downloadAttachment(w http.ResponseWriter, r *http.Request, forceDownload bo
 		}
 	}
 
-	a, err := storage.GetAttachmentPart(id, partID)
+	a, err := storage.GetAttachmentPartContext(r.Context(), id, partID)
 	if err != nil {
 		fourOFour(w)
+		return
+	}
+	if authorize != nil && !authorize() {
 		return
 	}
 	fileName := a.FileName
@@ -186,6 +196,10 @@ func DownloadRaw(w http.ResponseWriter, r *http.Request) {
 	//    400: ErrorResponse
 	//    404: NotFoundResponse
 
+	downloadRaw(w, r, nil)
+}
+
+func downloadRaw(w http.ResponseWriter, r *http.Request, authorize func() bool) {
 	vars := mux.Vars(r)
 
 	id := vars["id"]
@@ -201,9 +215,12 @@ func DownloadRaw(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	data, err := storage.GetMessageRaw(id)
+	data, err := storage.GetMessageRawContext(r.Context(), id)
 	if err != nil {
 		fourOFour(w)
+		return
+	}
+	if authorize != nil && !authorize() {
 		return
 	}
 

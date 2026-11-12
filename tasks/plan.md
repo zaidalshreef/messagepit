@@ -23,6 +23,8 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- [Scoped record checks](../docs/sprints/scoped-record-access-verification.md) cover selected access, ownership and sign-out changes during individual reads and stylesheet cancellation. Other endpoints and deployed multi-user behavior remain open.
+- The [standalone rqlite webhook follow-up](../docs/sprints/rqlite-storage-verification.md#webhook-body-follow-up) records the original base64-body failure, tested decoding and local HTTP rerun, with legacy-data limits.
 - [Scoped channel read checks](../docs/sprints/scoped-channel-access-verification.md) cover selected in-flight account, role, token and sign-out changes, request cancellation, and an isolated four-transport local smoke. Other endpoints and deployed conditions remain open.
 - [Combined-search checks](../docs/sprints/scoped-search-snapshot-verification.md#combined-search-snapshot-and-access-follow-up) cover one cross-channel SQLite snapshot, cancellation, selected in-flight access changes and an isolated four-transport local smoke. Later pages and other endpoints have separate limits.
 - The [email tag read follow-up](../docs/sprints/scoped-read-integrity-verification.md#email-tag-read-and-search-snapshot-follow-up) records initially successful incomplete reads, scoped and standalone reruns, and a controlled concurrent SQLite snapshot check. Tag updates and other read snapshots remain open.

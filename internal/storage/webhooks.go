@@ -148,6 +148,11 @@ func listWebhooks(ctx context.Context, environmentID string, start, limit int) (
 
 // GetWebhook returns a single webhook request by ID.
 func GetWebhook(id string) (WebhookRequest, error) {
+	return GetWebhookContext(context.Background(), id)
+}
+
+// GetWebhookContext stops waiting for the database when the context is canceled.
+func GetWebhookContext(ctx context.Context, id string) (WebhookRequest, error) {
 	var msg WebhookRequest
 	var created float64
 	var read int
@@ -155,12 +160,15 @@ func GetWebhook(id string) (WebhookRequest, error) {
 	var body []byte
 	var bodyType string
 
-	err := db.QueryRow(
+	err := db.QueryRowContext(ctx,
 		fmt.Sprintf(`SELECT ID, Method, Path, Query, Headers, Body, typeof(Body), BodySize, ContentType, SourceIP, Read, Created FROM %s WHERE ID = ?`, tenant("webhook_requests")), // #nosec
 		id,
 	).Scan(&msg.ID, &msg.Method, &msg.Path, &msg.Query, &headersJSON, &body, &bodyType, &msg.BodySize, &msg.ContentType, &msg.SourceIP, &read, &created)
 	if err != nil {
 		return msg, err
+	}
+	if err := ctx.Err(); err != nil {
+		return WebhookRequest{}, err
 	}
 	// rqlite returns BLOBs as base64 and stores byte parameters as base64
 	// text. Plain text rows with a matching byte count need no decoding.

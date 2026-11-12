@@ -219,8 +219,21 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		check(service, base+"/"+kind+"?query=shared", secret, http.StatusOK)
 		check(service, "/api/v1/environments/"+fixtures[1].environment+"/"+kind, secret, http.StatusNotFound)
 	}
-	check(service, base+"/messages/"+fixtures[0].email+"/raw", secret, http.StatusOK)
-	check(service, base+"/messages/"+fixtures[0].email+"/part/"+fixtures[0].part, secret, http.StatusOK)
+	recordPaths := []string{
+		base + "/messages/" + fixtures[0].email,
+		base + "/messages/" + fixtures[0].email + "/raw?dl=1",
+		base + "/messages/" + fixtures[0].email + "/headers",
+		base + "/messages/" + fixtures[0].email + "/part/" + fixtures[0].part,
+		base + "/messages/" + fixtures[0].email + "/simulation",
+		base + "/sms/" + fixtures[0].sms,
+		base + "/sms/" + fixtures[0].sms + "/simulation",
+		base + "/webhooks/" + fixtures[0].webhook,
+	}
+	for _, path := range recordPaths {
+		check(service, path, secret, http.StatusOK)
+	}
+	htmlCheckPath := base + "/messages/" + fixtures[0].email + "/html-check"
+	check(service, htmlCheckPath, secret, http.StatusBadRequest) // This fixture has no HTML.
 	check(service, base+"/messages/"+fixtures[1].email+"/raw", secret, http.StatusNotFound)
 	check(service, base+"/messages/"+fixtures[1].email+"/part/"+fixtures[1].part, secret, http.StatusNotFound)
 	check(service, "/api/v1/environments/"+fixtures[1].environment+"/search?query=shared", secret, http.StatusNotFound)
@@ -341,5 +354,8 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 	for _, kind := range []string{"messages", "sms", "webhooks"} {
 		check(service, base+"/"+kind, secret, http.StatusUnauthorized)
 		check(service, base+"/"+kind+"?query=shared", secret, http.StatusUnauthorized)
+	}
+	for _, path := range append(recordPaths, htmlCheckPath) {
+		check(service, path, secret, http.StatusUnauthorized)
 	}
 }

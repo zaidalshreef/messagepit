@@ -62,7 +62,7 @@ func TestStylesheetInspectionBlocksInternalAddressesAndProtectsLogs(t *testing.T
 	html := `<html><head><link rel="stylesheet" href="` + stylesheet + `"></head></html>`
 
 	config.AllowInternalHTTPRequests = false
-	if _, err := inlineRemoteCSS(html); err != nil {
+	if _, err := inlineRemoteCSS(context.Background(), html); err != nil {
 		t.Fatal(err)
 	}
 	if requests.Load() != 0 {
@@ -70,18 +70,18 @@ func TestStylesheetInspectionBlocksInternalAddressesAndProtectsLogs(t *testing.T
 	}
 
 	config.AllowInternalHTTPRequests = true
-	result, err := inlineRemoteCSS(html)
+	result, err := inlineRemoteCSS(context.Background(), html)
 	if err != nil || !strings.Contains(result, "body { color: red; }") || requests.Load() != 1 {
 		t.Fatal("HTML inspection did not include an explicitly allowed stylesheet")
 	}
-	if _, err := inlineRemoteCSS(`<link rel="stylesheet" href="` + stylesheet + `&amp;failure=1">`); err != nil {
+	if _, err := inlineRemoteCSS(context.Background(), `<link rel="stylesheet" href="`+stylesheet+`&amp;failure=1">`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := inlineRemoteCSS(`<link rel="stylesheet" href="file://private-user:private-password@private-host/private-path?token=private-query">`); err != nil {
+	if _, err := inlineRemoteCSS(context.Background(), `<link rel="stylesheet" href="file://private-user:private-password@private-host/private-path?token=private-query">`); err != nil {
 		t.Fatal(err)
 	}
 	config.BlockRemoteCSSAndFonts = true
-	if _, err := inlineRemoteCSS(html); err != nil {
+	if _, err := inlineRemoteCSS(context.Background(), html); err != nil {
 		t.Fatal(err)
 	}
 

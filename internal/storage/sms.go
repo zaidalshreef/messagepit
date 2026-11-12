@@ -229,6 +229,9 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	if err != nil {
 		return msg, err
 	}
+	if err := ctx.Err(); err != nil {
+		return SMSMessage{}, err
+	}
 
 	msg.Read = read == 1
 	msg.Created = time.UnixMilli(int64(created))

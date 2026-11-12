@@ -1,6 +1,7 @@
 package htmlcheck
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"sort"
@@ -15,7 +16,15 @@ import (
 
 // RunTests will run all tests on an HTML string
 func RunTests(html string) (Response, error) {
+	return RunTestsContext(context.Background(), html)
+}
+
+// RunTestsContext cancels any remote stylesheet request when the context ends.
+func RunTestsContext(ctx context.Context, html string) (Response, error) {
 	s := Response{}
+	if err := ctx.Err(); err != nil {
+		return s, err
+	}
 	s.Warnings = []Warning{}
 	if platforms, err := Platforms(); err == nil {
 		s.Platforms = platforms
@@ -55,7 +64,7 @@ func RunTests(html string) (Response, error) {
 	s.Warnings = append(s.Warnings, htmlResults...)
 
 	// CSS tests
-	cssResults, totalTests, err := runCSSTests(html)
+	cssResults, totalTests, err := runCSSTests(ctx, html)
 	if err != nil {
 		return s, err
 	}

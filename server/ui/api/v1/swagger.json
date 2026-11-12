@@ -369,7 +369,7 @@
         ],
         "summary": "Inspect a scoped capture",
         "operationId": "DevLabGetCapture",
-        "description": "Requires read access to the selected environment. The response fields depend on the capture channel. Reading does not change read status.",
+        "description": "Requires read access to the selected environment. The response fields depend on the capture channel. Reading does not change read status. Access and record ownership are rechecked before the result is returned.",
         "produces": [
           "application/json",
           "text/plain"

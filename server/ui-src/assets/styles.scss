@@ -641,6 +641,11 @@ body {
 .devlab-empty-project h2 { margin-bottom: 0.5rem; font-size: 1.1rem; font-weight: 600; }
 .devlab-empty-project p, .devlab-record-empty p { max-width: 26rem; margin: 0; color: var(--devlab-muted); font-size: 0.875rem; }
 .devlab-inbox-heading h2 { font-size: 1.1rem; font-weight: 600; }
+.devlab-workspace-tabs { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 1.25rem; border-bottom: 1px solid var(--devlab-border); }
+.devlab-workspace-tabs button { margin-bottom: -1px; padding: 0.35rem 0 0.75rem; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--devlab-muted); font-size: 0.875rem; font-weight: 600; }
+.devlab-workspace-tabs button.active { border-bottom-color: var(--devlab-purple); color: var(--devlab-purple); }
+.devlab-workspace-tabs button:focus-visible { outline: 3px solid #0b8390; outline-offset: 3px; }
+.devlab-connection-guide { max-width: 74ch; }
 .devlab-live-state::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-inline-end: 0.3rem; border-radius: 50%; background: #757575; vertical-align: 0.1em; }
 .devlab-live-state.connected::before { background: #13867b; }
 .devlab-channel-tabs { width: fit-content; max-width: 100%; padding: 0.25rem; border-radius: 0.6rem; background: var(--devlab-canvas); }

@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import axios from "axios";
 import { useRoute, useRouter } from "vue-router";
 import AppLayout from "../components/AppLayout.vue";
 import EnvironmentCredentials from "../components/EnvironmentCredentials.vue";
+import EnvironmentIntegration from "../components/EnvironmentIntegration.vue";
 import EnvironmentRetention from "../components/EnvironmentRetention.vue";
-import ProjectInbox from "../components/ProjectInbox.vue";
+import EnvironmentWorkspace from "../components/EnvironmentWorkspace.vue";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
 import { workspaceSelection } from "../stores/workspace";
@@ -50,12 +51,6 @@ const roleLabel = computed(() => {
 	const role = { admin: "Project administrator", developer: "Developer", viewer: "Viewer" }[membershipRole.value];
 	return role ? t(role) : "";
 });
-const environmentAPI = computed(() => {
-	if (!environment.value) return "";
-	const apiPath = resolve(`/api/v1/environments/${encodeURIComponent(environment.value.id)}`);
-	return new URL(apiPath, window.location.origin).href;
-});
-
 function openEnvironmentSettings() {
 	if (!environmentSettings.value) return;
 	environmentSettings.value.open = true;
@@ -255,6 +250,10 @@ onMounted(async () => {
 		busy.value = false;
 		scopeReady.value = true;
 		if (route.path === "/projects" && !error.value) updateScopeURL();
+		if (route.hash === "#environment-settings" && canManage.value) {
+			await nextTick();
+			openEnvironmentSettings();
+		}
 	}
 });
 </script>
@@ -365,7 +364,18 @@ onMounted(async () => {
 						></RouterLink>
 					</div>
 				</div>
-				<ProjectInbox v-if="environment" :environment="environment" :can-delete="canWrite" />
+				<EnvironmentWorkspace
+					v-if="environment"
+					:environment="environment"
+					:can-delete="canWrite"
+					:open-workspace="openWorkspace"
+					:can-manage="canManage"
+					:credentials-route="{
+						path: '/settings/projects',
+						query: { group: groupID, project: project.id, environment: environment.id },
+						hash: '#environment-settings',
+					}"
+				/>
 				<div v-else-if="!busy" class="devlab-workspace-empty">
 					<i class="bi bi-inbox" aria-hidden="true"></i>
 					<h2>{{ t(project ? "Select an environment" : "Select a project") }}</h2>
@@ -565,120 +575,25 @@ onMounted(async () => {
 										</div>
 									</form>
 								</details>
-								<details v-if="environment" class="devlab-project-access devlab-connection-guide">
+								<details v-if="environment" class="devlab-project-access">
 									<summary>
 										{{ t("Connect an application or CI") }}
 										<span v-if="locale === 'ar'" class="text-muted"
 											>({{ t("Available in English") }})</span
 										>
 									</summary>
-									<div
-										class="small mt-3"
-										:lang="locale === 'ar' ? 'en' : undefined"
-										:dir="locale === 'ar' ? 'ltr' : undefined"
-									>
-										<p v-if="openWorkspace">
-											This workspace accepts captures and API requests without credentials.
-										</p>
-										<p v-else>
-											Use a credential for this environment to capture and inspect test data.
-										</p>
-										<dl>
-											<dt>Environment ID</dt>
-											<dd>
-												<code class="text-break">{{ environment.id }}</code>
-											</dd>
-											<dt>Environment API base</dt>
-											<dd>
-												<code class="text-break">{{ environmentAPI }}</code>
-											</dd>
-										</dl>
-										<p>
-											Capture listeners may use different addresses and ports from the API. Ask
-											your administrator for the listener address and TLS settings.
-										</p>
-										<ul v-if="openWorkspace" class="ps-3">
-											<li>
-												For HTTP captures, set <code>X-DevLab-Environment</code> to this
-												environment ID.
-											</li>
-											<li>
-												For SMTP, configure <code>MP_OPEN_CAPTURE_ENVIRONMENT</code> on the
-												server and restart it. Without a configured ID, captures go to the
-												default environment.
-											</li>
-											<li>
-												For CI, append <code>/messages</code>, <code>/sms</code> or
-												<code>/webhooks</code> to the API base.
-											</li>
-										</ul>
-										<ul v-else class="ps-3">
-											<li>
-												<strong>Capture:</strong> use an environment-scoped developer
-												credential. A viewer credential can read captures but cannot send them.
-											</li>
-											<li>
-												<strong>SMTP:</strong> use <code>mpt_&lt;credential-id&gt;</code> as the
-												username and the issued credential as the password.
-											</li>
-											<li>
-												<strong>HTTP:</strong> SendGrid, OurSMS and webhooks use a bearer
-												credential; Twilio uses the account SID from the request path as the
-												Basic Auth username and the credential as the password.
-											</li>
-											<li>
-												<strong>CI:</strong> append <code>/messages</code>, <code>/sms</code> or
-												<code>/webhooks</code> to the API base and use a bearer credential.
-												Credentials expire within 24 hours.
-											</li>
-										</ul>
-										<details class="mt-3">
-											<summary>Laravel 11 and Senaei SMTP</summary>
-											<div class="mt-2">
-												<p>
-													Set <code>MAIL_MAILER=smtp</code>, <code>MAIL_HOST</code> and
-													<code>MAIL_PORT</code>. When using separate settings, leave
-													<code>MAIL_URL</code> unset; a URL overrides them and an empty value
-													can fail.
-												</p>
-												<p>
-													In the tested Laravel 11/Symfony 7.3 client,
-													<code>MAIL_ENCRYPTION=tls</code> alone does not require TLS. To
-													require STARTTLS, trust the listener's certificate and use a URL
-													with <code>require_tls=1</code>:
-												</p>
-												<p v-if="openWorkspace" class="text-break">
-													<code>smtp://&lt;host&gt;:&lt;port&gt;?require_tls=1</code>
-												</p>
-												<p v-else class="text-break">
-													<code
-														>smtp://mpt_&lt;credential-id&gt;:&lt;url-encoded-credential&gt;@&lt;host&gt;:&lt;port&gt;?require_tls=1</code
-													>
-												</p>
-												<p class="mb-2">
-													After changing settings, rebuild Laravel's configuration cache if
-													used and restart queue workers. Protect the URL and cached
-													configuration when they contain credentials.
-												</p>
-											</div>
-										</details>
-										<button
-											v-if="canManage && !openWorkspace"
-											type="button"
-											class="btn btn-sm btn-outline-primary"
-											@click="openEnvironmentSettings"
-										>
-											Manage service credentials
-										</button>
-										<p v-else-if="!openWorkspace" class="mb-0">
-											Ask a project administrator to issue a service credential.
-										</p>
-									</div>
+									<EnvironmentIntegration
+										:environment="environment"
+										:open-workspace="openWorkspace"
+										:can-manage="canManage"
+										@manage-credentials="openEnvironmentSettings"
+									/>
 								</details>
 							</div>
 						</section>
 						<details
 							v-if="environment && canManage"
+							id="environment-settings"
 							ref="environmentSettings"
 							class="devlab-environment-settings mt-3"
 						>

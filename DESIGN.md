@@ -155,6 +155,8 @@ The desktop shell uses a `15rem` rail and a flexible main area. A surface-colore
 
 Shared workspaces use Projects for searchable project cards, Inbox for captured data, and Settings for groups, projects, environments and accounts. Instance-wide mailboxes remain available to permitted users from Settings. Project management uses a three-to-nine column split; within captured data, list and detail areas take five and seven columns. These grids stack below `992px`. At widths up to `767px`, the rail becomes a horizontal navigation row and the inbox shows a compact project/environment summary with expandable controls. At `420px` and below, controls tighten and inbox search may wrap. Standalone mode retains its channel navigation.
 
+The selected environment offers Captured data and Integration views together. The integration view reuses the connection guide from project settings; credential administration remains in settings and the selected capture stays open when switching views.
+
 The sign-in screen uses a two-column introductory panel and form within a `1100px` maximum width; it stacks at `700px` and below. In Arabic mode, the implemented shell uses logical spacing, reversed directional chevrons and isolated bidirectional names. Some settings, errors, sign-in and legacy surfaces remain English and are identified as such; do not infer full Arabic translation or RTL coverage.
 
 **The Scope Stays Visible Rule.** Keep the selected project and environment adjacent to capture work; preserve their reading order when the columns stack.

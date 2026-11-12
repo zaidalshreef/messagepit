@@ -1,0 +1,12 @@
+# Updated local Docker and Podman smoke
+
+Snapshot: 12 November 2026. These checks cover an isolated image, not full container, deployment, CI, security or provider compatibility acceptance. The [previous image evidence](container-smoke-82063aa.md) is retained separately.
+
+- **Source:** clean `git archive` of `a8a010453e489a080877969bda2525653efc2d22`, 405 tracked files, source-context manifest SHA-256 `916792c92522c8ac8bbafa2de941f3e91ccc47cfaa5ef295566f8130d8b9d1d2`.
+- **Docker build:** **PASS**, local tag `mim-devlab-local:codex-20261112-a8a0104`, manifest-list digest `sha256:ee14a57a721aba2ce4ff9784de86999f41005cf3029c8f7dbdb3a87ab84867d9`, image configuration digest `sha256:189a3d710e8de61643ba1ef23fb7e0bdbddc44a7f13c40b3555f65a2f6d87020`.
+- **Docker runtime:** **PASS**, user `65532:65532`, read-only root filesystem, writable temporary filesystem and no network; readiness, login page, PWA manifest, service worker and protected/non-overwriting Web Push key generation succeeded.
+- **Podman 6.0.2:** **PASS**, the same image configuration ran with the same user, read-only root and no network; readiness and PWA manifest succeeded. The imported test image and archive were removed and the machine returned to its prior stopped state.
+- **Offline AI revocation drill:** **PASS** for a synthetic SMTP capture, an active scoped token's summary, revocation during the next model request, rejection of the stale response and token reuse, and cleanup. The synthetic provider and client used the application's isolated loopback namespace. The separately mounted test script is not part of this image. [AI authorization evidence](ai-summary-authorization-verification.md) records earlier failures and limits.
+- **Earlier bounded checks:** the [inspection drill](container-smoke-82063aa.md) passed on `82063aa`; the [four-channel transport and observed Senaei SMS drills](container-smoke-97d7a5e.md) passed on `97d7a5e`. The HTML preview browser check used native binaries corresponding to `97d7a5e`; the PWA push simulation was last performed on `fb9fdde`. These checks were not repeated on this image, and real mobile push remains unverified.
+
+The Docker image remains available locally for review. The Dockerfile uses mutable base-image tags and package upgrades, so reproducible builds and dependency disposition remain open under M2.4 and M2.6. A real GitLab pipeline, external push service and application deployment were not exercised by these container smokes.

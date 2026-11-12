@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/gorilla/mux"
 )
@@ -138,6 +139,9 @@ func GetWebhook(w http.ResponseWriter, r *http.Request) {
 
 	if !msg.Read {
 		_ = storage.MarkWebhookRead(id)
+	}
+	if config.WorkspaceEnabled() {
+		storage.RedactWebhookCredentialHeaders(msg.Headers)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

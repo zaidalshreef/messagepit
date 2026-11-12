@@ -184,7 +184,9 @@ func GetWebhookContext(ctx context.Context, id string) (WebhookRequest, error) {
 	msg.Created = time.UnixMilli(int64(created))
 	msg.Body = string(body)
 	if headersJSON != "" {
-		_ = json.Unmarshal([]byte(headersJSON), &msg.Headers)
+		if err := json.Unmarshal([]byte(headersJSON), &msg.Headers); err != nil {
+			return WebhookRequest{}, unreadableCapture("webhook")
+		}
 	}
 
 	return msg, nil
@@ -278,8 +280,9 @@ func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environ
 	args := []any{like, like, like, like, like, like}
 	if environmentID != "" {
 		like = literalSearchPattern(query)
-		condition = `(Method LIKE ? ESCAPE '\' OR Path LIKE ? ESCAPE '\' OR Query LIKE ? ESCAPE '\' OR ContentType LIKE ? ESCAPE '\' OR SourceIP LIKE ? ESCAPE '\' OR CAST(Body AS TEXT) LIKE ? ESCAPE '\' OR Headers LIKE ? ESCAPE '\')`
-		args = []any{like, like, like, like, like, like, like}
+		headerSearch, headerArgs := scopedWebhookHeaderSearch(like)
+		condition = `(Method LIKE ? ESCAPE '\' OR Path LIKE ? ESCAPE '\' OR Query LIKE ? ESCAPE '\' OR ContentType LIKE ? ESCAPE '\' OR SourceIP LIKE ? ESCAPE '\' OR CAST(Body AS TEXT) LIKE ? ESCAPE '\' OR ` + headerSearch + `)`
+		args = append([]any{like, like, like, like, like, like}, headerArgs...)
 	}
 	q := sqlf.From(tenant("webhook_requests")+" m").
 		Select(`ID, Method, Path, ContentType, SourceIP, BodySize, Snippet, Read, Created`).

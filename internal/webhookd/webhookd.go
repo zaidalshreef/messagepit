@@ -68,12 +68,7 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 	headers := make(map[string][]string, len(r.Header))
 	maps.Copy(headers, r.Header)
 	if environmentID != "" {
-		// Header names are case-insensitive, including keys supplied by middleware.
-		for name := range headers {
-			if strings.EqualFold(name, "Authorization") {
-				delete(headers, name)
-			}
-		}
+		storage.RedactWebhookCredentialHeaders(headers)
 	}
 
 	var err error

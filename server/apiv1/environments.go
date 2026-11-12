@@ -754,7 +754,12 @@ func EnvironmentMessage(w http.ResponseWriter, r *http.Request) {
 	case "sms":
 		item, err = storage.GetSMSContext(r.Context(), id)
 	case "webhook":
-		item, err = storage.GetWebhookContext(r.Context(), id)
+		var message storage.WebhookRequest
+		message, err = storage.GetWebhookContext(r.Context(), id)
+		if err == nil {
+			storage.RedactWebhookCredentialHeaders(message.Headers)
+			item = message
+		}
 	default:
 		http.NotFound(w, r)
 		return

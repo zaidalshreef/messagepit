@@ -1,0 +1,10 @@
+# Webhook credential headers
+
+Date: 13 November 2026. Starting candidate: `51642ad` plus this change. Accounts and captures were synthetic and used isolated SQLite databases.
+
+- **FAIL, then PASS — capture:** A same-host client sent its local-account session cookie to the webhook listener on a different port. The initial capture retained it and made it available to a project viewer. Focused local-account and open-workspace tests now remove `Cookie`, `Authorization` and `Proxy-Authorization` case-insensitively before storage. A real loopback HTTP test confirms a session cookie reached the listener but was not stored or returned to the viewer. The original handler was reproduced with a test-only source overlay.
+- **FAIL, then PASS — historical captures:** A synthetic older record containing those headers exposed them in scoped and workspace legacy detail responses. A separate initial search rerun also matched their names and values. The final detail responses and scoped search exclude them while preserving allowed header names, values and literal search characters. The stored historical record is unchanged.
+- **FAIL, then PASS — invalid headers:** A malformed stored header JSON value previously produced a successful partial detail response. The focused rerun returns a generic error without the body or malformed value; the selected search case also fails without exposing stored content.
+- **PASS:** Focused capture, scoped search, local-user authorization and in-flight access checks passed. One expanded run initially hit the login rate limit because the test repeatedly signed in from one synthetic address; the fixture now uses separate loopback clients and the same checks pass without changing the limiter.
+
+Only the three named headers are removed; other headers, query strings and bodies may contain sensitive values. Older stored records and backups retain their original header values until the affected records are deleted. Standalone legacy capture retains headers for compatibility. These checks do not establish a complete credential-discovery or deployment audit.

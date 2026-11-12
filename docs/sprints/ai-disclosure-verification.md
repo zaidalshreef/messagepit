@@ -1,0 +1,13 @@
+# AI summary input disclosure: local verification
+
+Snapshot: 12 November 2026. The checks below use application code `a8a010453e489a080877969bda2525653efc2d22` and a later test-only change. They exercise a local synthetic provider and SQLite data, not a live model or a complete privacy assessment.
+
+- **PASS — selected fields:** an authorized local user requested summaries of a text email, an HTML-only email, an SMS and a webhook. The provider received the email subject and text body, text extracted from HTML, the SMS body, or the webhook method, path and body respectively. A synthetic text attachment was confirmed to be stored as an attachment and its content was absent from the provider input. Synthetic email headers and sender/recipient details, SMS metadata, and webhook headers and query string were also absent.
+- **PASS — isolation and disablement:** attempts to summarize another project's synthetic SMS returned not found without a provider request. A request with the AI catalog disabled returned unavailable without contacting the provider. This tests the selected cases rather than every API route.
+- **PASS — message boundary:** a synthetic instruction embedded in email content was present in the user message, while the system instruction identified captured content as untrusted. This demonstrates request construction only; it does not establish that a model will resist prompt injection or produce safe output.
+- **Simulated regressions detected:** temporary Go overlays that added the email sender, SMS sender or webhook query to the model input each made the corresponding disclosure test fail. They were test-only changes and were removed after the checks.
+- **Automated checks — PASS:** the focused test and its race run, the full `go test -count=1 ./...` suite and `go vet ./...` passed in network-disabled Go containers.
+
+The tests cover a small synthetic sample, not every MIME disposition, encoding, HTML form, provider failure, browser disclosure, log path or possible sensitive string. Content within an explicitly selected subject, body, method or path can itself contain secrets and is still sent when the user requests a summary. Attachments are not a universal secret-redaction boundary for the message body. The [in-flight authorization evidence](ai-summary-authorization-verification.md) covers revocation separately.
+
+**Open — AI/security owner:** expand the MIME and Unicode corpus, selected-field and preview verification, provider failure/no-unapproved-egress cases, hostile output rendering, usage limits and real-provider privacy review. Assess model behavior with a versioned evaluation set rather than treating the system instruction as a security guarantee.

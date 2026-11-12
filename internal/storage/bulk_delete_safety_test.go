@@ -71,8 +71,9 @@ func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
 	}
 }
 
-func TestConcurrentBulkDeletesCountEachEmailOnce(t *testing.T) {
-	setup("bulk_delete_concurrent")
+func assertConcurrentDeletesCountEachEmailOnce(t *testing.T, tenantID string, deleteEmail func(string) error) {
+	t.Helper()
+	setup(tenantID)
 	defer Close()
 	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
 	id, err := Store(&message, nil)
@@ -93,7 +94,7 @@ func TestConcurrentBulkDeletesCountEachEmailOnce(t *testing.T) {
 	before := DeletedCount()
 	results := make(chan error, 2)
 	for range 2 {
-		go func() { results <- DeleteMessages([]string{id}) }()
+		go func() { results <- deleteEmail(id) }()
 	}
 	for db.Stats().WaitCount < waitsBefore+2 {
 		select {
@@ -121,4 +122,16 @@ func TestConcurrentBulkDeletesCountEachEmailOnce(t *testing.T) {
 	if got := CountTotal(); got != 0 {
 		t.Fatalf("deleted email remains: count=%d", got)
 	}
+}
+
+func TestConcurrentBulkDeletesCountEachEmailOnce(t *testing.T) {
+	assertConcurrentDeletesCountEachEmailOnce(t, "bulk_delete_concurrent", func(id string) error {
+		return DeleteMessages([]string{id})
+	})
+}
+
+func TestConcurrentDeleteAllCountsEachEmailOnce(t *testing.T) {
+	assertConcurrentDeletesCountEachEmailOnce(t, "delete_all_concurrent", func(string) error {
+		return DeleteAllMessages()
+	})
 }

@@ -814,10 +814,6 @@ func DeleteAllMessages() error {
 		total int
 	)
 
-	_ = sqlf.From(tenant("mailbox")).
-		Select("COUNT(*)").To(&total).
-		QueryRowAndClose(context.TODO(), db)
-
 	// begin a transaction to ensure both the message
 	// summaries and data are deleted successfully
 	tx, err := db.BeginTx(context.Background(), nil)
@@ -827,6 +823,11 @@ func DeleteAllMessages() error {
 
 	// roll back if it fails
 	defer func() { _ = tx.Rollback() }()
+	if err := sqlf.From(tenant("mailbox")).
+		Select("COUNT(*)").To(&total).
+		QueryRowAndClose(context.TODO(), tx); err != nil {
+		return err
+	}
 
 	tables := []string{"mailbox", "mailbox_data", "tags", "message_tags"}
 

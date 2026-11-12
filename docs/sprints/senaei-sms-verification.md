@@ -2,6 +2,8 @@
 
 Snapshot: 12 November 2026. This verifies the documented client subset on application source `bb8f5b25df484a6f9324dc9b537bc3cec66e4c04`; it is not acceptance of a deployed application or the complete OurSMS API. See the [adapter contract](senaei-sms-adapter-contract.md) and [application integration review](external-app-integrations.md).
 
+The isolated Laravel-client drill was repeated successfully on the image built from `97d7a5eef2e88f6ccd2fc4f89e28d64a95b7e3fe`; [updated container evidence](container-smoke-97d7a5e.md) identifies that image. The application source and local-dependency limits below still apply.
+
 ## Source and environment
 
 - The copied Senaei SMS service, its interface and helper file came from local commit `c7e3d6cd3741bc7cd7325f23b5f33154d0dea8d5`; the SMS service blob `46fd1d3ae80981b15a28a2570ab2dc8750d29206` also matches the cached remote QA ref. Neither ref proves the current remote branch.

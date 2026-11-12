@@ -1,6 +1,6 @@
 # Scoped HTTP capture transport: local verification
 
-Snapshot: 12 November 2026. This is a bounded transport drill, not complete deployment or listener acceptance. The tested application image was built from `bb8f5b25df484a6f9324dc9b537bc3cec66e4c04`; [container evidence](container-smoke-bb8f5b2.md) records its exact identities. Synthetic credentials, messages, projects and certificates were used throughout.
+Snapshot: 12 November 2026. This is a bounded transport drill, not complete deployment or listener acceptance. The initial application image was built from `bb8f5b25df484a6f9324dc9b537bc3cec66e4c04`; the same drill passed again on `97d7a5eef2e88f6ccd2fc4f89e28d64a95b7e3fe`. [Container evidence](container-smoke-97d7a5e.md) records the updated image identities. Synthetic credentials, messages, projects and certificates were used throughout.
 
 The test starts one DevLab container on an internal-only Docker network with no published host ports, plus a client in another network namespace. The four HTTP ingest listeners are deliberately bound inside that network so the client can exercise a remote connection. Separate test TLS proxies share DevLab's network namespace and forward to the listeners over loopback. A second controller in that namespace creates and checks two projects. The proxy certificate is generated for the application container name and explicitly trusted by the synthetic client.
 

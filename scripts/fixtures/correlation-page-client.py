@@ -95,21 +95,38 @@ assertion({"MESSAGEPIT_EXPECT_EMAIL_SUBJECT": "Other project only"}, False)
 assertion({"MESSAGEPIT_EXPECT_EMAILS": "0", "MESSAGEPIT_EXPECT_NO_EMAILS": "1"}, False)
 assertion({"MESSAGEPIT_ENVIRONMENT_ID": envs[1]}, False)
 
+message = EmailMessage()
+message["From"], message["To"], message["Subject"] = "sender@example.test", "recipient@example.test", "Synthetic OTP"
+message["X-MessagePit-Correlation-ID"] = "otp-mixed-run"
+message.set_content("Your verification code is 445566")
+with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
+    smtp.login("mpt_" + tokens[0]["token"]["id"], tokens[0]["secret"])
+    smtp.send_message(message)
+headers["X-MessagePit-Correlation-ID"] = "otp-mixed-run"
+for _ in range(110):
+    request(direct, "POST", "http://127.0.0.1:8200/2010-04-01/Accounts/ACtest/Messages.json", sms, headers, 201)
+bearer = {"Authorization": "Bearer " + tokens[0]["secret"]}
+code = request(direct, "GET", origin + bases[0] + "/correlations/otp-mixed-run/otp?kind=messages", headers=bearer)
+if code.get("code") != "445566":
+    raise RuntimeError("mixed-channel OTP lookup did not return the synthetic code")
+request(direct, "GET", origin + bases[1] + "/correlations/otp-mixed-run/otp?kind=messages", headers=bearer, expected=404)
+
 for base, token in zip(bases, tokens):
-    records = []
-    cursor = ""
-    while True:
-        path = base + "/correlations/paged-run?limit=100"
-        if cursor:
-            path += "&cursor=" + urllib.parse.quote(cursor, safe="")
-        page = api("GET", path)
-        records.extend(page["records"])
-        cursor = page.get("next_cursor", "")
-        if not cursor:
-            break
-    for record in records:
-        api("DELETE", base + "/" + record["kind"] + "/" + record["id"], expected=204)
-    if api("GET", base + "/correlations/paged-run?limit=100")["records"]:
-        raise RuntimeError("synthetic captures remain")
+    for correlation in ("paged-run", "otp-mixed-run"):
+        records = []
+        cursor = ""
+        while True:
+            path = base + "/correlations/" + correlation + "?limit=100"
+            if cursor:
+                path += "&cursor=" + urllib.parse.quote(cursor, safe="")
+            page = api("GET", path)
+            records.extend(page["records"])
+            cursor = page.get("next_cursor", "")
+            if not cursor:
+                break
+        for record in records:
+            api("DELETE", base + "/" + record["kind"] + "/" + record["id"], expected=204)
+        if api("GET", base + "/correlations/" + correlation + "?limit=100")["records"]:
+            raise RuntimeError("synthetic captures remain")
     api("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
-print("PASS: paged SMTP/SMS assertions, cross-environment denial and cleanup")
+print("PASS: paged assertions, mixed-channel OTP, cross-environment denial and cleanup")

@@ -124,16 +124,18 @@ onUnmounted(() => {
 							aria-label="Search webhooks"
 							placeholder="Search requests"
 						/>
-						<span
+						<button
 							v-if="search"
+							type="button"
 							class="btn btn-link position-absolute end-0 text-muted"
+							aria-label="Clear search"
 							@click="resetSearch"
 						>
-							<i class="bi bi-x-circle"></i>
-						</span>
+							<i class="bi bi-x-circle" aria-hidden="true"></i>
+						</button>
 					</div>
-					<button class="btn btn-outline-secondary" type="submit">
-						<i class="bi bi-search"></i>
+					<button class="btn btn-outline-secondary" type="submit" aria-label="Search webhooks">
+						<i class="bi bi-search" aria-hidden="true"></i>
 					</button>
 				</div>
 			</form>
@@ -161,7 +163,11 @@ onUnmounted(() => {
 
 		<div id="webhook-list" class="flex-grow-1 overflow-y-auto">
 			<template v-if="!webhooksStore.messages.length">
-				<p class="text-center text-muted mt-5">No webhook requests captured</p>
+				<div class="devlab-channel-empty" role="status">
+					<i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+					<p>No webhook requests captured</p>
+					<span>Captured requests will appear here.</span>
+				</div>
 			</template>
 			<template v-else>
 				<div class="list-group list-group-flush">

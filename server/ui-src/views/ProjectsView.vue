@@ -188,6 +188,7 @@ onMounted(async () => {
 		groups.value = groupResult.data.groups;
 		groupID.value = groups.value[0]?.id || "";
 		await selectGroup();
+		if (projects.value.length === 1) await selectProject(projects.value[0]);
 	} catch (err) {
 		showError(err);
 	} finally {
@@ -209,7 +210,7 @@ onMounted(async () => {
 				</div>
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert" dir="auto">{{ t(error) }}</div>
-			<div class="row g-3 g-xl-4">
+			<div class="row g-3 g-xl-4 devlab-project-layout">
 				<div class="col-lg-3">
 					<section class="card devlab-project-sidebar" aria-labelledby="project-list-title">
 						<div class="card-body">

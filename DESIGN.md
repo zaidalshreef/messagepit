@@ -1,32 +1,43 @@
 ---
 name: MIM DevLab
-description: A Ministry-branded workspace for inspecting captured messaging activity.
+description: A MIM-referenced workspace for inspecting captured messaging activity.
 colors:
-  purple: "#413258"
-  cyan-accent: "#1ad9c7"
-  ink: "#1a1a1a"
-  muted: "#5c5c64"
-  border: "#e1e1e5"
-  canvas: "#f6f6f7"
+  primary: "#413258"
+  plum: "#49345f"
+  plum-soft: "#f0edf5"
+  rail: "#2e233d"
+  rail-active: "#554563"
+  cyan: "#1ad9c7"
+  rail-accent: "#6ce8d8"
+  ink: "#252133"
+  muted: "#666477"
+  border: "#e5e4ea"
+  canvas: "#f5f5f8"
   surface: "#fff"
-  purple-soft: "#f5f3ff"
-  focus-teal: "#0e8e9a"
-  dark-ink: "#f3f3f3"
-  dark-muted: "#c4c0ca"
-  dark-border: "#4b4354"
-  dark-canvas: "#17131c"
-  dark-surface: "#241e2b"
-  dark-purple: "#ede1f6"
-  dark-purple-soft: "#383041"
+  dark-ink: "#f1edf5"
+  dark-muted: "#c3bccc"
+  dark-border: "#494250"
+  dark-canvas: "#19151e"
+  dark-surface: "#27212e"
+  dark-plum: "#e8d9f3"
+  dark-plum-soft: "#3a3042"
+  dark-rail: "#21192a"
 typography:
+  display:
+    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
+    fontSize: "clamp(2.2rem, 4vw, 3.25rem)"
+    lineHeight: 1.1
+    letterSpacing: "-0.03em"
   headline:
     fontFamily: "IBM Plex Sans, IBM Plex Sans Arabic, sans-serif"
-    fontSize: "clamp(1.6rem, 2.3vw, 2rem)"
+    fontSize: "clamp(1.75rem, 2.3vw, 2.25rem)"
     fontWeight: 600
+    letterSpacing: "-0.035em"
   title:
     fontFamily: "IBM Plex Sans, IBM Plex Sans Arabic, sans-serif"
-    fontSize: "1.25rem"
+    fontSize: "1.4rem"
     fontWeight: 600
+    letterSpacing: "-0.025em"
   body:
     fontFamily: "IBM Plex Sans, IBM Plex Sans Arabic, sans-serif"
   label:
@@ -38,152 +49,164 @@ typography:
     fontSize: "0.875rem"
     fontWeight: 500
 rounded:
-  control: "0.45rem"
-  inset: "0.55rem"
-  card: "0.75rem"
+  control: "0.5rem"
+  inset: "0.6rem"
+  card: "0.85rem"
   pill: "999px"
 spacing:
   compact: "0.25rem"
-  control-gap: "0.5rem"
-  panel-inset: "1.25rem"
-  workspace-top: "2rem"
+  project-row: "0.75rem"
+  sidebar-inset: "1.3rem"
+  workspace-top: "2.5rem"
 components:
+  product-brand:
+    textColor: "{colors.surface}"
   button-primary:
-    backgroundColor: "{colors.purple}"
+    backgroundColor: "{colors.primary}"
     textColor: "{colors.surface}"
     rounded: "{rounded.control}"
     padding: "0.375rem 0.75rem"
   button-outline-primary:
-    textColor: "{colors.purple}"
+    textColor: "{colors.primary}"
     rounded: "{rounded.control}"
     padding: "0.375rem 0.75rem"
   field:
     rounded: "{rounded.control}"
+    height: "2.55rem"
     padding: "0.375rem 0.75rem"
-  main-navigation:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.muted}"
+  navigation-rail:
+    backgroundColor: "{colors.rail}"
+    textColor: "{colors.surface}"
     typography: "{typography.navigation}"
+    width: "15rem"
   workspace-card:
     backgroundColor: "{colors.surface}"
     rounded: "{rounded.card}"
-    padding: "{spacing.panel-inset}"
+    padding: "clamp(1.25rem, 2vw, 1.75rem)"
   selected-project:
-    backgroundColor: "{colors.purple-soft}"
-    textColor: "{colors.purple}"
+    backgroundColor: "{colors.plum-soft}"
+    textColor: "{colors.plum}"
     rounded: "{rounded.control}"
-    padding: "0.7rem"
+    padding: "{spacing.project-row}"
   channel-tabs:
     backgroundColor: "{colors.canvas}"
     rounded: "{rounded.inset}"
     padding: "{spacing.compact}"
   count:
-    backgroundColor: "{colors.purple-soft}"
-    textColor: "{colors.purple}"
+    backgroundColor: "{colors.plum-soft}"
+    textColor: "{colors.plum}"
     rounded: "{rounded.pill}"
-    padding: "0.1rem 0.35rem"
+    padding: "0.15rem 0.5rem"
 ---
 
 # Design System: MIM DevLab
 
 ## Overview
 
-**Creative North Star: "The Scoped MIM Workbench"**
+**Creative North Star: "Modern MIM Workspace"**
 
-The implemented interface is an operational workspace: white and light-gray surfaces support dense, readable controls, with purple used for decisions and selection and cyan reserved for small highlights. The existing bilingual Ministry logo anchors the header on white. This direction follows the user-pinned official MIM identity as a visual reference; it has not received formal brand approval.
+A refined, spacious operational workspace uses a deep-plum navigation rail to anchor a light, quiet work area. Its original product mark combines a white D-shaped outline and cyan code brackets on a plum rounded square, paired with the MIM DevLab wordmark. The palette is informed by the MIM identity; the mark is not the official Ministry emblem, and formal brand approval has not been established.
 
-Selection remains visible alongside the work it affects. The code-first implementation is the source for the rules below; the brief records no ordered concept candidates or selected concept card. The sidecar's generated tonal ramps are panel previews, not additional colors implemented by the application.
+The desktop shell keeps navigation, context and working panels distinct. On smaller screens the same navigation becomes a compact horizontal row above the workspace. Project and environment context remains close to captured data. The separate sign-in screen echoes the plum and neutral palette with an introductory panel and a form. These rules describe the built interface, not a claim that every screen has been audited.
 
 **Key Characteristics:**
 
-- White branded header and quiet gray workspace.
-- Purple controls and selected states with restrained cyan accents.
-- Compact, bordered panels with clear labels and visible focus.
-- Project, environment and selected capture kept in view where space permits.
+- Deep-plum navigation and a distinctive product mark with the MIM DevLab wordmark.
+- A neutral canvas, bordered surfaces and restrained cyan highlights.
+- Clear hierarchy and comfortable spacing around project and capture controls.
+- Responsive navigation, theme choices and direction-aware layout.
 
 ## Colors
 
-The palette is a light neutral base with a dark purple primary and a sparing cyan accent.
+A deep-plum anchor gives structure to neutral surfaces; cyan provides small points of emphasis.
 
 ### Primary
 
-- **Ministry purple:** primary action backgrounds, active text, outlines, disclosure labels, and selected project text.
-- **Soft purple:** selected projects, selected or unread captures, and hover surfaces.
-- **Cyan accent:** the active navigation underline and a small highlight; it is not used for body copy.
-- **Focus teal:** keyboard outlines and the connected-state dot, accompanied by text.
+- **Primary purple:** filled primary actions and their outline variants in light mode.
+- **Workspace plum and soft plum:** headings, selected projects, disclosure text and their soft selection backgrounds.
+- **Rail plum and active plum:** the desktop rail and selected navigation destination.
+
+### Secondary
+
+- **Cyan and light rail accent:** small identity or state highlights, including the product mark and active rail icon.
 
 ### Neutral
 
-- **Ink and muted gray:** primary content and secondary explanatory text.
-- **Canvas and surface:** gray workspace behind white header and bordered panels.
-- **Border gray:** quiet separation between panels and controls.
+- **Ink and muted gray:** content and supporting text.
+- **Canvas, surface and border:** workspace background and separation between controls and panels.
+- **Dark palette:** ink, muted text, borders, canvas, surfaces, plum selections and rail have explicit dark-mode values. Primary button colors also change in dark mode.
 
-**The Accent Rule.** Use cyan as a small navigation or state highlight; keep primary text and actions readable in their established colors.
-
-The application also defines dark-mode overrides for ink, muted text, borders, canvas, surfaces, purple and soft purple. The cyan accent remains unchanged. Verify individual controls and contrast in both modes when extending a view; the presence of overrides alone is not evidence that every screen has passed an accessibility audit.
+**The Accent Rule.** Use cyan for small identity or state highlights; preserve readable text and actions in their established colors.
 
 ## Typography
 
-The Vue application loads IBM Plex Sans and IBM Plex Sans Arabic at weights 400, 500 and 600, with sans-serif fallback; IBM Plex Mono is also bundled. The standalone sign-in page uses its own `system-ui, sans-serif` stack. These fonts do not by themselves provide Arabic localization or right-to-left layout.
+The Vue application uses IBM Plex Sans and IBM Plex Sans Arabic with a sans-serif fallback, loading weights 400, 500 and 600. IBM Plex Mono is bundled; existing message source views use a Courier-style monospace stack. Authentication pages use IBM Plex Sans with a system fallback, supplied at regular and semibold weights through two exact public font assets under the same-origin font policy.
 
-- **Page heading:** semibold and fluid, as recorded in the headline token.
-- **Project heading:** semibold title size, with long names allowed to wrap.
-- **Labels and navigation:** compact and moderately weighted; labels for group and environment use the label token.
-- **Secondary description:** muted, at `0.9rem` in project headings.
-- **Message source and plain text:** a Courier-style monospace stack at `0.85em` in the existing source views.
+- **Display:** the sign-in introduction uses a prominent fluid title with tight spacing and a compact line height; at widths up to `700px` it becomes `2rem`.
+- **Headline:** workspace page titles use the fluid headline token and semibold weight.
+- **Title:** selected project names use the title token, wrap long names, and sit above supporting copy.
+- **Body and labels:** descriptions use `0.9rem` with `1.55` line height; project and environment labels use the label token. Navigation uses the navigation token.
 
 **The Legible Scope Rule.** Keep project and environment names readable and allow long project names to wrap.
 
 ## Layout
 
-The application header has a brand row and a separate channel navigation row. Its brand mark is `148px` wide in the main layout and `140px` at widths up to `767px`; the logo remains on white. The workspace is centered with a maximum width of `100rem`, horizontal padding `clamp(1rem, 2.5vw, 2.25rem)`, and a `2rem` top inset.
+The desktop shell uses a `15rem` rail and a flexible main area. A surface-colored top bar holds the current location and utility controls. The centered workspace is at most `100rem` wide, with `2.5rem` top padding and horizontal padding of `clamp(1.25rem, 3vw, 2.5rem)`.
 
-The project workspace uses a Bootstrap large-screen grid: project selection occupies three of twelve columns and the project and capture workspace nine. The capture list and detail area use five and seven columns respectively. Below the large breakpoint (`992px`), those columns stack. At widths up to `767px` the header wraps, the environment picker becomes full width, and workspace top padding is `1.25rem`. At widths up to `575px`, navigation wraps and its icons are hidden.
+The project list takes three of twelve Bootstrap columns and the project and captured-data area nine. Inside captured data, the list and detail areas take five and seven columns. These grids stack below `992px`. At widths up to `767px`, the rail becomes a top section, navigation becomes one row of equal-width destinations, the environment picker takes the available width, and the workspace uses `1.5rem 1rem 2rem` padding. When all permissions expose them, the row contains Projects, Groups, Email, SMS and Webhooks; available destinations depend on access. At `420px` and below, controls tighten and inbox search may wrap.
 
-The separate sign-in page uses a two-column intro and form layout which becomes one column at `700px` and below.
+The sign-in screen uses a two-column introductory panel and form within a `1100px` maximum width; it stacks at `700px` and below. In Arabic mode, the implemented shell uses logical spacing, reversed directional chevrons and isolated bidirectional names. Some settings, errors, sign-in and legacy surfaces remain English and are identified as such; do not infer full Arabic translation or RTL coverage.
 
-**The Scope Stays Visible Rule.** Keep the selected project and environment adjacent to capture work; on narrow screens preserve their reading order when the columns stack.
+**The Scope Stays Visible Rule.** Keep the selected project and environment adjacent to capture work; preserve their reading order when the columns stack.
 
 ## Elevation & Depth
 
-Most application cards are flat white surfaces with a one-pixel border and no shadow. Separation comes from the canvas, borders and spacing. The selected channel tab is an exception, using `0 1px 3px rgba(26, 26, 26, 0.14)` to lift it slightly from its gray track. Focused fields have a purple-tinted ring in addition to the shared visible outline.
+Ordinary workspace cards are flat, separated by a border, surface contrast and spacing. The selected channel tab is slightly raised with `0 1px 3px rgba(26, 26, 26, 0.14)`. Focused fields add `0 0 0 0.2rem rgba(65, 50, 88, 0.15)` around a purple-tinted border.
 
-**The Quiet Surface Rule.** Use the existing border and surface contrast for ordinary panels; the selected channel tab has a small shadow.
+**The Quiet Surface Rule.** Use borders and surface contrast for ordinary panels; reserve the small shadow for the selected channel tab.
 
 ## Shapes
 
-Cards use the card radius, controls and selected project rows the control radius, and the capture detail and channel-tab track the inset radius. Counts are pills. Capture details use a solid one-pixel border; the unselected detail placeholder uses a dashed border.
+Workspace cards use gently rounded `0.85rem` corners. Fields, buttons and project rows use `0.5rem` corners, while the channel track and record detail use `0.6rem`. Counts are pills. The unselected record-detail placeholder uses a dashed border; a selected record uses a solid border. The product mark is a plum rounded square containing a white D-shaped outline and cyan code brackets.
 
 ## Components
 
+### Product mark
+
+The workspace and authentication headers pair the original mark with the MIM DevLab wordmark. The mark is `3rem` square in the desktop workspace and `2.5rem` at widths up to `767px`; authentication uses `48px`. The same mark supplies the favicon and PWA icons. The official Ministry logo asset remains in the repository, separate from this product identity.
+
 ### Buttons and fields
 
-Primary actions use a purple fill and white label; secondary project actions may use purple or gray outlines. Buttons and fields share gently rounded corners. Field focus changes its border and adds a tinted ring. A global `:focus-visible` rule supplies a `3px` teal outline with a `2px` offset, while Bootstrap button, field, and channel-tab selectors suppress that outline and use their own purple focus shadows. The standalone sign-in controls use the teal outline. Busy actions can be disabled; the configured button disabled opacity is `0.4`.
+Primary actions use a filled purple button in light mode; secondary project actions use outlines. Controls are rounded, and fields have a minimum height of `2.55rem`. Focused fields change border color and receive a tinted ring. A global visible-focus outline is defined, while Bootstrap buttons use their own focus shadows. Disabled Bootstrap buttons use `0.4` opacity. The sign-in form has full-width labeled fields and a full-width primary action.
 
 ### Navigation and counts
 
-The main navigation uses muted text, purple active text, and a `3px` cyan underline for the current page. Counts use a soft-purple pill. The skip link becomes visible on focus. On compact widths the navigation wraps and text remains visible.
+The desktop rail groups available destinations and uses a lighter plum surface, brighter label and cyan icon for the active destination. Counts are compact pills. The mobile rail retains the visible destinations in equal-width cells, with labels below icons. The current link exposes its current-page state; the skip link appears on focus. The top bar provides language and appearance controls, with System, Light and Dark choices.
 
 ### Cards and scoped selection
 
-Project selection, project overview and captured data are bordered cards with `1.25rem` internal padding. A selected project has a soft-purple fill, purple text and semibold weight; its button exposes the pressed state. Environment selection is labeled. A selected capture has a soft-purple fill and purple border, with its details in a labeled region; an empty detail panel asks the user to select a record.
+Project selection, project overview and captured-data sections use bordered surface cards. The project-list inset is `1.3rem`; overview and capture card insets scale from `1.25rem` to `1.75rem`. Selected projects use soft plum with semibold plum text and expose a pressed state. The environment picker is labeled. Selected capture rows use a soft fill and plum border, and their details occupy a labeled region.
 
 ### Channel tabs and status
 
-Channel options sit in a gray rounded track. The active option has a white surface, purple text and a slight shadow, and uses a pressed state. Connection status is communicated in text as well as by the small indicator. List-item background transitions run for `120ms`; the reduced-motion rule disables that transition.
+Channel options sit on a rounded canvas-colored track; the selected option uses the surface color, plum text and the small shadow above. The selected state is exposed through a pressed state, and keyboard focus uses a `3px` teal outline with a `2px` offset. Connection status is communicated in text as well as by an indicator. List hover transitions last `120ms` and are disabled for reduced motion.
+
+### Sign-in
+
+The sign-in introduction is a deep-plum panel with a short cyan rule and compact channel pills. A separate bordered form surface contains the local-account fields. The header pairs the product mark and wordmark with an appearance selector. Dark mode has its own authentication surface and text overrides.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** preserve the existing bilingual Ministry logo on a clear white background.
+- **Do** preserve the product mark and MIM DevLab wordmark as separate, recognizable elements.
 - **Do** keep keyboard focus visible and label project, environment and capture controls.
-- **Do** use text alongside color for connection and selection state.
-- **Do** retain the dark-mode token overrides when extending the application.
+- **Do** communicate connection and selection state in text or semantics as well as color.
+- **Do** maintain light, dark and system appearance choices and direction-aware spacing.
 
 ### Don't:
 
 - **Don't** use cyan as low-contrast body text.
-- **Don't** claim full Arabic or right-to-left support from font loading alone.
-- **Don't** present the visual reference as formal Ministry brand approval.
-- **Don't** present generated tonal ramps as implemented product colors.
+- **Don't** claim full Arabic translation or RTL coverage from the implemented shell alone.
+- **Don't** present the visual reference as formal MIM brand approval.
+- **Don't** treat the sidecar's generated tonal ramps as additional implemented product colors.

@@ -2,13 +2,21 @@ package websession
 
 const appearanceControl = `<label class="auth-appearance"><span>Appearance</span><select data-devlab-theme-select aria-label="Appearance"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>`
 
+// The authentication pages use only these exact public font assets; application bundles remain protected.
+const authFontStyles = `<style>
+@font-face{font-family:"IBM Plex Sans";src:url(../devlab-font-regular.woff2) format("woff2");font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:"IBM Plex Sans";src:url(../devlab-font-semibold.woff2) format("woff2");font-style:normal;font-weight:600;font-display:swap}
+</style>`
+
 const appearanceStyles = `<style>
 header{display:flex;align-items:center;justify-content:space-between;gap:1rem}header img{background:#fff;padding:.25rem}
+.auth-brand{display:flex;align-items:center;gap:.75rem;color:#252133;text-decoration:none}.auth-brand img{width:48px;height:48px;padding:0;background:transparent}.auth-brand span{display:grid;gap:.1rem}.auth-brand strong{font-size:1.05rem}.auth-brand small{color:#666477;font-size:.75rem}
 .auth-appearance{display:flex;align-items:center;gap:.5rem;margin:0;color:#5c5c64;font-size:.875rem;font-weight:500}
 .auth-appearance select{width:auto;min-width:6rem;border:1px solid #b3b3b3;border-radius:7px;padding:.45rem .55rem;background:#fff;color:#1a1a1a;font:inherit}
 .auth-appearance select:focus-visible{outline:3px solid #0e8e9a;outline-offset:2px}
 html[data-bs-theme="dark"] body{background:#17131c;color:#f3f3f3}
 html[data-bs-theme="dark"] header,html[data-bs-theme="dark"] .form-panel,html[data-bs-theme="dark"] .signed-out-panel{background:#241e2b;border-color:#4b4354}
+html[data-bs-theme="dark"] .auth-brand{color:#f3f3f3}html[data-bs-theme="dark"] .auth-brand small{color:#c4c0ca}
 html[data-bs-theme="dark"] .intro p,html[data-bs-theme="dark"] .form-panel p,html[data-bs-theme="dark"] .signed-out-panel p,html[data-bs-theme="dark"] .auth-appearance{color:#c4c0ca}
 html[data-bs-theme="dark"] .channels span{background:#383041;border-color:#4b4354;color:#ede1f6}
 html[data-bs-theme="dark"] input,html[data-bs-theme="dark"] .auth-appearance select{background:#211f24;border-color:#766b80;color:#f3f3f3}

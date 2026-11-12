@@ -66,12 +66,18 @@ searchFromURL();
 					aria-label="Search"
 					placeholder="Search messages"
 				/>
-				<span v-if="search != ''" class="btn btn-link position-absolute end-0 text-muted" @click="resetSearch">
-					<i class="bi bi-x-circle"></i>
-				</span>
+				<button
+					v-if="search != ''"
+					type="button"
+					class="btn btn-link position-absolute end-0 text-muted"
+					aria-label="Clear search"
+					@click="resetSearch"
+				>
+					<i class="bi bi-x-circle" aria-hidden="true"></i>
+				</button>
 			</div>
-			<button class="btn btn-outline-secondary" type="submit">
-				<i class="bi bi-search"></i>
+			<button class="btn btn-outline-secondary" type="submit" aria-label="Search messages">
+				<i class="bi bi-search" aria-hidden="true"></i>
 			</button>
 		</div>
 	</form>

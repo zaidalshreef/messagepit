@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/coreydaley/messagepit/config"
@@ -44,8 +45,8 @@ func pwaManifest(w http.ResponseWriter, r *http.Request) {
 		Name: "MIM DevLab", ShortName: "MIM DevLab", ID: config.Webroot, Scope: config.Webroot,
 		StartURL: config.Webroot, Display: "standalone", BackgroundColor: "#f6f6f7", ThemeColor: "#413258",
 		Icons: []icon{
-			{Src: config.Webroot + "pwa-icon-192.png", Sizes: "192x192", Type: "image/png"},
-			{Src: config.Webroot + "pwa-icon-512.png", Sizes: "512x512", Type: "image/png"},
+			{Src: fmt.Sprintf("%spwa-icon-192.png?%s", config.Webroot, uiAssetRevision), Sizes: "192x192", Type: "image/png"},
+			{Src: fmt.Sprintf("%spwa-icon-512.png?%s", config.Webroot, uiAssetRevision), Sizes: "512x512", Type: "image/png"},
 		},
 	}
 	_ = json.NewEncoder(w).Encode(manifest)

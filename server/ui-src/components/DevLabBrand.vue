@@ -3,6 +3,7 @@ import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
 const { resolve } = useCommon();
+const assetRevision = document.getElementById("app")?.dataset.assetRevision || "dev";
 
 defineProps({
 	to: { type: String, default: "/" },
@@ -13,9 +14,8 @@ defineEmits(["click"]);
 <template>
 	<RouterLink :to="to" class="devlab-brand" @click="$emit('click')">
 		<span class="devlab-logo">
-			<img :src="resolve('/mim-logo.png')" :alt="t('Ministry of Industry and Mineral Resources')" />
+			<img :src="resolve('/favicon.svg?' + assetRevision)" alt="" />
 		</span>
-		<span class="devlab-brand-divider" aria-hidden="true"></span>
 		<span class="devlab-product"
 			><bdi dir="ltr">MIM DevLab</bdi><span>{{ t("Developer workspace") }}</span></span
 		>

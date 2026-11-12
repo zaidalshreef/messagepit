@@ -373,24 +373,40 @@ onUnmounted(() => {
 			<DevLabBrand to="/" @click="pagination.start = 0" />
 		</div>
 		<div v-if="!errorMessage" class="col col-xl-5">
-			<button class="btn btn-outline-light me-3 d-xl-none" title="Return to messages" @click="goBack()">
-				<i class="bi bi-arrow-return-left"></i>
+			<button
+				class="btn btn-outline-light me-3 d-xl-none"
+				title="Return to messages"
+				aria-label="Return to messages"
+				@click="goBack()"
+			>
+				<i class="bi bi-arrow-return-left" aria-hidden="true"></i>
 				<span class="ms-2 d-none d-lg-inline">Back</span>
 			</button>
-			<button class="btn btn-outline-light me-1 me-sm-2" title="Mark unread" @click="toggleRead()">
-				<i class="bi bi-eye-slash me-md-2" :class="isRead ? 'bi-eye-slash' : 'bi-eye'"></i>
+			<button
+				class="btn btn-outline-light me-1 me-sm-2"
+				:title="isRead ? 'Mark unread' : 'Mark read'"
+				:aria-label="isRead ? 'Mark unread' : 'Mark read'"
+				@click="toggleRead()"
+			>
+				<i class="bi me-md-2" :class="isRead ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
 				<span class="d-none d-md-inline">Mark <template v-if="isRead">un</template>read</span>
 			</button>
 			<button
 				v-if="mailbox.uiConfig.MessageRelay && mailbox.uiConfig.MessageRelay.Enabled"
 				class="btn btn-outline-light me-1 me-sm-2"
 				title="Release message"
+				aria-label="Release message"
 				@click="initReleaseModal()"
 			>
 				<i class="bi bi-send me-md-2"></i>
 				<span class="d-none d-md-inline">Release</span>
 			</button>
-			<button class="btn btn-outline-light me-1 me-sm-2" title="Delete message" @click="deleteMessage()">
+			<button
+				class="btn btn-outline-light me-1 me-sm-2"
+				title="Delete message"
+				aria-label="Delete message"
+				@click="deleteMessage()"
+			>
 				<i class="bi bi-trash-fill me-md-2"></i>
 				<span class="d-none d-md-inline">Delete</span>
 			</button>
@@ -405,6 +421,7 @@ onUnmounted(() => {
 					class="btn btn-outline-light dropdown-toggle"
 					data-bs-toggle="dropdown"
 					aria-expanded="false"
+					aria-label="Download message"
 				>
 					<i class="bi bi-file-arrow-down-fill"></i>
 					<span class="d-none d-md-inline ms-1">Download</span>
@@ -494,10 +511,20 @@ onUnmounted(() => {
 				class="btn btn-outline-light ms-1 ms-sm-2 me-1"
 				:class="previousID ? '' : 'disabled'"
 				title="View previous message"
+				aria-label="View previous message"
+				:aria-disabled="!previousID"
+				:tabindex="previousID ? undefined : -1"
 			>
 				<i class="bi bi-caret-left-fill"></i>
 			</RouterLink>
-			<RouterLink :to="'/view/' + nextID" class="btn btn-outline-light" :class="nextID ? '' : 'disabled'">
+			<RouterLink
+				:to="'/view/' + nextID"
+				class="btn btn-outline-light"
+				:class="nextID ? '' : 'disabled'"
+				aria-label="View next message"
+				:aria-disabled="!nextID"
+				:tabindex="nextID ? undefined : -1"
+			>
 				<i class="bi bi-caret-right-fill" title="View next message"></i>
 			</RouterLink>
 			<About navbar />

@@ -123,6 +123,8 @@ func Listen() {
 	r.Path(config.Webroot + "favicon.ico").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot + "favicon.svg").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot+"mim-logo.png").Handler(middleWareFunc(embedController)).Methods("GET", "HEAD")
+	r.Path(config.Webroot+"devlab-font-regular.woff2").Handler(middleWareFunc(embedController)).Methods("GET", "HEAD")
+	r.Path(config.Webroot+"devlab-font-semibold.woff2").Handler(middleWareFunc(embedController)).Methods("GET", "HEAD")
 	r.Path(config.Webroot + "messagepit.svg").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot + "notification.png").Handler(middleWareFunc(embedController))
 
@@ -606,16 +608,16 @@ func index(w http.ResponseWriter, r *http.Request) {
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex, nofollow, noarchive">
 	<meta name="theme-color" content="#413258">
-	<link rel="icon" href="{{ .Webroot }}favicon.svg">
+	<link rel="icon" href="{{ .Webroot }}favicon.svg?{{ .AssetRevision }}">
 	<link rel="manifest" href="{{ .Webroot }}manifest.webmanifest">
-	<link rel="apple-touch-icon" href="{{ .Webroot }}pwa-icon-192.png">
+	<link rel="apple-touch-icon" href="{{ .Webroot }}pwa-icon-192.png?{{ .AssetRevision }}">
 	<script src="{{ .Webroot }}theme.js?{{ .AssetRevision }}" nonce="{{ .Nonce }}"></script>
 	<title>MIM DevLab</title>
 	<link rel=stylesheet href="{{ .Webroot }}dist/app.css?{{ .AssetRevision }}">
 </head>
 
 <body class="h-100">
-	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-local-auth="{{ .LocalAuth }}" data-open-workspace="{{ .OpenWorkspace }}" data-mailbox-access="{{ .MailboxAccess }}">
+	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-asset-revision="{{ .AssetRevision }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-local-auth="{{ .LocalAuth }}" data-open-workspace="{{ .OpenWorkspace }}" data-mailbox-access="{{ .MailboxAccess }}">
 		<noscript class="alert alert-warning position-absolute top-50 start-50 translate-middle">
 			You need a browser with JavaScript enabled to use MIM DevLab
 		</noscript>

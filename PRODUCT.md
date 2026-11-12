@@ -30,7 +30,7 @@ Users move between groups, projects and environments, inspect captured messages,
 
 ## Brand Commitments
 
-Use the Ministry of Industry and Mineral Resources' official brand identity and public website as the visual reference, as requested by the user. Preserve the existing MIM logo asset. The user selected the product name MIM DevLab. Do not claim formal brand approval without an official review.
+Use the Ministry of Industry and Mineral Resources' official brand identity and public website as the visual reference, as requested by the user. The user selected the name MIM DevLab and later requested a new logo; use the original DevLab product mark with the MIM-inspired plum and cyan palette. The mark is a product identity, not the ministry's official emblem. The existing ministry logo asset remains in the repository. Do not claim formal brand approval without an official review.
 
 ## Evidence on Hand
 

@@ -412,7 +412,7 @@ onBeforeUnmount(() => {
 <template>
 	<section class="card devlab-inbox mt-3" aria-labelledby="inbox-title">
 		<div class="card-body">
-			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+			<div class="devlab-inbox-heading d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 				<div>
 					<h2 id="inbox-title" class="h5 mb-1">{{ t("Captured data") }}</h2>
 					<p class="small text-muted mb-0">
@@ -423,6 +423,7 @@ onBeforeUnmount(() => {
 					</p>
 				</div>
 				<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="load">
+					<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
 					{{ t(newActivity ? "New activity · Refresh" : "Refresh") }}
 				</button>
 			</div>
@@ -450,7 +451,7 @@ onBeforeUnmount(() => {
 					{{ tab.label }}
 				</button>
 			</div>
-			<form class="d-flex gap-2 mb-3" @submit.prevent="search">
+			<form class="devlab-inbox-search d-flex gap-2 mb-3" @submit.prevent="search">
 				<label class="visually-hidden" for="project-search">{{ t("Search captured data") }}</label>
 				<input
 					id="project-search"
@@ -472,14 +473,16 @@ onBeforeUnmount(() => {
 			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
 			<div class="row g-3">
 				<div class="col-lg-5">
-					<p v-if="!busy && !items.length" class="text-muted">
+					<p v-if="!busy && !error && !items.length" class="text-muted">
 						{{
 							t(
 								kind === "runs" && !submittedQuery
 									? "Enter a test run ID to see its captures."
 									: kind === "all" && !submittedQuery
 										? "Enter a search term to search all channels."
-										: "No matching records.",
+										: submittedQuery
+											? "No matching records."
+											: "No captured records yet.",
 							)
 						}}
 					</p>
@@ -754,7 +757,7 @@ onBeforeUnmount(() => {
 							{{ t("Delete record") }}
 						</button>
 					</div>
-					<div v-else class="devlab-record-empty">
+					<div v-else-if="items.length" class="devlab-record-empty">
 						<i class="bi bi-inbox" aria-hidden="true"></i>
 						<p>{{ t("Select a record to inspect its content and test details.") }}</p>
 					</div>

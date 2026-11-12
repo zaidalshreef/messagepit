@@ -69,7 +69,7 @@ self.addEventListener("push", (event) => {
 				return;
 			await self.registration.showNotification("MIM DevLab verification code", {
 				body: `Code: ${payload.code}`,
-				icon: new URL("pwa-icon-192.png", self.registration.scope).href,
+				icon: new URL("pwa-icon-192.png?dev", self.registration.scope).href,
 				tag: "mim-devlab-otp",
 			});
 		})(),

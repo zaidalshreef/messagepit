@@ -188,12 +188,16 @@ function toTagUrl(t) {
 		</div>
 	</template>
 	<template v-else>
-		<p class="text-center mt-5">
-			<span v-if="loadingMessages > 0" class="text-muted"> Loading messages... </span>
-			<template v-else-if="getSearch()"
-				>No results for <code>{{ getSearch() }}</code></template
-			>
-			<template v-else>{{ emptyText }}</template>
-		</p>
+		<div class="devlab-channel-empty" role="status">
+			<i class="bi bi-inbox" aria-hidden="true"></i>
+			<p v-if="loadingMessages > 0">Loading messages...</p>
+			<p v-else-if="getSearch()">
+				No results for <code>{{ getSearch() }}</code>
+			</p>
+			<template v-else>
+				<p>{{ emptyText }}</p>
+				<span>Captured messages will appear here.</span>
+			</template>
+		</div>
 	</template>
 </template>

@@ -57,6 +57,9 @@ func TestPWAAssetsRespectWebrootAndDoNotExposePrivateRoutes(t *testing.T) {
 				t.Fatalf("unexpected manifest: %+v", data)
 			}
 			for _, icon := range data.Icons {
+				if !strings.HasSuffix(icon.Src, "?"+uiAssetRevision) {
+					t.Fatalf("icon %q does not carry the asset revision", icon.Src)
+				}
 				w := request(http.MethodGet, icon.Src)
 				if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" || icon.Type != "image/png" {
 					t.Fatalf("icon %q returned %d (%s)", icon.Src, w.Code, w.Header().Get("Content-Type"))
@@ -120,7 +123,7 @@ func TestPWAIndexVersionsAssetsByContent(t *testing.T) {
 	t.Cleanup(func() { config.Webroot, config.Version, sessionManager = oldRoot, oldVersion, oldManager })
 	config.Webroot, config.Version, sessionManager = "/sandbox/", "dev", nil
 	hash := sha256.New()
-	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js"} {
+	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js", "ui/favicon.svg", "ui/pwa-icon-192.png", "ui/pwa-icon-512.png"} {
 		data, err := distFS.ReadFile(name)
 		if err != nil {
 			t.Skip("built UI assets are not present")
@@ -131,7 +134,7 @@ func TestPWAIndexVersionsAssetsByContent(t *testing.T) {
 	index(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/sandbox/", nil))
 	revision := fmt.Sprintf("%x", hash.Sum(nil)[:8])
 	body := w.Body.String()
-	if !strings.Contains(body, "/sandbox/dist/app.js?"+revision) || !strings.Contains(body, "/sandbox/dist/app.css?"+revision) || !strings.Contains(body, "/sandbox/theme.js?"+revision) || !strings.Contains(body, `data-version="dev"`) {
+	if !strings.Contains(body, "/sandbox/dist/app.js?"+revision) || !strings.Contains(body, "/sandbox/dist/app.css?"+revision) || !strings.Contains(body, "/sandbox/theme.js?"+revision) || !strings.Contains(body, "/sandbox/favicon.svg?"+revision) || !strings.Contains(body, "/sandbox/pwa-icon-192.png?"+revision) || !strings.Contains(body, `data-asset-revision="`+revision+`"`) || !strings.Contains(body, `data-version="dev"`) {
 		t.Fatal("index did not use a content-derived asset revision while preserving the app version")
 	}
 }

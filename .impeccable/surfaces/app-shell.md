@@ -6,23 +6,23 @@ Mode: operate. Build path: code-first, selected by the user.
 
 **THESIS:** Keep the active project, environment and captured record visible as one practical workspace.
 
-**OWN-WORLD:** Use the official MIM identity as the pinned visual reference: white and metallic gray surfaces, dark purple controls, a restrained cyan accent and the existing bilingual logo.
+**OWN-WORLD:** Use the MIM identity as a visual reference: calm neutral surfaces, a deep-plum shell, restrained cyan accents and a new original MIM DevLab product mark. The mark is not the ministry's official emblem.
 
 **STORY:** A developer selects a project and environment, then finds and inspects an authorized capture without leaving its scope.
 
-**FIRST VIEWPORT:** A white ministry header and channel navigation precede project selection at left and the selected environment and capture workspace at right; the columns stack on small screens.
+**FIRST VIEWPORT:** A plum navigation rail identifies the product and separates workspace destinations from capture channels. Project selection sits beside the selected environment and capture workspace; on mobile, navigation stays visible and the columns stack.
 
-**FORM:** Scoped, side-by-side project and capture workspace. The surface/operate concept seed was `2467e61d`; an ordered candidate list and a user-selected concept card were not recorded. The user explicitly chose the official MIM reference and a code-first build.
+**FORM:** Scoped, side-by-side project and capture workspace. The replacement direction's printed operate-mode concept seed key was `53405101`. The user explicitly chose a modern, spacious MIM workspace and a code-first build, then requested a new product mark.
 
 **FINISH:** unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
 
 ## Direction
 
-MIM DevLab is a secure workbench for finding and testing captured messages. Its visual identity follows the Ministry's official brand-identity page and short guide: metallic grays are the foundation, with dark purple `#413258`, bright blue `#1AD9C7`, and restrained dark pink `#BD9F9D`. Use the existing full bilingual logo on a clear light surface with appropriate breathing room; its published digital minimum is 140 pixels wide. The official website uses IBM Plex Sans for English and IBM Plex Sans Arabic for Arabic. The guide specifies Lyon and Diodrum; licensed font assets have not been provided, so the website's IBM Plex family is the practical current fallback.
+MIM DevLab is a workbench for finding and testing captured messages. Its visual identity references the Ministry's brand palette, with dark purple `#413258`, cyan and quiet neutrals. The user requested a new product mark, built as a scalable D-shaped form around code brackets; it does not represent a replacement for the ministry's official emblem. IBM Plex Sans and IBM Plex Sans Arabic are the current application fonts.
 
 ## First viewport
 
-A quiet white brand header identifies the ministry and MIM DevLab. A clear application navigation separates captured channels from shared projects and groups. The project screen keeps group and project selection in a compact left column and the selected environment, captured records and inspection in the main workspace. Primary actions and current scope are visible without promoting administrative controls above the work. At narrow widths navigation wraps or scrolls and the workspace stacks without horizontal page overflow.
+A compact product lockup anchors the plum navigation rail. The navigation separates captured channels from shared projects and groups. The project screen keeps group and project selection in a compact left column and the selected environment, captured records and inspection in the main workspace. At narrow widths all main navigation destinations remain visible and the workspace stacks without horizontal page overflow.
 
 ## Behavior and quality
 

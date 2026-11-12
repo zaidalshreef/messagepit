@@ -46,7 +46,7 @@ func TestLocalSignInUsesProtectedSessions(t *testing.T) {
 		return w
 	}
 	page := request(http.MethodGet, "/auth/login", nil, "", nil)
-	if page.Code != http.StatusOK || page.Header().Get("Referrer-Policy") != "same-origin" || !strings.Contains(page.Body.String(), `name="username"`) || !strings.Contains(page.Body.String(), "MIM DevLab") || !strings.Contains(page.Body.String(), `src="/mim-logo.png"`) || strings.Contains(page.Body.String(), "SSO") {
+	if page.Code != http.StatusOK || page.Header().Get("Referrer-Policy") != "same-origin" || !strings.Contains(page.Body.String(), `name="username"`) || !strings.Contains(page.Body.String(), "MIM DevLab") || !strings.Contains(page.Body.String(), `src="/favicon.svg?dev"`) || strings.Contains(page.Body.String(), "SSO") {
 		t.Fatal("local sign-in page was not displayed")
 	}
 	checkAppearanceCSP := func(page *httptest.ResponseRecorder) string {
@@ -99,7 +99,7 @@ func TestPublicBrandAssetDoesNotExposeOtherPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := manager.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/sandbox/mim-logo.png" && r.URL.Path != "/sandbox/favicon.svg" {
+		if r.URL.Path != "/sandbox/mim-logo.png" && r.URL.Path != "/sandbox/favicon.svg" && r.URL.Path != "/sandbox/devlab-font-regular.woff2" && r.URL.Path != "/sandbox/devlab-font-semibold.woff2" {
 			t.Errorf("unexpected public path: %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -111,6 +111,10 @@ func TestPublicBrandAssetDoesNotExposeOtherPaths(t *testing.T) {
 		{http.MethodGet, "/sandbox/mim-logo.png", http.StatusNoContent},
 		{http.MethodHead, "/sandbox/mim-logo.png", http.StatusNoContent},
 		{http.MethodGet, "/sandbox/favicon.svg", http.StatusNoContent},
+		{http.MethodGet, "/sandbox/devlab-font-regular.woff2", http.StatusNoContent},
+		{http.MethodHead, "/sandbox/devlab-font-semibold.woff2", http.StatusNoContent},
+		{http.MethodPost, "/sandbox/devlab-font-regular.woff2", http.StatusUnauthorized},
+		{http.MethodGet, "/sandbox/devlab-font-regular.woff2/other", http.StatusUnauthorized},
 		{http.MethodPost, "/sandbox/mim-logo.png", http.StatusUnauthorized},
 		{http.MethodPost, "/sandbox/favicon.svg", http.StatusUnauthorized},
 		{http.MethodGet, "/sandbox/mim-logo.png/other", http.StatusUnauthorized},

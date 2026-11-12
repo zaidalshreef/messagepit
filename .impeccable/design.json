@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-11T21:43:25Z",
+  "generatedAt": "2026-11-12T18:39:48Z",
   "title": "Design System: MIM DevLab",
   "extensions": {
     "colorMeta": {
-      "purple": {
+      "primary": {
         "role": "primary",
-        "displayName": "Ministry purple",
+        "displayName": "Primary purple",
         "canonical": "#413258",
         "tonalRamp": [
           "oklch(15% 0.0667 301.23)",
@@ -19,9 +19,69 @@
           "oklch(95% 0.0667 301.23)"
         ]
       },
-      "cyan-accent": {
+      "plum": {
+        "role": "primary",
+        "displayName": "Workspace plum",
+        "canonical": "#49345f",
+        "tonalRamp": [
+          "oklch(15% 0.0757 305.50)",
+          "oklch(25% 0.0757 305.50)",
+          "oklch(35% 0.0757 305.50)",
+          "oklch(45% 0.0757 305.50)",
+          "oklch(55% 0.0757 305.50)",
+          "oklch(68% 0.0757 305.50)",
+          "oklch(82% 0.0757 305.50)",
+          "oklch(95% 0.0757 305.50)"
+        ]
+      },
+      "plum-soft": {
+        "role": "primary",
+        "displayName": "Soft plum",
+        "canonical": "#f0edf5",
+        "tonalRamp": [
+          "oklch(15% 0.0111 303.11)",
+          "oklch(25% 0.0111 303.11)",
+          "oklch(35% 0.0111 303.11)",
+          "oklch(45% 0.0111 303.11)",
+          "oklch(55% 0.0111 303.11)",
+          "oklch(68% 0.0111 303.11)",
+          "oklch(82% 0.0111 303.11)",
+          "oklch(95% 0.0111 303.11)"
+        ]
+      },
+      "rail": {
+        "role": "primary",
+        "displayName": "Rail plum",
+        "canonical": "#2e233d",
+        "tonalRamp": [
+          "oklch(15% 0.0487 302.86)",
+          "oklch(25% 0.0487 302.86)",
+          "oklch(35% 0.0487 302.86)",
+          "oklch(45% 0.0487 302.86)",
+          "oklch(55% 0.0487 302.86)",
+          "oklch(68% 0.0487 302.86)",
+          "oklch(82% 0.0487 302.86)",
+          "oklch(95% 0.0487 302.86)"
+        ]
+      },
+      "rail-active": {
+        "role": "primary",
+        "displayName": "Active rail plum",
+        "canonical": "#554563",
+        "tonalRamp": [
+          "oklch(15% 0.0527 308.53)",
+          "oklch(25% 0.0527 308.53)",
+          "oklch(35% 0.0527 308.53)",
+          "oklch(45% 0.0527 308.53)",
+          "oklch(55% 0.0527 308.53)",
+          "oklch(68% 0.0527 308.53)",
+          "oklch(82% 0.0527 308.53)",
+          "oklch(95% 0.0527 308.53)"
+        ]
+      },
+      "cyan": {
         "role": "secondary",
-        "displayName": "Cyan accent",
+        "displayName": "Cyan",
         "canonical": "#1ad9c7",
         "tonalRamp": [
           "oklch(15% 0.1380 184.19)",
@@ -34,64 +94,79 @@
           "oklch(95% 0.1380 184.19)"
         ]
       },
+      "rail-accent": {
+        "role": "secondary",
+        "displayName": "Light rail accent",
+        "canonical": "#6ce8d8",
+        "tonalRamp": [
+          "oklch(15% 0.1136 184.05)",
+          "oklch(25% 0.1136 184.05)",
+          "oklch(35% 0.1136 184.05)",
+          "oklch(45% 0.1136 184.05)",
+          "oklch(55% 0.1136 184.05)",
+          "oklch(68% 0.1136 184.05)",
+          "oklch(82% 0.1136 184.05)",
+          "oklch(95% 0.1136 184.05)"
+        ]
+      },
       "ink": {
         "role": "neutral",
         "displayName": "Ink",
-        "canonical": "#1a1a1a",
+        "canonical": "#252133",
         "tonalRamp": [
-          "oklch(15% 0.0000 0.00)",
-          "oklch(25% 0.0000 0.00)",
-          "oklch(35% 0.0000 0.00)",
-          "oklch(45% 0.0000 0.00)",
-          "oklch(55% 0.0000 0.00)",
-          "oklch(68% 0.0000 0.00)",
-          "oklch(82% 0.0000 0.00)",
-          "oklch(95% 0.0000 0.00)"
+          "oklch(15% 0.0337 294.14)",
+          "oklch(25% 0.0337 294.14)",
+          "oklch(35% 0.0337 294.14)",
+          "oklch(45% 0.0337 294.14)",
+          "oklch(55% 0.0337 294.14)",
+          "oklch(68% 0.0337 294.14)",
+          "oklch(82% 0.0337 294.14)",
+          "oklch(95% 0.0337 294.14)"
         ]
       },
       "muted": {
         "role": "neutral",
         "displayName": "Muted gray",
-        "canonical": "#5c5c64",
+        "canonical": "#666477",
         "tonalRamp": [
-          "oklch(15% 0.0127 285.91)",
-          "oklch(25% 0.0127 285.91)",
-          "oklch(35% 0.0127 285.91)",
-          "oklch(45% 0.0127 285.91)",
-          "oklch(55% 0.0127 285.91)",
-          "oklch(68% 0.0127 285.91)",
-          "oklch(82% 0.0127 285.91)",
-          "oklch(95% 0.0127 285.91)"
+          "oklch(15% 0.0299 290.13)",
+          "oklch(25% 0.0299 290.13)",
+          "oklch(35% 0.0299 290.13)",
+          "oklch(45% 0.0299 290.13)",
+          "oklch(55% 0.0299 290.13)",
+          "oklch(68% 0.0299 290.13)",
+          "oklch(82% 0.0299 290.13)",
+          "oklch(95% 0.0299 290.13)"
         ]
       },
       "border": {
         "role": "neutral",
-        "displayName": "Border gray",
-        "canonical": "#e1e1e5",
+        "displayName": "Border",
+        "canonical": "#e5e4ea",
         "tonalRamp": [
-          "oklch(15% 0.0054 286.29)",
-          "oklch(25% 0.0054 286.29)",
-          "oklch(35% 0.0054 286.29)",
-          "oklch(45% 0.0054 286.29)",
-          "oklch(55% 0.0054 286.29)",
-          "oklch(68% 0.0054 286.29)",
-          "oklch(82% 0.0054 286.29)",
-          "oklch(95% 0.0054 286.29)"
+          "oklch(15% 0.0081 293.90)",
+          "oklch(25% 0.0081 293.90)",
+          "oklch(35% 0.0081 293.90)",
+          "oklch(45% 0.0081 293.90)",
+          "oklch(55% 0.0081 293.90)",
+          "oklch(68% 0.0081 293.90)",
+          "oklch(82% 0.0081 293.90)",
+          "oklch(95% 0.0081 293.90)"
         ]
       },
       "canvas": {
         "role": "neutral",
         "displayName": "Canvas",
-        "canonical": "#f6f6f7",
+        "canonical": "#f5f5f8",
         "tonalRamp": [
-          "oklch(15% 0.0013 286.38)",
-          "oklch(25% 0.0013 286.38)",
-          "oklch(35% 0.0013 286.38)",
-          "oklch(45% 0.0013 286.38)",
-          "oklch(55% 0.0013 286.38)",
-          "oklch(68% 0.0013 286.38)",
-          "oklch(82% 0.0013 286.38)",
-          "oklch(95% 0.0013 286.38)"
+          "oklch(15% 0.0040 286.33)",
+          "oklch(25% 0.0040 286.33)",
+          "oklch(35% 0.0040 286.33)",
+          "oklch(45% 0.0040 286.33)",
+          "oklch(55% 0.0040 286.33)",
+          "oklch(68% 0.0040 286.33)",
+          "oklch(82% 0.0040 286.33)",
+          "oklch(95% 0.0040 286.33)"
         ]
       },
       "surface": {
@@ -109,154 +184,143 @@
           "oklch(95% 0.0000 0.00)"
         ]
       },
-      "purple-soft": {
-        "role": "primary",
-        "displayName": "Soft purple",
-        "canonical": "#f5f3ff",
-        "tonalRamp": [
-          "oklch(15% 0.0161 293.76)",
-          "oklch(25% 0.0161 293.76)",
-          "oklch(35% 0.0161 293.76)",
-          "oklch(45% 0.0161 293.76)",
-          "oklch(55% 0.0161 293.76)",
-          "oklch(68% 0.0161 293.76)",
-          "oklch(82% 0.0161 293.76)",
-          "oklch(95% 0.0161 293.76)"
-        ]
-      },
-      "focus-teal": {
-        "role": "secondary",
-        "displayName": "Focus teal",
-        "canonical": "#0e8e9a",
-        "tonalRamp": [
-          "oklch(15% 0.0988 205.56)",
-          "oklch(25% 0.0988 205.56)",
-          "oklch(35% 0.0988 205.56)",
-          "oklch(45% 0.0988 205.56)",
-          "oklch(55% 0.0988 205.56)",
-          "oklch(68% 0.0988 205.56)",
-          "oklch(82% 0.0988 205.56)",
-          "oklch(95% 0.0988 205.56)"
-        ]
-      },
       "dark-ink": {
         "role": "neutral",
-        "displayName": "Dark-mode ink",
-        "canonical": "#f3f3f3",
+        "displayName": "Dark ink",
+        "canonical": "#f1edf5",
         "tonalRamp": [
-          "oklch(15% 0.0000 0.00)",
-          "oklch(25% 0.0000 0.00)",
-          "oklch(35% 0.0000 0.00)",
-          "oklch(45% 0.0000 0.00)",
-          "oklch(55% 0.0000 0.00)",
-          "oklch(68% 0.0000 0.00)",
-          "oklch(82% 0.0000 0.00)",
-          "oklch(95% 0.0000 0.00)"
+          "oklch(15% 0.0114 308.33)",
+          "oklch(25% 0.0114 308.33)",
+          "oklch(35% 0.0114 308.33)",
+          "oklch(45% 0.0114 308.33)",
+          "oklch(55% 0.0114 308.33)",
+          "oklch(68% 0.0114 308.33)",
+          "oklch(82% 0.0114 308.33)",
+          "oklch(95% 0.0114 308.33)"
         ]
       },
       "dark-muted": {
         "role": "neutral",
-        "displayName": "Dark-mode muted",
-        "canonical": "#c4c0ca",
+        "displayName": "Dark muted",
+        "canonical": "#c3bccc",
         "tonalRamp": [
-          "oklch(15% 0.0145 304.09)",
-          "oklch(25% 0.0145 304.09)",
-          "oklch(35% 0.0145 304.09)",
-          "oklch(45% 0.0145 304.09)",
-          "oklch(55% 0.0145 304.09)",
-          "oklch(68% 0.0145 304.09)",
-          "oklch(82% 0.0145 304.09)",
-          "oklch(95% 0.0145 304.09)"
+          "oklch(15% 0.0235 305.53)",
+          "oklch(25% 0.0235 305.53)",
+          "oklch(35% 0.0235 305.53)",
+          "oklch(45% 0.0235 305.53)",
+          "oklch(55% 0.0235 305.53)",
+          "oklch(68% 0.0235 305.53)",
+          "oklch(82% 0.0235 305.53)",
+          "oklch(95% 0.0235 305.53)"
         ]
       },
       "dark-border": {
         "role": "neutral",
-        "displayName": "Dark-mode border",
-        "canonical": "#4b4354",
+        "displayName": "Dark border",
+        "canonical": "#494250",
         "tonalRamp": [
-          "oklch(15% 0.0300 306.36)",
-          "oklch(25% 0.0300 306.36)",
-          "oklch(35% 0.0300 306.36)",
-          "oklch(45% 0.0300 306.36)",
-          "oklch(55% 0.0300 306.36)",
-          "oklch(68% 0.0300 306.36)",
-          "oklch(82% 0.0300 306.36)",
-          "oklch(95% 0.0300 306.36)"
+          "oklch(15% 0.0250 307.75)",
+          "oklch(25% 0.0250 307.75)",
+          "oklch(35% 0.0250 307.75)",
+          "oklch(45% 0.0250 307.75)",
+          "oklch(55% 0.0250 307.75)",
+          "oklch(68% 0.0250 307.75)",
+          "oklch(82% 0.0250 307.75)",
+          "oklch(95% 0.0250 307.75)"
         ]
       },
       "dark-canvas": {
         "role": "neutral",
-        "displayName": "Dark-mode canvas",
-        "canonical": "#17131c",
+        "displayName": "Dark canvas",
+        "canonical": "#19151e",
         "tonalRamp": [
-          "oklch(15% 0.0188 304.95)",
-          "oklch(25% 0.0188 304.95)",
-          "oklch(35% 0.0188 304.95)",
-          "oklch(45% 0.0188 304.95)",
-          "oklch(55% 0.0188 304.95)",
-          "oklch(68% 0.0188 304.95)",
-          "oklch(82% 0.0188 304.95)",
-          "oklch(95% 0.0188 304.95)"
+          "oklch(15% 0.0186 305.02)",
+          "oklch(25% 0.0186 305.02)",
+          "oklch(35% 0.0186 305.02)",
+          "oklch(45% 0.0186 305.02)",
+          "oklch(55% 0.0186 305.02)",
+          "oklch(68% 0.0186 305.02)",
+          "oklch(82% 0.0186 305.02)",
+          "oklch(95% 0.0186 305.02)"
         ]
       },
       "dark-surface": {
         "role": "neutral",
-        "displayName": "Dark-mode surface",
-        "canonical": "#241e2b",
+        "displayName": "Dark surface",
+        "canonical": "#27212e",
         "tonalRamp": [
-          "oklch(15% 0.0257 305.61)",
-          "oklch(25% 0.0257 305.61)",
-          "oklch(35% 0.0257 305.61)",
-          "oklch(45% 0.0257 305.61)",
-          "oklch(55% 0.0257 305.61)",
-          "oklch(68% 0.0257 305.61)",
-          "oklch(82% 0.0257 305.61)",
-          "oklch(95% 0.0257 305.61)"
+          "oklch(15% 0.0254 305.69)",
+          "oklch(25% 0.0254 305.69)",
+          "oklch(35% 0.0254 305.69)",
+          "oklch(45% 0.0254 305.69)",
+          "oklch(55% 0.0254 305.69)",
+          "oklch(68% 0.0254 305.69)",
+          "oklch(82% 0.0254 305.69)",
+          "oklch(95% 0.0254 305.69)"
         ]
       },
-      "dark-purple": {
+      "dark-plum": {
         "role": "primary",
-        "displayName": "Dark-mode purple",
-        "canonical": "#ede1f6",
+        "displayName": "Dark plum text",
+        "canonical": "#e8d9f3",
         "tonalRamp": [
-          "oklch(15% 0.0308 310.98)",
-          "oklch(25% 0.0308 310.98)",
-          "oklch(35% 0.0308 310.98)",
-          "oklch(45% 0.0308 310.98)",
-          "oklch(55% 0.0308 310.98)",
-          "oklch(68% 0.0308 310.98)",
-          "oklch(82% 0.0308 310.98)",
-          "oklch(95% 0.0308 310.98)"
+          "oklch(15% 0.0385 311.13)",
+          "oklch(25% 0.0385 311.13)",
+          "oklch(35% 0.0385 311.13)",
+          "oklch(45% 0.0385 311.13)",
+          "oklch(55% 0.0385 311.13)",
+          "oklch(68% 0.0385 311.13)",
+          "oklch(82% 0.0385 311.13)",
+          "oklch(95% 0.0385 311.13)"
         ]
       },
-      "dark-purple-soft": {
+      "dark-plum-soft": {
         "role": "primary",
-        "displayName": "Dark-mode soft purple",
-        "canonical": "#383041",
+        "displayName": "Dark soft plum",
+        "canonical": "#3a3042",
         "tonalRamp": [
-          "oklch(15% 0.0314 306.10)",
-          "oklch(25% 0.0314 306.10)",
-          "oklch(35% 0.0314 306.10)",
-          "oklch(45% 0.0314 306.10)",
-          "oklch(55% 0.0314 306.10)",
-          "oklch(68% 0.0314 306.10)",
-          "oklch(82% 0.0314 306.10)",
-          "oklch(95% 0.0314 306.10)"
+          "oklch(15% 0.0339 309.71)",
+          "oklch(25% 0.0339 309.71)",
+          "oklch(35% 0.0339 309.71)",
+          "oklch(45% 0.0339 309.71)",
+          "oklch(55% 0.0339 309.71)",
+          "oklch(68% 0.0339 309.71)",
+          "oklch(82% 0.0339 309.71)",
+          "oklch(95% 0.0339 309.71)"
+        ]
+      },
+      "dark-rail": {
+        "role": "primary",
+        "displayName": "Dark rail",
+        "canonical": "#21192a",
+        "tonalRamp": [
+          "oklch(15% 0.0340 305.46)",
+          "oklch(25% 0.0340 305.46)",
+          "oklch(35% 0.0340 305.46)",
+          "oklch(45% 0.0340 305.46)",
+          "oklch(55% 0.0340 305.46)",
+          "oklch(68% 0.0340 305.46)",
+          "oklch(82% 0.0340 305.46)",
+          "oklch(95% 0.0340 305.46)"
         ]
       }
     },
     "typographyMeta": {
+      "display": {
+        "displayName": "Sign-in display",
+        "purpose": "Introductory title on the sign-in screen."
+      },
       "headline": {
         "displayName": "Page headline",
         "purpose": "Workspace page headings."
       },
       "title": {
         "displayName": "Project title",
-        "purpose": "Project names in the overview."
+        "purpose": "Selected project name."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Vue application text."
+        "purpose": "Application text."
       },
       "label": {
         "displayName": "Label",
@@ -293,8 +357,12 @@
     ],
     "breakpoints": [
       {
-        "name": "compact-navigation-max",
-        "value": "575px"
+        "name": "compact-controls-max",
+        "value": "420px"
+      },
+      {
+        "name": "sign-in-stack-max",
+        "value": "700px"
       },
       {
         "name": "application-mobile-max",
@@ -303,92 +371,96 @@
       {
         "name": "project-grid-min",
         "value": "992px"
-      },
-      {
-        "name": "sign-in-stack-max",
-        "value": "700px"
       }
     ]
   },
   "components": [
     {
+      "name": "Product brand",
+      "kind": "custom",
+      "refersTo": "product-brand",
+      "description": "Original DevLab mark and wordmark, shown on the workspace rail. The mark also supplies the favicon and PWA icons.",
+      "html": "<div class=\"ds-brand-shell\"><a class=\"ds-brand\" href=\"#\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"18\" fill=\"#413258\"/>\n  <path d=\"M19 15h10c13 0 21 7.5 21 17S42 49 29 49H19\" fill=\"none\" stroke=\"#fff\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n  <path d=\"m27 24-8 8 8 8m7-16 8 8-8 8\" fill=\"none\" stroke=\"#6ce8d8\" stroke-width=\"4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n</svg><span class=\"ds-brand-text\"><bdi dir=\"ltr\">MIM DevLab</bdi><span>Developer workspace</span></span></a></div>",
+      "css": ".ds-brand-shell{display:inline-flex;padding:1.25rem .875rem;background:var(--devlab-rail,#2e233d)}.ds-brand{display:flex;align-items:center;gap:.75rem;min-width:0;color:#fff;font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;text-decoration:none}.ds-brand svg{display:block;flex-shrink:0;width:3rem;height:3rem}.ds-brand-text{display:grid;gap:.15rem;font-size:1.1rem;font-weight:600;line-height:1.2;white-space:nowrap}.ds-brand-text span{color:#c8bfd0;font-size:.75rem;font-weight:400}.ds-brand:focus-visible{outline:3px solid #0b8390;outline-offset:2px}@media(max-width:767px){.ds-brand-shell{padding:.65rem 1rem 0}.ds-brand svg{width:2.5rem;height:2.5rem}.ds-brand-text{font-size:1rem}.ds-brand-text span{display:none}}"
+    },
+    {
       "name": "Primary button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Filled search action; preview is visual only.",
+      "description": "Filled primary action in the light theme.",
       "html": "<button class=\"ds-primary\" type=\"button\">Search</button>",
-      "css": ".ds-primary{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:.375rem .75rem;border:1px solid #413258;border-radius:.45rem;background:#413258;color:#fff;font-size:1rem;line-height:1.5;cursor:pointer}.ds-primary:hover{background:rgb(55.25,42.5,74.8);border-color:rgb(52,40,70.4)}.ds-primary:active{background:rgb(52,40,70.4)}.ds-primary:focus-visible{outline:0;box-shadow:0 0 0 .25rem rgba(94,81,113,.5);background:rgb(55.25,42.5,74.8);border-color:rgb(52,40,70.4)}.ds-primary:disabled{opacity:.4;cursor:default}"
+      "css": ".ds-primary{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:.375rem .75rem;border:1px solid #413258;border-radius:.5rem;background:#413258;color:#fff;font-size:1rem;line-height:1.5;cursor:pointer}.ds-primary:hover{background:rgb(55.25,42.5,74.8);border-color:rgb(52,40,70.4)}.ds-primary:active{background:rgb(52,40,70.4)}.ds-primary:focus-visible{outline:0;box-shadow:0 0 0 .25rem rgba(94,81,113,.5);background:rgb(55.25,42.5,74.8);border-color:rgb(52,40,70.4)}.ds-primary:disabled{opacity:.4;cursor:default}"
     },
     {
       "name": "Outline button",
       "kind": "button",
       "refersTo": "button-outline-primary",
-      "description": "Outlined project action with the primary color.",
+      "description": "Outlined project action in the light theme.",
       "html": "<button class=\"ds-outline\" type=\"button\">Create</button>",
-      "css": ".ds-outline{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:.375rem .75rem;border:1px solid #413258;border-radius:.45rem;background:transparent;color:#413258;font-size:1rem;line-height:1.5;cursor:pointer}.ds-outline:hover,.ds-outline:active{background:#413258;color:#fff}.ds-outline:focus-visible{outline:0;box-shadow:0 0 0 .25rem rgba(65,50,88,.5);background:#413258;color:#fff}.ds-outline:disabled{opacity:.4;cursor:default}"
+      "css": ".ds-outline{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:.375rem .75rem;border:1px solid #413258;border-radius:.5rem;background:transparent;color:#413258;font-size:1rem;line-height:1.5;cursor:pointer}.ds-outline:hover,.ds-outline:active{background:#413258;color:#fff}.ds-outline:focus-visible{outline:0;box-shadow:0 0 0 .25rem rgba(65,50,88,.5);background:#413258;color:#fff}.ds-outline:disabled{opacity:.4;cursor:default}"
     },
     {
       "name": "Search field",
       "kind": "input",
       "refersTo": "field",
-      "description": "Labeled search field with the application focus treatment.",
+      "description": "Search field with the application focus treatment.",
       "html": "<label class=\"ds-field-label\" for=\"ds-search\">Search captured data</label><input class=\"ds-field\" id=\"ds-search\" placeholder=\"Search this environment\">",
-      "css": ".ds-field-label{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.ds-field{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:.375rem .75rem;border:1px solid var(--bs-border-color,#dee2e6);border-radius:.45rem;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#080808);font-size:1rem;line-height:1.5;transition:border-color .15s ease-in-out,box-shadow .15s ease-in-out}.ds-field:focus{outline:0;border-color:#7e689a;box-shadow:0 0 0 .2rem rgba(65,50,88,.15)}"
+      "css": ".ds-field-label{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.ds-field{box-sizing:border-box;font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;min-height:2.55rem;padding:.375rem .75rem;border:1px solid var(--bs-border-color,#dee2e6);border-radius:.5rem;background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#080808);font-size:1rem;line-height:1.5;transition:border-color .15s ease-in-out,box-shadow .15s ease-in-out}.ds-field:focus{outline:0;border-color:#7e689a;box-shadow:0 0 0 .2rem rgba(65,50,88,.15)}"
     },
     {
       "name": "Main navigation",
       "kind": "nav",
-      "refersTo": "main-navigation",
-      "description": "Current-page underline; icons are omitted from this standalone preview.",
-      "html": "<nav class=\"ds-main-nav\" aria-label=\"Main navigation\"><a class=\"ds-nav-link ds-nav-current\" href=\"#projects\" aria-current=\"page\">Projects</a><a class=\"ds-nav-link\" href=\"#groups\">Groups</a><a class=\"ds-nav-link\" href=\"#email\">Email</a><a class=\"ds-nav-link\" href=\"#sms\">SMS</a><a class=\"ds-nav-link\" href=\"#webhooks\">Webhooks</a></nav>",
-      "css": ".ds-main-nav{display:flex;flex-wrap:wrap;gap:.25rem;background:var(--devlab-surface,#fff);font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;}.ds-nav-link{display:inline-flex;align-items:center;padding:.9rem .8rem .8rem;border-bottom:3px solid transparent;color:var(--devlab-muted,#5c5c64);font-size:.875rem;font-weight:500;white-space:nowrap;text-decoration:none}.ds-nav-link:hover,.ds-nav-current{color:var(--devlab-purple,#413258)}.ds-nav-current{border-bottom-color:var(--mp-accent,#1ad9c7);font-weight:600}.ds-nav-link:focus-visible{outline:3px solid #0e8e9a;outline-offset:2px}@media(max-width:575px){.ds-main-nav{gap:0}.ds-nav-link{padding:.7rem .45rem .6rem;font-size:.8rem}}"
+      "refersTo": "navigation-rail",
+      "description": "The rail becomes an equal-width destination row on mobile; links shown represent the fully available set.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Main navigation\"><a class=\"ds-nav-link ds-current\" href=\"#projects\" aria-current=\"page\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" fill=\"currentColor\" viewBox=\"0 0 16 16\">\n  <path d=\"M6 1H1v14h5zm9 0h-5v5h5zm0 9v5h-5v-5zM0 1a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zm9 0a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zm1 8a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1z\"/>\n</svg><span>Projects</span></a><a class=\"ds-nav-link\" href=\"#groups\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" fill=\"currentColor\" viewBox=\"0 0 16 16\">\n  <path d=\"M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1zm-7.978-1L7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002-.014.002zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4m3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0M6.936 9.28a6 6 0 0 0-1.23-.247A7 7 0 0 0 5 9c-4 0-5 3-5 4q0 1 1 1h4.216A2.24 2.24 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816M4.92 10A5.5 5.5 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275ZM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0m3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4\"/>\n</svg><span>Groups</span></a><a class=\"ds-nav-link\" href=\"#email\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" fill=\"currentColor\" viewBox=\"0 0 16 16\">\n  <path d=\"M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z\"/>\n</svg><span>Email</span></a><a class=\"ds-nav-link\" href=\"#sms\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" fill=\"currentColor\" viewBox=\"0 0 16 16\">\n  <path d=\"M14 1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4.414A2 2 0 0 0 3 11.586l-2 2V2a1 1 0 0 1 1-1zM2 0a2 2 0 0 0-2 2v12.793a.5.5 0 0 0 .854.353l2.853-2.853A1 1 0 0 1 4.414 12H14a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2z\"/>\n  <path d=\"M3 3.5a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9a.5.5 0 0 1-.5-.5M3 6a.5.5 0 0 1 .5-.5h9a.5.5 0 0 1 0 1h-9A.5.5 0 0 1 3 6m0 2.5a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5\"/>\n</svg><span>SMS</span></a><a class=\"ds-nav-link\" href=\"#webhooks\"><svg aria-hidden=\"true\" xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" fill=\"currentColor\" viewBox=\"0 0 16 16\">\n  <path fill-rule=\"evenodd\" d=\"M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5m14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5\"/>\n</svg><span>Webhooks</span></a></nav>",
+      "css": ".ds-nav{box-sizing:border-box;font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;display:flex;flex-direction:column;gap:.2rem;width:15rem;padding:1.25rem .875rem;background:var(--devlab-rail,#2e233d)}.ds-nav-link{box-sizing:border-box;display:flex;align-items:center;gap:.75rem;min-height:2.7rem;padding:.6rem .75rem;border-radius:.5rem;color:#e0d9e6;font-size:.875rem;font-weight:500;white-space:nowrap;text-decoration:none}.ds-nav-link svg{width:1.2rem;height:1rem;color:#c7bacf;fill:currentColor}.ds-nav-link:hover{background:#493a59;color:#fff}.ds-nav-link.ds-current{background:#554563;color:#fff;font-weight:600}.ds-nav-link.ds-current svg{color:#6ce8d8}.ds-nav-link:focus-visible{outline:3px solid #0b8390;outline-offset:2px}@media(max-width:767px){.ds-nav{flex-direction:row;gap:.15rem;width:auto;padding:.65rem 1rem 0}.ds-nav-link{flex:1 1 0;flex-direction:column;justify-content:center;gap:.2rem;min-width:0;min-height:4rem;padding:.4rem .1rem;border-radius:.5rem .5rem 0 0;font-size:.75rem;line-height:1.15;text-align:center;white-space:normal}.ds-nav-link span{overflow-wrap:anywhere}}"
     },
     {
-      "name": "Count pill",
+      "name": "Project count",
       "kind": "chip",
       "refersTo": "count",
-      "description": "Compact count used alongside a navigation label.",
+      "description": "Count pill next to the project list heading.",
       "html": "<span class=\"ds-count\">1</span>",
-      "css": ".ds-count{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;display:inline-block;min-width:1.35rem;padding:.1rem .35rem;border-radius:999px;background:var(--devlab-purple-soft,#f5f3ff);color:var(--devlab-purple,#413258);font-size:.7rem;text-align:center}"
+      "css": ".ds-count{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;display:inline-block;padding:.15rem .5rem;border-radius:999px;background:var(--devlab-purple-soft,#f0edf5);color:var(--devlab-purple,#49345f);font-size:.75rem;font-weight:600}"
     },
     {
       "name": "Workspace card",
       "kind": "card",
       "refersTo": "workspace-card",
-      "description": "Flat bordered surface for project and captured-data sections.",
-      "html": "<section class=\"ds-card\"><h2 class=\"ds-card-title\">Browser AI project</h2><p class=\"ds-card-copy\">Captured data and test settings for this project.</p></section>",
-      "css": ".ds-card{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:1.25rem;border:1px solid var(--devlab-border,#e1e1e5);border-radius:.75rem;background:var(--devlab-surface,#fff);color:var(--devlab-ink,#1a1a1a);box-shadow:none}.ds-card-title{margin:0 0 .3rem;font-size:1.25rem;font-weight:600}.ds-card-copy{margin:0;color:var(--devlab-muted,#5c5c64);font-size:.9rem}"
+      "description": "Bordered surface for project and captured-data sections.",
+      "html": "<section class=\"ds-card\"><h2 class=\"ds-title\">Default</h2><p class=\"ds-copy\">Captured data and test settings for this project.</p></section>",
+      "css": ".ds-card{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:clamp(1.25rem,2vw,1.75rem);border:1px solid var(--devlab-border,#e5e4ea);border-radius:.85rem;background:var(--devlab-surface,#fff);color:var(--devlab-ink,#252133);box-shadow:none}.ds-title{margin:0 0 .35rem;font-size:1.4rem;font-weight:600;letter-spacing:-.025em;overflow-wrap:anywhere}.ds-copy{margin:0;color:var(--devlab-muted,#666477);font-size:.9rem;line-height:1.55}"
     },
     {
       "name": "Selected project",
       "kind": "custom",
       "refersTo": "selected-project",
-      "description": "Selected project row exposes its pressed state.",
-      "html": "<button class=\"ds-project\" type=\"button\" aria-pressed=\"true\">Browser AI project</button>",
-      "css": ".ds-project{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;display:flex;align-items:center;gap:.65rem;padding:.7rem;border:0;border-radius:.45rem;background:var(--devlab-purple-soft,#f5f3ff);color:var(--devlab-purple,#413258);font-size:.9rem;font-weight:600;text-align:left;cursor:pointer;transition:background-color 120ms ease}.ds-project:hover{background:var(--devlab-purple-soft,#f5f3ff)}.ds-project:focus-visible{outline:3px solid #0e8e9a;outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-project{transition:none}}"
+      "description": "Selected project row with a pressed state.",
+      "html": "<button class=\"ds-project\" type=\"button\" aria-pressed=\"true\">Default</button>",
+      "css": ".ds-project{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;display:flex;align-items:center;gap:.65rem;padding:.75rem;border:0;border-radius:.5rem;background:var(--devlab-purple-soft,#f0edf5);color:var(--devlab-purple,#49345f);font-size:.9rem;font-weight:600;text-align:start;cursor:pointer;transition:background-color 120ms ease}.ds-project:hover{background:var(--devlab-purple-soft,#f0edf5)}.ds-project:focus-visible{outline:3px solid #0b8390;outline-offset:2px}@media(prefers-reduced-motion:reduce){.ds-project{transition:none}}"
     },
     {
       "name": "Channel tabs",
       "kind": "custom",
       "refersTo": "channel-tabs",
-      "description": "Channel options with a selected state; preview has no application state.",
-      "html": "<div class=\"ds-tabs\" aria-label=\"Message type\"><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">All</button><button class=\"ds-tab ds-tab-active\" type=\"button\" aria-pressed=\"true\">Email</button><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">SMS</button></div>",
-      "css": ".ds-tabs{display:flex;flex-wrap:wrap;gap:.25rem;width:fit-content;max-width:100%;padding:.25rem;border-radius:.55rem;background:var(--devlab-canvas,#f6f6f7)}.ds-tab{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:.45rem .8rem;border:0;border-radius:.375rem;background:transparent;color:var(--devlab-muted,#5c5c64);font-size:.875rem;font-weight:500;cursor:pointer}.ds-tab:hover{color:var(--bs-link-hover-color,rgb(52,40,70.4))}.ds-tab-active{background:var(--devlab-surface,#fff);color:var(--devlab-purple,#413258);box-shadow:0 1px 3px rgba(26,26,26,.14)}.ds-tab:focus-visible{outline:0;box-shadow:0 0 0 .25rem rgba(65,50,88,.25)}"
+      "description": "Channel choices on a rounded track, with a raised selected state and a visible keyboard-focus outline.",
+      "html": "<div class=\"ds-tabs\" aria-label=\"Message type\"><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">All</button><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">Test run</button><button class=\"ds-tab ds-active\" type=\"button\" aria-pressed=\"true\">Email</button><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">SMS</button><button class=\"ds-tab\" type=\"button\" aria-pressed=\"false\">Webhooks</button></div>",
+      "css": ".ds-tabs{display:flex;flex-wrap:wrap;gap:.25rem;width:fit-content;max-width:100%;padding:.25rem;border-radius:.6rem;background:var(--devlab-canvas,#f5f5f8)}.ds-tab{font-family:\"IBM Plex Sans\",\"IBM Plex Sans Arabic\",sans-serif;padding:.5rem .85rem;border:0;border-radius:.375rem;background:transparent;color:var(--devlab-muted,#666477);font-size:.875rem;font-weight:500;cursor:pointer}.ds-tab:hover{color:#413258}.ds-tab.ds-active{background:var(--devlab-surface,#fff);color:var(--devlab-purple,#49345f);box-shadow:0 1px 3px rgba(26,26,26,.14)}.ds-tab:focus-visible{outline:3px solid #0b8390;outline-offset:2px;box-shadow:0 0 0 .25rem rgba(65,50,88,.25)}.ds-tab.ds-active:focus-visible{box-shadow:0 1px 3px rgba(26,26,26,.14)}@media(max-width:767px){.ds-tabs{box-sizing:border-box;width:100%}}"
     }
   ],
   "narrative": {
-    "northStar": "The Scoped MIM Workbench",
-    "overview": "The implemented interface is an operational workspace: white and light-gray surfaces support dense, readable controls, with purple used for decisions and selection and cyan reserved for small highlights. The existing bilingual Ministry logo anchors the header on white. This direction follows the user-pinned official MIM identity as a visual reference; it has not received formal brand approval.\n\nSelection remains visible alongside the work it affects. The code-first implementation is the source for the rules below; the brief records no ordered concept candidates or selected concept card. The sidecar's generated tonal ramps are panel previews, not additional colors implemented by the application.",
+    "northStar": "Modern MIM Workspace",
+    "overview": "A refined, spacious operational workspace uses a deep-plum navigation rail to anchor a light, quiet work area. Its original product mark combines a white D-shaped outline and cyan code brackets on a plum rounded square, paired with the MIM DevLab wordmark. The palette is informed by the MIM identity; the mark is not the official Ministry emblem, and formal brand approval has not been established.\n\nThe desktop shell keeps navigation, context and working panels distinct. On smaller screens the same navigation becomes a compact horizontal row above the workspace. Project and environment context remains close to captured data. The separate sign-in screen echoes the plum and neutral palette with an introductory panel and a form. These rules describe the built interface, not a claim that every screen has been audited.",
     "keyCharacteristics": [
-      "White branded header and quiet gray workspace.",
-      "Purple controls and selected states with restrained cyan accents.",
-      "Compact, bordered panels with clear labels and visible focus.",
-      "Project, environment and selected capture kept in view where space permits."
+      "Deep-plum navigation and a distinctive product mark with the MIM DevLab wordmark.",
+      "A neutral canvas, bordered surfaces and restrained cyan highlights.",
+      "Clear hierarchy and comfortable spacing around project and capture controls.",
+      "Responsive navigation, theme choices and direction-aware layout."
     ],
     "rules": [
       {
         "name": "The Accent Rule",
-        "body": "Use cyan as a small navigation or state highlight; keep primary text and actions readable in their established colors.",
+        "body": "Use cyan for small identity or state highlights; preserve readable text and actions in their established colors.",
         "section": "colors"
       },
       {
@@ -398,26 +470,26 @@
       },
       {
         "name": "The Scope Stays Visible Rule",
-        "body": "Keep the selected project and environment adjacent to capture work; on narrow screens preserve their reading order when the columns stack.",
+        "body": "Keep the selected project and environment adjacent to capture work; preserve their reading order when the columns stack.",
         "section": "layout"
       },
       {
         "name": "The Quiet Surface Rule",
-        "body": "Use the existing border and surface contrast for ordinary panels; the selected channel tab has a small shadow.",
+        "body": "Use borders and surface contrast for ordinary panels; reserve the small shadow for the selected channel tab.",
         "section": "elevation-depth"
       }
     ],
     "dos": [
-      "**Do** preserve the existing bilingual Ministry logo on a clear white background.",
+      "**Do** preserve the product mark and MIM DevLab wordmark as separate, recognizable elements.",
       "**Do** keep keyboard focus visible and label project, environment and capture controls.",
-      "**Do** use text alongside color for connection and selection state.",
-      "**Do** retain the dark-mode token overrides when extending the application."
+      "**Do** communicate connection and selection state in text or semantics as well as color.",
+      "**Do** maintain light, dark and system appearance choices and direction-aware spacing."
     ],
     "donts": [
       "**Don't** use cyan as low-contrast body text.",
-      "**Don't** claim full Arabic or right-to-left support from font loading alone.",
-      "**Don't** present the visual reference as formal Ministry brand approval.",
-      "**Don't** present generated tonal ramps as implemented product colors."
+      "**Don't** claim full Arabic translation or RTL coverage from the implemented shell alone.",
+      "**Don't** present the visual reference as formal MIM brand approval.",
+      "**Don't** treat the sidecar's generated tonal ramps as additional implemented product colors."
     ]
   }
 }

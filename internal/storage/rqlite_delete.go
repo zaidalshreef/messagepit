@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/rqlite/gorqlite"
-	rqlitedriver "github.com/rqlite/gorqlite/stdlib"
 )
 
 // deleteRqliteMessages uses one server-side batch because the driver's
@@ -43,28 +42,11 @@ func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, 
 		{Query: fmt.Sprintf(`DELETE FROM %s WHERE changes() > 0 AND NOT EXISTS (SELECT 1 FROM %s WHERE %s.TagID = %s.ID)`, tags, links, links, tags)},
 	}
 
-	connection, err := db.Conn(ctx)
+	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
-		return nil, 0, err
-	}
-	defer connection.Close()
-	var results []gorqlite.RequestResult
-	err = connection.Raw(func(raw any) error {
-		driver, ok := raw.(*rqlitedriver.Conn)
-		if !ok {
-			return errors.New("unexpected rqlite database connection")
+		if (len(results) > 3 && results[3].Err != nil) || (len(results) > 5 && results[5].Err != nil) {
+			return nil, 0, fmt.Errorf("validate selected message or tag data: %w", err)
 		}
-		if err := driver.SetExecutionWithTransaction(true); err != nil {
-			return err
-		}
-		var err error
-		results, err = driver.RequestParameterizedContext(ctx, statements)
-		if err != nil && ((len(results) > 3 && results[3].Err != nil) || (len(results) > 5 && results[5].Err != nil)) {
-			return fmt.Errorf("validate selected message or tag data: %w", err)
-		}
-		return err
-	})
-	if err != nil {
 		return nil, 0, err
 	}
 	if len(results) != len(statements) || results[0].Query == nil {

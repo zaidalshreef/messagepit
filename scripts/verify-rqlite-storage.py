@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run selected-email deletion tests against an isolated local rqlite node."""
+"""Run email capture and deletion tests against an isolated local rqlite node."""
 import argparse
 import json
 from pathlib import Path
@@ -19,6 +19,12 @@ TESTS = [
     "TestSelectedDeleteRejectsMalformedTagWithoutDeleting",
     "TestSelectedDeleteRollsBackWhenCleanupBecomesInvalid",
     "TestSelectedDeleteRollsBackWhenMailboxTriggerInvalidatesCleanup",
+    "TestStoreRollsBackSummaryOnDataFailure",
+    "TestScopedStoreRejectsMissingEnvironmentWithoutPartialCapture",
+]
+SUBTESTS = [
+    "TestStoreRollsBackSummaryOnDataFailure/uncompressed",
+    "TestStoreRollsBackSummaryOnDataFailure/compressed",
 ]
 REPEAT = 3
 parser = argparse.ArgumentParser(description=__doc__)
@@ -32,8 +38,8 @@ if not module_cache.is_dir() or not build_cache.is_dir():
     raise SystemExit("Go cache paths must be directories")
 
 suffix = secrets.token_hex(8)
-name = "mim-devlab-rqlite-selected-" + suffix
-label = "org.mim.devlab.rqlite-selected=" + suffix
+name = "mim-devlab-rqlite-storage-" + suffix
+label = "org.mim.devlab.rqlite-storage=" + suffix
 pending_signal = 0
 
 
@@ -76,10 +82,10 @@ else:raise RuntimeError("rqlite leader was not ready")
 identity_script = r'''
 import json,urllib.request
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-body=json.dumps([["SELECT COUNT(*) FROM sqlite_master WHERE type = ? AND name = ?", "table", "bulk_delete_missing_mailbox"]]).encode()
+body=json.dumps([["SELECT COUNT(*) FROM sqlite_master WHERE type = ? AND name IN (?, ?)", "table", "bulk_delete_missing_mailbox", "store_atomic_uncompressed_mailbox"]]).encode()
 request=urllib.request.Request("http://127.0.0.1:4001/db/query",data=body,headers={"Content-Type":"application/json"})
 with opener.open(request,timeout=5) as response:result=json.load(response)
-if result["results"][0]["values"][0][0]!=1:raise RuntimeError("test fixture was not found in rqlite")
+if result["results"][0]["values"][0][0]!=2:raise RuntimeError("test fixtures were not found in rqlite")
 '''
 result = {"status": "FAIL", "rqlite_image": RQLITE, "test_id": suffix}
 print(json.dumps({"event": "start", "test_id": suffix}), flush=True)
@@ -103,7 +109,7 @@ try:
                 "-v", f"{ROOT}:/src:ro", "-v", f"{module_cache}:/go/pkg/mod:ro", "-v", f"{build_cache}:/root/.cache/go-build",
                 "-w", "/src", "-e", "GOPROXY=off", "-e", "MP_DATABASE=http://127.0.0.1:4001", args.tools_image,
                 "go", "test", "-race", "-json", f"-count={REPEAT}", "-run", pattern, "./internal/storage"], timeout=120, check=False)
-    counts = {test_name: 0 for test_name in TESTS}
+    counts = {test_name: 0 for test_name in TESTS + SUBTESTS}
     failed = []
     for line in test.stdout.splitlines():
         event = json.loads(line)
@@ -113,10 +119,10 @@ try:
             counts[test_name] += 1
         if action in ("fail", "skip"):
             failed.append(test_name or event.get("Package", "unknown"))
-        if action == "output" and ("bulk_delete_safety_test.go:" in event.get("Output", "") or "--- FAIL" in event.get("Output", "")):
+        if action == "output" and ("bulk_delete_safety_test.go:" in event.get("Output", "") or "store_safety_test.go:" in event.get("Output", "") or "--- FAIL" in event.get("Output", "")):
             print(event["Output"].strip(), flush=True)
     if test.returncode or failed or any(count != REPEAT for count in counts.values()):
-        raise RuntimeError("selected-delete tests failed, skipped or did not all run")
+        raise RuntimeError("storage tests failed, skipped or did not all run")
     python_in_node(identity_script)
     result.update(status="PASS", database_identity="PASS", test_counts=counts)
 except Exception as error:

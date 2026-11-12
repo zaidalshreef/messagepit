@@ -42,6 +42,9 @@ func StoreInEnvironment(ctx context.Context, environmentID string, body *[]byte,
 }
 
 func storeMessage(ctx context.Context, environmentID string, body *[]byte, username *string) (string, error) {
+	if sqlDriver == "rqlite" && environmentID != "" {
+		return "", errors.New("scoped capture requires transactional SQLite")
+	}
 	parser := enmime.NewParser(enmime.DisableCharacterDetection(true))
 
 	// Parse message body with enmime
@@ -95,62 +98,63 @@ func storeMessage(ctx context.Context, environmentID string, body *[]byte, usern
 		return "", err
 	}
 
-	// begin a transaction to ensure both the message
-	// and data are stored successfully
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return "", err
-	}
-
-	// roll back if it fails
-	defer func() { _ = tx.Rollback() }()
-
 	subject := env.GetHeader("Subject")
 	size := uint64(len(*body))
 	inline := len(env.Inlines)
 	attachments := len(env.Attachments)
 	snippet := tools.CreateSnippet(env.Text, env.HTML)
 
-	sql := fmt.Sprintf(`INSERT INTO %s 
-    	(Created, ID, MessageID, Subject, Metadata, Size, Inline, Attachments, SearchText, Read, Snippet) 
+	summarySQL := fmt.Sprintf(`INSERT INTO %s
+		(Created, ID, MessageID, Subject, Metadata, Size, Inline, Attachments, SearchText, Read, Snippet)
 	    VALUES(?,?,?,?,?,?,?,?,?,0,?)`,
 		tenant("mailbox"),
 	) // #nosec
 
-	// insert mail summary data
-	_, err = tx.Exec(sql, created.UnixMilli(), id, messageID, subject, string(summaryJSON), size, inline, attachments, searchText, snippet)
-	if err != nil {
-		return "", err
-	}
+	summaryArgs := []any{created.UnixMilli(), id, messageID, subject, string(summaryJSON), size, inline, attachments, searchText, snippet}
+	var dataSQL string
+	var dataArgs []any
 
 	if config.Compression > 0 {
-		// insert compressed raw message
 		compressed := dbEncoder.EncodeAll(*body, make([]byte, 0, size))
 
 		if sqlDriver == "rqlite" {
-			// rqlite does not support binary data in query, so we need to encode the compressed message into hexadecimal
-			// string and then generate the SQL query, which is more memory intensive, especially with large messages
+			// rqlite requires a hex SQL literal for compressed binary data.
 			hexStr := hex.EncodeToString(compressed)
-			_, err = tx.Exec(fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) VALUES(?, x'%s', 1)`, tenant("mailbox_data"), hexStr), id) // #nosec
+			dataSQL = fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) VALUES(?, x'%s', 1)`, tenant("mailbox_data"), hexStr) // #nosec
+			dataArgs = []any{id}
 		} else {
-			_, err = tx.Exec(fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) VALUES(?, ?, 1)`, tenant("mailbox_data")), id, compressed) // #nosec
+			dataSQL = fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) VALUES(?, ?, 1)`, tenant("mailbox_data")) // #nosec
+			dataArgs = []any{id, compressed}
 		}
 	} else {
-		// insert uncompressed raw message
-		_, err = tx.Exec(fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) VALUES(?, ?, 0)`, tenant("mailbox_data")), id, string(*body)) // #nosec
+		dataSQL = fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) VALUES(?, ?, 0)`, tenant("mailbox_data")) // #nosec
+		dataArgs = []any{id, string(*body)}
 	}
 
-	if err != nil {
-		return "", err
-	}
-
-	if environmentID != "" {
-		if err := addOwnership(ctx, tx, "email", id, environmentID, env.GetHeader(CorrelationHeader)); err != nil {
+	if sqlDriver == "rqlite" {
+		if err := storeRqliteMessage(ctx, summarySQL, summaryArgs, dataSQL, dataArgs); err != nil {
 			return "", err
 		}
-	}
-	if err := tx.Commit(); err != nil {
-		return "", err
+	} else {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.Exec(summarySQL, summaryArgs...); err != nil {
+			return "", err
+		}
+		if _, err := tx.Exec(dataSQL, dataArgs...); err != nil {
+			return "", err
+		}
+		if environmentID != "" {
+			if err := addOwnership(ctx, tx, "email", id, environmentID, env.GetHeader(CorrelationHeader)); err != nil {
+				return "", err
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return "", err
+		}
 	}
 	if environmentID != "" {
 		scopedevents.NotifyCapture(environmentID, "email", id)

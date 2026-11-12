@@ -1,0 +1,72 @@
+package storage
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+)
+
+func TestDeleteMessagesHandlesMissingAndDuplicateIDs(t *testing.T) {
+	setup("bulk_delete_missing")
+	defer Close()
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+	first, err := Store(&message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Store(&message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	if err := DeleteMessages([]string{first, "missing-id", first, second}); err != nil {
+		t.Fatalf("bulk deletion with missing or duplicate IDs: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var remaining int
+	query := fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE ID IN (?, ?)`, tenant("mailbox"))
+	if err := db.QueryRowContext(ctx, query, first, second).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("valid records remain or database is unavailable: count=%d error=%v", remaining, err)
+	}
+	if got := DeletedCount(); got != before+2 {
+		t.Fatalf("deleted email count: before=%d after=%d", before, got)
+	}
+}
+
+func TestDeleteMessagesRollsBackAndReleasesDatabaseOnFailure(t *testing.T) {
+	setup("bulk_delete_rollback")
+	defer Close()
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\n\r\nSynthetic\r\n")
+	id, err := Store(&message, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trigger := fmt.Sprintf(`CREATE TRIGGER fail_bulk_data BEFORE DELETE ON %s BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, tenant("mailbox_data"))
+	if _, err := db.Exec(trigger); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	if err := DeleteMessages([]string{id}); err == nil {
+		t.Fatal("bulk deletion succeeded despite an injected failure")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	var remaining int
+	if err := db.QueryRowContext(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE ID = ?`, tenant("mailbox")), id).Scan(&remaining); err != nil || remaining != 1 {
+		t.Fatalf("failed deletion did not roll back or release the database: count=%d error=%v", remaining, err)
+	}
+	if got := DeletedCount(); got != before {
+		t.Fatalf("rolled-back deletion was counted: before=%d after=%d", before, got)
+	}
+	if _, err := db.ExecContext(ctx, `DROP TRIGGER fail_bulk_data`); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteMessages([]string{id}); err != nil {
+		t.Fatalf("retry after rollback: %v", err)
+	}
+	if got := DeletedCount(); got != before+1 {
+		t.Fatalf("committed deletion count: before=%d after=%d", before, got)
+	}
+}

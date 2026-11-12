@@ -118,6 +118,10 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 	check(request(env.ID, "unsupported-run", "sms", nil, &viewer), http.StatusUnprocessableEntity, "")
 	storeEmail(env.ID, "arabic-email-run", "text/html", "<p>رمز التحقق: <strong>٠٠٥٨١٢</strong></p>")
 	check(request(env.ID, "arabic-email-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"005812\"}\n")
+	storeSMS(env.ID, "unrelated-word-run", "Hotpot order 123456")
+	check(request(env.ID, "unrelated-word-run", "sms", &alice, nil), http.StatusNotFound, "")
+	storeSMS(env.ID, "unrelated-word-run", "OTP: 654321")
+	check(request(env.ID, "unrelated-word-run", "sms", &alice, nil), http.StatusOK, "{\"code\":\"654321\"}\n")
 
 	// Exercise the documented CI flow through the service-token boundary.
 	t.Run("CI viewer credentials", func(t *testing.T) {

@@ -151,6 +151,9 @@ func TestOTPPushFromScopedCapturesAndPermissionRevocation(t *testing.T) {
 	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "OTP: 123456; OTP: १२३४५६", "", ""); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "Hotpot order 123456", "", ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "رمز التحقق: ٠٤٥٦٧٨", "", ""); err != nil {
 		t.Fatal(err)
 	}

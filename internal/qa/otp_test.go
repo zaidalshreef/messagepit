@@ -66,3 +66,29 @@ func TestVerificationCodeRejectsUnsupportedDecimalDigits(t *testing.T) {
 		}
 	}
 }
+
+func TestVerificationCodeRequiresEnglishLabelBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		err              error
+	}{
+		{"embedded in word", "Hotpot order 123456", "", ErrNoCode},
+		{"label suffix", "OTPology reference 123456", "", ErrNoCode},
+		{"identifier", "customer_otp_ref 123456", "", ErrNoCode},
+		{"unicode prefix", "سOTP: 123456", "", ErrNoCode},
+		{"combining mark prefix", "a\u0301OTP: 123456", "", ErrNoCode},
+		{"invalid label before valid", "Hotpot order 123456; OTP: 654321", "654321", nil},
+		{"invalid suffix before valid", "OTPology 123456; verification code: 654321", "654321", nil},
+		{"compact OTP", "OTP123456", "123456", nil},
+		{"time-based OTP", "TOTP: ٠١٢٣٤٥", "012345", nil},
+		{"counter-based OTP", "HOTP: 987654", "987654", nil},
+		{"Arabic attached preposition", "استخدم برمز التحقق: ٠١٢٣٤٥", "012345", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := VerificationCode(tc.text)
+			if got != tc.want || !errors.Is(err, tc.err) {
+				t.Errorf("got %q, %v; want %q, %v", got, err, tc.want, tc.err)
+			}
+		})
+	}
+}

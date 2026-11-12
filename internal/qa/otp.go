@@ -13,7 +13,7 @@ var (
 	ErrNoCode          = errors.New("no verification code found")
 	ErrAmbiguousCode   = errors.New("more than one verification code found")
 	ErrUnsupportedCode = errors.New("unsupported verification code digits")
-	codePattern        = regexp.MustCompile(`(?i)(?:otp|one[- ]time(?: password| code)?|verification code|security code|passcode|رمز التحقق)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
+	codePattern        = regexp.MustCompile(`(?i)([ht]?otp|one[- ]time(?: password| code)?|verification code|security code|passcode|رمز التحقق)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
 )
 
 // VerificationCode extracts a uniquely identified numeric verification code.
@@ -26,8 +26,15 @@ func VerificationCode(text string) (string, error) {
 		if match == nil {
 			break
 		}
-		found := text[offset+match[2] : offset+match[3]]
-		end := offset + match[3]
+		labelStart, labelEnd := offset+match[2], offset+match[3]
+		if text[labelStart:labelEnd] != "رمز التحقق" && !englishLabelBoundary(text, labelStart, labelEnd) {
+			// Retry after the first rune so a later, valid label is not skipped.
+			_, size := utf8.DecodeRuneInString(text[labelStart:])
+			offset = labelStart + size
+			continue
+		}
+		found := text[offset+match[4] : offset+match[5]]
+		end := offset + match[5]
 		offset += match[1]
 		length := utf8.RuneCountInString(found)
 		if length < 4 || length > 10 {
@@ -56,6 +63,27 @@ func VerificationCode(text string) (string, error) {
 		return "", ErrNoCode
 	}
 	return code, nil
+}
+
+func englishLabelBoundary(text string, start, end int) bool {
+	if start > 0 {
+		previous, _ := utf8.DecodeLastRuneInString(text[:start])
+		if isLabelWordRune(previous) {
+			return false
+		}
+	}
+	if end < len(text) {
+		next, _ := utf8.DecodeRuneInString(text[end:])
+		// Compact forms such as OTP1234 remain supported.
+		if isLabelWordRune(next) && !unicode.IsDigit(next) {
+			return false
+		}
+	}
+	return true
+}
+
+func isLabelWordRune(r rune) bool {
+	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) || r == '_'
 }
 
 // normalizeCode preserves leading zeroes while making supported digit sets comparable.

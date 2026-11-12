@@ -294,7 +294,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 
 Run `messagepit --help` for the full list.
 
-HTML stylesheet checks, link checks, and the screenshot asset proxy block requests to loopback, private, link-local, and multicast addresses by default. `--allow-internal-http-requests` (or `MP_ALLOW_INTERNAL_HTTP_REQUESTS`) allows them when local resources are needed. This setting applies to all three features, so enable it only when captured message content is trusted. Outbound network controls should also restrict any other internal ranges used by your deployment.
+HTML stylesheet checks, link checks, and the screenshot asset proxy block loopback, private, link-local, multicast and selected non-global address ranges by default, including shared address space and local-use NAT64. The well-known NAT64 prefix is checked against its embedded IPv4 address. `--allow-internal-http-requests` (or `MP_ALLOW_INTERNAL_HTTP_REQUESTS`) allows internal requests when local resources are needed. This setting applies to all three features, so enable it only when captured message content is trusted. The list is not exhaustive; outbound network controls should restrict other internal ranges used by your deployment. See [inspection evidence](docs/sprints/inspection-network-verification.md) for the exact tested ranges and limits.
 
 ### Local sign-in for shared projects
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -220,4 +221,68 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 	check(service, "/api/v1/environments/"+fixtures[1].environment+"/search?query=shared", secret, http.StatusNotFound)
 	check(service, "/api/v1/message/"+fixtures[0].email+"/raw", secret, http.StatusUnauthorized)
 	check(newClient(), base+"/messages/"+fixtures[0].email+"/raw", "", http.StatusUnauthorized)
+
+	// A broken stored row must not become a successful but incomplete inbox or search.
+	database, err := sql.Open("sqlite", "file:"+config.Database+"?mode=rw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	for _, tc := range []struct {
+		name, kind, table, column, id, value string
+	}{
+		{"email_read", "messages", "mailbox", "Read", fixtures[0].email, "sensitive-synthetic-value"},
+		{"email_metadata", "messages", "mailbox", "Metadata", fixtures[0].email, `["sensitive-synthetic-value"]`},
+		{"sms", "sms", "sms_mailbox", "Read", fixtures[0].sms, "sensitive-synthetic-value"},
+		{"webhook", "webhooks", "webhook_requests", "Read", fixtures[0].webhook, "sensitive-synthetic-value"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var original any
+			if err := database.QueryRow(`SELECT `+tc.column+` FROM `+tc.table+` WHERE ID = ?`, tc.id).Scan(&original); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := database.Exec(`UPDATE `+tc.table+` SET `+tc.column+` = ? WHERE ID = ?`, tc.value, tc.id); err != nil {
+				t.Fatal(err)
+			}
+			restored := false
+			defer func() {
+				if !restored {
+					if _, err := database.Exec(`UPDATE `+tc.table+` SET `+tc.column+` = ? WHERE ID = ?`, original, tc.id); err != nil {
+						t.Errorf("restore synthetic row: %v", err)
+					}
+				}
+			}()
+			for _, path := range []string{base + "/" + tc.kind, base + "/" + tc.kind + "?query=shared", base + "/search?query=shared"} {
+				status, body := request(alice, http.MethodGet, path, "", "")
+				if status != http.StatusInternalServerError || strings.Contains(string(body), "sensitive-synthetic-value") {
+					t.Errorf("unreadable scoped result: status=%d, leaked value=%t", status, strings.Contains(string(body), "sensitive-synthetic-value"))
+				}
+			}
+			status, body := request(service, http.MethodGet, base+"/"+tc.kind+"?query=shared", "", secret)
+			if status != http.StatusInternalServerError || strings.Contains(string(body), "sensitive-synthetic-value") {
+				t.Errorf("unreadable service result: status=%d, leaked value=%t", status, strings.Contains(string(body), "sensitive-synthetic-value"))
+			}
+			otherBase := "/api/v1/environments/" + fixtures[1].environment
+			check(bob, otherBase+"/"+tc.kind+"?query=shared", "", http.StatusOK)
+			check(bob, otherBase+"/search?query=shared", "", http.StatusOK)
+			check(service, otherBase+"/search?query=shared", secret, http.StatusNotFound)
+			legacy := map[string][]string{
+				"messages": {"/api/v1/messages", "/api/v1/search?query=shared"},
+				"sms":      {"/api/v1/sms/messages", "/api/v1/sms/search?query=shared"},
+				"webhooks": {"/api/v1/webhooks", "/api/v1/webhooks/search?query=shared"},
+			}
+			for _, path := range legacy[tc.kind] {
+				status, body := request(admin, http.MethodGet, path, "", "")
+				if status != http.StatusBadRequest || strings.Contains(string(body), "sensitive-synthetic-value") {
+					t.Errorf("unreadable legacy result: status=%d, leaked value=%t", status, strings.Contains(string(body), "sensitive-synthetic-value"))
+				}
+			}
+			if _, err := database.Exec(`UPDATE `+tc.table+` SET `+tc.column+` = ? WHERE ID = ?`, original, tc.id); err != nil {
+				t.Fatal(err)
+			}
+			restored = true
+			check(alice, base+"/"+tc.kind+"?query=shared", "", http.StatusOK)
+			check(alice, base+"/search?query=shared", "", http.StatusOK)
+		})
+	}
 }

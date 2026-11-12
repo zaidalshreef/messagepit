@@ -24,6 +24,7 @@ TESTS = [
     "TestSelectedDeleteRollsBackWhenMailboxTriggerInvalidatesCleanup",
     "TestStoreRollsBackSummaryOnDataFailure",
     "TestScopedStoreRejectsMissingEnvironmentWithoutPartialCapture",
+    "TestStandaloneListsAndSearchRejectUnreadableRows",
 ]
 SUBTESTS = [
     "TestStoreRollsBackSummaryOnDataFailure/uncompressed",
@@ -31,6 +32,10 @@ SUBTESTS = [
     "TestDeleteAllRollsBackEveryTableOnFailure/data",
     "TestDeleteAllRollsBackEveryTableOnFailure/tags",
     "TestDeleteAllRollsBackEveryTableOnFailure/links",
+    "TestStandaloneListsAndSearchRejectUnreadableRows/email_read",
+    "TestStandaloneListsAndSearchRejectUnreadableRows/email_metadata",
+    "TestStandaloneListsAndSearchRejectUnreadableRows/sms",
+    "TestStandaloneListsAndSearchRejectUnreadableRows/webhook",
 ]
 REPEAT = 3
 parser = argparse.ArgumentParser(description=__doc__)
@@ -88,10 +93,10 @@ else:raise RuntimeError("rqlite leader was not ready")
 identity_script = r'''
 import json,urllib.request
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-body=json.dumps([["SELECT COUNT(*) FROM sqlite_master WHERE type = ? AND name IN (?, ?, ?)", "table", "bulk_delete_missing_mailbox", "store_atomic_uncompressed_mailbox", "delete_all_atomic_links_mailbox"]]).encode()
+body=json.dumps([["SELECT COUNT(*) FROM sqlite_master WHERE type = ? AND name IN (?, ?, ?, ?)", "table", "bulk_delete_missing_mailbox", "store_atomic_uncompressed_mailbox", "delete_all_atomic_links_mailbox", "standalone_unreadable_sms_sms_mailbox"]]).encode()
 request=urllib.request.Request("http://127.0.0.1:4001/db/query",data=body,headers={"Content-Type":"application/json"})
 with opener.open(request,timeout=5) as response:result=json.load(response)
-if result["results"][0]["values"][0][0]!=3:raise RuntimeError("test fixtures were not found in rqlite")
+if result["results"][0]["values"][0][0]!=4:raise RuntimeError("test fixtures were not found in rqlite")
 '''
 result = {"status": "FAIL", "rqlite_image": RQLITE, "test_id": suffix}
 print(json.dumps({"event": "start", "test_id": suffix}), flush=True)
@@ -125,7 +130,7 @@ try:
             counts[test_name] += 1
         if action in ("fail", "skip"):
             failed.append(test_name or event.get("Package", "unknown"))
-        if action == "output" and ("bulk_delete_safety_test.go:" in event.get("Output", "") or "store_safety_test.go:" in event.get("Output", "") or "--- FAIL" in event.get("Output", "")):
+        if action == "output" and ("bulk_delete_safety_test.go:" in event.get("Output", "") or "store_safety_test.go:" in event.get("Output", "") or "scoped_read_errors_test.go:" in event.get("Output", "") or "--- FAIL" in event.get("Output", "")):
             print(event["Output"].strip(), flush=True)
     if test.returncode or failed or any(count != REPEAT for count in counts.values()):
         raise RuntimeError("storage tests failed, skipped or did not all run")

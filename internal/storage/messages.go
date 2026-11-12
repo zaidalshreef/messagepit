@@ -278,7 +278,11 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 		q = q.Where("Created < ?", beforeTS)
 	}
 
+	var scanErr error
 	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+		if scanErr != nil {
+			return
+		}
 		var created float64 // use float64 for rqlite compatibility
 		var id string
 		var messageID string
@@ -293,12 +297,12 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 
 		err := row.Scan(&created, &id, &messageID, &subject, &metadataJSON, &size, &attachments, &read, &snippet)
 		if err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
+			scanErr = unreadableCapture("email")
 			return
 		}
 
 		if err := json.Unmarshal([]byte(metadataJSON), &meta); err != nil {
-			logger.Log().Errorf("[json] %s", err.Error())
+			scanErr = unreadableCapture("email")
 			return
 		}
 
@@ -324,7 +328,10 @@ func listMessages(environmentID string, start int, beforeTS int64, limit int) ([
 
 		results = append(results, em)
 	}); err != nil {
-		return results, err
+		return nil, err
+	}
+	if scanErr != nil {
+		return nil, scanErr
 	}
 
 	// set tags for listed messages only

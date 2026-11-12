@@ -49,14 +49,16 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, environmentID)
 		if err := db.QueryRowContext(context.TODO(), `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
-			return results, 0, err
+			return nil, 0, err
 		}
 		q = q.Limit(limit).Offset(start)
 	}
 
-	var err error
-
+	var scanErr error
 	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+		if scanErr != nil {
+			return
+		}
 		var created float64 // use float64 for rqlite compatibility
 		var id string
 		var messageID string
@@ -70,12 +72,12 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 		em := MessageSummary{}
 
 		if err := row.Scan(&created, &id, &messageID, &subject, &metadata, &size, &attachments, &read, &snippet, &ignore, &ignore, &ignore, &ignore, &ignore); err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
+			scanErr = unreadableCapture("email")
 			return
 		}
 
 		if err := json.Unmarshal([]byte(metadata), &em); err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
+			scanErr = unreadableCapture("email")
 			return
 		}
 
@@ -90,7 +92,10 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 
 		allResults = append(allResults, em)
 	}); err != nil {
-		return results, nrResults, err
+		return nil, 0, err
+	}
+	if scanErr != nil {
+		return nil, 0, scanErr
 	}
 
 	markDatabaseAction()
@@ -118,7 +123,7 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 		logger.Log().Debugf("[db] search for \"%s\" in %s", search, elapsed)
 	}
 
-	return results, nrResults, err
+	return results, nrResults, nil
 }
 
 // SearchUnreadCount returns the number of unread messages matching a search.

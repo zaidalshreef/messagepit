@@ -41,19 +41,26 @@ func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSumma
 		q = q.Where(ownershipPredicate("m.ID"), "sms", LegacyEnvironmentID, environmentID)
 	}
 
+	var scanErr error
 	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+		if scanErr != nil {
+			return
+		}
 		var msg SMSMessageSummary
 		var created float64
 		var read int
 		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created); err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
+			scanErr = unreadableCapture("SMS")
 			return
 		}
 		msg.Read = read == 1
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {
-		return results, 0, err
+		return nil, 0, err
+	}
+	if scanErr != nil {
+		return nil, 0, scanErr
 	}
 
 	var count int
@@ -64,7 +71,7 @@ func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSumma
 		args = append(args, "sms", LegacyEnvironmentID, environmentID)
 	}
 	if err := db.QueryRow(countQuery, args...).Scan(&count); err != nil { // #nosec
-		return results, 0, err
+		return nil, 0, err
 	}
 
 	return results, count, nil
@@ -142,13 +149,17 @@ func listSMS(environmentID string, start, limit int) ([]SMSMessageSummary, error
 		q = q.Where(ownershipPredicate("m.ID"), "sms", LegacyEnvironmentID, environmentID)
 	}
 
+	var scanErr error
 	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+		if scanErr != nil {
+			return
+		}
 		var msg SMSMessageSummary
 		var created float64
 		var read int
 
 		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created); err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
+			scanErr = unreadableCapture("SMS")
 			return
 		}
 
@@ -156,7 +167,10 @@ func listSMS(environmentID string, start, limit int) ([]SMSMessageSummary, error
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {
-		return results, err
+		return nil, err
+	}
+	if scanErr != nil {
+		return nil, scanErr
 	}
 
 	return results, nil

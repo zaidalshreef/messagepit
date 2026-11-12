@@ -1,6 +1,6 @@
 # MIM DevLab shared-mode permission matrix
 
-Source reviewed: `2634e7794b857cc08e66edd4f842c671de2d10c7`; the subsequent commits through `2042f8f` are documentation-only. This is the source-derived contract to test, not a claim that every handler already has complete positive, negative or long-lived-connection evidence. The [runtime surface inventory](runtime-surface-inventory.md) records owners and planned checks. All routes below are relative to `MP_WEBROOT`.
+Initial source reviewed: `2634e7794b857cc08e66edd4f842c671de2d10c7`; the observed-client SMS listener added at `bb8f5b2` is recorded separately below. This is the source-derived contract to test, not a claim that every handler already has complete positive, negative or long-lived-connection evidence. The [runtime surface inventory](runtime-surface-inventory.md) records owners and planned checks. Management routes below are relative to `MP_WEBROOT`.
 
 ## Principals and rules
 
@@ -124,7 +124,7 @@ Every method registered by the 69 explicit `server.apiRoutes` declarations is li
 | UI routes, embedded assets, documentation fallback and legacy WebSocket | Browser sessions are required except for the public assets above. Non-admins can reach the project/group shell and selected static assets, but legacy instance-wide pages, APIs and `/api/events` are S-only. Individual project data is fetched through the scoped API. |
 | Integrated `/metrics` | Conditional route through the main router; S-only in shared mode because it is outside the non-admin member-path allowlist. |
 | Separate Prometheus listener | A configured separate listener runs outside the session wrapper and has no application authentication. Restrict its bind and proxy access; its deployment exposure remains an open M1.9/M7.1 check. |
-| SMTP, SendGrid, Twilio and webhook capture | Shared capture requires TD for the assigned environment; TV and anonymous clients cannot capture. Protocol-specific authentication, TLS or direct-loopback constraints still apply. Browser/system-administrator identity alone is not a capture credential. |
+| SMTP, SendGrid, Twilio, observed-client SMS and webhook capture | Shared capture requires TD for the assigned environment; TV and anonymous clients cannot capture. Protocol-specific authentication, TLS or direct-loopback constraints still apply. Browser/system-administrator identity alone is not a capture credential. Observed-client SMS uses a separate `/msgs/sms` listener; it is not a management route. |
 | POP3 | Legacy POP3 password credentials conflict with shared local authentication; environment-scoped POP3/IMAP is not implemented. |
 | Standalone mode | This shared-mode matrix does not apply. Standalone UI/API and provider authentication are configuration-dependent, and a deliberately unauthenticated local setup may expose legacy access on its bound interfaces. Shared account/project handlers require a shared principal. |
 

@@ -279,6 +279,8 @@ make ui      # build frontend assets only
 make build   # compile the binary only (requires ui assets)
 ```
 
+The server, storage and POP3 test helpers use temporary databases by default and do not use the application's `MP_DATABASE` setting. To exercise those helpers against a specific test database, set `MP_TEST_DATABASE` explicitly. **These tests delete captured messages in that database:** use only a disposable, isolated database containing synthetic data, and run packages serially with `go test -p 1` when sharing it. The [rqlite storage verifier](scripts/verify-rqlite-storage.py) creates its own isolated node.
+
 ## Configuration
 
 All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_BIND_ADDR`, `--twilio` → `MP_TWILIO_BIND_ADDR`).

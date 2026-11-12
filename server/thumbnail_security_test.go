@@ -87,7 +87,7 @@ func TestLegacyThumbnailReturnsUsableImages(t *testing.T) {
 
 func setupThumbnailTest(t *testing.T) {
 	t.Helper()
-	t.Setenv("MP_DATABASE", filepath.Join(t.TempDir(), "thumbnail.db"))
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "thumbnail.db"))
 	oldDatabase, oldMaxMessages, oldLogging := config.Database, config.MaxMessages, logger.NoLogging
 	t.Cleanup(func() {
 		config.Database, config.MaxMessages, logger.NoLogging = oldDatabase, oldMaxMessages, oldLogging

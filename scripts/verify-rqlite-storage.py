@@ -118,7 +118,7 @@ try:
     test = run(["docker", "run", "--rm", "--pull=never", "--label", label, "--network", "container:" + name,
                 "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--tmpfs", "/tmp:rw,exec,nosuid,size=256m,mode=1777",
                 "-v", f"{ROOT}:/src:ro", "-v", f"{module_cache}:/go/pkg/mod:ro", "-v", f"{build_cache}:/root/.cache/go-build",
-                "-w", "/src", "-e", "GOPROXY=off", "-e", "MP_DATABASE=http://127.0.0.1:4001", args.tools_image,
+                "-w", "/src", "-e", "GOPROXY=off", "-e", "MP_TEST_DATABASE=http://127.0.0.1:4001", args.tools_image,
                 "go", "test", "-race", "-json", f"-count={REPEAT}", "-run", pattern, "./internal/storage"], timeout=120, check=False)
     counts = {test_name: 0 for test_name in TESTS + SUBTESTS}
     failed = []

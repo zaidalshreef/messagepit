@@ -24,7 +24,7 @@ func TestExistingWebhookCredentialHeadersAreNotExposedInWorkspace(t *testing.T) 
 		config.Database, config.TenantID, config.Webroot = oldDB, oldTenant, oldRoot
 		config.LocalAuth, config.OpenWorkspace = oldLocal, oldOpen
 	})
-	t.Setenv("MP_DATABASE", filepath.Join(t.TempDir(), "old-headers.db"))
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "old-headers.db"))
 	config.TenantID, config.Webroot, config.LocalAuth, config.OpenWorkspace = "", "/", false, true
 	setup()
 	defer storage.Close()

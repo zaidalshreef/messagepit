@@ -40,7 +40,7 @@ func TestCombinedSearchUsesOneSnapshot(t *testing.T) {
 	}
 	oldDB, oldTenant, oldDisableWAL := config.Database, config.TenantID, config.DisableWAL
 	t.Cleanup(func() { config.Database, config.TenantID, config.DisableWAL = oldDB, oldTenant, oldDisableWAL })
-	t.Setenv("MP_DATABASE", filepath.Join(t.TempDir(), "combined-snapshot.db"))
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "combined-snapshot.db"))
 	config.TenantID, config.DisableWAL = "", false
 	setup()
 	defer storage.Close()

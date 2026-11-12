@@ -67,7 +67,7 @@ func TestAIRechecksAccessBeforeSendingCapture(t *testing.T) {
 		config.LocalAuth, config.OpenWorkspace, config.LocalPublicURL, config.Webroot, sessionManager = oldLocal, oldOpen, oldURL, oldRoot, oldManager
 		config.LocalAdminPassword, config.AI, config.AICatalog = oldPassword, oldAI, oldCatalog
 	})
-	t.Setenv("MP_DATABASE", filepath.Join(t.TempDir(), "ai-before-send.db"))
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "ai-before-send.db"))
 	config.TenantID, config.DisableWAL, config.LocalAuth, config.OpenWorkspace = "", false, false, false
 	config.LocalAdminPassword = "synthetic-admin-password"
 	setup()

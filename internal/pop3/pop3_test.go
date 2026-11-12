@@ -280,7 +280,7 @@ func setup() {
 	}
 	logger.NoLogging = true
 	config.MaxMessages = 0
-	config.Database = os.Getenv("MP_DATABASE")
+	config.Database = os.Getenv("MP_TEST_DATABASE")
 	var foundPort bool
 	for !foundPort {
 		testingPort = randRange(1111, 2000)

@@ -1028,7 +1028,7 @@ func TestSendGridEndpoint(t *testing.T) {
 func setup() {
 	logger.NoLogging = true
 	config.MaxMessages = 0
-	config.Database = os.Getenv("MP_DATABASE")
+	config.Database = os.Getenv("MP_TEST_DATABASE")
 
 	if err := storage.InitDB(); err != nil {
 		panic(err)

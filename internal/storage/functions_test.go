@@ -19,7 +19,7 @@ var (
 func setup(tenantID string) {
 	logger.NoLogging = true
 	config.MaxMessages = 0
-	config.Database = os.Getenv("MP_DATABASE")
+	config.Database = os.Getenv("MP_TEST_DATABASE")
 	config.TenantID = config.DBTenantID(tenantID)
 
 	if err := InitDB(); err != nil {

@@ -67,7 +67,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		config.LocalAuth, config.OpenWorkspace, config.LocalPublicURL, config.Webroot, sessionManager = oldLocal, oldOpen, oldURL, oldRoot, oldManager
 		config.LocalAdminPassword = oldPassword
 	})
-	t.Setenv("MP_DATABASE", filepath.Join(t.TempDir(), "record-access.db"))
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "record-access.db"))
 	config.TenantID, config.DisableWAL, config.LocalAuth, config.OpenWorkspace = "", false, false, false
 	setup()
 	defer storage.Close()

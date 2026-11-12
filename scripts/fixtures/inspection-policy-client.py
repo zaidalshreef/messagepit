@@ -56,12 +56,20 @@ environment = request("GET", f"/api/v1/projects/{project}/environments")["enviro
 base = f"/api/v1/environments/{environment}"
 issued = request("POST", base + "/tokens", {"name": "Synthetic client", "role": "developer", "ttl_seconds": 3600}, expected=201)
 
-blocked = ["http://0.0.0.1:65534/", "http://100.64.0.1:65534/", "http://198.18.0.1:65534/", "http://[64:ff9b::6440:101]:65534/", "http://[64:ff9b:1::1]:65534/"]
-public = "http://1.1.1.1:65534/"
+blocked = [
+    "http://0.0.0.1:65534/", "http://100.64.0.1:65534/", "http://192.0.0.8:65534/",
+    "http://192.0.2.1:65534/", "http://198.18.0.1:65534/", "http://[::8.8.8.8]:65534/",
+    "http://[64:ff9b::6440:101]:65534/", "http://[64:ff9b:1::1]:65534/",
+    "http://[2001:db8::1]:65534/", "http://[2002:a00:1::1]:65534/", "http://[fec0::1]:65534/",
+]
+public = [
+    "http://1.1.1.1:65534/", "http://192.0.0.9:65534/", "http://[2001:1::1]:65534/",
+    "http://[2002:808:808::1]:65534/", "http://[64:ff9b::c000:9]:65534/",
+]
 message = EmailMessage()
 message["From"], message["To"], message["Subject"] = "sender@example.test", "recipient@example.test", "Synthetic inspection"
 message.set_content("Synthetic link checks")
-message.add_alternative("<html><body>" + "".join(f'<a href="{url}">test</a>' for url in blocked + [public]) + "</body></html>", subtype="html")
+message.add_alternative("<html><body>" + "".join(f'<a href="{url}">test</a>' for url in blocked + public) + "</body></html>", subtype="html")
 with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
     smtp.login("mpt_" + issued["token"]["id"], issued["secret"])
     smtp.send_message(message)
@@ -71,7 +79,7 @@ if len(records) != 1:
 message_id = records[0]["ID"]
 result = request("GET", f"/api/v1/message/{message_id}/link-check?follow=1")
 statuses = {link["URL"]: link["StatusCode"] for link in result["Links"]}
-if set(statuses) != set(blocked + [public]) or any(statuses[url] != 451 for url in blocked) or statuses[public] != 0:
+if set(statuses) != set(blocked + public) or any(statuses[url] != 451 for url in blocked) or any(statuses[url] != 0 for url in public):
     raise RuntimeError("unexpected synthetic link statuses: " + json.dumps(statuses, sort_keys=True))
 request("DELETE", base + "/messages/" + message_id, expected=204)
 request("DELETE", base + "/tokens/" + issued["token"]["id"], expected=204)

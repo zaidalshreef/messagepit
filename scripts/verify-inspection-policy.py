@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory(prefix="inspection-policy-", dir=root) as direc
             args.tools_image, "python3", "/client.py",
         ], input=json.dumps({"password": password}), capture_output=True, text=True, timeout=90)
         if client.returncode:
-            raise RuntimeError("synthetic inspection client failed: " + client.stderr.replace(password, "[redacted]")[-500:])
+            raise RuntimeError("synthetic inspection client failed: " + client.stderr.replace(password, "[redacted]")[-2000:])
         print(client.stdout.strip())
     finally:
         cleanup_errors = []

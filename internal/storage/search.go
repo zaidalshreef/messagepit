@@ -38,6 +38,20 @@ func literalSearchPattern(query string) string {
 	return "%" + escaped + "%"
 }
 
+// scopedSearchReader keeps a scoped SQLite search page and its count in one read transaction.
+func scopedSearchReader(environmentID string) (sqlf.Executor, *sql.Tx, error) {
+	// The standalone rqlite driver has no-op transaction methods. Shared mode
+	// requires SQLite, so preserve the existing rqlite behavior without implying a snapshot.
+	if environmentID == "" || sqlDriver == "rqlite" {
+		return db, nil, nil
+	}
+	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	return tx, tx, nil
+}
+
 func searchMessages(environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
 	results := []MessageSummary{}
 	allResults := []MessageSummary{}
@@ -45,6 +59,13 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 	nrResults := 0
 	if limit < 0 {
 		limit = 50
+	}
+	reader, tx, err := scopedSearchReader(environmentID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if tx != nil {
+		defer tx.Rollback()
 	}
 
 	q := searchQueryBuilderForScope(search, timezone, environmentID != "")
@@ -54,14 +75,14 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 	}
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, environmentID)
-		if err := db.QueryRowContext(context.TODO(), `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
+		if err := reader.QueryRowContext(context.TODO(), `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
 			return nil, 0, err
 		}
 		q = q.Limit(limit).Offset(start)
 	}
 
 	var scanErr error
-	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+	if err := q.QueryAndClose(context.TODO(), reader, func(row *sql.Rows) {
 		if scanErr != nil {
 			return
 		}
@@ -102,6 +123,11 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 	}
 	if scanErr != nil {
 		return nil, 0, scanErr
+	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, 0, err
+		}
 	}
 
 	markDatabaseAction()

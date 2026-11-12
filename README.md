@@ -400,6 +400,8 @@ In the Projects workspace, **Connect an application or CI** shows the selected e
 
 `GET /api/v1/environments/{env}/search?query=...` searches all three channels at once and returns counts plus the first 20 matches per channel. The project workspace offers the same cross-channel search under **All**, with buttons to load further matches from each channel.
 
+For each channel, a scoped SQLite search reads the page and its total from the same database snapshot. Combined search reads the channels separately, and results can change between page requests as captures are added or deleted.
+
 Developers and project administrators can delete an individual record with `DELETE /api/v1/environments/{env}/{messages|sms|webhooks}/{id}`. Administrators can set `PUT /api/v1/environments/{env}/retention` with `{"max_age_seconds":3600}` or set it to zero to disable automatic cleanup.
 
 The legacy instance-wide `DELETE /api/v1/messages` endpoint accepts `{"IDs":["message-id"]}` to delete selected emails. For compatibility, an empty body, `{}` or `{"IDs":[]}` deletes all emails in the instance; in shared mode this endpoint is restricted to system administrators. Malformed JSON, unknown or duplicate fields, a null `IDs` value or array entry, and multiple JSON values return HTTP 400 without deleting messages. This stricter validation can require changes to clients that previously sent extra fields.

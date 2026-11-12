@@ -225,6 +225,13 @@ func SearchEnvironmentWebhooks(environmentID, query string, start, limit int) ([
 }
 
 func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookRequestSummary, int, error) {
+	reader, tx, err := scopedSearchReader(environmentID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if tx != nil {
+		defer tx.Rollback()
+	}
 	like := "%" + query + "%"
 	results := []WebhookRequestSummary{}
 
@@ -246,7 +253,7 @@ func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookReq
 	}
 
 	var scanErr error
-	if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
+	if err := q.QueryAndClose(context.TODO(), reader, func(row *sql.Rows) {
 		if scanErr != nil {
 			return
 		}
@@ -273,8 +280,13 @@ func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookReq
 		countQuery += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "webhook", LegacyEnvironmentID, environmentID)
 	}
-	if err := db.QueryRow(countQuery, args...).Scan(&count); err != nil { // #nosec
+	if err := reader.QueryRowContext(context.TODO(), countQuery, args...).Scan(&count); err != nil { // #nosec
 		return nil, 0, err
+	}
+	if tx != nil {
+		if err := tx.Commit(); err != nil {
+			return nil, 0, err
+		}
 	}
 
 	return results, count, nil

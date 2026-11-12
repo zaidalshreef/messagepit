@@ -348,6 +348,18 @@ print(json.dumps(result))
             print('PASS: ' + ('uncached MAIL_URL selected its configured environment' if args.without_config_cache
                               else 'a cached configuration kept its original SMTP credentials'), flush=True)
 
+            php_command(env_a, ['/client.php', 'senaei', 'unused'])
+            messages = call(bases[0] + '/messages')['messages'] or []
+            senaei = [item for item in messages if item['Subject'] == 'Senaei One-time Password']
+            if len(senaei) != 1:
+                raise RuntimeError('the selected Senaei mailable did not create exactly one capture')
+            otp_path = '/messages/' + senaei[0]['ID'] + '/otp'
+            if call(bases[0] + otp_path) != {'code': '004201'}:
+                raise RuntimeError('the selected Senaei mailable did not yield its synthetic OTP')
+            call(bases[1] + otp_path, expected=404)
+            expected_a.add('Senaei One-time Password')
+            print('PASS: the selected Senaei mailable was captured and its synthetic OTP was extracted', flush=True)
+
             php_command(env_a, ['artisan', 'queue:work', 'database', '--sleep=1', '--tries=1',
                                 '--timeout=15', '--no-ansi', '--no-interaction'],
                         name=worker_a, detach=True)

@@ -9,15 +9,20 @@ try {
     $app = require '/app/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
 
-    $mail = (new Mailable())
-        ->from('sender@example.test', 'Synthetic sender')
-        ->to('recipient@example.test')
-        ->subject($argv[2])
-        ->html('<p>Synthetic integration message</p>');
+    if ($argv[1] === 'senaei') {
+        $challenge = new App\Models\Investor\SecurityChallenge();
+        $challenge->plainTextOtp = '004201';
+        $mail = new App\Mail\EmailChallengeInitiated($challenge);
+    } else {
+        $mail = (new Mailable())
+            ->subject($argv[2])
+            ->html('<p>Synthetic integration message</p>');
+    }
+    $mail->from('sender@example.test', 'Synthetic sender')->to('recipient@example.test');
 
     if ($argv[1] === 'queue') {
         $app['mailer']->queue($mail);
-    } elseif ($argv[1] === 'send') {
+    } elseif ($argv[1] === 'send' || $argv[1] === 'senaei') {
         $app['mailer']->send($mail);
     } else {
         throw new InvalidArgumentException('Unknown fixture action');

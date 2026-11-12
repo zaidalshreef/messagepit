@@ -50,14 +50,18 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	storeEmail := func(environmentID, correlation, contentType, body string) string {
+	storeEmailWithSubject := func(environmentID, correlation, contentType, subject, body string) string {
 		t.Helper()
-		message := []byte(fmt.Sprintf("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Code test\r\nX-MessagePit-Correlation-ID: %s\r\nContent-Type: %s; charset=UTF-8\r\n\r\n%s\r\n", correlation, contentType, body))
+		message := []byte(fmt.Sprintf("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: %s\r\nX-MessagePit-Correlation-ID: %s\r\nContent-Type: %s; charset=UTF-8\r\n\r\n%s\r\n", subject, correlation, contentType, body))
 		id, err := storage.StoreInEnvironment(ctx, environmentID, &message, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return id
+	}
+	storeEmail := func(environmentID, correlation, contentType, body string) string {
+		t.Helper()
+		return storeEmailWithSubject(environmentID, correlation, contentType, "Code test", body)
 	}
 	storeSMS := func(environmentID, correlation, body string) string {
 		t.Helper()
@@ -118,6 +122,27 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 	check(request(env.ID, "unsupported-run", "sms", nil, &viewer), http.StatusUnprocessableEntity, "")
 	storeEmail(env.ID, "arabic-email-run", "text/html", "<p>رمز التحقق: <strong>٠٠٥٨١٢</strong></p>")
 	check(request(env.ID, "arabic-email-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"005812\"}\n")
+	senaeiText := "Senaei One-time Password\n\nPlease use the following code to complete your request: 004201\n\nThanks,\nSenaei"
+	senaeiID := storeEmailWithSubject(env.ID, "senaei-email-run", "text/plain", "Senaei One-time Password", senaeiText)
+	check(request(env.ID, "senaei-email-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"004201\"}\n")
+	check(request(env.ID, "senaei-email-run", "messages", &bob, nil), http.StatusNotFound, "")
+	direct := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+env.ID+"/messages/"+senaeiID+"/otp", nil)
+	direct = direct.WithContext(websession.WithPrincipal(direct.Context(), alice))
+	directResult := httptest.NewRecorder()
+	router.ServeHTTP(directResult, direct)
+	if directResult.Code != http.StatusOK || directResult.Body.String() != "{\"code\":\"004201\"}\n" {
+		t.Fatalf("Senaei email code lookup returned %d", directResult.Code)
+	}
+	storeEmailWithSubject(env.ID, "senaei-html-run", "text/html", "Senaei One-time Password", "<p>Please use the following code to complete your request: <strong>004201</strong></p>")
+	check(request(env.ID, "senaei-html-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"004201\"}\n")
+	storeEmailWithSubject(env.ID, "generic-code-run", "text/plain", "Order update", "Please use the following code to complete your request: 004201")
+	check(request(env.ID, "generic-code-run", "messages", &alice, nil), http.StatusNotFound, "")
+	storeEmailWithSubject(env.ID, "false-context-run", "text/plain", "Hotpot order", "Please use the following code to complete your request: 004201")
+	check(request(env.ID, "false-context-run", "messages", &alice, nil), http.StatusNotFound, "")
+	storeEmailWithSubject(env.ID, "offer-run", "text/plain", "One-time offer", "Please use the following code to complete your request: 004201")
+	check(request(env.ID, "offer-run", "messages", &alice, nil), http.StatusNotFound, "")
+	storeEmailWithSubject(env.ID, "senaei-conflict-run", "text/plain", "Senaei One-time Password", "Please use the following code to complete your request: 004201. OTP: 987654")
+	check(request(env.ID, "senaei-conflict-run", "messages", &alice, nil), http.StatusConflict, "")
 	storeSMS(env.ID, "unrelated-word-run", "Hotpot order 123456")
 	check(request(env.ID, "unrelated-word-run", "sms", &alice, nil), http.StatusNotFound, "")
 	storeSMS(env.ID, "unrelated-word-run", "OTP: 654321")

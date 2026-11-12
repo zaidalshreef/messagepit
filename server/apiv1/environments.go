@@ -447,7 +447,7 @@ func verificationCodeForRecord(kind, id string) (string, error) {
 		if body == "" && message.HTML != "" {
 			body = html2text.Strip(message.HTML, false)
 		}
-		body = message.Subject + "\n" + body
+		return qa.EmailVerificationCode(message.Subject, body)
 	case "sms":
 		message, err := storage.GetSMS(id)
 		if err != nil {

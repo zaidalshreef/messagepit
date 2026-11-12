@@ -142,6 +142,22 @@ func TestOTPPushFromScopedCapturesAndPermissionRevocation(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("captured code was not delivered")
 	}
+	offerEmail := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: One-time offer\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nPlease use the following code: 999999\r\n")
+	if _, err := storage.StoreInEnvironment(ctx, environment, &offerEmail, nil); err != nil {
+		t.Fatal(err)
+	}
+	senaeiEmail := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Senaei One-time Password\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nSenaei One-time Password\r\n\r\nPlease use the following code to complete your request: 004201\r\n")
+	if _, err := storage.StoreInEnvironment(ctx, environment, &senaeiEmail, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case code := <-delivered:
+		if code != "004201" {
+			t.Fatal("wrong code was delivered for the Senaei email")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Senaei email code was not delivered")
+	}
 	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "OTP: 123456; رمز التحقق: ٦٥٤٣٢١", "", ""); err != nil {
 		t.Fatal(err)
 	}

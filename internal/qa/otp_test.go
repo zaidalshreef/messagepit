@@ -92,3 +92,33 @@ func TestVerificationCodeRequiresEnglishLabelBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestEmailVerificationCodeUsesSubjectContext(t *testing.T) {
+	for _, tc := range []struct {
+		name, subject, body, want string
+		err                       error
+	}{
+		{"Senaei email", "Senaei One-time Password", "Please use the following code to complete your request: 004201", "004201", nil},
+		{"Senaei four-digit email", "Senaei One-time Password", "Please use the following code to complete your request: 0042", "0042", nil},
+		{"one-time code subject", "Your one-time code", "Please use the following code: 004201", "004201", nil},
+		{"Arabic subject", "رمز التحقق", "Please use the following code: ٠٠٤٢٠١", "004201", nil},
+		{"one-time offer is not context", "One-time offer", "Use the following code: 004201", "", ErrNoCode},
+		{"no subject context", "Order update", "Please use the following code: 004201", "", ErrNoCode},
+		{"false subject context", "Hotpot order", "Please use the following code: 004201", "", ErrNoCode},
+		{"valid subject after false label", "Hotpot OTP request", "Please use the following code: 004201", "004201", nil},
+		{"unrelated number", "Senaei One-time Password", "Order number: 004201", "", ErrNoCode},
+		{"different codes", "Senaei One-time Password", "Please use the following code: 004201. OTP: 987654", "", ErrAmbiguousCode},
+		{"unsupported digits", "Senaei One-time Password", "Please use the following code: ००४२०१. OTP: 004201", "", ErrUnsupportedCode},
+		{"normal code without context", "Order update", "OTP: 004201", "004201", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := EmailVerificationCode(tc.subject, tc.body)
+			if got != tc.want || !errors.Is(err, tc.err) {
+				t.Errorf("got %q, %v; want %q, %v", got, err, tc.want, tc.err)
+			}
+		})
+	}
+	if got, err := VerificationCode("Please use the following code: 004201"); got != "" || !errors.Is(err, ErrNoCode) {
+		t.Fatal("generic SMS text was treated as an OTP")
+	}
+}

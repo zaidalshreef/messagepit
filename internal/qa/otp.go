@@ -9,25 +9,57 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	commonVerificationLabels = `[ht]?otp|verification code|security code|passcode|رمز التحقق`
+	verificationLabels       = commonVerificationLabels + `|one[- ]time(?: password| code)?`
+	verificationSubjects     = commonVerificationLabels + `|one[- ]time (?:password|code)`
+)
+
 var (
 	ErrNoCode          = errors.New("no verification code found")
 	ErrAmbiguousCode   = errors.New("more than one verification code found")
 	ErrUnsupportedCode = errors.New("unsupported verification code digits")
-	codePattern        = regexp.MustCompile(`(?i)([ht]?otp|one[- ]time(?: password| code)?|verification code|security code|passcode|رمز التحقق)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
+	codePattern        = regexp.MustCompile(`(?i)(` + verificationLabels + `)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
+	emailCodePattern   = regexp.MustCompile(`(?i)(` + verificationLabels + `|following code)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
+	subjectPattern     = regexp.MustCompile(`(?i)(` + verificationSubjects + `)`)
 )
 
 // VerificationCode extracts a uniquely identified numeric verification code.
 // Ambiguous messages are rejected instead of returning an arbitrary number.
 func VerificationCode(text string) (string, error) {
+	return verificationCode(text, codePattern)
+}
+
+// EmailVerificationCode accepts a "following code" instruction when the
+// subject already identifies the email as a verification message.
+func EmailVerificationCode(subject, body string) (string, error) {
+	pattern := codePattern
+	for offset := 0; offset < len(subject); {
+		match := subjectPattern.FindStringIndex(subject[offset:])
+		if match == nil {
+			break
+		}
+		start, end := offset+match[0], offset+match[1]
+		if validLabelBoundary(subject, start, end) {
+			pattern = emailCodePattern
+			break
+		}
+		_, size := utf8.DecodeRuneInString(subject[start:])
+		offset = start + size
+	}
+	return verificationCode(subject+"\n"+body, pattern)
+}
+
+func verificationCode(text string, pattern *regexp.Regexp) (string, error) {
 	var code string
 	unsupported := false
 	for offset := 0; offset < len(text); {
-		match := codePattern.FindStringSubmatchIndex(text[offset:])
+		match := pattern.FindStringSubmatchIndex(text[offset:])
 		if match == nil {
 			break
 		}
 		labelStart, labelEnd := offset+match[2], offset+match[3]
-		if text[labelStart:labelEnd] != "رمز التحقق" && !englishLabelBoundary(text, labelStart, labelEnd) {
+		if !validLabelBoundary(text, labelStart, labelEnd) {
 			// Retry after the first rune so a later, valid label is not skipped.
 			_, size := utf8.DecodeRuneInString(text[labelStart:])
 			offset = labelStart + size
@@ -63,6 +95,10 @@ func VerificationCode(text string) (string, error) {
 		return "", ErrNoCode
 	}
 	return code, nil
+}
+
+func validLabelBoundary(text string, start, end int) bool {
+	return text[start:end] == "رمز التحقق" || englishLabelBoundary(text, start, end)
 }
 
 func englishLabelBoundary(text string, start, end int) bool {

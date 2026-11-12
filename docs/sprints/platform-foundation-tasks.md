@@ -90,7 +90,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 
 **Checkpoint C5a:** positive and negative assertions work under concurrent synthetic activity without leaking content to reports.
 
-- [ ] **M5.4 — Create a local CI-like workflow.** Depends: M3.3, M4.6, M5.3. Accept: one isolated job captures and asserts all supported channels and cleans up on pass/fail/cancel. [Local report evidence](junit-report-verification.md) includes email, SMS and webhook assertions and expected failures in Docker; interruption of the entire container drill and the listed prerequisites remain open. Areas: examples and test scripts.
+- [ ] **M5.4 — Create a local CI-like workflow.** Depends: M3.3, M4.6, M5.3. Accept: one isolated job captures and asserts all supported channels and cleans up on pass/fail/cancel. [Local report evidence](junit-report-verification.md) and [open and authenticated CI checks](ci-open-transport-verification.md) cover captures, assertions, and stopping an entire job container; listed prerequisites and broader runner coverage remain open. Areas: examples and test scripts.
 - [ ] **M5.5 — Exercise an authorized GitLab pipeline.** Depends: M5.4. Accept: the same representative workflow runs with scoped credentials and safe artifacts in a real permitted pipeline. Verify: record project, candidate SHA, pipeline/job IDs, status and redacted evidence. Areas: `.gitlab-ci.yml`, examples.
 - [ ] **M5.6 — Evaluate workload identity exchange.** Depends: M5.5. Accept: any proposed exchange has issuer/audience, scope, expiry and replay checks without changing local human login. Verify: negative token tests and isolated GitLab integration if implemented. Areas: service authentication and CI docs.
 

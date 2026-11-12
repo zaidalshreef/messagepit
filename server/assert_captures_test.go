@@ -192,7 +192,7 @@ func TestCaptureAssertionScriptScopesAndMatchesRecords(t *testing.T) {
 		t.Fatalf("viewer credential accessed another environment: %s %v", out, err)
 	}
 	for _, url := range []string{"http://example.test", "http://127.0.0.1:80@example.test", "https://user@example.test"} {
-		if out, err := run(map[string]string{"MESSAGEPIT_URL": url}); err == nil || !strings.Contains(out, "must use HTTPS") {
+		if out, err := run(map[string]string{"MESSAGEPIT_URL": url}); err == nil || !strings.Contains(out, "MESSAGEPIT_URL") {
 			t.Fatalf("unsafe credential URL %q was accepted: %s %v", url, out, err)
 		}
 	}

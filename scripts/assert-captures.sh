@@ -97,12 +97,18 @@ if [[ -n ${MESSAGEPIT_JUNIT_REPORT:-} ]]; then
 	fi
 fi
 
-for required in MESSAGEPIT_URL MESSAGEPIT_ENVIRONMENT_ID MESSAGEPIT_TOKEN MESSAGEPIT_CORRELATION_ID; do
+for required in MESSAGEPIT_URL MESSAGEPIT_ENVIRONMENT_ID MESSAGEPIT_CORRELATION_ID; do
 	if [[ -z ${!required-} ]]; then
 		echo "Set $required" >&2
 		exit 2
 	fi
 done
+token=${MESSAGEPIT_TOKEN:-}
+allow_insecure_http=${MESSAGEPIT_ALLOW_INSECURE_HTTP:-0}
+if [[ $allow_insecure_http != 0 && $allow_insecure_http != 1 ]]; then
+	echo "MESSAGEPIT_ALLOW_INSECURE_HTTP must be 0 or 1." >&2
+	exit 2
+fi
 
 expected_email=${MESSAGEPIT_EXPECT_EMAILS:-1}
 expected_sms=${MESSAGEPIT_EXPECT_SMS:-0}
@@ -172,16 +178,20 @@ fi
 if ! [[ $MESSAGEPIT_ENVIRONMENT_ID =~ ^[A-Za-z0-9_-]{1,128}$ ]] ||
 	! [[ $MESSAGEPIT_CORRELATION_ID =~ ^[A-Za-z0-9._:-]{1,128}$ ]] ||
 	[[ $MESSAGEPIT_CORRELATION_ID == "." || $MESSAGEPIT_CORRELATION_ID == ".." ]] ||
-	! [[ $MESSAGEPIT_TOKEN =~ ^mpt_[A-Za-z0-9]+\.[A-Za-z0-9_-]{43}$ ]]; then
+	{ [[ -n $token ]] && ! [[ $token =~ ^mpt_[A-Za-z0-9]+\.[A-Za-z0-9_-]{43}$ ]]; }; then
 	echo "Invalid environment ID, correlation ID, or service credential." >&2
 	exit 2
 fi
-# Do not send a bearer credential to an unencrypted remote endpoint. Reject
-# userinfo, fragments and queries so the host cannot be confused with a path.
+# Reject userinfo, fragments and queries so the host cannot be confused with a path.
 https_url='^https://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?(/[^[:space:]?#]*)?$'
+http_url='^http://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?(/[^[:space:]?#]*)?$'
 loopback_url='^http://(localhost|127[.]0[.]0[.]1|\[::1\])(:[0-9]{1,5})?(/[^[:space:]?#]*)?$'
-if ! [[ $MESSAGEPIT_URL =~ $https_url || $MESSAGEPIT_URL =~ $loopback_url ]]; then
-	echo "MESSAGEPIT_URL must use HTTPS or direct loopback HTTP and must not contain userinfo, a query, or a fragment." >&2
+if ! [[ $MESSAGEPIT_URL =~ $https_url || $MESSAGEPIT_URL =~ $http_url ]]; then
+	echo "Invalid MESSAGEPIT_URL: use HTTP or HTTPS without userinfo, a query, or a fragment." >&2
+	exit 2
+fi
+if [[ -n $token && $MESSAGEPIT_URL =~ $http_url && ! $MESSAGEPIT_URL =~ $loopback_url && $allow_insecure_http != 1 ]]; then
+	echo "MESSAGEPIT_URL must use HTTPS or direct loopback HTTP with credentials; set MESSAGEPIT_ALLOW_INSECURE_HTTP=1 for remote HTTP." >&2
 	exit 2
 fi
 if ! command -v curl >/dev/null || ! command -v jq >/dev/null; then
@@ -202,7 +212,7 @@ if [[ $MESSAGEPIT_URL =~ $loopback_url ]]; then
 	fi
 fi
 
-# Pass the token through stdin so it does not appear in curl's process arguments.
+# Pass any token through stdin so it does not appear in curl's process arguments.
 # Responses are never printed, including on failure.
 fetch() {
 	local response remaining timeout method=${2:-GET}
@@ -214,7 +224,9 @@ fetch() {
 	if (( remaining <= 0 )); then return 1; fi
 	timeout=10
 	if (( remaining < timeout )); then timeout=$remaining; fi
-	if ! response=$(printf 'header = "Authorization: Bearer %s"\n' "$MESSAGEPIT_TOKEN" |
+	if ! response=$({
+		if [[ -n $token ]]; then printf 'header = "Authorization: Bearer %s"\n' "$token"; else printf '\n'; fi
+	} |
 		curl -q --config - --proto '=http,https' --silent --show-error --max-time "$timeout" --request "$method" \
 			"${curl_proxy_options[@]}" --max-filesize 67108864 --write-out $'\n%{http_code}' --url "$1"); then
 		return 1

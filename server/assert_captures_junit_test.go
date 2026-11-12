@@ -71,6 +71,10 @@ func TestCaptureAssertionJUnitReport(t *testing.T) {
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
 				}
+				if tc.name == "missing credential" && r.Header.Get("Authorization") == "" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
 				switch {
 				case strings.HasSuffix(r.URL.Path, "/observations") && r.Method == http.MethodPost:
 					w.WriteHeader(http.StatusCreated)

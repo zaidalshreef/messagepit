@@ -7,6 +7,7 @@ import EnvironmentCredentials from "../components/EnvironmentCredentials.vue";
 import EnvironmentRetention from "../components/EnvironmentRetention.vue";
 import ProjectInbox from "../components/ProjectInbox.vue";
 import { useCommon } from "../composables/useCommon";
+import { locale, t } from "../stores/locale";
 
 const { resolve } = useCommon();
 const openWorkspace = document.getElementById("app")?.dataset.openWorkspace === "true";
@@ -37,9 +38,10 @@ const membershipRole = computed(
 const canManage = computed(() => user.value?.admin || membershipRole.value === "admin");
 const canWrite = computed(() => user.value?.admin || ["admin", "developer"].includes(membershipRole.value));
 const roleLabel = computed(() => {
-	if (openWorkspace) return "Open workspace";
-	if (user.value?.admin) return "System administrator";
-	return { admin: "Project administrator", developer: "Developer", viewer: "Viewer" }[membershipRole.value] || "";
+	if (openWorkspace) return t("Open workspace");
+	if (user.value?.admin) return t("System administrator");
+	const role = { admin: "Project administrator", developer: "Developer", viewer: "Viewer" }[membershipRole.value];
+	return role ? t(role) : "";
 });
 const environmentAPI = computed(() => {
 	if (!environment.value) return "";
@@ -161,7 +163,7 @@ async function grant() {
 }
 
 async function revoke(member) {
-	if (busy.value || !window.confirm(`Remove ${member.subject} from this project?`)) return;
+	if (busy.value || !window.confirm(t("Remove {subject} from this project?", { subject: member.subject }))) return;
 	busy.value = true;
 	try {
 		await axios.delete(resolve(`/api/v1/projects/${encodeURIComponent(project.value.id)}/members`), {
@@ -199,16 +201,19 @@ onMounted(async () => {
 		<main class="container-fluid devlab-workspace overflow-y-auto">
 			<div class="devlab-page-heading">
 				<div>
-					<h1>Projects</h1>
-					<p>Choose a project and environment to inspect captured activity.</p>
+					<h1>{{ t("Projects") }}</h1>
+					<p>{{ t("Choose a project and environment to inspect captured activity.") }}</p>
+					<p v-if="locale === 'ar'" class="mt-1">
+						{{ t("Some settings, errors, sign-in and legacy pages are available in English only.") }}
+					</p>
 				</div>
 			</div>
-			<div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
+			<div v-if="error" class="alert alert-danger" role="alert" dir="auto">{{ t(error) }}</div>
 			<div class="row g-3 g-xl-4">
 				<div class="col-lg-3">
 					<section class="card devlab-project-sidebar" aria-labelledby="project-list-title">
 						<div class="card-body">
-							<label for="project-group" class="form-label fw-semibold">Group</label>
+							<label for="project-group" class="form-label fw-semibold">{{ t("Group") }}</label>
 							<select
 								id="project-group"
 								v-model="groupID"
@@ -216,17 +221,17 @@ onMounted(async () => {
 								:disabled="busy || !groups.length"
 								@change="selectGroup"
 							>
-								<option v-if="!groups.length" value="">No groups available</option>
-								<option v-for="group in groups" :key="group.id" :value="group.id">
+								<option v-if="!groups.length" value="">{{ t("No groups available") }}</option>
+								<option v-for="group in groups" :key="group.id" :value="group.id" dir="auto">
 									{{ group.name }}
 								</option>
 							</select>
 							<div class="d-flex justify-content-between align-items-center mb-2">
-								<h2 id="project-list-title" class="h6 mb-0">Projects</h2>
+								<h2 id="project-list-title" class="h6 mb-0">{{ t("Projects") }}</h2>
 								<span class="devlab-project-count">{{ projects.length }}</span>
 							</div>
 							<p v-if="!projects.length" class="text-muted small">
-								No projects have been shared with you in this group.
+								{{ t("No projects have been shared with you in this group.") }}
 							</p>
 							<div v-else class="list-group devlab-project-list mb-3">
 								<button
@@ -237,24 +242,28 @@ onMounted(async () => {
 									:aria-pressed="project?.id === item.id"
 									@click="selectProject(item)"
 								>
-									<i class="bi bi-folder2" aria-hidden="true"></i><span>{{ item.name }}</span>
+									<i class="bi bi-folder2" aria-hidden="true"></i
+									><bdi dir="auto">{{ item.name }}</bdi>
 									<i
 										v-if="project?.id === item.id"
-										class="bi bi-chevron-right ms-auto"
+										class="bi bi-chevron-right devlab-selection-icon"
 										aria-hidden="true"
 									></i>
 								</button>
 							</div>
 							<form v-if="user?.admin && groupID" class="d-flex gap-2" @submit.prevent="createProject">
-								<label class="visually-hidden" for="new-project">New project</label
+								<label class="visually-hidden" for="new-project">{{ t("New project") }}</label
 								><input
 									id="new-project"
 									v-model="projectName"
 									class="form-control"
 									maxlength="100"
-									placeholder="Project name"
+									:placeholder="t('Project name')"
+									dir="auto"
 									required
-								/><button class="btn btn-outline-primary text-nowrap" :disabled="busy">Create</button>
+								/><button class="btn btn-outline-primary text-nowrap" :disabled="busy">
+									{{ t("Create") }}
+								</button>
 							</form>
 						</div>
 					</section>
@@ -265,14 +274,25 @@ onMounted(async () => {
 							<div class="card-body">
 								<div class="devlab-project-heading">
 									<div>
-										<h2>{{ project.name }}</h2>
-										<p>Captured data and test settings for this project.</p>
-										<p v-if="roleLabel" class="mt-1">Your role: {{ roleLabel }}</p>
+										<h2>
+											<bdi dir="auto">{{ project.name }}</bdi>
+										</h2>
+										<p>{{ t("Captured data and test settings for this project.") }}</p>
+										<p v-if="roleLabel" class="mt-1">
+											{{ t("Your role: {role}", { role: roleLabel }) }}
+										</p>
 									</div>
 									<div class="devlab-environment-picker">
-										<label for="project-environment" class="form-label">Environment</label>
+										<label for="project-environment" class="form-label">{{
+											t("Environment")
+										}}</label>
 										<select id="project-environment" v-model="environmentID" class="form-select">
-											<option v-for="item in environments" :key="item.id" :value="item.id">
+											<option
+												v-for="item in environments"
+												:key="item.id"
+												:value="item.id"
+												dir="auto"
+											>
 												{{ item.name }}
 											</option>
 										</select>
@@ -280,27 +300,30 @@ onMounted(async () => {
 								</div>
 								<details class="devlab-project-access">
 									<summary>
-										{{ openWorkspace ? "Environments" : "Project access and environments" }}
+										{{ t(openWorkspace ? "Environments" : "Project access and environments") }}
 									</summary>
 									<form
 										v-if="canManage"
 										class="d-flex gap-2 mt-3"
 										@submit.prevent="createEnvironment"
 									>
-										<label class="visually-hidden" for="new-environment">New environment</label
+										<label class="visually-hidden" for="new-environment">{{
+											t("New environment")
+										}}</label
 										><input
 											id="new-environment"
 											v-model="environmentName"
 											class="form-control"
 											maxlength="100"
-											placeholder="Environment name"
+											:placeholder="t('Environment name')"
+											dir="auto"
 											required
 										/><button class="btn btn-outline-primary text-nowrap" :disabled="busy">
-											Add environment
+											{{ t("Add environment") }}
 										</button>
 									</form>
 									<p v-if="!openWorkspace" class="small text-muted mt-2">
-										Group members need a separate project role.
+										{{ t("Group members need a separate project role.") }}
 									</p>
 									<ul v-if="!openWorkspace" class="list-group list-group-flush">
 										<li
@@ -309,15 +332,26 @@ onMounted(async () => {
 											class="list-group-item d-flex justify-content-between align-items-center gap-2 px-0"
 										>
 											<span class="text-break"
-												>{{ member.subject }}
-												<span class="text-muted small">· {{ member.role }}</span></span
+												><bdi dir="auto">{{ member.subject }}</bdi>
+												<span class="text-muted small"
+													>·
+													{{
+														t(
+															{
+																viewer: "Viewer",
+																developer: "Developer",
+																admin: "Administrator",
+															}[member.role] || member.role,
+														)
+													}}</span
+												></span
 											><button
 												v-if="canManage"
 												class="btn btn-sm btn-outline-danger"
 												:disabled="busy"
 												@click="revoke(member)"
 											>
-												Remove
+												{{ t("Remove") }}
 											</button>
 										</li>
 									</ul>
@@ -327,41 +361,55 @@ onMounted(async () => {
 										@submit.prevent="grant"
 									>
 										<div class="col-md-6">
-											<label for="project-member" class="visually-hidden">Group member</label
+											<label for="project-member" class="visually-hidden">{{
+												t("Group member")
+											}}</label
 											><select
 												id="project-member"
 												v-model="memberSubject"
 												class="form-select"
 												required
 											>
-												<option value="">Select a group member</option>
+												<option value="">{{ t("Select a group member") }}</option>
 												<option
 													v-for="member in groupMembers"
 													:key="member.issuer + member.subject"
 													:value="member.subject"
+													dir="auto"
 												>
 													{{ member.subject }}
 												</option>
 											</select>
 										</div>
 										<div class="col-md-4">
-											<label for="project-role" class="visually-hidden">Project role</label
+											<label for="project-role" class="visually-hidden">{{
+												t("Project role")
+											}}</label
 											><select id="project-role" v-model="memberRole" class="form-select">
-												<option value="viewer">Viewer</option>
-												<option value="developer">Developer</option>
-												<option value="admin">Administrator</option>
+												<option value="viewer">{{ t("Viewer") }}</option>
+												<option value="developer">{{ t("Developer") }}</option>
+												<option value="admin">{{ t("Administrator") }}</option>
 											</select>
 										</div>
 										<div class="col-md-2">
 											<button class="btn btn-outline-primary w-100" :disabled="busy">
-												Grant
+												{{ t("Grant") }}
 											</button>
 										</div>
 									</form>
 								</details>
 								<details v-if="environment" class="devlab-project-access devlab-connection-guide">
-									<summary>Connect an application or CI</summary>
-									<div class="small mt-3">
+									<summary>
+										{{ t("Connect an application or CI") }}
+										<span v-if="locale === 'ar'" class="text-muted"
+											>({{ t("Available in English") }})</span
+										>
+									</summary>
+									<div
+										class="small mt-3"
+										:lang="locale === 'ar' ? 'en' : undefined"
+										:dir="locale === 'ar' ? 'ltr' : undefined"
+									>
 										<p v-if="openWorkspace">
 											This workspace accepts captures and API requests without credentials.
 										</p>
@@ -468,21 +516,32 @@ onMounted(async () => {
 							ref="environmentSettings"
 							class="devlab-environment-settings mt-3"
 						>
-							<summary>Environment settings</summary>
-							<EnvironmentCredentials v-if="!openWorkspace" :environment="environment" />
-							<EnvironmentRetention :environment="environment" />
+							<summary>
+								{{ t("Environment settings") }}
+								<span v-if="locale === 'ar'" class="text-muted">({{ t("Available in English") }})</span>
+							</summary>
+							<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
+								<EnvironmentCredentials v-if="!openWorkspace" :environment="environment" />
+								<EnvironmentRetention :environment="environment" />
+							</div>
 						</details>
 					</template>
 					<div v-else class="card devlab-empty-project">
 						<div class="card-body">
 							<i class="bi bi-folder2-open" aria-hidden="true"></i>
-							<h2>Select a project</h2>
-							<p>Choose a project from the list to open its environments and captured data.</p>
+							<h2>{{ t("Select a project") }}</h2>
+							<p>{{ t("Choose a project from the list to open its environments and captured data.") }}</p>
 						</div>
 					</div>
 				</div>
 			</div>
-			<AuditLog v-if="user?.admin && !openWorkspace" />
+			<div
+				v-if="user?.admin && !openWorkspace"
+				:lang="locale === 'ar' ? 'en' : undefined"
+				:dir="locale === 'ar' ? 'ltr' : undefined"
+			>
+				<AuditLog />
+			</div>
 		</main>
 	</AppLayout>
 </template>

@@ -6,17 +6,18 @@ import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
 import { setOTPNotificationPreference } from "../pwa";
 import { resolvedTheme, setThemePreference, themePreference } from "../stores/theme";
+import { locale, setLocale, t } from "../stores/locale";
 
 const { loading, get, resolve, getFileSize, secondsToRelative, modal } = useCommon();
 const localAuthEnabled = document.getElementById("app")?.dataset.localAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
-const themeOptions = [
-	{ value: "light", label: "Light", icon: "bi-sun" },
-	{ value: "dark", label: "Dark", icon: "bi-moon-stars" },
-	{ value: "auto", label: "System", icon: "bi-display" },
-];
+const themeOptions = computed(() => [
+	{ value: "light", label: t("Light"), icon: "bi-sun" },
+	{ value: "dark", label: t("Dark"), icon: "bi-moon-stars" },
+	{ value: "auto", label: t("System"), icon: "bi-display" },
+]);
 const themeLabel = computed(
-	() => themeOptions.find((option) => option.value === themePreference.value)?.label || "System",
+	() => themeOptions.value.find((option) => option.value === themePreference.value)?.label || t("System"),
 );
 
 async function signOut() {
@@ -38,8 +39,8 @@ async function signOut() {
 		const response = await fetch(resolve("/auth/logout"), { method: "POST", credentials: "same-origin" });
 		if (!response.ok) throw new Error("Unable to sign out");
 		window.location.assign(resolve("/auth/signed-out"));
-	} catch (error) {
-		alert(error.message);
+	} catch {
+		alert(t("Unable to sign out. Please try again."));
 	}
 }
 
@@ -83,6 +84,16 @@ function requestNotifications() {
 
 <template>
 	<template v-if="navbar">
+		<button
+			type="button"
+			class="btn btn-sm devlab-language-trigger"
+			:lang="locale === 'ar' ? 'en' : 'ar'"
+			:aria-label="locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'"
+			:title="locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'"
+			@click="setLocale(locale === 'ar' ? 'en' : 'ar')"
+		>
+			{{ locale === "ar" ? "English" : "العربية" }}
+		</button>
 		<div class="dropdown devlab-appearance">
 			<button
 				type="button"
@@ -90,14 +101,16 @@ function requestNotifications() {
 				data-bs-toggle="dropdown"
 				aria-haspopup="true"
 				aria-expanded="false"
-				:aria-label="`Appearance: ${themeLabel}`"
-				title="Change appearance"
+				:aria-label="t('Appearance: {mode}', { mode: themeLabel })"
+				:title="t('Change appearance')"
 			>
 				<i class="bi" :class="resolvedTheme === 'dark' ? 'bi-moon-stars' : 'bi-sun'" aria-hidden="true"></i>
-				<span class="d-none d-md-inline">Appearance</span>
+				<span class="d-none d-md-inline">{{ t("Appearance") }}</span>
 			</button>
-			<ul class="dropdown-menu dropdown-menu-end devlab-appearance-menu" aria-label="Appearance">
-				<li><span class="dropdown-header">Appearance</span></li>
+			<ul class="dropdown-menu dropdown-menu-end devlab-appearance-menu" :aria-label="t('Appearance')">
+				<li>
+					<span class="dropdown-header">{{ t("Appearance") }}</span>
+				</li>
 				<li v-for="option in themeOptions" :key="option.value">
 					<button
 						type="button"
@@ -108,19 +121,23 @@ function requestNotifications() {
 					>
 						<i class="bi" :class="option.icon" aria-hidden="true"></i>
 						<span>{{ option.label }}</span>
-						<i v-if="themePreference === option.value" class="bi bi-check2 ms-auto" aria-hidden="true"></i>
+						<i
+							v-if="themePreference === option.value"
+							class="bi bi-check2 devlab-selection-icon"
+							aria-hidden="true"
+						></i>
 					</button>
 				</li>
 			</ul>
 		</div>
-		<button v-if="localAuthEnabled" class="btn btn-sm text-white px-2" title="Sign out" @click="signOut()">
-			Sign out
+		<button v-if="localAuthEnabled" class="btn btn-sm text-white px-2" :title="t('Sign out')" @click="signOut()">
+			{{ t("Sign out") }}
 		</button>
 		<button
 			v-if="mailboxAccess"
 			class="btn btn-sm text-white opacity-75 px-2"
-			title="About MIM DevLab"
-			aria-label="About MIM DevLab"
+			:title="t('About MIM DevLab')"
+			:aria-label="t('About MIM DevLab')"
 			@click="loadInfo()"
 		>
 			<i class="bi bi-info-circle-fill"></i>
@@ -129,8 +146,8 @@ function requestNotifications() {
 			:href="resolve('/api/v1/')"
 			target="_blank"
 			class="btn btn-sm text-white opacity-75 px-2 no-icon"
-			title="API documentation"
-			aria-label="API documentation"
+			:title="t('API documentation')"
+			:aria-label="t('API documentation')"
 			rel="noopener noreferrer"
 		>
 			<i class="bi bi-book"></i>
@@ -140,16 +157,16 @@ function requestNotifications() {
 			class="btn btn-sm text-white opacity-75 px-2"
 			data-bs-toggle="modal"
 			data-bs-target="#EnableNotificationsModal"
-			title="Enable browser notifications"
-			aria-label="Enable browser notifications"
+			:title="t('Enable browser notifications')"
+			:aria-label="t('Enable browser notifications')"
 		>
 			<i class="bi bi-bell"></i>
 		</button>
 		<button
 			v-if="mailboxAccess && mailbox.notificationsEnabled"
 			class="btn btn-sm text-white opacity-75 px-2"
-			title="Disable mailbox notifications"
-			aria-label="Disable mailbox notifications"
+			:title="t('Disable mailbox notifications')"
+			:aria-label="t('Disable mailbox notifications')"
 			@click="mailbox.notificationsEnabled = false"
 		>
 			<i class="bi bi-bell-slash"></i>
@@ -159,8 +176,8 @@ function requestNotifications() {
 			class="btn btn-sm text-white opacity-75 px-2"
 			data-bs-toggle="modal"
 			data-bs-target="#SettingsModal"
-			title="MIM DevLab UI settings"
-			aria-label="MIM DevLab UI settings"
+			:title="t('MIM DevLab UI settings')"
+			:aria-label="t('MIM DevLab UI settings')"
 		>
 			<i class="bi bi-gear-fill"></i>
 		</button>

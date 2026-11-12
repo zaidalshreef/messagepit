@@ -1,0 +1,200 @@
+import { ref } from "vue";
+
+const storageKey = "mim-devlab-locale";
+const arabic = {
+	"Ministry of Industry and Mineral Resources": "وزارة الصناعة والثروة المعدنية",
+	"Developer workspace": "مساحة عمل المطورين",
+	"Skip to content": "تجاوز إلى المحتوى",
+	"Open mailbox menu": "فتح قائمة صندوق الوارد",
+	"Main navigation": "التنقل الرئيسي",
+	Projects: "المشاريع",
+	Groups: "المجموعات",
+	Group: "المجموعة",
+	Email: "البريد الإلكتروني",
+	SMS: "الرسائل النصية",
+	Webhooks: "إشعارات الويب",
+	Webhook: "إشعار ويب",
+	Appearance: "المظهر",
+	"Appearance: {mode}": "المظهر: {mode}",
+	"Change appearance": "تغيير المظهر",
+	Light: "فاتح",
+	Dark: "داكن",
+	System: "حسب الجهاز",
+	"Sign out": "تسجيل الخروج",
+	"Unable to sign out. Please try again.": "تعذر تسجيل الخروج. حاول مرة أخرى.",
+	"About MIM DevLab": "حول MIM DevLab",
+	"API documentation": "توثيق واجهة البرمجة",
+	"Enable browser notifications": "تفعيل إشعارات المتصفح",
+	"Disable mailbox notifications": "إيقاف إشعارات صندوق الوارد",
+	"MIM DevLab UI settings": "إعدادات واجهة MIM DevLab",
+	Close: "إغلاق",
+	"Some settings, errors, sign-in and legacy pages are available in English only.":
+		"بعض الإعدادات ورسائل الخطأ وصفحة تسجيل الدخول والصفحات القديمة متاحة باللغة الإنجليزية فقط.",
+	"Choose a project and environment to inspect captured activity.": "اختر مشروعًا وبيئة لاستعراض البيانات المستقبلة.",
+	"No groups available": "لا توجد مجموعات متاحة",
+	"No projects have been shared with you in this group.": "لم تُشارك معك أي مشاريع في هذه المجموعة.",
+	"New project": "مشروع جديد",
+	"Project name": "اسم المشروع",
+	Create: "إنشاء",
+	"Captured data and test settings for this project.": "البيانات المستقبلة وإعدادات الاختبار لهذا المشروع.",
+	"Your role: {role}": "دورك: {role}",
+	"Open workspace": "مساحة عمل مفتوحة",
+	"System administrator": "مدير النظام",
+	"Project administrator": "مدير المشروع",
+	Developer: "مطور",
+	Viewer: "مشاهد",
+	Administrator: "مدير",
+	Environment: "البيئة",
+	Environments: "البيئات",
+	"Project access and environments": "صلاحيات المشروع والبيئات",
+	"New environment": "بيئة جديدة",
+	"Environment name": "اسم البيئة",
+	"Add environment": "إضافة بيئة",
+	"Group members need a separate project role.": "يحتاج أعضاء المجموعة إلى صلاحية منفصلة للوصول إلى المشروع.",
+	Remove: "إزالة",
+	"Group member": "عضو المجموعة",
+	"Select a group member": "اختر عضوًا من المجموعة",
+	"Project role": "صلاحية المشروع",
+	Grant: "منح الصلاحية",
+	"Connect an application or CI": "ربط تطبيق أو نظام تكامل مستمر",
+	"Available in English": "متاح باللغة الإنجليزية",
+	"Environment settings": "إعدادات البيئة",
+	"Select a project": "اختر مشروعًا",
+	"Choose a project from the list to open its environments and captured data.":
+		"اختر مشروعًا من القائمة لفتح بيئاته والبيانات المستقبلة.",
+	"Unable to complete this request. Please try again.": "تعذر إكمال الطلب. حاول مرة أخرى.",
+	"Remove {subject} from this project?": "هل تريد إزالة {subject} من هذا المشروع؟",
+	"Organize projects into groups.": "نظّم المشاريع ضمن مجموعات.",
+	"Manage group membership. Project access is granted separately.":
+		"أدر عضوية المجموعات. تُمنح صلاحيات المشاريع بشكل منفصل.",
+	"Local account settings": "إعدادات الحسابات المحلية",
+	"Group name": "اسم المجموعة",
+	"Create group": "إنشاء مجموعة",
+	"No groups available.": "لا توجد مجموعات متاحة.",
+	"Delete group": "حذف المجموعة",
+	"Delete the group “{name}”?": "هل تريد حذف المجموعة «{name}»؟",
+	"Username or member subject ID": "اسم المستخدم أو معرّف العضو",
+	Username: "اسم المستخدم",
+	"Member subject ID": "معرّف العضو",
+	"Add member": "إضافة عضو",
+	"Everyone can access projects in this workspace.": "يمكن للجميع الوصول إلى المشاريع في مساحة العمل هذه.",
+	"No members in this group.": "لا يوجد أعضاء في هذه المجموعة.",
+	"Remove {subject}": "إزالة {subject}",
+	"Select a group": "اختر مجموعة",
+	"Choose a group to view its members and access.": "اختر مجموعة لعرض أعضائها وصلاحياتها.",
+	"Unable to update groups. Please try again.": "تعذر تحديث المجموعات. حاول مرة أخرى.",
+	"Captured data": "البيانات المستقبلة",
+	"Live updates on": "التحديثات المباشرة مفعّلة",
+	Connecting: "جارٍ الاتصال",
+	"New activity · Refresh": "نشاط جديد · تحديث",
+	Refresh: "تحديث",
+	"Message type": "نوع الرسالة",
+	All: "الكل",
+	"Test run": "تشغيل اختبار",
+	"Search captured data": "البحث في البيانات المستقبلة",
+	"Test run correlation ID": "معرّف الربط لتشغيل الاختبار",
+	"Search this environment": "البحث في هذه البيئة",
+	Search: "بحث",
+	"Email search supports filters such as": "يدعم البحث في البريد مرشحات مثل",
+	and: "و",
+	"Find related captures across channels using their shared correlation ID.":
+		"اعثر على البيانات المرتبطة عبر القنوات باستخدام معرّف الربط المشترك.",
+	"Enter a test run ID to see its captures.": "أدخل معرّف تشغيل الاختبار لعرض البيانات المرتبطة به.",
+	"Enter a search term to search all channels.": "أدخل عبارة للبحث في جميع القنوات.",
+	"No matching records.": "لا توجد سجلات مطابقة.",
+	Previous: "السابق",
+	Next: "التالي",
+	"Results: {count}": "النتائج: {count}",
+	"Showing {shown} of {total} results.": "المعروض: {shown} من أصل {total} نتيجة.",
+	"Load more {category} ({count} left)": "عرض المزيد من {category} (المتبقي: {count})",
+	"Selected record details": "تفاصيل السجل المحدد",
+	"Record selected. Details are available after the list.": "تم تحديد السجل. تظهر التفاصيل بعد القائمة.",
+	"(No subject)": "(بلا موضوع)",
+	"(No body)": "(بلا محتوى)",
+	Unknown: "غير معروف",
+	From: "من",
+	"Notification controls are available in English.": "إعدادات الإشعارات متاحة باللغة الإنجليزية.",
+	"Download raw email": "تنزيل البريد الأصلي",
+	"View headers": "عرض الترويسات",
+	"Check HTML": "فحص HTML",
+	Attachment: "مرفق",
+	"Find verification code": "البحث عن رمز التحقق",
+	"Verification code:": "رمز التحقق:",
+	"Show delivery scenario": "عرض سيناريو التسليم",
+	"Simulated sequence; no callback is sent.": "تسلسل محاكى؛ لا يُرسل أي طلب استدعاء.",
+	"AI provider": "مزود الذكاء الاصطناعي",
+	"Select an approved provider": "اختر مزودًا معتمدًا",
+	"AI model": "نموذج الذكاء الاصطناعي",
+	"Select an approved model": "اختر نموذجًا معتمدًا",
+	Destination: "الوجهة",
+	"This sends the email subject and text body (or text extracted from HTML) to the selected provider.":
+		"يُرسل موضوع البريد ونصه، أو النص المستخرج من HTML، إلى المزود المحدد.",
+	"This sends the SMS body to the selected provider.": "يُرسل نص الرسالة إلى المزود المحدد.",
+	"This sends the webhook method, path and body to the selected provider.":
+		"تُرسل طريقة طلب الويب ومساره ومحتواه إلى المزود المحدد.",
+	"Attachments, webhook headers and query strings are excluded. AI responses may be inaccurate. Test ideas are suggestions and are not run automatically.":
+		"لا تُرسل المرفقات أو ترويسات طلب الويب أو معاملات الاستعلام. قد تكون إجابات الذكاء الاصطناعي غير دقيقة. أفكار الاختبار اقتراحات ولا تُنفذ تلقائيًا.",
+	"Summarize with AI": "تلخيص بالذكاء الاصطناعي",
+	"Suggest test ideas": "اقتراح أفكار للاختبار",
+	"Contacting the selected AI service…": "جارٍ الاتصال بخدمة الذكاء الاصطناعي المحددة…",
+	"AI summary": "ملخص الذكاء الاصطناعي",
+	"Test ideas — review before use": "أفكار للاختبار — راجعها قبل الاستخدام",
+	"Delete record": "حذف السجل",
+	"Delete this captured record?": "هل تريد حذف هذا السجل؟",
+	"Select a record to inspect its content and test details.": "اختر سجلًا لاستعراض محتواه وتفاصيل الاختبار.",
+	"Enter a valid test run ID (letters, digits, dots, underscores, hyphens, or colons).":
+		"أدخل معرّف تشغيل صالحًا باستخدام الأحرف الإنجليزية أو الأرقام أو النقطة أو الشرطة السفلية أو الشرطة أو النقطتين.",
+	"Unable to load captured data.": "تعذر تحميل البيانات المستقبلة.",
+	"Unable to load more search results.": "تعذر تحميل المزيد من نتائج البحث.",
+	"Unable to load this record.": "تعذر تحميل هذا السجل.",
+	"Unable to inspect this email.": "تعذر فحص رسالة البريد.",
+	"Unable to get a response from the selected AI service.":
+		"تعذر الحصول على استجابة من خدمة الذكاء الاصطناعي المحددة.",
+	"Unable to load the delivery scenario.": "تعذر تحميل سيناريو التسليم.",
+	"Unable to delete this record.": "تعذر حذف هذا السجل.",
+	"More than one verification code was found.": "عُثر على أكثر من رمز تحقق.",
+	"This verification code uses unsupported digits.": "يستخدم رمز التحقق أرقامًا غير مدعومة.",
+	"No labeled verification code was found.": "لم يُعثر على رمز تحقق ذي تسمية واضحة.",
+	"Unable to retrieve the verification code. Try again.": "تعذر استرداد رمز التحقق. حاول مرة أخرى.",
+};
+
+function normalize(value) {
+	return value === "ar" ? "ar" : "en";
+}
+
+function savedLocale() {
+	try {
+		return normalize(window.localStorage.getItem(storageKey));
+	} catch {
+		return "en";
+	}
+}
+
+export const locale = ref(savedLocale());
+
+function apply(value) {
+	locale.value = normalize(value);
+	document.documentElement.lang = locale.value;
+	document.documentElement.dir = locale.value === "ar" ? "rtl" : "ltr";
+}
+
+export function setLocale(value) {
+	if (value !== "en" && value !== "ar") return;
+	apply(value);
+	try {
+		window.localStorage.setItem(storageKey, value);
+	} catch {
+		// The selection still applies until this page closes.
+	}
+}
+
+export function t(message, values = {}) {
+	const translated =
+		locale.value === "ar" && Object.prototype.hasOwnProperty.call(arabic, message) ? arabic[message] : message;
+	return translated.replace(/\{([A-Za-z]+)\}/g, (match, name) => values[name] ?? match);
+}
+
+apply(locale.value);
+window.addEventListener("storage", (event) => {
+	if (event.key === storageKey || event.key === null) apply(event.newValue);
+});

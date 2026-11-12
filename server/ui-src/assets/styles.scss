@@ -540,6 +540,21 @@ body {
 	flex-shrink: 0;
 }
 
+.devlab-language-trigger {
+	border: 1px solid var(--devlab-border);
+	color: var(--devlab-purple);
+	font-size: 0.8rem;
+	font-weight: 600;
+}
+
+.devlab-selection-icon {
+	margin-inline-start: auto;
+}
+
+.devlab-selection-icon.bi-chevron-right:dir(rtl) {
+	transform: scaleX(-1);
+}
+
 .devlab-appearance-trigger {
 	display: inline-flex;
 	align-items: center;
@@ -695,7 +710,7 @@ body {
 .devlab-skip-link {
 	position: absolute;
 	top: 0.5rem;
-	left: 1rem;
+	inset-inline-start: 1rem;
 	z-index: 101;
 	padding: 0.5rem 0.75rem;
 	background: #fff;
@@ -718,6 +733,26 @@ body {
 #app .form-select,
 #app .btn {
 	border-radius: 0.45rem;
+}
+
+#app .text-start {
+	text-align: start !important;
+}
+
+#app .form-select:dir(rtl) {
+	padding-inline-start: 0.75rem;
+	padding-inline-end: 2.25rem;
+	background-position: left 0.75rem center;
+}
+
+#app .ms-2:dir(rtl) {
+	margin-left: 0 !important;
+	margin-right: 0.5rem !important;
+}
+
+#app .me-2:dir(rtl) {
+	margin-right: 0 !important;
+	margin-left: 0.5rem !important;
 }
 
 #app .form-control:focus,

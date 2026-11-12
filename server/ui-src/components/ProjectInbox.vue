@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import OTPNotifications from "./OTPNotifications.vue";
+import { locale, t } from "../stores/locale";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
@@ -311,7 +312,7 @@ async function simulate() {
 }
 
 async function remove() {
-	if (!detail.value || busy.value || !window.confirm("Delete this captured record?")) return;
+	if (!detail.value || busy.value || !window.confirm(t("Delete this captured record?"))) return;
 	const version = requestVersion;
 	busy.value = true;
 	error.value = "";
@@ -413,27 +414,32 @@ onBeforeUnmount(() => {
 		<div class="card-body">
 			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 				<div>
-					<h2 id="inbox-title" class="h5 mb-1">Captured data</h2>
+					<h2 id="inbox-title" class="h5 mb-1">{{ t("Captured data") }}</h2>
 					<p class="small text-muted mb-0">
-						{{ environment.name }} <span aria-hidden="true">·</span>
+						<bdi dir="auto">{{ environment.name }}</bdi> <span aria-hidden="true">·</span>
 						<span class="devlab-live-state" :class="{ connected: live }">{{
-							live ? "Live updates on" : "Connecting"
+							t(live ? "Live updates on" : "Connecting")
 						}}</span>
 					</p>
 				</div>
 				<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="load">
-					{{ newActivity ? "New activity · Refresh" : "Refresh" }}
+					{{ t(newActivity ? "New activity · Refresh" : "Refresh") }}
 				</button>
 			</div>
-			<OTPNotifications :environment="environment" />
-			<div class="nav nav-pills devlab-channel-tabs gap-1 mb-3" aria-label="Message type">
+			<p v-if="locale === 'ar'" class="small text-muted mb-1">
+				{{ t("Notification controls are available in English.") }}
+			</p>
+			<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
+				<OTPNotifications :environment="environment" />
+			</div>
+			<div class="nav nav-pills devlab-channel-tabs gap-1 mb-3" :aria-label="t('Message type')">
 				<button
 					v-for="tab in [
-						{ id: 'all', label: 'All' },
-						{ id: 'runs', label: 'Test run' },
-						{ id: 'messages', label: 'Email' },
-						{ id: 'sms', label: 'SMS' },
-						{ id: 'webhooks', label: 'Webhooks' },
+						{ id: 'all', label: t('All') },
+						{ id: 'runs', label: t('Test run') },
+						{ id: 'messages', label: t('Email') },
+						{ id: 'sms', label: t('SMS') },
+						{ id: 'webhooks', label: t('Webhooks') },
 					]"
 					:key="tab.id"
 					class="nav-link"
@@ -445,33 +451,36 @@ onBeforeUnmount(() => {
 				</button>
 			</div>
 			<form class="d-flex gap-2 mb-3" @submit.prevent="search">
-				<label class="visually-hidden" for="project-search">Search captured data</label>
+				<label class="visually-hidden" for="project-search">{{ t("Search captured data") }}</label>
 				<input
 					id="project-search"
 					v-model="query"
 					class="form-control"
 					:maxlength="kind === 'runs' ? 128 : 512"
-					:placeholder="kind === 'runs' ? 'Test run correlation ID' : 'Search this environment'"
+					:placeholder="t(kind === 'runs' ? 'Test run correlation ID' : 'Search this environment')"
+					:dir="kind === 'runs' ? 'ltr' : 'auto'"
 				/>
-				<button class="btn btn-primary" :disabled="busy">Search</button>
+				<button class="btn btn-primary" :disabled="busy">{{ t("Search") }}</button>
 			</form>
 			<p v-if="kind === 'messages'" class="small text-muted">
-				Email search supports filters such as <code>from:</code>, <code>subject:</code>, and
-				<code>has:attachment</code>.
+				{{ t("Email search supports filters such as") }} <code dir="ltr">from:</code>,
+				<code dir="ltr">subject:</code>, {{ t("and") }} <code dir="ltr">has:attachment</code>.
 			</p>
 			<p v-if="kind === 'runs'" class="small text-muted">
-				Find related captures across channels using their shared correlation ID.
+				{{ t("Find related captures across channels using their shared correlation ID.") }}
 			</p>
-			<div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
+			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
 			<div class="row g-3">
 				<div class="col-lg-5">
 					<p v-if="!busy && !items.length" class="text-muted">
 						{{
-							kind === "runs" && !submittedQuery
-								? "Enter a test run ID to see its captures."
-								: kind === "all" && !submittedQuery
-									? "Enter a search term to search all channels."
-									: "No matching records."
+							t(
+								kind === "runs" && !submittedQuery
+									? "Enter a test run ID to see its captures."
+									: kind === "all" && !submittedQuery
+										? "Enter a search term to search all channels."
+										: "No matching records.",
+							)
 						}}
 					</p>
 					<div v-else class="list-group devlab-capture-list">
@@ -484,7 +493,7 @@ onBeforeUnmount(() => {
 							aria-controls="project-capture-detail"
 							@click="show(item)"
 						>
-							<strong class="d-block text-break">{{
+							<strong class="d-block text-break" dir="auto">{{
 								item.Subject ||
 								(item.Method
 									? `${item.Method} ${item.Path}`
@@ -493,10 +502,14 @@ onBeforeUnmount(() => {
 										: item.From)
 							}}</strong>
 							<span v-if="kind === 'all' || kind === 'runs'" class="d-block small text-muted">{{
-								item._kind === "messages" ? "Email" : item._kind === "sms" ? "SMS" : "Webhook"
+								t(item._kind === "messages" ? "Email" : item._kind === "sms" ? "SMS" : "Webhook")
 							}}</span>
-							<span class="small text-break">{{ item.Snippet || item.Body }}</span>
-							<span class="d-block small opacity-75">{{ new Date(item.Created).toLocaleString() }}</span>
+							<span class="small text-break" dir="auto">{{ item.Snippet || item.Body }}</span>
+							<span class="d-block small opacity-75">{{
+								new Date(item.Created).toLocaleString(
+									locale === "ar" ? "ar-SA-u-ca-gregory" : undefined,
+								)
+							}}</span>
 						</button>
 					</div>
 					<div v-if="kind !== 'all'" class="d-flex align-items-center gap-2 mt-3">
@@ -505,24 +518,28 @@ onBeforeUnmount(() => {
 							:disabled="busy || start === 0"
 							@click="page(-50)"
 						>
-							Previous
+							{{ t("Previous") }}
 						</button>
 						<button
 							class="btn btn-sm btn-outline-secondary"
 							:disabled="busy || items.length < 50 || (total !== null && start + 50 >= total)"
 							@click="page(50)"
 						>
-							Next
+							{{ t("Next") }}
 						</button>
-						<span v-if="total !== null" class="small text-muted">{{ total }} results</span>
+						<span v-if="total !== null" class="small text-muted">{{
+							t("Results: {count}", { count: total })
+						}}</span>
 					</div>
 					<div v-else-if="total !== null" class="mt-3">
-						<p class="small text-muted mb-2">Showing {{ items.length }} of {{ total }} results.</p>
+						<p class="small text-muted mb-2">
+							{{ t("Showing {shown} of {total} results.", { shown: items.length, total }) }}
+						</p>
 						<template
 							v-for="category in [
-								{ id: 'messages', label: 'email' },
-								{ id: 'sms', label: 'SMS' },
-								{ id: 'webhooks', label: 'webhooks' },
+								{ id: 'messages', label: t('Email') },
+								{ id: 'sms', label: t('SMS') },
+								{ id: 'webhooks', label: t('Webhooks') },
 							]"
 							:key="category.id"
 						>
@@ -532,34 +549,45 @@ onBeforeUnmount(() => {
 								:disabled="busy"
 								@click="loadMore(category.id)"
 							>
-								Load more {{ category.label }} ({{
-									searchPages[category.id].total - searchPages[category.id].loaded
+								{{
+									t("Load more {category} ({count} left)", {
+										category: category.label,
+										count: searchPages[category.id].total - searchPages[category.id].loaded,
+									})
 								}}
-								left)
 							</button>
 						</template>
 					</div>
 				</div>
-				<div id="project-capture-detail" class="col-lg-7" role="region" aria-label="Selected record details">
+				<div
+					id="project-capture-detail"
+					class="col-lg-7"
+					role="region"
+					:aria-label="t('Selected record details')"
+				>
 					<p class="visually-hidden" role="status">
-						{{ detail ? "Record selected. Details are available after the list." : "" }}
+						{{ detail ? t("Record selected. Details are available after the list.") : "" }}
 					</p>
 					<div v-if="detail" class="devlab-record-detail h-100 overflow-auto">
 						<template v-if="detailKind === 'messages'">
-							<h3 class="h6 text-break">{{ detail.Subject || "(No subject)" }}</h3>
-							<p class="small text-muted text-break">From: {{ detail.From?.Address || "Unknown" }}</p>
-							<pre class="text-wrap text-break">{{ detail.Text || detail.HTML || "(No body)" }}</pre>
+							<h3 class="h6 text-break" dir="auto">{{ detail.Subject || t("(No subject)") }}</h3>
+							<p class="small text-muted text-break">
+								{{ t("From") }}: <bdi dir="auto">{{ detail.From?.Address || t("Unknown") }}</bdi>
+							</p>
+							<pre class="text-wrap text-break" dir="auto">{{
+								detail.Text || detail.HTML || t("(No body)")
+							}}</pre>
 							<a
 								:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"
 								class="btn btn-sm btn-outline-primary"
-								>Download raw email</a
+								>{{ t("Download raw email") }}</a
 							>
 							<button
 								class="btn btn-sm btn-outline-secondary ms-2"
 								:disabled="busy"
 								@click="inspect('headers')"
 							>
-								View headers
+								{{ t("View headers") }}
 							</button>
 							<button
 								v-if="detail.HTML"
@@ -567,13 +595,13 @@ onBeforeUnmount(() => {
 								:disabled="busy"
 								@click="inspect('html-check')"
 							>
-								Check HTML
+								{{ t("Check HTML") }}
 							</button>
-							<pre v-if="inspection" class="text-wrap text-break mt-3">{{
+							<pre v-if="inspection" class="text-wrap text-break mt-3" dir="ltr">{{
 								JSON.stringify(inspection, null, 2)
 							}}</pre>
 							<p v-if="inspectionError" class="small text-danger mt-2" role="status">
-								{{ inspectionError }}
+								{{ t(inspectionError) }}
 							</p>
 							<ul v-if="detail.Attachments?.length" class="mt-3 mb-0">
 								<li v-for="attachment in detail.Attachments" :key="attachment.PartID">
@@ -584,34 +612,40 @@ onBeforeUnmount(() => {
 												detailKind,
 											)
 										"
-										>{{ attachment.FileName || "Attachment" }}</a
+										><bdi dir="auto">{{ attachment.FileName || t("Attachment") }}</bdi></a
 									>
 								</li>
 							</ul>
 						</template>
 						<template v-else-if="detailKind === 'sms'">
-							<h3 class="h6">{{ detail.From }} → {{ detail.To }}</h3>
-							<pre class="text-wrap text-break mb-0">{{ detail.Body }}</pre>
+							<h3 class="h6">
+								<bdi dir="ltr">{{ detail.From }} → {{ detail.To }}</bdi>
+							</h3>
+							<pre class="text-wrap text-break mb-0" dir="auto">{{ detail.Body }}</pre>
 						</template>
 						<template v-else>
-							<h3 class="h6 text-break">{{ detail.Method }} {{ detail.Path }}</h3>
-							<p class="small text-muted text-break">{{ detail.Query }}</p>
-							<pre class="text-wrap text-break">{{ JSON.stringify(detail.Headers, null, 2) }}</pre>
-							<pre class="text-wrap text-break mb-0">{{ detail.Body }}</pre>
+							<h3 class="h6 text-break">
+								<bdi dir="ltr">{{ detail.Method }} {{ detail.Path }}</bdi>
+							</h3>
+							<p class="small text-muted text-break" dir="ltr">{{ detail.Query }}</p>
+							<pre class="text-wrap text-break" dir="ltr">{{
+								JSON.stringify(detail.Headers, null, 2)
+							}}</pre>
+							<pre class="text-wrap text-break mb-0" dir="auto">{{ detail.Body }}</pre>
 						</template>
 						<div v-if="detailKind !== 'webhooks'" class="mt-3">
 							<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="findCode">
-								Find verification code
+								{{ t("Find verification code") }}
 							</button>
 							<p v-if="code" class="mt-2 mb-0" role="status">
-								Verification code: <code>{{ code }}</code>
+								{{ t("Verification code:") }} <code dir="ltr">{{ code }}</code>
 							</p>
-							<p v-if="codeError" class="small text-muted mt-2 mb-0" role="status">{{ codeError }}</p>
+							<p v-if="codeError" class="small text-muted mt-2 mb-0" role="status">{{ t(codeError) }}</p>
 							<button class="btn btn-sm btn-outline-secondary ms-2" :disabled="busy" @click="simulate">
-								Show delivery scenario
+								{{ t("Show delivery scenario") }}
 							</button>
 							<div v-if="simulation" class="small mt-2" role="status">
-								<p class="text-muted mb-1">Simulated sequence; no callback is sent.</p>
+								<p class="text-muted mb-1">{{ t("Simulated sequence; no callback is sent.") }}</p>
 								<ol class="mb-0">
 									<li v-for="(step, index) in simulation" :key="index">
 										{{ step.status
@@ -622,11 +656,11 @@ onBeforeUnmount(() => {
 								</ol>
 							</div>
 							<p v-if="simulationError" class="small text-danger mt-2 mb-0" role="status">
-								{{ simulationError }}
+								{{ t(simulationError) }}
 							</p>
 						</div>
 						<div v-if="aiEnabled" class="mt-3 border-top pt-3">
-							<label class="form-label small" for="ai-provider">AI provider</label>
+							<label class="form-label small" for="ai-provider">{{ t("AI provider") }}</label>
 							<select
 								id="ai-provider"
 								v-model="selectedProvider"
@@ -634,12 +668,17 @@ onBeforeUnmount(() => {
 								:disabled="busy"
 								@change="changeAIProvider"
 							>
-								<option disabled value="">Select an approved provider</option>
-								<option v-for="provider in aiProviders" :key="provider.id" :value="provider.id">
+								<option disabled value="">{{ t("Select an approved provider") }}</option>
+								<option
+									v-for="provider in aiProviders"
+									:key="provider.id"
+									:value="provider.id"
+									dir="auto"
+								>
 									{{ provider.name }} ({{ provider.type }})
 								</option>
 							</select>
-							<label class="form-label small" for="ai-model">AI model</label>
+							<label class="form-label small" for="ai-model">{{ t("AI model") }}</label>
 							<select
 								id="ai-model"
 								v-model="selectedModel"
@@ -647,24 +686,35 @@ onBeforeUnmount(() => {
 								:disabled="busy || !aiProvider"
 								@change="resetAIResult"
 							>
-								<option disabled value="">Select an approved model</option>
-								<option v-for="model in aiProvider?.models || []" :key="model.id" :value="model.id">
+								<option disabled value="">{{ t("Select an approved model") }}</option>
+								<option
+									v-for="model in aiProvider?.models || []"
+									:key="model.id"
+									:value="model.id"
+									dir="auto"
+								>
 									{{ model.name }}
 								</option>
 							</select>
 							<p class="small text-muted">
-								<span v-if="aiProvider">Destination: {{ aiProvider.destination }}. </span>
-								This sends
+								<span v-if="aiProvider"
+									>{{ t("Destination") }}: <bdi dir="ltr">{{ aiProvider.destination }}</bdi
+									>.
+								</span>
 								{{
-									detailKind === "messages"
-										? "the email subject and text body (or text extracted from HTML)"
-										: detailKind === "sms"
-											? "the SMS body"
-											: "the webhook method, path and body"
+									t(
+										detailKind === "messages"
+											? "This sends the email subject and text body (or text extracted from HTML) to the selected provider."
+											: detailKind === "sms"
+												? "This sends the SMS body to the selected provider."
+												: "This sends the webhook method, path and body to the selected provider.",
+									)
 								}}
-								to the selected provider. Attachments, webhook headers and query strings are excluded.
-								AI responses may be inaccurate. Test ideas are suggestions and are not run
-								automatically.
+								{{
+									t(
+										"Attachments, webhook headers and query strings are excluded. AI responses may be inaccurate. Test ideas are suggestions and are not run automatically.",
+									)
+								}}
 							</p>
 							<div class="d-flex flex-wrap gap-2">
 								<button
@@ -672,27 +722,27 @@ onBeforeUnmount(() => {
 									:disabled="busy || !selectedProvider || !selectedModel"
 									@click="requestAI('summary')"
 								>
-									Summarize with AI
+									{{ t("Summarize with AI") }}
 								</button>
 								<button
 									class="btn btn-sm btn-outline-primary"
 									:disabled="busy || !selectedProvider || !selectedModel"
 									@click="requestAI('test-ideas')"
 								>
-									Suggest test ideas
+									{{ t("Suggest test ideas") }}
 								</button>
 							</div>
 							<p v-if="aiPending" class="small text-muted mt-2 mb-0" role="status">
-								Contacting the selected AI service…
+								{{ t("Contacting the selected AI service…") }}
 							</p>
 							<div v-if="aiResult" class="mt-3" role="status">
 								<strong>{{
-									aiResultType === "summary" ? "AI summary" : "Test ideas — review before use"
+									t(aiResultType === "summary" ? "AI summary" : "Test ideas — review before use")
 								}}</strong>
-								<p class="text-break mb-0" style="white-space: pre-wrap">{{ aiResult }}</p>
+								<p class="text-break mb-0" style="white-space: pre-wrap" dir="auto">{{ aiResult }}</p>
 							</div>
 							<p v-if="aiError" class="small text-danger mt-2 mb-0" role="status">
-								{{ aiError }}
+								{{ t(aiError) }}
 							</p>
 						</div>
 						<button
@@ -701,12 +751,12 @@ onBeforeUnmount(() => {
 							:disabled="busy"
 							@click="remove"
 						>
-							Delete record
+							{{ t("Delete record") }}
 						</button>
 					</div>
 					<div v-else class="devlab-record-empty">
 						<i class="bi bi-inbox" aria-hidden="true"></i>
-						<p>Select a record to inspect its content and test details.</p>
+						<p>{{ t("Select a record to inspect its content and test details.") }}</p>
 					</div>
 				</div>
 			</div>

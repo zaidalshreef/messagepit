@@ -23,6 +23,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- [Arabic workspace checks](../docs/sprints/arabic-workspace-verification.md) cover the language switch, selected project and webhook, RTL layout and appearance in local Chromium. English-only panels, native-language review, broader accessibility and physical-device testing remain open.
 - [Capture assertion streaming evidence](../docs/sprints/capture-assertion-streaming-verification.md) records the prior 1,000-ID failure and larger local scans, legacy/cursor handling and observation checks. Time, memory and actual GitLab limits remain explicit.
 - [Correlated OTP pagination evidence](../docs/sprints/correlated-otp-pagination-verification.md) records the previous 100-record failure, larger scoped scans and local CI-style rerun. Deadline, concurrent-change and real GitLab limits remain explicit.
 - [Scoped API documentation evidence](../docs/sprints/scoped-api-documentation-verification.md) records member access, selected OpenAPI contracts, HTTP/HTTPS and subpath checks. Administrative and advanced scoped routes still need documentation and contract verification.

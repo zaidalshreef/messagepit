@@ -213,19 +213,24 @@ func DeleteAllWebhooks() error {
 // SearchWebhooks returns webhook requests matching query across Method, Path, Query,
 // ContentType, SourceIP and Snippet fields. Returns the matching page and total match count.
 func SearchWebhooks(query string, start, limit int) ([]WebhookRequestSummary, int, error) {
-	return searchWebhooks("", query, start, limit)
+	return searchWebhooks(context.Background(), "", query, start, limit)
 }
 
 // SearchEnvironmentWebhooks searches the full request, including headers and body.
 func SearchEnvironmentWebhooks(environmentID, query string, start, limit int) ([]WebhookRequestSummary, int, error) {
+	return SearchEnvironmentWebhooksContext(context.Background(), environmentID, query, start, limit)
+}
+
+// SearchEnvironmentWebhooksContext searches webhooks until ctx is canceled.
+func SearchEnvironmentWebhooksContext(ctx context.Context, environmentID, query string, start, limit int) ([]WebhookRequestSummary, int, error) {
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchWebhooks(environmentID, query, start, limit)
+	return searchWebhooks(ctx, environmentID, query, start, limit)
 }
 
-func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookRequestSummary, int, error) {
-	reader, tx, err := scopedSearchReader(environmentID)
+func searchWebhooks(ctx context.Context, environmentID, query string, start, limit int) ([]WebhookRequestSummary, int, error) {
+	reader, tx, err := scopedSearchReader(ctx, environmentID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -253,7 +258,7 @@ func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookReq
 	}
 
 	var scanErr error
-	if err := q.QueryAndClose(context.TODO(), reader, func(row *sql.Rows) {
+	if err := q.QueryAndClose(ctx, reader, func(row *sql.Rows) {
 		if scanErr != nil {
 			return
 		}
@@ -268,7 +273,7 @@ func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookReq
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {
-		return nil, 0, err
+		return nil, 0, searchContextError(ctx, err)
 	}
 	if scanErr != nil {
 		return nil, 0, scanErr
@@ -280,13 +285,16 @@ func searchWebhooks(environmentID, query string, start, limit int) ([]WebhookReq
 		countQuery += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "webhook", LegacyEnvironmentID, environmentID)
 	}
-	if err := reader.QueryRowContext(context.TODO(), countQuery, args...).Scan(&count); err != nil { // #nosec
-		return nil, 0, err
+	if err := reader.QueryRowContext(ctx, countQuery, args...).Scan(&count); err != nil { // #nosec
+		return nil, 0, searchContextError(ctx, err)
 	}
 	if tx != nil {
 		if err := tx.Commit(); err != nil {
-			return nil, 0, err
+			return nil, 0, searchContextError(ctx, err)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
 	}
 
 	return results, count, nil

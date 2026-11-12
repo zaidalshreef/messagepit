@@ -125,17 +125,17 @@ func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	const limit = 20
-	email, emailTotal, err := storage.SearchEnvironmentMessages(environment.ID, query, r.URL.Query().Get("timezone"), 0, 0, limit)
+	email, emailTotal, err := storage.SearchEnvironmentMessagesContext(r.Context(), environment.ID, query, r.URL.Query().Get("timezone"), 0, 0, limit)
 	if err != nil {
 		groupError(w, err)
 		return
 	}
-	sms, smsTotal, err := storage.SearchEnvironmentSMS(environment.ID, query, 0, limit)
+	sms, smsTotal, err := storage.SearchEnvironmentSMSContext(r.Context(), environment.ID, query, 0, limit)
 	if err != nil {
 		groupError(w, err)
 		return
 	}
-	webhooks, webhookTotal, err := storage.SearchEnvironmentWebhooks(environment.ID, query, 0, limit)
+	webhooks, webhookTotal, err := storage.SearchEnvironmentWebhooksContext(r.Context(), environment.ID, query, 0, limit)
 	if err != nil {
 		groupError(w, err)
 		return
@@ -605,19 +605,19 @@ func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 	switch scopedKind(r) {
 	case "email":
 		if query != "" {
-			items, count, err = storage.SearchEnvironmentMessages(environment.ID, query, r.URL.Query().Get("timezone"), start, before, limit)
+			items, count, err = storage.SearchEnvironmentMessagesContext(r.Context(), environment.ID, query, r.URL.Query().Get("timezone"), start, before, limit)
 		} else {
 			items, err = storage.ListEnvironmentMessages(environment.ID, start, before, limit)
 		}
 	case "sms":
 		if query != "" {
-			items, count, err = storage.SearchEnvironmentSMS(environment.ID, query, start, limit)
+			items, count, err = storage.SearchEnvironmentSMSContext(r.Context(), environment.ID, query, start, limit)
 		} else {
 			items, err = storage.ListEnvironmentSMS(environment.ID, start, limit)
 		}
 	case "webhook":
 		if query != "" {
-			items, count, err = storage.SearchEnvironmentWebhooks(environment.ID, query, start, limit)
+			items, count, err = storage.SearchEnvironmentWebhooksContext(r.Context(), environment.ID, query, start, limit)
 		} else {
 			items, err = storage.ListEnvironmentWebhooks(environment.ID, start, limit)
 		}

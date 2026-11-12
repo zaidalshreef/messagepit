@@ -353,6 +353,10 @@ func (d Metadata) tagsFromPlusAddresses() []string {
 // Get message tags from the database for a given database ID
 // Used when parsing a raw email.
 func getMessageTags(id string) []string {
+	return getMessageTagsContext(context.Background(), id)
+}
+
+func getMessageTagsContext(ctx context.Context, id string) []string {
 	tags := []string{}
 	var name string
 
@@ -362,10 +366,12 @@ func getMessageTags(id string) []string {
 		LeftJoin(tenant("message_tags"), tenant("Tags.ID")+"="+tenant("message_tags.TagID")).
 		Where(tenant("message_tags.ID")+` = ?`, id).
 		OrderBy("Name").
-		QueryAndClose(context.TODO(), db, func(_ *sql.Rows) {
+		QueryAndClose(ctx, db, func(_ *sql.Rows) {
 			tags = append(tags, name)
 		}); err != nil {
-		logger.Log().Errorf("[tags] %s", err.Error())
+		if ctx.Err() == nil {
+			logger.Log().Errorf("[tags] %s", err.Error())
+		}
 		return tags
 	}
 

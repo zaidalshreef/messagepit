@@ -21,15 +21,20 @@ import (
 // is:read, is:unread, has:attachment, to:<term>, from:<term> & subject:<term>
 // Negative searches also also included by prefixing the search term with a `-` or `!`
 func Search(search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
-	return searchMessages("", search, timezone, start, beforeTS, limit)
+	return searchMessages(context.Background(), "", search, timezone, start, beforeTS, limit)
 }
 
 // SearchEnvironmentMessages searches email within one environment.
 func SearchEnvironmentMessages(environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
+	return SearchEnvironmentMessagesContext(context.Background(), environmentID, search, timezone, start, beforeTS, limit)
+}
+
+// SearchEnvironmentMessagesContext searches email until ctx is canceled.
+func SearchEnvironmentMessagesContext(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchMessages(environmentID, search, timezone, start, beforeTS, limit)
+	return searchMessages(ctx, environmentID, search, timezone, start, beforeTS, limit)
 }
 
 // literalSearchPattern builds a substring pattern without SQL wildcard expansion.
@@ -39,20 +44,23 @@ func literalSearchPattern(query string) string {
 }
 
 // scopedSearchReader keeps a scoped SQLite search page and its count in one read transaction.
-func scopedSearchReader(environmentID string) (sqlf.Executor, *sql.Tx, error) {
+func scopedSearchReader(ctx context.Context, environmentID string) (sqlf.Executor, *sql.Tx, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
 	// The standalone rqlite driver has no-op transaction methods. Shared mode
 	// requires SQLite, so preserve the existing rqlite behavior without implying a snapshot.
 	if environmentID == "" || sqlDriver == "rqlite" {
 		return db, nil, nil
 	}
-	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, nil, err
 	}
 	return tx, tx, nil
 }
 
-func searchMessages(environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
+func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
 	results := []MessageSummary{}
 	allResults := []MessageSummary{}
 	tsStart := time.Now()
@@ -60,7 +68,7 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 	if limit < 0 {
 		limit = 50
 	}
-	reader, tx, err := scopedSearchReader(environmentID)
+	reader, tx, err := scopedSearchReader(ctx, environmentID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -75,14 +83,14 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 	}
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, environmentID)
-		if err := reader.QueryRowContext(context.TODO(), `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
-			return nil, 0, err
+		if err := reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
+			return nil, 0, searchContextError(ctx, err)
 		}
 		q = q.Limit(limit).Offset(start)
 	}
 
 	var scanErr error
-	if err := q.QueryAndClose(context.TODO(), reader, func(row *sql.Rows) {
+	if err := q.QueryAndClose(ctx, reader, func(row *sql.Rows) {
 		if scanErr != nil {
 			return
 		}
@@ -119,14 +127,14 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 
 		allResults = append(allResults, em)
 	}); err != nil {
-		return nil, 0, err
+		return nil, 0, searchContextError(ctx, err)
 	}
 	if scanErr != nil {
 		return nil, 0, scanErr
 	}
 	if tx != nil {
 		if err := tx.Commit(); err != nil {
-			return nil, 0, err
+			return nil, 0, searchContextError(ctx, err)
 		}
 	}
 
@@ -144,7 +152,13 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 
 	// set tags for listed messages only
 	for i, m := range results {
-		results[i].Tags = getMessageTags(m.ID)
+		results[i].Tags = getMessageTagsContext(ctx, m.ID)
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
 	}
 
 	elapsed := time.Since(tsStart)
@@ -156,6 +170,13 @@ func searchMessages(environmentID, search, timezone string, start int, beforeTS 
 	}
 
 	return results, nrResults, nil
+}
+
+func searchContextError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
 }
 
 // SearchUnreadCount returns the number of unread messages matching a search.

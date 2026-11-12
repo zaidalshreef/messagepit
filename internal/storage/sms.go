@@ -16,19 +16,24 @@ import (
 // SearchSMS returns SMS messages matching query across From, To, and Body fields.
 // Returns the matching page and total match count.
 func SearchSMS(query string, start, limit int) ([]SMSMessageSummary, int, error) {
-	return searchSMS("", query, start, limit)
+	return searchSMS(context.Background(), "", query, start, limit)
 }
 
 // SearchEnvironmentSMS searches SMS within one environment.
 func SearchEnvironmentSMS(environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
+	return SearchEnvironmentSMSContext(context.Background(), environmentID, query, start, limit)
+}
+
+// SearchEnvironmentSMSContext searches SMS until ctx is canceled.
+func SearchEnvironmentSMSContext(ctx context.Context, environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchSMS(environmentID, query, start, limit)
+	return searchSMS(ctx, environmentID, query, start, limit)
 }
 
-func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
-	reader, tx, err := scopedSearchReader(environmentID)
+func searchSMS(ctx context.Context, environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
+	reader, tx, err := scopedSearchReader(ctx, environmentID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -54,7 +59,7 @@ func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSumma
 	}
 
 	var scanErr error
-	if err := q.QueryAndClose(context.TODO(), reader, func(row *sql.Rows) {
+	if err := q.QueryAndClose(ctx, reader, func(row *sql.Rows) {
 		if scanErr != nil {
 			return
 		}
@@ -69,7 +74,7 @@ func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSumma
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
 	}); err != nil {
-		return nil, 0, err
+		return nil, 0, searchContextError(ctx, err)
 	}
 	if scanErr != nil {
 		return nil, 0, scanErr
@@ -82,13 +87,16 @@ func searchSMS(environmentID, query string, start, limit int) ([]SMSMessageSumma
 		countQuery += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "sms", LegacyEnvironmentID, environmentID)
 	}
-	if err := reader.QueryRowContext(context.TODO(), countQuery, args...).Scan(&count); err != nil { // #nosec
-		return nil, 0, err
+	if err := reader.QueryRowContext(ctx, countQuery, args...).Scan(&count); err != nil { // #nosec
+		return nil, 0, searchContextError(ctx, err)
 	}
 	if tx != nil {
 		if err := tx.Commit(); err != nil {
-			return nil, 0, err
+			return nil, 0, searchContextError(ctx, err)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
 	}
 
 	return results, count, nil

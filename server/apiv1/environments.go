@@ -2,6 +2,7 @@ package apiv1
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"net/http"
 	"net/mail"
@@ -50,6 +51,19 @@ func environmentForRequest(w http.ResponseWriter, r *http.Request, permission ac
 		}
 	}
 	return environment, true
+}
+
+// currentEnvironmentIdentity rechecks credentials used by a long-running request.
+func currentEnvironmentIdentity(ctx context.Context, environmentID string, permission access.Permission) bool {
+	if lifetime := websession.Lifetime(ctx); lifetime != nil && lifetime.Err() != nil {
+		return false
+	}
+	if service, ok := websession.CurrentServicePrincipal(ctx); ok {
+		token, err := storage.ActiveServiceToken(ctx, service.ID)
+		return err == nil && token.EnvironmentID == environmentID && token.Role.Allows(permission)
+	}
+	principal, ok := websession.CurrentPrincipal(ctx)
+	return ok && (principal.Issuer != websession.LocalIssuer || storage.LocalUserActive(ctx, principal))
 }
 
 // EnvironmentSimulation reports the test delivery scenario for an authorized record.
@@ -348,9 +362,28 @@ func EnvironmentSummary(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	summary, err := ai.Summarize(r.Context(), selected, scopedKind(r), content)
+	ctx := r.Context()
+	if lifetime := websession.Lifetime(ctx); lifetime != nil {
+		if lifetime.Err() != nil {
+			http.NotFound(w, r)
+			return
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		stop := context.AfterFunc(lifetime, cancel)
+		defer func() { stop(); cancel() }()
+	}
+	summary, err := ai.Summarize(ctx, selected, scopedKind(r), content)
+	if !currentEnvironmentIdentity(r.Context(), mux.Vars(r)["env"], access.ReadMessages) {
+		http.NotFound(w, r)
+		return
+	}
 	if err != nil {
 		http.Error(w, "AI service unavailable", http.StatusBadGateway)
+		return
+	}
+	// A model request can outlive the user's access or the selected record.
+	if _, ok := scopedRecord(w, r); !ok {
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {

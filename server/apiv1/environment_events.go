@@ -26,22 +26,18 @@ func EnvironmentEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	principal, hasPrincipal := websession.CurrentPrincipal(r.Context())
-	service, hasService := websession.CurrentServicePrincipal(r.Context())
+	_, hasService := websession.CurrentServicePrincipal(r.Context())
 	lifetime := websession.Lifetime(r.Context())
 	authorized := func() bool {
-		if lifetime != nil && lifetime.Err() != nil {
-			return false
-		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		if hasService {
-			token, err := storage.ActiveServiceToken(ctx, service.ID)
-			return err == nil && token.EnvironmentID == environment.ID && token.Role.Allows(access.ReadMessages)
-		}
-		if !hasPrincipal {
+		if !currentEnvironmentIdentity(ctx, environment.ID, access.ReadMessages) {
 			return false
 		}
-		if principal.Issuer == websession.LocalIssuer && !storage.LocalUserActive(ctx, principal) {
+		if hasService {
+			return true
+		}
+		if !hasPrincipal {
 			return false
 		}
 		if principal.Admin {

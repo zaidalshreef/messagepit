@@ -2,6 +2,8 @@ package apiv1
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -15,6 +17,14 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
+
+const previewResizeScript = `
+				if (typeof window.parent == "object") {
+					window.addEventListener('load', function () {
+						window.parent.postMessage({ messageHeight: document.body.scrollHeight}, "*")
+					})
+				}
+			`
 
 // GetMessageHTML (method: GET) returns a rendered version of a message's HTML part
 func GetMessageHTML(w http.ResponseWriter, r *http.Request) {
@@ -87,19 +97,22 @@ func GetMessageHTML(w http.ResponseWriter, r *http.Request) {
 
 			nonce := r.Header.Get("mp-nonce")
 
-			js := `<script nonce="` + nonce + `">
-				if (typeof window.parent == "object") {
-					window.addEventListener('load', function () {
-						window.parent.postMessage({ messageHeight: document.body.scrollHeight}, "*")
-					})
-				}
-			</script>`
+			js := `<script nonce="` + nonce + `">` + previewResizeScript + `</script>`
 
 			htmlStr = strings.ReplaceAll(htmlStr, "</body>", js+"</body>")
 		}
 	}
 
-	w.Header().Add("Content-Type", "text/html; charset=utf-8")
+	// Forms are blocked even if a message changes its referrer policy. Preserve
+	// authenticated inline images, while allowing only the fixed resize script.
+	resizeHash := sha256.Sum256([]byte(previewResizeScript))
+	sandbox := "sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+	if r.URL.Query().Get("embed") == "1" {
+		sandbox += " allow-scripts"
+	}
+	w.Header().Add("Content-Security-Policy", sandbox+"; script-src 'sha256-"+base64.StdEncoding.EncodeToString(resizeHash[:])+"'; form-action 'none'; base-uri 'none'")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(htmlStr))
 }
 

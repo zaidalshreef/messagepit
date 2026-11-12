@@ -681,6 +681,21 @@ onBeforeUnmount(() => {
 									}}
 								</button>
 								<button
+									class="btn btn-sm btn-outline-secondary"
+									:class="{ active: inspection && inspectionType === 'links' }"
+									:disabled="busy"
+									:aria-pressed="inspection !== null && inspectionType === 'links'"
+									@click="inspect('links')"
+								>
+									{{
+										t(
+											inspection && inspectionType === "links"
+												? "Hide addresses"
+												: "View addresses",
+										)
+									}}
+								</button>
+								<button
 									v-if="detail.HTML"
 									class="btn btn-sm btn-outline-secondary"
 									:class="{ active: inspection && inspectionType === 'html-check' }"
@@ -702,7 +717,15 @@ onBeforeUnmount(() => {
 								class="small text-muted mt-2"
 								role="status"
 							>
-								{{ t(inspectionType === "headers" ? "Loading headers…" : "Checking HTML…") }}
+								{{
+									t(
+										inspectionType === "headers"
+											? "Loading headers…"
+											: inspectionType === "links"
+												? "Loading addresses…"
+												: "Checking HTML…",
+									)
+								}}
 							</p>
 							<ScopedEmailInspection
 								v-if="inspection"

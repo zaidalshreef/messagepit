@@ -686,6 +686,8 @@ body {
 .devlab-email-preview--phone { width: 375px; }
 .devlab-inspection-actions .btn.active { color: var(--devlab-purple); background: var(--devlab-purple-soft); border-color: var(--devlab-purple); }
 .devlab-inspection { border-top: 1px solid var(--devlab-border); padding-top: 1rem; }
+.devlab-email-addresses li { padding: 0.5rem 0; border-bottom: 1px solid var(--devlab-border); overflow-wrap: anywhere; }
+.devlab-email-addresses code { display: block; color: var(--devlab-ink); direction: ltr; text-align: start; unicode-bidi: isolate; }
 .devlab-inspection-list > div, .devlab-client-results li { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr); gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--devlab-border); }
 .devlab-inspection-list dt { color: var(--devlab-muted); font-weight: 500; }
 .devlab-inspection-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }

@@ -25,6 +25,60 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/messages/{record}/links": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List detected email web addresses",
+        "operationId": "DevLabListEmailAddresses",
+        "description": "Requires read access to the selected environment. Extracts HTTP(S) addresses from email text, HTML links, images and stylesheets without contacting them. Returns at most 200 addresses; sources over 1 MiB are skipped and reported as truncated. Access and ownership are rechecked before returning.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Detected addresses and whether the scan was incomplete.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "links",
+                "truncated"
+              ],
+              "properties": {
+                "links": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          }
+        ]
+      }
+    },
     "/api/v1/environments/{env}/webhooks/{record}/body": {
       "get": {
         "tags": [

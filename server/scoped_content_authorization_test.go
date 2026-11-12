@@ -192,6 +192,9 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 			t.Fatal("attachment download returned the wrong content")
 		}
 		check(client, base+"/messages/"+other.email, "", http.StatusNotFound)
+		check(client, base+"/messages/"+own.email+"/links", "", http.StatusOK)
+		check(client, base+"/messages/"+other.email+"/links", "", http.StatusNotFound)
+		check(client, otherBase+"/messages/"+other.email+"/links", "", http.StatusNotFound)
 		check(client, base+"/sms/"+other.sms, "", http.StatusNotFound)
 		check(client, base+"/webhooks/"+other.webhook, "", http.StatusNotFound)
 		if got := check(client, base+"/webhooks/"+own.webhook+"/body", "", http.StatusOK); string(got) != "shared "+own.marker {
@@ -205,6 +208,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		check(client, "/api/v1/messages", "", http.StatusForbidden)
 		check(client, "/api/v1/search?query=shared", "", http.StatusForbidden)
 		check(client, "/api/v1/message/"+other.email+"/raw", "", http.StatusForbidden)
+		check(client, "/api/v1/message/"+own.email+"/link-check", "", http.StatusForbidden)
 		check(client, "/api/v1/message/"+other.email+"/part/"+other.part, "", http.StatusForbidden)
 		check(client, "/api/v1/message/"+own.email+"/part/"+own.part+"/thumb", "", http.StatusForbidden)
 		check(client, "/api/v1/message/"+other.email+"/part/"+other.part+"/thumb", "", http.StatusForbidden)
@@ -216,6 +220,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 	for _, client := range []*http.Client{auditor, admin} {
 		base := "/api/v1/environments/" + fixtures[0].environment
 		check(client, base+"/messages/"+fixtures[1].email, "", http.StatusNotFound)
+		check(client, base+"/messages/"+fixtures[1].email+"/links", "", http.StatusNotFound)
 		check(client, base+"/sms/"+fixtures[1].sms, "", http.StatusNotFound)
 		check(client, base+"/webhooks/"+fixtures[1].webhook, "", http.StatusNotFound)
 		check(client, base+"/messages/"+fixtures[1].email+"/raw", "", http.StatusNotFound)
@@ -233,6 +238,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		base + "/messages/" + fixtures[0].email,
 		base + "/messages/" + fixtures[0].email + "/raw?dl=1",
 		base + "/messages/" + fixtures[0].email + "/headers",
+		base + "/messages/" + fixtures[0].email + "/links",
 		base + "/messages/" + fixtures[0].email + "/part/" + fixtures[0].part,
 		base + "/messages/" + fixtures[0].email + "/simulation",
 		base + "/sms/" + fixtures[0].sms,
@@ -249,6 +255,7 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 	check(service, base+"/messages/"+fixtures[1].email+"/part/"+fixtures[1].part, secret, http.StatusNotFound)
 	check(service, "/api/v1/environments/"+fixtures[1].environment+"/search?query=shared", secret, http.StatusNotFound)
 	check(service, "/api/v1/message/"+fixtures[0].email+"/raw", secret, http.StatusUnauthorized)
+	check(service, "/api/v1/message/"+fixtures[0].email+"/link-check", secret, http.StatusUnauthorized)
 	check(service, "/api/v1/webhook/"+fixtures[0].webhook+"/body", secret, http.StatusUnauthorized)
 	check(service, "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", secret, http.StatusUnauthorized)
 	check(newClient(), "/api/v1/message/"+fixtures[0].email+"/part/"+fixtures[0].part+"/thumb", "", http.StatusUnauthorized)

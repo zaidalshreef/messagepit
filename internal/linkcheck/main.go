@@ -65,6 +65,10 @@ func isHTTPLinkCandidate(value string) bool {
 }
 
 func extractHTMLLinks(msg *storage.Message) []string {
+	return extractHTMLLinksMatching(msg, isHTTPLinkCandidate)
+}
+
+func extractHTMLLinksMatching(msg *storage.Message, candidate func(string) bool) []string {
 	links := []string{}
 
 	reader := strings.NewReader(msg.HTML)
@@ -78,7 +82,7 @@ func extractHTMLLinks(msg *storage.Message) []string {
 	aLinks := doc.Find("a[href]").Nodes
 	for _, link := range aLinks {
 		l, err := tools.GetHTMLAttributeVal(link, "href")
-		if err == nil && isHTTPLinkCandidate(l) {
+		if err == nil && candidate(l) {
 			links = append(links, l)
 		}
 	}
@@ -86,7 +90,7 @@ func extractHTMLLinks(msg *storage.Message) []string {
 	cssLinks := doc.Find("link[rel=\"stylesheet\"]").Nodes
 	for _, link := range cssLinks {
 		l, err := tools.GetHTMLAttributeVal(link, "href")
-		if err == nil && isHTTPLinkCandidate(l) {
+		if err == nil && candidate(l) {
 			links = append(links, l)
 		}
 	}
@@ -94,7 +98,7 @@ func extractHTMLLinks(msg *storage.Message) []string {
 	imgLinks := doc.Find("img[src]").Nodes
 	for _, link := range imgLinks {
 		l, err := tools.GetHTMLAttributeVal(link, "src")
-		if err == nil && isHTTPLinkCandidate(l) {
+		if err == nil && candidate(l) {
 			links = append(links, l)
 		}
 	}

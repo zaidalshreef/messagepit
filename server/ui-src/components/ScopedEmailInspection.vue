@@ -21,6 +21,11 @@ const headers = computed(() => {
 	);
 });
 const findings = computed(() => (Array.isArray(props.result.Warnings) ? props.result.Warnings : null));
+const addresses = computed(() => {
+	if (!Array.isArray(props.result.links)) return null;
+	const query = filter.value.trim().toLowerCase();
+	return props.result.links.filter((address) => typeof address === "string" && address.toLowerCase().includes(query));
+});
 
 function toggleFinding(index, open) {
 	const next = new Set(expanded.value);
@@ -91,6 +96,40 @@ function support(value) {
 			</div>
 		</dl>
 		<p v-else class="small text-muted mb-0">{{ t("No matching headers.") }}</p>
+	</section>
+	<section v-else-if="type === 'links'" class="devlab-inspection mt-3" role="region" :aria-label="t('Web addresses')">
+		<h4 class="h6">{{ t("Web addresses") }}</h4>
+		<p class="small text-muted">
+			{{
+				t("HTTP and HTTPS addresses from text, links, images and stylesheets. Destinations are not contacted.")
+			}}
+		</p>
+		<p v-if="result.truncated" class="small text-muted" role="status">
+			{{
+				t(
+					"Some sources were skipped or the address limit was reached. Download the raw email for the complete content.",
+				)
+			}}
+		</p>
+		<template v-if="addresses">
+			<label class="visually-hidden" for="email-address-filter">{{ t("Filter addresses") }}</label>
+			<input
+				id="email-address-filter"
+				v-model="filter"
+				type="search"
+				class="form-control form-control-sm mb-3"
+				:placeholder="t('Filter addresses')"
+			/>
+			<ul v-if="addresses.length" class="list-unstyled devlab-email-addresses mb-0">
+				<li v-for="address in addresses" :key="address">
+					<code dir="ltr">{{ address }}</code>
+				</li>
+			</ul>
+			<p v-else class="small text-muted mb-0">
+				{{ t(filter.trim() ? "No matching addresses." : "No web addresses found in the scanned content.") }}
+			</p>
+		</template>
+		<p v-else class="small text-muted mb-0">{{ t("Unable to display web addresses.") }}</p>
 	</section>
 	<section v-else class="devlab-inspection mt-3" role="region" :aria-label="t('HTML compatibility')">
 		<h4 class="h6">{{ t("HTML compatibility") }}</h4>

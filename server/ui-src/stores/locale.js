@@ -220,6 +220,18 @@ const arabic = {
 	"Filter headers": "تصفية الترويسات",
 	"No matching headers.": "لا توجد ترويسات مطابقة.",
 	"Loading headers…": "جارٍ تحميل الترويسات…",
+	"View addresses": "عرض عناوين الويب",
+	"Hide addresses": "إخفاء عناوين الويب",
+	"Loading addresses…": "جارٍ تحميل عناوين الويب…",
+	"Web addresses": "عناوين الويب",
+	"HTTP and HTTPS addresses from text, links, images and stylesheets. Destinations are not contacted.":
+		"عناوين HTTP وHTTPS من النص والروابط والصور وملفات التنسيق. لا يتم الاتصال بالوجهات.",
+	"Some sources were skipped or the address limit was reached. Download the raw email for the complete content.":
+		"تم تجاوز بعض المصادر أو بلوغ الحد الأقصى للعناوين. نزّل البريد الأصلي للمحتوى الكامل.",
+	"Filter addresses": "تصفية عناوين الويب",
+	"No matching addresses.": "لا توجد عناوين مطابقة.",
+	"No web addresses found in the scanned content.": "لم يُعثر على عناوين ويب في المحتوى المفحوص.",
+	"Unable to display web addresses.": "تعذر عرض عناوين الويب.",
 	"Check HTML": "فحص HTML",
 	"Hide HTML check": "إخفاء فحص HTML",
 	"Checking HTML…": "جارٍ فحص HTML…",

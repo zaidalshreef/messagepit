@@ -141,6 +141,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				"/api/v1/projects/{id}/environments":                        {"get": "200", "post": "201"},
 				"/api/v1/environments/{env}/{kind}":                         {"get": "200"},
 				"/api/v1/environments/{env}/{kind}/{record}":                {"get": "200", "delete": "204"},
+				"/api/v1/environments/{env}/messages/{record}/links":        {"get": "200"},
 				"/api/v1/environments/{env}/webhooks/{record}/body":         {"get": "200"},
 				"/api/v1/webhook/{id}/body":                                 {"get": "200"},
 				"/api/v1/environments/{env}/{kind}/{record}/otp":            {"get": "200"},

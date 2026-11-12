@@ -26,7 +26,7 @@ func TestAIRechecksAccessAndRecord(t *testing.T) {
 }
 
 func testAIRechecksAccessAndRecord(t *testing.T, action string) {
-	for _, scenario := range []string{"project role revoked", "record deleted", "local account disabled", "local password reset", "service token revoked", "service token active"} {
+	for _, scenario := range []string{"project role revoked", "record deleted", "provider failure after record deleted", "local account disabled", "local password reset", "service token revoked", "service token active"} {
 		t.Run(scenario, func(t *testing.T) {
 			setup()
 			defer storage.Close()
@@ -79,6 +79,10 @@ func testAIRechecksAccessAndRecord(t *testing.T, action string) {
 					mutated <- storage.RevokeProjectRole(ctx, project.ID, websession.LocalIssuer, "alice")
 				case "record deleted":
 					mutated <- storage.DeleteWebhook(id)
+				case "provider failure after record deleted":
+					mutated <- storage.DeleteWebhook(id)
+					http.Error(w, "synthetic model failure", http.StatusServiceUnavailable)
+					return
 				case "local account disabled":
 					mutated <- storage.DisableLocalUser(ctx, "alice")
 				case "local password reset":

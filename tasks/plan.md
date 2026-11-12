@@ -23,6 +23,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- The [AI pre-send checks](../docs/sprints/ai-summary-authorization-verification.md#pre-provider-authorization-follow-up) cover selected in-flight access changes before model calls and a local authenticated smoke; the live MIM endpoint and broader AI evaluation remain open.
 - [Scoped record checks](../docs/sprints/scoped-record-access-verification.md) cover selected access, ownership and sign-out changes during individual reads and stylesheet cancellation. Other endpoints and deployed multi-user behavior remain open.
 - The [standalone rqlite webhook follow-up](../docs/sprints/rqlite-storage-verification.md#webhook-body-follow-up) records the original base64-body failure, tested decoding and local HTTP rerun, with legacy-data limits.
 - [Scoped channel read checks](../docs/sprints/scoped-channel-access-verification.md) cover selected in-flight account, role, token and sign-out changes, request cancellation, and an isolated four-transport local smoke. Other endpoints and deployed conditions remain open.

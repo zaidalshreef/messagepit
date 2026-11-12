@@ -875,7 +875,7 @@
         ],
         "summary": "Summarize a capture",
         "operationId": "DevLabSummarizeCapture",
-        "description": "Requires read access to the selected environment. Explicitly sends selected capture content to the chosen approved provider. An empty body selects the model only when exactly one is configured.",
+        "description": "Requires read access to the selected environment. Explicitly sends selected capture content to the chosen approved provider. Access and ownership are rechecked before sending and before returning the result. An empty body selects the model only when exactly one is configured.",
         "produces": [
           "application/json",
           "text/plain"
@@ -945,7 +945,7 @@
         ],
         "summary": "Suggest test ideas for a capture",
         "operationId": "DevLabGenerateTestIdeas",
-        "description": "Requires read access to the selected environment. Explicitly sends selected capture content to the chosen approved provider. An empty body selects the model only when exactly one is configured.",
+        "description": "Requires read access to the selected environment. Explicitly sends selected capture content to the chosen approved provider. Access and ownership are rechecked before sending and before returning the result. An empty body selects the model only when exactly one is configured.",
         "produces": [
           "application/json",
           "text/plain"

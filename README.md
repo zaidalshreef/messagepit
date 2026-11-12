@@ -394,6 +394,8 @@ The optional `disable_thinking: true` model setting sends a vLLM-specific chat-t
 
 The project inbox shows approved provider and model choices when configured. It shows the selected destination and what will be sent before the user requests a summary or test ideas. The selected email body and subject, SMS body, or webhook method, path and body are sent; attachments, webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information. AI responses can be inaccurate, and suggested tests must be reviewed; the platform does not run them automatically. Data is not sent to AI automatically.
 
+The server rechecks access and ownership immediately before sending a selected capture and again before returning a model result. Access can change after either check, and content already sent to a provider cannot be recalled. Signing out or canceling the request stops an in-progress model request on a best-effort basis.
+
 For an authorized capture, `POST /api/v1/environments/{environment}/{messages|sms|webhooks}/{record}/test-ideas` accepts `{"provider":"approved-provider-id","model":"approved-model-id"}` and returns an `ideas` text field. This endpoint uses the same project access and provider restrictions as summaries.
 
 ### Groups

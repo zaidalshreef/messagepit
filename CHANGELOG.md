@@ -53,6 +53,7 @@ Notable MessagePit changes are listed here. Changes inherited from Mailpit upstr
 - Report unreadable email tags as an error instead of returning incomplete captures, and keep scoped email search results and tags in the same SQLite snapshot
 
 #### Security
+- Recheck access and record ownership before sending selected captures to AI providers and before returning provider errors
 - Recheck access and ownership before returning scoped record details, email downloads, HTML checks and delivery simulations; stop stylesheet fetches on cancellation or sign-out
 - Recheck access before returning scoped email, SMS and webhook lists or searches, and stop list reads when the request is canceled
 - Recheck local sessions, project access and service tokens before returning combined-search results

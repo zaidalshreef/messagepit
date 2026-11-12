@@ -448,37 +448,6 @@ func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(co
 		http.Error(w, "Select an approved AI provider and model", http.StatusBadRequest)
 		return
 	}
-	var content string
-	switch scopedKind(r) {
-	case "email":
-		message, err := storage.ReadMessage(id)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		body := message.Text
-		if body == "" && message.HTML != "" {
-			body = html2text.Strip(message.HTML, false)
-		}
-		content = "Subject: " + message.Subject + "\n\n" + body
-	case "sms":
-		message, err := storage.GetSMS(id)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		content = message.Body
-	case "webhook":
-		message, err := storage.GetWebhook(id)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		content = message.Method + " " + message.Path + "\n\n" + message.Body
-	default:
-		http.NotFound(w, r)
-		return
-	}
 	ctx := r.Context()
 	if lifetime := websession.Lifetime(ctx); lifetime != nil {
 		if lifetime.Err() != nil {
@@ -490,17 +459,49 @@ func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(co
 		stop := context.AfterFunc(lifetime, cancel)
 		defer func() { stop(); cancel() }()
 	}
-	result, err := action(ctx, selected, scopedKind(r), content)
-	if !currentEnvironmentIdentity(r.Context(), mux.Vars(r)["env"], access.ReadMessages) {
+	var content string
+	switch scopedKind(r) {
+	case "email":
+		message, err := storage.ReadMessageContext(ctx, id)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		body := message.Text
+		if body == "" && message.HTML != "" {
+			body = html2text.Strip(message.HTML, false)
+		}
+		content = "Subject: " + message.Subject + "\n\n" + body
+	case "sms":
+		message, err := storage.GetSMSContext(ctx, id)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		content = message.Body
+	case "webhook":
+		message, err := storage.GetWebhookContext(ctx, id)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		content = message.Method + " " + message.Path + "\n\n" + message.Body
+	default:
 		http.NotFound(w, r)
+		return
+	}
+	// Loading the record can outlive access or its ownership. Check before any
+	// selected content leaves the application, as well as after the model reply.
+	if !recheckScopedRecord(w, r) {
+		return
+	}
+	result, err := action(ctx, selected, scopedKind(r), content)
+	// A model request can outlive the user's access or the selected record.
+	if !recheckScopedRecord(w, r) {
 		return
 	}
 	if err != nil {
 		http.Error(w, "AI service unavailable", http.StatusBadGateway)
-		return
-	}
-	// A model request can outlive the user's access or the selected record.
-	if _, ok := scopedRecord(w, r); !ok {
 		return
 	}
 	groupJSON(w, http.StatusOK, map[string]string{field: result})

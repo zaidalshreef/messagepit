@@ -13,6 +13,7 @@ root = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--image", required=True, help="Locally built MIM DevLab image")
 parser.add_argument("--tools-image", required=True, help="Local image with Python 3")
+parser.add_argument("--verify-values", action="store_true", help="Also verify values across real 15-second updater intervals")
 args = parser.parse_args()
 suffix = secrets.token_hex(8)
 network = "mim-devlab-metrics-test-" + suffix
@@ -104,6 +105,20 @@ with tempfile.TemporaryDirectory(prefix="metrics-boundary-", dir=root) as direct
         run(["docker", "network", "create", "--internal", "--label", owner_label, network])
         if run(["docker", "network", "inspect", network, "--format", "{{.Internal}}" ]).stdout.strip() != "true":
             raise RuntimeError("test network is not internal")
+
+        if args.verify_values:
+            values_app = launch("values", False, "0.0.0.0:9090")
+            await_http(values_app, network, f"http://{values_app}:8025/readyz")
+            await_http(values_app, "container:" + values_app, "http://127.0.0.1:9090/metrics")
+            client = run(["docker", "run", "--rm", "-i", "--pull=never", "--label", owner_label,
+                          "--network", "container:" + values_app, "--read-only", "--cap-drop", "ALL",
+                          "--security-opt", "no-new-privileges", "--mount",
+                          f"type=bind,src={root / 'fixtures/prometheus-values-client.py'},dst=/client.py,readonly",
+                          args.tools_image, "python3", "/client.py"], timeout=60, check=False)
+            if client.returncode:
+                known = [reason for reason in ("initial uptime is implausibly large", "first SMTP capture was not counted correctly", "SMTP counters increased during an idle refresh", "second SMTP capture was not counted correctly") if reason in client.stderr]
+                raise RuntimeError("metrics value drill failed" + (": " + "; ".join(known) if known else ""))
+            print(client.stdout.strip(), flush=True)
 
         wildcard = launch("wildcard", True, "0.0.0.0:9090")
         deadline = time.monotonic() + 15

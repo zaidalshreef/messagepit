@@ -47,7 +47,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 **Checkpoint C2a:** upgrade and recovery drills are repeatable against isolated datasets; shared transactional requirements are preserved.
 
 - [ ] **M2.4 — Make image builds reproducible.** Depends: M0.5. Accept: toolchain/base-image policy and lockfile installs are recorded; build context excludes secrets and unrelated data. Verify: clean Docker build and configuration inspection. Areas: `Dockerfile`, `.dockerignore`, build docs.
-- [ ] **M2.5 — Verify hardened container runtime.** Depends: M2.4. Accept: standalone and shared modes run as a non-root user with documented writable paths, health and restricted listeners. Verify: Docker runtime captures plus Podman equivalents where available. [Current Docker/Podman smokes](container-smoke-a8a0104.md) are partial and do not establish the complete runtime matrix. Areas: `Dockerfile`, container docs.
+- [ ] **M2.5 — Verify hardened container runtime.** Depends: M2.4. Accept: standalone and shared modes run as a non-root user with documented writable paths, health and restricted listeners. Verify: Docker runtime captures plus Podman equivalents where available. [Current Docker/Podman smokes](container-smoke-c6ea0bc.md) are partial and do not establish the complete runtime matrix. Areas: `Dockerfile`, container docs.
 - [ ] **M2.6 — Triage dependency findings.** Depends: M0.5. Accept: current Go, npm and image advisories have applicability, fix or accepted disposition recorded; no forced breaking upgrade. Verify: current scanners and focused regression tests for each applied update. Areas: dependency manifests, security docs.
 
 **Checkpoint C2b:** the candidate builds from locked inputs and runs locally in the tested container modes; advisory and recovery evidence is attached.
@@ -84,7 +84,7 @@ Updated 2026-11-12. This is the task-status source of truth for the comprehensiv
 
 ## M5 — QA and GitLab workflows
 
-- [ ] **M5.1 — Remove correlation pagination limit.** Depends: M3.4, M4.3. Accept: correlation results are complete beyond 100 captures without crossing environments. Verify: >100-record integration test and scoped pagination. Areas: `internal/storage/correlation*`, testing API.
+- [ ] **M5.1 — Remove correlation pagination limit.** Depends: M3.4, M4.3. Accept: correlation results are complete beyond 100 captures without crossing environments. Verify: >100-record integration test and scoped pagination. [Local pagination and positive-assertion evidence](correlation-pagination-verification.md) passes beyond 100; the helper's scan bound, correlated OTP limit and wider concurrency/backend coverage remain open. Areas: `internal/storage/correlation*`, testing API.
 - [ ] **M5.2 — Make negative assertions reliable.** Depends: M5.1. Accept: a matching capture created and deleted during an assertion window is still detectable under the documented retention/event model. Verify: deterministic create/delete race and expiry tests. Areas: correlation/event storage, assertion helper.
 - [ ] **M5.3 — Add safe test reporting.** Depends: M5.2. Accept: assertion failures yield machine-readable/JUnit-compatible results without tokens, OTPs or message bodies by default. Verify: report fixtures and secret-redaction tests. Areas: `scripts/assert-captures.sh`, reporting docs.
 

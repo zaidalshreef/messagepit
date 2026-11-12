@@ -10,11 +10,11 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/htmlcheck"
 	"github.com/coreydaley/messagepit/internal/linkcheck"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/spamassassin"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/gorilla/mux"
-	"github.com/jhillyerd/enmime/v2"
 )
 
 // HTMLCheck returns a summary of the HTML client support
@@ -59,7 +59,7 @@ func htmlCheck(w http.ResponseWriter, r *http.Request, authorize func() bool) {
 
 	e := bytes.NewReader(raw)
 
-	parser := enmime.NewParser(enmime.DisableCharacterDetection(true))
+	parser := mimeparser.New()
 
 	msg, err := parser.ReadEnvelope(e)
 	// HTML checks may fetch remote stylesheets, so recheck before starting them.

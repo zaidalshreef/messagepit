@@ -1,10 +1,12 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -36,7 +38,7 @@ func TestScopedActiveAttachmentIsDownloadedWithoutContentSniffing(t *testing.T) 
 	if err != nil || len(envs) != 1 {
 		t.Fatal("project fixture has no default environment")
 	}
-	message := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic attachment\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nmessage\r\n--fixture\r\nContent-Type: text/html; name=payload.html\r\nContent-Disposition: attachment; filename=payload.html\r\n\r\n<html><body>synthetic active content</body></html>\r\n--fixture--\r\n")
+	message := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic attachment\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nmessage\r\n--fixture\r\nContent-Type: text/html\r\nContent-Disposition: attachment; filename*=iso-8859-1''payl%F6ad.html\r\n\r\n<html><body>synthetic active content</body></html>\r\n--fixture--\r\n")
 	id, err := storage.StoreInEnvironment(ctx, envs[0].ID, &message, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +59,7 @@ func TestScopedActiveAttachmentIsDownloadedWithoutContentSniffing(t *testing.T) 
 	}
 	scoped := request("/api/v1/environments/" + envs[0].ID + "/messages/" + id + "/part/" + part)
 	disposition, params, err := mime.ParseMediaType(scoped.Header().Get("Content-Disposition"))
-	if scoped.Code != http.StatusOK || err != nil || disposition != "attachment" || params["filename"] != "payload.html" || scoped.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(scoped.Body.String(), "synthetic active content") {
+	if scoped.Code != http.StatusOK || err != nil || disposition != "attachment" || params["filename"] != url.PathEscape("paylöad.html") || scoped.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(scoped.Body.String(), "synthetic active content") {
 		t.Fatalf("scoped attachment was not served as a protected download: status=%d disposition=%q", scoped.Code, scoped.Header().Get("Content-Disposition"))
 	}
 	raw := request("/api/v1/environments/" + envs[0].ID + "/messages/" + id + "/raw?dl=1")
@@ -72,5 +74,23 @@ func TestScopedActiveAttachmentIsDownloadedWithoutContentSniffing(t *testing.T) 
 	}
 	if legacy.Header().Get("Content-Security-Policy") != "sandbox; default-src 'none'; style-src 'unsafe-inline'" || legacy.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatal("legacy inline attachment lacks a restrictive content policy")
+	}
+
+	// A decoded filename must not be able to inject a response header.
+	malicious := bytes.Replace(message, []byte("payl%F6ad.html"), []byte("file%0D%0AX-Injected%3Ayes.html"), 1)
+	maliciousID, err := storage.StoreInEnvironment(ctx, envs[0].ID, &malicious, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maliciousMessage, err := storage.ReadMessage(maliciousID)
+	if err != nil || len(maliciousMessage.Attachments) != 1 {
+		t.Fatal("encoded attachment fixture was not stored")
+	}
+	maliciousPart := maliciousMessage.Attachments[0].PartID
+	response := request("/api/v1/environments/" + envs[0].ID + "/messages/" + maliciousID + "/part/" + maliciousPart)
+	header := response.Header().Get("Content-Disposition")
+	_, filename, err := mime.ParseMediaType(header)
+	if response.Code != http.StatusOK || err != nil || filename["filename"] != url.PathEscape("file\r\nX-Injected:yes.html") || strings.ContainsAny(header, "\r\n") || response.Header().Get("X-Injected") != "" {
+		t.Fatalf("encoded filename was not safely escaped: status=%d disposition=%q", response.Code, header)
 	}
 }

@@ -10,8 +10,8 @@ import (
 	"os"
 
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/tools"
-	"github.com/jhillyerd/enmime/v2"
 	"github.com/leporo/sqlf"
 )
 
@@ -53,7 +53,7 @@ func ReindexAll() {
 		Metadata string
 	}
 
-	parser := enmime.NewParser(enmime.DisableCharacterDetection(true))
+	parser := mimeparser.New()
 
 	for _, ids := range chunks {
 		updates := []updateStruct{}

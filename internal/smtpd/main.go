@@ -166,7 +166,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		bccVal := strings.Join(missingAddresses, ", ")
 		if hasBccHeader {
 			b := msg.Header.Get("Bcc")
-			bccVal = ", " + b
+			bccVal = b + ", " + bccVal
 		}
 
 		data, err = tools.SetMessageHeader(data, "Bcc", bccVal)

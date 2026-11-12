@@ -354,6 +354,8 @@ In shared mode, SMTP and webhook capture reject bodies over 10 MiB; SendGrid use
 
 Legacy mailbox attachments can still display inline, but their response is sandboxed and cannot load remote resources. Scoped attachments are served as downloads.
 
+Attachment names using supported RFC 2231 character sets, including ISO-8859-1 and Windows-1252, are decoded when messages are inspected and indexed. Existing captured emails are decoded when opened. To add newly recognized filenames to the search index for older messages, stop the instance and run `messagepit reindex /path/to/messagepit.db` against its database.
+
 Legacy image thumbnails support JPEG, PNG, GIF, BMP and WebP, using the first or default frame for animations. Images over 20 million pixels, invalid images and unsupported formats such as TIFF show a blank thumbnail; the original attachment remains available. JPEG EXIF orientation is applied, while orientation metadata in other formats is not. The pixel limit does not cap total memory across concurrent requests.
 
 The legacy HTML preview at `/view/{id}.html` blocks forms and message-provided scripts. Embedded previews retain the generated resize helper, and authenticated inline images continue to load. The preview retains the application's origin and can load remote images; preserve both Content Security Policy response headers through any proxy. See the [local content-safety evidence](docs/sprints/content-safety-verification.md) for the tested browsers and remaining limits.

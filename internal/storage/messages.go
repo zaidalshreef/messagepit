@@ -19,6 +19,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 	"github.com/coreydaley/messagepit/internal/tools"
 	"github.com/jhillyerd/enmime/v2"
@@ -45,7 +46,7 @@ func storeMessage(ctx context.Context, environmentID string, body *[]byte, usern
 	if sqlDriver == "rqlite" && environmentID != "" {
 		return "", errors.New("scoped capture requires transactional SQLite")
 	}
-	parser := enmime.NewParser(enmime.DisableCharacterDetection(true))
+	parser := mimeparser.New()
 
 	// Parse message body with enmime
 	env, err := parser.ReadEnvelope(bytes.NewReader(*body))
@@ -384,7 +385,7 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 
 	r := bytes.NewReader(raw)
 
-	parser := enmime.NewParser(enmime.DisableCharacterDetection(true))
+	parser := mimeparser.New()
 
 	env, err := parser.ReadEnvelope(r)
 	if err != nil {
@@ -583,7 +584,7 @@ func GetAttachmentPartContext(ctx context.Context, id, partID string) (*enmime.P
 
 	r := bytes.NewReader(raw)
 
-	parser := enmime.NewParser(enmime.DisableCharacterDetection(true))
+	parser := mimeparser.New()
 
 	env, err := parser.ReadEnvelope(r)
 	if err != nil {

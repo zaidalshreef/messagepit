@@ -107,10 +107,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	mailadapter.LimitBody(w, r)
 
 	environmentID := ""
-	if config.SharedAuthEnabled() {
+	if config.WorkspaceEnabled() {
 		token, err := serviceauth.Bearer(r)
 		if err != nil {
-			jsonError(w, http.StatusUnauthorized, "invalid service credential")
+			status, message := serviceauth.CaptureError(err)
+			jsonError(w, status, message)
 			return
 		}
 		environmentID = token.EnvironmentID

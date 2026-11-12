@@ -35,13 +35,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		mailadapter.JSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if !config.SharedAuthEnabled() {
-		mailadapter.JSONError(w, http.StatusServiceUnavailable, "local shared authentication is required")
+	if !config.WorkspaceEnabled() {
+		mailadapter.JSONError(w, http.StatusServiceUnavailable, "a project workspace is required")
 		return
 	}
 	token, err := serviceauth.Bearer(r)
 	if err != nil {
-		mailadapter.JSONError(w, http.StatusUnauthorized, "invalid service credential")
+		status, message := serviceauth.CaptureError(err)
+		mailadapter.JSONError(w, status, message)
 		return
 	}
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))

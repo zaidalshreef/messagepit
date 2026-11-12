@@ -1,0 +1,11 @@
+# Open workspace: local verification
+
+On 12 November 2026, an explicit open-workspace mode was added alongside local accounts and the existing standalone mode. Project operations and capture do not require sign-in or service credentials in this mode. Everyone who can reach the workspace has administrator access. Project data remains grouped by the selected environment, but open mode does not provide access isolation between users.
+
+- **Application check — PASS:** separate bind-mounted app and client containers created a group and project without sign-in, captured synthetic SendGrid, Twilio, OurSMS and webhook requests without credentials, and searched the selected environment. Plain SMTP without authentication reached the default environment. After restarting with the chosen environment ID, plaintext SMTP reached that project as well. The temporary app, network and database were removed.
+- **AI check — PASS:** a real local test HTTP provider returned a synthetic summary for a capture in the open workspace. This does not establish connectivity to the MIM vLLM service.
+- **Notifications — initial FAIL, rerun PASS:** the first browser walkthrough reached the workspace but OTP settings returned 404 because they required an account session. The rerun opened notification settings without a console error. Automated tests create separate anonymous device sessions, deliver synthetic captured OTPs through a test sender, and verify that disabling one device leaves the other enabled. Browser or physical-device delivery through a real push service remains unverified.
+- **UI check — PASS:** the local browser showed project navigation without a sign-in button, listed captures, and displayed open-mode connection instructions. UI lint and formatting checks passed.
+- **Automated checks — PASS:** the full Go suite, `go vet ./...`, and focused race-detector checks passed, including existing local-account and notification tests.
+
+Open workspace requires SQLite. `MP_OPEN_CAPTURE_ENVIRONMENT` selects the default SMTP/HTTP capture environment; HTTP clients can select an existing environment with `X-DevLab-Environment`. Local accounts and open mode cannot be enabled together. Browser PWA requirements for HTTPS or loopback remain in force.

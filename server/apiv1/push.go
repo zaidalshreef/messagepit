@@ -27,7 +27,8 @@ func EnvironmentOTPPush(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, ok := websession.CurrentPrincipal(r.Context())
 	lifetime := websession.Lifetime(r.Context())
-	if !ok || principal.Issuer != websession.LocalIssuer || lifetime == nil {
+	open := config.OpenWorkspace && principal.Issuer == websession.OpenIssuer
+	if !ok || (principal.Issuer != websession.LocalIssuer && !open) || lifetime == nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -64,7 +65,7 @@ func EnvironmentOTPPush(w http.ResponseWriter, r *http.Request) {
 	delivery := otpDelivery{
 		subscription: input.Subscription,
 		authorized: func(ctx context.Context) bool {
-			if !storage.LocalUserActive(ctx, principal) {
+			if (!open && !storage.LocalUserActive(ctx, principal)) || (open && !config.OpenWorkspace) {
 				return false
 			}
 			current, err := storage.GetProjectEnvironment(ctx, environment.ID)

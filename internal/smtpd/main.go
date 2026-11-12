@@ -32,6 +32,13 @@ var (
 
 // MailHandler handles the incoming message to store in the database
 func mailHandler(origin net.Addr, from string, to []string, data []byte, smtpUser *string) (string, error) {
+	if config.OpenWorkspace {
+		environmentID, err := serviceauth.OpenEnvironment(context.Background(), "")
+		if err != nil {
+			return "", err
+		}
+		return saveToDatabase(origin, from, to, data, nil, environmentID)
+	}
 	if config.SharedAuthEnabled() {
 		if smtpUser == nil || !strings.HasPrefix(*smtpUser, "mpt_") {
 			return "", serviceauth.ErrUnauthorized
@@ -236,7 +243,7 @@ func handlerRcpt(remoteAddr net.Addr, from string, to string) bool {
 	result := config.SMTPAllowedRecipientsRegexp.MatchString(to)
 
 	if !result {
-		if config.SharedAuthEnabled() {
+		if config.WorkspaceEnabled() {
 			logger.Log().Warnf("[smtpd] rejected scoped recipient (%s)", cleanIP(remoteAddr))
 		} else {
 			logger.Log().Warnf("[smtpd] rejected message to %s from %s (%s)", to, from, cleanIP(remoteAddr))
@@ -276,7 +283,7 @@ func verbLogTranslator(verb string) string {
 }
 
 func logSMTPRead(remoteIP, verb, line string) {
-	if config.SharedAuthEnabled() {
+	if config.WorkspaceEnabled() {
 		line = "[command details redacted]"
 	}
 	logger.Log().Debugf("[smtpd] %s (%s) %s", verbLogTranslator(verb), remoteIP, line)
@@ -284,7 +291,7 @@ func logSMTPRead(remoteIP, verb, line string) {
 
 func logSMTPWrite(remoteIP, verb, line string) {
 	warning, failure := warningResponse.MatchString(line), errorResponse.MatchString(line)
-	shared := config.SharedAuthEnabled()
+	shared := config.WorkspaceEnabled()
 	if shared {
 		if len(line) >= 3 && line[0] >= '0' && line[0] <= '9' && line[1] >= '0' && line[1] <= '9' && line[2] >= '0' && line[2] <= '9' {
 			line = line[:3] + " [response details redacted]"
@@ -339,8 +346,10 @@ func listenAndServe(addr string, handler MsgIDHandler, authHandler AuthHandler) 
 		}
 	}
 
-	if config.SharedAuthEnabled() {
+	if config.WorkspaceEnabled() {
 		srv.MaxSize = 10 << 20
+	}
+	if config.SharedAuthEnabled() {
 		srv.AuthMechs = map[string]bool{"CRAM-MD5": false}
 		if config.SMTPAuthAllowInsecure {
 			srv.AuthMechs["PLAIN"] = true

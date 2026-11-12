@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"html"
 	"net"
@@ -24,6 +25,8 @@ const (
 	sessionLife   = 8 * time.Hour
 	maxEntries    = 4096
 )
+
+var errSessionCapacity = errors.New("too many active sessions")
 
 type session struct {
 	principal Principal
@@ -206,10 +209,27 @@ func Lifetime(ctx context.Context) context.Context {
 }
 
 func (m *Manager) startSession(w http.ResponseWriter, r *http.Request, principal Principal, expires time.Time, returnTo string) {
+	value, _, err := m.createSession(principal, expires)
+	if err != nil {
+		if errors.Is(err, errSessionCapacity) {
+			http.Error(w, "Too many active sessions", http.StatusServiceUnavailable)
+		} else {
+			http.Error(w, "Unable to create session", http.StatusInternalServerError)
+		}
+		return
+	}
+	if m.audit != nil {
+		m.audit(principal, "session.login")
+	}
+	age := max(1, int(time.Until(expires).Seconds()))
+	m.cookie(w, sessionCookie, value, age, http.SameSiteStrictMode)
+	http.Redirect(w, r, returnTo, http.StatusSeeOther)
+}
+
+func (m *Manager) createSession(principal Principal, expires time.Time) (string, *session, error) {
 	value, err := randomToken()
 	if err != nil {
-		http.Error(w, "Unable to create session", http.StatusInternalServerError)
-		return
+		return "", nil, err
 	}
 	now := time.Now()
 	lifetime, stop := context.WithDeadline(context.Background(), expires)
@@ -218,20 +238,15 @@ func (m *Manager) startSession(w http.ResponseWriter, r *http.Request, principal
 	if len(m.sessions) >= maxEntries {
 		m.mu.Unlock()
 		stop()
-		http.Error(w, "Too many active sessions", http.StatusServiceUnavailable)
-		return
+		return "", nil, errSessionCapacity
 	}
-	m.sessions[sha256.Sum256([]byte(value))] = &session{
+	s := &session{
 		principal: principal,
 		expires:   expires, ctx: lifetime, cancel: stop,
 	}
+	m.sessions[sha256.Sum256([]byte(value))] = s
 	m.mu.Unlock()
-	if m.audit != nil {
-		m.audit(principal, "session.login")
-	}
-	age := max(1, int(time.Until(expires).Seconds()))
-	m.cookie(w, sessionCookie, value, age, http.SameSiteStrictMode)
-	http.Redirect(w, r, returnTo, http.StatusSeeOther)
+	return value, s, nil
 }
 
 func (m *Manager) deleteSession(r *http.Request) {

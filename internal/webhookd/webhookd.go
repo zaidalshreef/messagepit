@@ -28,10 +28,11 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	environmentID := ""
-	if config.SharedAuthEnabled() {
+	if config.WorkspaceEnabled() {
 		token, err := serviceauth.Bearer(r)
 		if err != nil {
-			http.Error(w, "invalid service credential", http.StatusUnauthorized)
+			status, message := serviceauth.CaptureError(err)
+			http.Error(w, message, status)
 			return
 		}
 		environmentID = token.EnvironmentID

@@ -305,6 +305,12 @@ SMTP accepts unencrypted connections by default. Set `MP_SMTP_TLS_CERT` and `MP_
 
 Browsers require HTTPS or a supported loopback origin for PWA installation and Web Push, even when ordinary HTTP access is enabled.
 
+### Open workspace without sign-in
+
+Set `MP_OPEN_WORKSPACE=true` (or `--open-workspace`) to use projects, capture APIs and configured AI providers without local accounts or service credentials. Everyone who can reach this instance has administrator access to its workspace. Local-account mode and open-workspace mode are separate choices.
+
+In open mode, captures go to the default environment unless a different one is selected. HTTP capture requests may set `X-DevLab-Environment` to an existing environment ID. Set `MP_OPEN_CAPTURE_ENVIRONMENT` (or `--open-capture-environment`) to an existing ID to choose the default for SMTP and HTTP clients that do not send that header; restart after changing it. The Projects page shows each environment ID and connection instructions. An unknown configured default stops startup; an unknown requested HTTP environment is rejected.
+
 With local shared accounts enabled, integrated metrics at the configured webroot's `metrics` path require a system-administrator session. A separate Prometheus listener is limited to a loopback address such as `127.0.0.1:9090` or `[::1]:9090`; a hostname that resolves to loopback is pinned to that address at startup. Startup fails for a non-loopback shared listener. Separate metrics have no application authentication and can contain instance-wide counts and tag names, so restrict access to the local host and use an authenticated TLS proxy if remote collection is needed. Standalone mode retains its configurable listener behavior.
 
 Metrics are refreshed every 15 seconds and aggregate activity across environments. SMTP counters cover the SMTP listener, while `messagepit_messages_deleted_total` counts deleted email messages, including scoped deletions and retention; SMS and webhook deletions are not included. Selected, delete-all and search deletion each have focused two-request SQLite concurrency coverage. Mixed operations and other storage backends need further verification. These counters are process-local and reset on restart.
@@ -358,7 +364,7 @@ System administrators can view recent sign-ins, sign-outs, and authenticated man
 
 ### Optional AI assistance
 
-An administrator can approve OpenAI-compatible providers and models in a JSON file, then set `MP_AI_PROVIDERS_FILE` (or `--ai-providers-file`) to its path. Shared local authentication must also be enabled. For example, replace the model IDs and URLs below with those available in your environment:
+An administrator can approve OpenAI-compatible providers and models in a JSON file, then set `MP_AI_PROVIDERS_FILE` (or `--ai-providers-file`) to its path. Enable either local accounts or an open workspace. For example, replace the model IDs and URLs below with those available in your environment:
 
 ```json
 {
@@ -548,7 +554,7 @@ The workspace uses the Ministry of Industry and Mineral Resources logo and color
 
 MIM DevLab can be installed from a supported browser as a progressive web app. It requires HTTPS, except for browser-supported loopback development origins. The service worker is network-only: it shows a generic offline page and does not cache signed-in pages, captured messages, API responses, or OTPs. On iPhone and iPad, add the app to the Home Screen before enabling Web Push.
 
-Background OTP alerts are optional and require local shared authentication. An administrator supplies a matching URL-safe base64 VAPID key pair as `MP_WEBPUSH_PUBLIC_KEY` and `MP_WEBPUSH_PRIVATE_KEY`, plus an operator email address or HTTPS contact URL as `MP_WEBPUSH_SUBJECT`. Keep the private key in the deployment's secret store. Incomplete or invalid configuration fails startup. The server sends encrypted, 30-second-lived Web Push payloads only to supported Apple, Google and Mozilla push-service hosts; it blocks redirects and private network addresses.
+Background OTP alerts are optional and require a project workspace, with local accounts or in open mode. An administrator supplies a matching URL-safe base64 VAPID key pair as `MP_WEBPUSH_PUBLIC_KEY` and `MP_WEBPUSH_PRIVATE_KEY`, plus an operator email address or HTTPS contact URL as `MP_WEBPUSH_SUBJECT`. Keep the private key in the deployment's secret store. Incomplete or invalid configuration fails startup. The server sends encrypted, 30-second-lived Web Push payloads only to supported Apple, Google and Mozilla push-service hosts; it blocks redirects and private network addresses.
 
 Generate a new key pair into a protected file without printing the keys. The command refuses to overwrite an existing file:
 
@@ -560,7 +566,7 @@ Import the file's `public_key` and `private_key` values into the deployment's se
 
 In a project environment, open **OTP notifications** and explicitly enable alerts for the current device. A uniquely labeled code from a newly captured email or SMS can appear in a system notification, including on the lock screen. Enabling another environment replaces the previous one for that local session. Disabling alerts stops them on the device and server; operating-system notification permissions are managed separately in device settings.
 
-Delivery is best effort: subscriptions and their bounded event queues are held in memory; new sends stop at sign-out or session expiry, and subscriptions are lost on a server restart. An alert already accepted by a push service can remain queued for up to 30 seconds. Re-enable after signing in again. Notifications are not a guaranteed audit trail; an event can be missed during an outage or backlog. A previously delivered notification may remain visible until dismissed. Real mobile browser, push-service connectivity and operating-system delivery require separate device testing.
+Delivery is best effort: subscriptions and their bounded event queues are held in memory; new sends stop at sign-out or session expiry, and subscriptions are lost on a server restart. Open mode creates a separate eight-hour notification session for each browser without requiring sign-in. An alert already accepted by a push service can remain queued for up to 30 seconds. Re-enable after the session ends or the server restarts. Notifications are not a guaranteed audit trail; an event can be missed during an outage or backlog. A previously delivered notification may remain visible until dismissed. Real mobile browser, push-service connectivity and operating-system delivery require separate device testing.
 
 ### SQLite backup and restore
 

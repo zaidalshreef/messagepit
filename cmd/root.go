@@ -134,6 +134,8 @@ func init() {
 	rootCmd.Flags().StringVar(&config.Webroot, "webroot", config.Webroot, "Set the webroot for web UI & API")
 	rootCmd.Flags().StringVar(&config.UIAuthFile, "ui-auth-file", config.UIAuthFile, "A password file for web UI & API authentication")
 	rootCmd.Flags().BoolVar(&config.LocalAuth, "local-auth", config.LocalAuth, "Enable local username/password accounts for shared projects")
+	rootCmd.Flags().BoolVar(&config.OpenWorkspace, "open-workspace", config.OpenWorkspace, "Enable projects without sign-in or capture credentials")
+	rootCmd.Flags().StringVar(&config.OpenCaptureEnvironment, "open-capture-environment", config.OpenCaptureEnvironment, "Default environment ID for captures in open workspace mode")
 	rootCmd.Flags().StringVar(&config.LocalPublicURL, "local-public-url", config.LocalPublicURL, "Public origin for local sign-in")
 	rootCmd.Flags().BoolVar(&config.AllowInsecureHTTP, "allow-insecure-http", config.AllowInsecureHTTP, "Allow credentials over remote HTTP for development")
 	rootCmd.Flags().StringVar(&config.LocalAdminUsername, "local-admin-username", config.LocalAdminUsername, "Initial local administrator username")
@@ -315,6 +317,10 @@ func initConfigFromEnv() {
 	if value := os.Getenv("MP_LOCAL_PUBLIC_URL"); value != "" {
 		config.LocalPublicURL = value
 	}
+	if getEnabledFromEnv("MP_OPEN_WORKSPACE") {
+		config.OpenWorkspace = true
+	}
+	config.OpenCaptureEnvironment = os.Getenv("MP_OPEN_CAPTURE_ENVIRONMENT")
 	if getEnabledFromEnv("MP_ALLOW_INSECURE_HTTP") {
 		config.AllowInsecureHTTP = true
 	}

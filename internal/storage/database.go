@@ -113,7 +113,7 @@ func InitDB() error {
 		if !isFile(p) {
 			// Shared databases contain captured data and local password hashes.
 			mode := os.FileMode(0666)
-			if config.SharedAuthEnabled() {
+			if config.WorkspaceEnabled() {
 				mode = 0600
 			}
 			f, err := os.OpenFile(p, os.O_CREATE|os.O_RDWR, mode)

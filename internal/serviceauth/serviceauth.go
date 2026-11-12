@@ -15,6 +15,53 @@ import (
 
 var ErrUnauthorized = errors.New("invalid service credential")
 
+// OpenEnvironmentHeader selects an environment for an HTTP capture in open mode.
+const OpenEnvironmentHeader = "X-DevLab-Environment"
+
+// CaptureError describes a rejected capture for the configured access mode.
+func CaptureError(err error) (int, string) {
+	if config.OpenWorkspace {
+		if errors.Is(err, ErrUnauthorized) || errors.Is(err, storage.ErrEnvironmentNotFound) {
+			return http.StatusBadRequest, "invalid capture environment"
+		}
+		return http.StatusInternalServerError, "unable to verify capture environment"
+	}
+	return http.StatusUnauthorized, "invalid service credential"
+}
+
+// OpenEnvironment resolves and verifies the configured or requested environment.
+func OpenEnvironment(ctx context.Context, requested string) (string, error) {
+	if requested == "" {
+		requested = config.OpenCaptureEnvironment
+	}
+	if requested == "" {
+		requested = storage.LegacyEnvironmentID
+	}
+	if _, err := storage.GetProjectEnvironment(ctx, requested); err != nil {
+		return "", err
+	}
+	return requested, nil
+}
+
+func openCapture(r *http.Request) (storage.ServiceToken, error) {
+	values := r.Header.Values(OpenEnvironmentHeader)
+	if len(values) > 1 {
+		return storage.ServiceToken{}, ErrUnauthorized
+	}
+	requested := ""
+	if len(values) == 1 {
+		requested = strings.TrimSpace(values[0])
+		if requested == "" {
+			return storage.ServiceToken{}, ErrUnauthorized
+		}
+	}
+	environmentID, err := OpenEnvironment(r.Context(), requested)
+	if err != nil {
+		return storage.ServiceToken{}, err
+	}
+	return storage.ServiceToken{EnvironmentID: environmentID, Role: access.Developer}, nil
+}
+
 // Authenticate checks a credential and the write permission needed for capture.
 func Authenticate(ctx context.Context, secret string) (storage.ServiceToken, error) {
 	token, err := storage.AuthenticateServiceToken(ctx, secret)
@@ -26,6 +73,9 @@ func Authenticate(ctx context.Context, secret string) (storage.ServiceToken, err
 
 // Bearer authenticates an ingest request without trusting forwarded headers.
 func Bearer(r *http.Request) (storage.ServiceToken, error) {
+	if config.OpenWorkspace {
+		return openCapture(r)
+	}
 	value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized
@@ -35,6 +85,9 @@ func Bearer(r *http.Request) (storage.ServiceToken, error) {
 
 // Basic authenticates a Twilio-compatible request using its account and token.
 func Basic(r *http.Request, account string) (storage.ServiceToken, error) {
+	if config.OpenWorkspace {
+		return openCapture(r)
+	}
 	username, password, ok := r.BasicAuth()
 	if !ok || username != account || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized

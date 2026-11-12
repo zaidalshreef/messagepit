@@ -124,6 +124,10 @@ var (
 	LocalAdminPassword string
 	// AllowInsecureHTTP permits credentials over HTTP from non-loopback clients.
 	AllowInsecureHTTP bool
+	// OpenWorkspace enables projects without sign-in or capture credentials.
+	OpenWorkspace bool
+	// OpenCaptureEnvironment selects the default capture environment in open mode.
+	OpenCaptureEnvironment string
 
 	// Webroot to define the base path for the UI and API
 	Webroot = "/"
@@ -699,10 +703,16 @@ func VerifyConfig() error {
 			return err
 		}
 	}
-	if SharedAuthEnabled() && (auth.UICredentials != nil || auth.SendAPICredentials != nil || SendAPIAuthAcceptAny) {
+	if LocalAuth && OpenWorkspace {
+		return errors.New("local authentication and open workspace cannot be enabled together")
+	}
+	if !OpenWorkspace && OpenCaptureEnvironment != "" {
+		return errors.New("open capture environment requires open workspace")
+	}
+	if WorkspaceEnabled() && (auth.UICredentials != nil || auth.SendAPICredentials != nil || SendAPIAuthAcceptAny) {
 		return errors.New("shared authentication cannot be combined with UI or send API basic authentication")
 	}
-	if SharedAuthEnabled() && (auth.SMTPCredentials != nil || SMTPAuthAcceptAny || auth.POP3Credentials != nil) {
+	if WorkspaceEnabled() && (auth.SMTPCredentials != nil || SMTPAuthAcceptAny || auth.POP3Credentials != nil) {
 		return errors.New("shared authentication cannot be combined with SMTP or POP3 password authentication")
 	}
 	if err := VerifySharedDatabase(); err != nil {
@@ -712,15 +722,15 @@ func VerifyConfig() error {
 	if err != nil {
 		return err
 	}
-	if catalog.Enabled() && !SharedAuthEnabled() {
-		return errors.New("AI summaries require shared authentication and project access controls")
+	if catalog.Enabled() && !WorkspaceEnabled() {
+		return errors.New("AI summaries require shared authentication or an open workspace")
 	}
 	AICatalog = catalog
 	if err := WebPush.Validate(); err != nil {
 		return err
 	}
-	if WebPush.Enabled() && !SharedAuthEnabled() {
-		return errors.New("web push requires local authentication and project access controls")
+	if WebPush.Enabled() && !WorkspaceEnabled() {
+		return errors.New("web push requires a project workspace")
 	}
 
 	if WebhookURL != "" && !isValidURL(WebhookURL) {
@@ -868,9 +878,14 @@ func SharedAuthEnabled() bool {
 	return LocalAuth
 }
 
+// WorkspaceEnabled reports whether projects and environments are available.
+func WorkspaceEnabled() bool {
+	return LocalAuth || OpenWorkspace
+}
+
 // VerifySharedDatabase requires real transactions for project isolation.
 func VerifySharedDatabase() error {
-	if SharedAuthEnabled() && (strings.HasPrefix(Database, "http://") || strings.HasPrefix(Database, "https://")) {
+	if WorkspaceEnabled() && (strings.HasPrefix(Database, "http://") || strings.HasPrefix(Database, "https://")) {
 		return errors.New("shared project isolation requires SQLite; the rqlite driver does not provide transactions")
 	}
 	return nil

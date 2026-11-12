@@ -56,7 +56,7 @@ func dbCron(ctx context.Context) {
 		}
 
 		pruneMessages()
-		if config.SharedAuthEnabled() {
+		if config.WorkspaceEnabled() {
 			if err := PruneEnvironmentRecords(ctx, currentTime); err != nil {
 				logger.Log().Errorf("[db] environment retention failed: %s", err)
 			}
@@ -91,7 +91,7 @@ func pruneMessages() {
 			OrderBy("Created DESC").
 			Limit(5000).
 			Offset(offset)
-		if config.SharedAuthEnabled() {
+		if config.WorkspaceEnabled() {
 			q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, LegacyEnvironmentID)
 		}
 
@@ -122,7 +122,7 @@ func pruneMessages() {
 			From(tenant("mailbox")+" m").
 			Where("Created < ?", ts).
 			Limit(5000)
-		if config.SharedAuthEnabled() {
+		if config.WorkspaceEnabled() {
 			q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, LegacyEnvironmentID)
 		}
 

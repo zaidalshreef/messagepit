@@ -6,6 +6,7 @@ import LocalAccounts from "../components/LocalAccounts.vue";
 import { useCommon } from "../composables/useCommon";
 
 const { resolve } = useCommon();
+const openWorkspace = document.getElementById("app")?.dataset.openWorkspace === "true";
 const groups = ref([]);
 const members = ref([]);
 const selected = ref(null);
@@ -126,7 +127,8 @@ onMounted(async () => {
 			<div class="devlab-page-heading">
 				<div>
 					<h1>Groups</h1>
-					<p>Manage group membership. Project access is granted separately.</p>
+					<p v-if="openWorkspace">Organize projects into groups.</p>
+					<p v-else>Manage group membership. Project access is granted separately.</p>
 				</div>
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
@@ -175,7 +177,11 @@ onMounted(async () => {
 									Delete group
 								</button>
 							</div>
-							<form v-if="currentUser?.admin" class="d-flex gap-2 mb-3" @submit.prevent="addMember">
+							<form
+								v-if="currentUser?.admin && !openWorkspace"
+								class="d-flex gap-2 mb-3"
+								@submit.prevent="addMember"
+							>
 								<label class="visually-hidden" for="member-subject"
 									>Username or member subject ID</label
 								>
@@ -192,7 +198,10 @@ onMounted(async () => {
 									Add member
 								</button>
 							</form>
-							<p v-if="!members.length" class="text-muted mb-0">No members in this group.</p>
+							<p v-if="openWorkspace" class="text-muted mb-0">
+								Everyone can access projects in this workspace.
+							</p>
+							<p v-else-if="!members.length" class="text-muted mb-0">No members in this group.</p>
 							<ul v-else class="list-group list-group-flush">
 								<li
 									v-for="member in members"

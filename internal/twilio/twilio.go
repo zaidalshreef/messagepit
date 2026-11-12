@@ -53,10 +53,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	accountSID := vars["AccountSid"]
 	environmentID := ""
-	if config.SharedAuthEnabled() {
+	if config.WorkspaceEnabled() {
 		token, err := serviceauth.Basic(r, accountSID)
 		if err != nil {
-			httpError(w, http.StatusUnauthorized, "invalid service credential")
+			status, message := serviceauth.CaptureError(err)
+			httpError(w, status, message)
 			return
 		}
 		environmentID = token.EnvironmentID

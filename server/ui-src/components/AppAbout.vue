@@ -7,7 +7,7 @@ import { useCommon } from "../composables/useCommon";
 import { setOTPNotificationPreference } from "../pwa";
 
 const { loading, get, resolve, getFileSize, secondsToRelative, modal } = useCommon();
-const sharedAuthEnabled = document.getElementById("app")?.dataset.sharedAuth === "true";
+const localAuthEnabled = document.getElementById("app")?.dataset.localAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
 
 async function signOut() {
@@ -74,7 +74,7 @@ function requestNotifications() {
 
 <template>
 	<template v-if="navbar">
-		<button v-if="sharedAuthEnabled" class="btn btn-sm text-white px-2" title="Sign out" @click="signOut()">
+		<button v-if="localAuthEnabled" class="btn btn-sm text-white px-2" title="Sign out" @click="signOut()">
 			Sign out
 		</button>
 		<button

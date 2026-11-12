@@ -9,6 +9,7 @@ import ProjectInbox from "../components/ProjectInbox.vue";
 import { useCommon } from "../composables/useCommon";
 
 const { resolve } = useCommon();
+const openWorkspace = document.getElementById("app")?.dataset.openWorkspace === "true";
 const user = ref(null);
 const groups = ref([]);
 const groupID = ref("");
@@ -36,6 +37,7 @@ const membershipRole = computed(
 const canManage = computed(() => user.value?.admin || membershipRole.value === "admin");
 const canWrite = computed(() => user.value?.admin || ["admin", "developer"].includes(membershipRole.value));
 const roleLabel = computed(() => {
+	if (openWorkspace) return "Open workspace";
 	if (user.value?.admin) return "System administrator";
 	return { admin: "Project administrator", developer: "Developer", viewer: "Viewer" }[membershipRole.value] || "";
 });
@@ -277,7 +279,9 @@ onMounted(async () => {
 									</div>
 								</div>
 								<details class="devlab-project-access">
-									<summary>Project access and environments</summary>
+									<summary>
+										{{ openWorkspace ? "Environments" : "Project access and environments" }}
+									</summary>
 									<form
 										v-if="canManage"
 										class="d-flex gap-2 mt-3"
@@ -295,8 +299,10 @@ onMounted(async () => {
 											Add environment
 										</button>
 									</form>
-									<p class="small text-muted mt-2">Group members need a separate project role.</p>
-									<ul class="list-group list-group-flush">
+									<p v-if="!openWorkspace" class="small text-muted mt-2">
+										Group members need a separate project role.
+									</p>
+									<ul v-if="!openWorkspace" class="list-group list-group-flush">
 										<li
 											v-for="member in projectMembers"
 											:key="member.issuer + member.subject"
@@ -315,7 +321,11 @@ onMounted(async () => {
 											</button>
 										</li>
 									</ul>
-									<form v-if="canManage" class="row g-2 mt-1" @submit.prevent="grant">
+									<form
+										v-if="canManage && !openWorkspace"
+										class="row g-2 mt-1"
+										@submit.prevent="grant"
+									>
 										<div class="col-md-6">
 											<label for="project-member" class="visually-hidden">Group member</label
 											><select
@@ -352,7 +362,12 @@ onMounted(async () => {
 								<details v-if="environment" class="devlab-project-access devlab-connection-guide">
 									<summary>Connect an application or CI</summary>
 									<div class="small mt-3">
-										<p>Use a credential for this environment to capture and inspect test data.</p>
+										<p v-if="openWorkspace">
+											This workspace accepts captures and API requests without credentials.
+										</p>
+										<p v-else>
+											Use a credential for this environment to capture and inspect test data.
+										</p>
 										<dl>
 											<dt>Environment ID</dt>
 											<dd>
@@ -367,7 +382,22 @@ onMounted(async () => {
 											Capture listeners may use different addresses and ports from the API. Ask
 											your administrator for the listener address and TLS settings.
 										</p>
-										<ul class="ps-3">
+										<ul v-if="openWorkspace" class="ps-3">
+											<li>
+												For HTTP captures, set <code>X-DevLab-Environment</code> to this
+												environment ID.
+											</li>
+											<li>
+												For SMTP, configure <code>MP_OPEN_CAPTURE_ENVIRONMENT</code> on the
+												server and restart it. Without a configured ID, captures go to the
+												default environment.
+											</li>
+											<li>
+												For CI, append <code>/messages</code>, <code>/sms</code> or
+												<code>/webhooks</code> to the API base.
+											</li>
+										</ul>
+										<ul v-else class="ps-3">
 											<li>
 												<strong>Capture:</strong> use an environment-scoped developer
 												credential. A viewer credential can read captures but cannot send them.
@@ -388,14 +418,14 @@ onMounted(async () => {
 											</li>
 										</ul>
 										<button
-											v-if="canManage"
+											v-if="canManage && !openWorkspace"
 											type="button"
 											class="btn btn-sm btn-outline-primary"
 											@click="openEnvironmentSettings"
 										>
 											Manage service credentials
 										</button>
-										<p v-else class="mb-0">
+										<p v-else-if="!openWorkspace" class="mb-0">
 											Ask a project administrator to issue a service credential.
 										</p>
 									</div>
@@ -409,7 +439,7 @@ onMounted(async () => {
 							class="devlab-environment-settings mt-3"
 						>
 							<summary>Environment settings</summary>
-							<EnvironmentCredentials :environment="environment" />
+							<EnvironmentCredentials v-if="!openWorkspace" :environment="environment" />
 							<EnvironmentRetention :environment="environment" />
 						</details>
 					</template>
@@ -422,7 +452,7 @@ onMounted(async () => {
 					</div>
 				</div>
 			</div>
-			<AuditLog v-if="user?.admin" />
+			<AuditLog v-if="user?.admin && !openWorkspace" />
 		</main>
 	</AppLayout>
 </template>

@@ -23,6 +23,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/pop3"
 	"github.com/coreydaley/messagepit/internal/prometheus"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
+	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/snakeoil"
 	"github.com/coreydaley/messagepit/internal/stats"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -46,6 +47,13 @@ var (
 
 // InitSharedAuth prepares local accounts for shared access.
 func InitSharedAuth(ctx context.Context) error {
+	if config.OpenWorkspace {
+		if _, err := serviceauth.OpenEnvironment(ctx, ""); err != nil {
+			return fmt.Errorf("open workspace capture environment: %w", err)
+		}
+		sessionManager = websession.NewOpen(config.Webroot)
+		return nil
+	}
 	if !config.SharedAuthEnabled() {
 		sessionManager = nil
 		return nil
@@ -152,7 +160,9 @@ func Listen() {
 	isReady.Store(true)
 
 	var handler http.Handler = r
-	if sessionManager != nil {
+	if config.OpenWorkspace {
+		handler = sessionManager.WrapOpen(handler)
+	} else if sessionManager != nil {
 		handler = sessionManager.Wrap(handler)
 	}
 	server := &http.Server{
@@ -262,7 +272,7 @@ func ListenTwilio() {
 
 // ListenOurSMS starts the observed-client SMS adapter in shared local-account mode.
 func ListenOurSMS() {
-	if config.OurSMSListen == "" || !config.SharedAuthEnabled() {
+	if config.OurSMSListen == "" || !config.WorkspaceEnabled() {
 		return
 	}
 
@@ -604,7 +614,7 @@ func index(w http.ResponseWriter, r *http.Request) {
 </head>
 
 <body class="h-100">
-	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-mailbox-access="{{ .MailboxAccess }}">
+	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-local-auth="{{ .LocalAuth }}" data-open-workspace="{{ .OpenWorkspace }}" data-mailbox-access="{{ .MailboxAccess }}">
 		<noscript class="alert alert-warning position-absolute top-50 start-50 translate-middle">
 			You need a browser with JavaScript enabled to use MIM DevLab
 		</noscript>
@@ -626,14 +636,18 @@ func index(w http.ResponseWriter, r *http.Request) {
 		AssetRevision     string
 		Nonce             string
 		SharedAuthEnabled bool
+		LocalAuth         bool
+		OpenWorkspace     bool
 		MailboxAccess     bool
 	}{
 		Webroot:           config.Webroot,
 		Version:           config.Version,
 		AssetRevision:     uiAssetRevision,
 		Nonce:             r.Header.Get("mp-nonce"),
-		SharedAuthEnabled: sessionManager != nil,
-		MailboxAccess:     sessionManager == nil,
+		SharedAuthEnabled: config.WorkspaceEnabled(),
+		LocalAuth:         config.LocalAuth,
+		OpenWorkspace:     config.OpenWorkspace,
+		MailboxAccess:     !config.LocalAuth,
 	}
 	if principal, ok := websession.CurrentPrincipal(r.Context()); ok {
 		data.MailboxAccess = principal.Admin

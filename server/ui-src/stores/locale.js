@@ -443,6 +443,10 @@ const arabic = {
 	Failed: "فشل",
 	Undelivered: "لم يتم التسليم",
 	"AI provider": "مزود الذكاء الاصطناعي",
+	"Long captures are limited to the first 16 KiB of selected content.":
+		"تُرسل أول 16 كيبيبايت فقط من المحتوى المحدد في البيانات الطويلة.",
+	"Only part of this capture was sent to the AI. The result may miss details.":
+		"أُرسل جزء فقط من هذا الالتقاط إلى الذكاء الاصطناعي، وقد تفتقد النتيجة بعض التفاصيل.",
 	"AI assistance": "مساعدة الذكاء الاصطناعي",
 	"Unable to load AI options. Try again.": "تعذر تحميل خيارات الذكاء الاصطناعي. حاول مرة أخرى.",
 	"No AI provider is configured. Ask an administrator to add one.":

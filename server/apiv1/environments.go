@@ -556,7 +556,7 @@ func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(co
 		http.Error(w, "AI service unavailable", http.StatusBadGateway)
 		return
 	}
-	groupJSON(w, http.StatusOK, map[string]string{field: result})
+	groupJSON(w, http.StatusOK, map[string]any{field: result, "input_truncated": len(content) > ai.MaxInputBytes})
 }
 
 func verificationCodeForRecord(kind, id string) (string, error) {

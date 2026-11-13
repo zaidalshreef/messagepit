@@ -18,6 +18,9 @@ import (
 
 var ErrUnavailable = errors.New("AI service unavailable")
 
+// MaxInputBytes limits the selected capture content sent to a provider.
+const MaxInputBytes = 16 << 10
+
 type chatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
@@ -98,9 +101,8 @@ func complete(ctx context.Context, cfg Config, content, system, instruction stri
 	if err := cfg.Validate(); err != nil || !cfg.Enabled() {
 		return "", ErrUnavailable
 	}
-	const maxInput = 16 << 10
-	if len(content) > maxInput {
-		content = strings.ToValidUTF8(content[:maxInput], "") + "\n[Content truncated]"
+	if len(content) > MaxInputBytes {
+		content = strings.ToValidUTF8(content[:MaxInputBytes], "") + "\n[Content truncated]"
 	}
 	payload := struct {
 		Model              string          `json:"model"`

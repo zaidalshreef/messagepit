@@ -50,6 +50,7 @@ const selectedModel = ref("");
 const aiProvider = computed(() => aiProviders.value.find((provider) => provider.id === selectedProvider.value));
 const aiResult = ref("");
 const aiResultType = ref("");
+const aiInputTruncated = ref(false);
 const aiError = ref("");
 const aiPending = ref(false);
 const aiNotice = ref("");
@@ -411,6 +412,7 @@ async function requestAI(action) {
 		if (version === requestVersion && aiController === controller) {
 			aiResult.value = action === "summary" ? response.data.summary : response.data.ideas;
 			aiResultType.value = action;
+			aiInputTruncated.value = response.data.input_truncated === true;
 		}
 	} catch (error) {
 		if (version === requestVersion && aiController === controller && !controller.signal.aborted) {
@@ -449,6 +451,7 @@ async function cancelAIRequest() {
 function resetAIResult() {
 	aiResult.value = "";
 	aiResultType.value = "";
+	aiInputTruncated.value = false;
 	aiError.value = "";
 	aiPending.value = false;
 	aiNotice.value = "";
@@ -1054,6 +1057,9 @@ onBeforeUnmount(() => {
 								}}
 								{{ t("The provider may keep processing data already sent, even if you cancel.") }}
 							</p>
+							<p class="small text-muted">
+								{{ t("Long captures are limited to the first 16 KiB of selected content.") }}
+							</p>
 							<div ref="aiActions" class="d-flex flex-wrap gap-2">
 								<button
 									class="btn btn-sm btn-outline-primary"
@@ -1085,6 +1091,11 @@ onBeforeUnmount(() => {
 								<strong>{{
 									t(aiResultType === "summary" ? "AI summary" : "Test ideas — review before use")
 								}}</strong>
+								<p v-if="aiInputTruncated" class="small text-warning-emphasis mb-1">
+									{{
+										t("Only part of this capture was sent to the AI. The result may miss details.")
+									}}
+								</p>
 								<p class="text-break mb-0" style="white-space: pre-wrap" dir="auto">{{ aiResult }}</p>
 							</div>
 							<p v-if="aiError" class="small text-danger-emphasis mt-2 mb-0" role="status">

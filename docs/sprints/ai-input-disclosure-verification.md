@@ -1,0 +1,14 @@
+# AI input-limit disclosure
+
+Date: 13 November 2026. Starting candidate: `a7fd29d` plus this change. These checks use synthetic captures and a loopback model fixture.
+
+The AI client already limited selected input to 16 KiB, but the inbox did not say when a summary or suggested test ideas used only part of a capture. The server now includes `input_truncated` in successful results, and the inbox explains the limit before a request and warns next to a result when it applied. Changing captures or starting another request clears the previous result and warning. The limit applies to the selected content assembled by the server, including the subject or method/path prefix where applicable; the provider also receives the existing truncation marker.
+
+- **FAIL, then PASS — API:** Before the change, neither successful action reported whether input was shortened. A scoped webhook test now covers short input, the exact 16 KiB boundary and a multibyte Arabic character cut at the boundary for both actions. It checks the provider receives valid UTF-8 and no synthetic tail after the boundary, and that the boolean matches the sent input.
+- **FAIL, then PASS — inbox:** A Chromium fixture initially found no before-send limit description or truncated-result notice. The rerun used a disposable open workspace and local synthetic provider: long email summaries and test ideas showed the notice, short input did not, and switching captures cleared the old notice. A 320-pixel Arabic RTL dark-mode screenshot was inspected; no horizontal page overflow or page exception was detected.
+- **PASS:** The full Go suite, Go vet, focused AI and scoped API race tests, frontend lint and build passed. The Swagger source and published document both describe the new field and are checked for consistency.
+- **PASS:** A protected online SQLite backup passed integrity checks before updating the preview. After the source-mounted container restarted, the preview returned HTTP 200 and all 22 tables and 40 rows matched the backup. In-memory sessions and pending notifications can end during restart.
+
+These checks do not validate model quality, prompt-injection resistance, every language or browser, or physical mobile devices. The supplied MIM endpoint remains unavailable from the local environment; the fixture is not a live model evaluation. Truncation can leave out relevant details, and the displayed warning does not make the generated result accurate.
+
+To reproduce the browser check, use a disposable open workspace on ports `8075/8175` and the synthetic `ai-capacity-provider.py` on its loopback network. Configure its model as `synthetic-model`, release the fixture before use, and run `scripts/fixtures/ai-input-disclosure.browser.js` with the isolated Playwright browser. The fixture creates synthetic groups, projects and captures; do not run it against an existing workspace.

@@ -883,7 +883,7 @@ paths:
       summary: Summarize a capture
       operationId: DevLabSummarizeCapture
       description: Requires read access to the selected environment. Explicitly sends selected capture content to the chosen
-        approved provider. Access and ownership are rechecked before sending and before returning the result. An empty body selects the model only when exactly one is configured.
+        approved provider, limited to the first 16 KiB. The response reports whether input was truncated. Access and ownership are rechecked before sending and before returning the result. An empty body selects the model only when exactly one is configured.
       produces:
       - application/json
       - text/plain
@@ -895,8 +895,11 @@ paths:
             properties:
               summary:
                 type: string
+              input_truncated:
+                type: boolean
             required:
             - summary
+            - input_truncated
         '400':
           $ref: '#/responses/DevLabInvalid'
         '401':
@@ -931,7 +934,7 @@ paths:
       summary: Suggest test ideas for a capture
       operationId: DevLabGenerateTestIdeas
       description: Requires read access to the selected environment. Explicitly sends selected capture content to the chosen
-        approved provider. Access and ownership are rechecked before sending and before returning the result. An empty body selects the model only when exactly one is configured.
+        approved provider, limited to the first 16 KiB. The response reports whether input was truncated. Access and ownership are rechecked before sending and before returning the result. An empty body selects the model only when exactly one is configured.
       produces:
       - application/json
       - text/plain
@@ -943,8 +946,11 @@ paths:
             properties:
               ideas:
                 type: string
+              input_truncated:
+                type: boolean
             required:
             - ideas
+            - input_truncated
         '400':
           $ref: '#/responses/DevLabInvalid'
         '401':

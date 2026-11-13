@@ -23,6 +23,7 @@ const maxHTTPMockRules = 100
 var (
 	ErrInvalidHTTPMock    = errors.New("invalid HTTP mock rule")
 	ErrHTTPMockConflict   = errors.New("HTTP mock already exists or rule limit reached")
+	ErrHTTPMockChanged    = errors.New("HTTP mock changed since it was loaded")
 	ErrHTTPMockNotFound   = errors.New("HTTP mock not found")
 	ErrUnreadableHTTPMock = errors.New("stored HTTP mock is invalid")
 )
@@ -118,6 +119,63 @@ func CreateHTTPMockRule(ctx context.Context, environmentID string, input HTTPMoc
 	if !created {
 		return HTTPMockRule{}, ErrHTTPMockConflict
 	}
+	return input, nil
+}
+
+// UpdateHTTPMockRule replaces a rule only if its previously read values still match.
+func UpdateHTTPMockRule(ctx context.Context, environmentID, id string, input, expected HTTPMockRule) (HTTPMockRule, error) {
+	if environmentID == "" || id == "" {
+		return HTTPMockRule{}, ErrHTTPMockNotFound
+	}
+	if validateHTTPMock(&input) != nil || validateHTTPMock(&expected) != nil {
+		return HTTPMockRule{}, ErrInvalidHTTPMock
+	}
+	var outcome error
+	var created int64
+	err := withHTTPMockWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		query := fmt.Sprintf(`UPDATE %s SET Method = ?, Path = ?, Status = ?, ContentType = ?, Body = ?
+			WHERE EnvironmentID = ? AND ID = ? AND Method = ? AND Path = ? AND Status = ? AND ContentType = ? AND Body = ?
+			AND NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND Method = ? AND Path = ? AND ID <> ?)`,
+			tenant("http_mock_rules"), tenant("http_mock_rules"))
+		result, err := tx.ExecContext(ctx, query, input.Method, input.Path, input.Status, input.ContentType, input.Body,
+			environmentID, id, expected.Method, expected.Path, expected.Status, expected.ContentType, expected.Body,
+			environmentID, input.Method, input.Path, id)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		var current HTTPMockRule
+		query = fmt.Sprintf(`SELECT Method, Path, Status, ContentType, Body, Created FROM %s WHERE EnvironmentID = ? AND ID = ?`, tenant("http_mock_rules"))
+		err = tx.QueryRowContext(ctx, query, environmentID, id).Scan(&current.Method, &current.Path, &current.Status, &current.ContentType, &current.Body, &created)
+		if errors.Is(err, sql.ErrNoRows) {
+			outcome = ErrHTTPMockNotFound
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if count == 0 {
+			if validateHTTPMock(&current) != nil {
+				outcome = ErrUnreadableHTTPMock
+			} else if current.Method == expected.Method && current.Path == expected.Path && current.Status == expected.Status && current.ContentType == expected.ContentType && current.Body == expected.Body {
+				outcome = ErrHTTPMockConflict
+			} else {
+				outcome = ErrHTTPMockChanged
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return HTTPMockRule{}, err
+	}
+	if outcome != nil {
+		return HTTPMockRule{}, outcome
+	}
+	input.ID = id
+	input.Created = time.UnixMilli(created).UTC()
 	return input, nil
 }
 

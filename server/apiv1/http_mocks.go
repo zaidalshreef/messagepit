@@ -13,6 +13,18 @@ import (
 	"github.com/gorilla/mux"
 )
 
+type httpMockFields struct {
+	Method      string `json:"method"`
+	Path        string `json:"path"`
+	Status      int    `json:"status"`
+	ContentType string `json:"content_type"`
+	Body        string `json:"body"`
+}
+
+func (fields httpMockFields) rule() storage.HTTPMockRule {
+	return storage.HTTPMockRule{Method: fields.Method, Path: fields.Path, Status: fields.Status, ContentType: fields.ContentType, Body: fields.Body}
+}
+
 // EnvironmentHTTPMocks lists or creates exact-match HTTP mock rules.
 func EnvironmentHTTPMocks(w http.ResponseWriter, r *http.Request) {
 	permission := access.ReadMessages
@@ -38,19 +50,11 @@ func EnvironmentHTTPMocks(w http.ResponseWriter, r *http.Request) {
 		}{rules})
 		return
 	}
-	var input struct {
-		Method      string `json:"method"`
-		Path        string `json:"path"`
-		Status      int    `json:"status"`
-		ContentType string `json:"content_type"`
-		Body        string `json:"body"`
-	}
-	if !decodeHTTPMockJSON(w, r, &input) {
+	var input httpMockFields
+	if !decodeHTTPMockJSON(w, r, &input, false) {
 		return
 	}
-	rule, err := storage.CreateHTTPMockRule(r.Context(), environment.ID, storage.HTTPMockRule{
-		Method: input.Method, Path: input.Path, Status: input.Status, ContentType: input.ContentType, Body: input.Body,
-	})
+	rule, err := storage.CreateHTTPMockRule(r.Context(), environment.ID, input.rule())
 	if err != nil {
 		groupError(w, err)
 		return
@@ -60,46 +64,93 @@ func EnvironmentHTTPMocks(w http.ResponseWriter, r *http.Request) {
 	}{rule})
 }
 
+// UpdateEnvironmentHTTPMock replaces an owned rule if its expected contents match.
+func UpdateEnvironmentHTTPMock(w http.ResponseWriter, r *http.Request) {
+	environment, ok := environmentForRequest(w, r, access.WriteMessages)
+	if !ok {
+		return
+	}
+	var input struct {
+		Rule     *httpMockFields `json:"rule"`
+		Expected *httpMockFields `json:"expected"`
+	}
+	if !decodeHTTPMockJSON(w, r, &input, true) {
+		return
+	}
+	if input.Rule == nil || input.Expected == nil {
+		http.Error(w, "Invalid request", http.StatusBadRequest)
+		return
+	}
+	rule, err := storage.UpdateHTTPMockRule(r.Context(), environment.ID, mux.Vars(r)["rule"], input.Rule.rule(), input.Expected.rule())
+	if err != nil {
+		groupError(w, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	groupJSON(w, http.StatusOK, struct {
+		Rule storage.HTTPMockRule `json:"rule"`
+	}{rule})
+}
+
 // Mock bodies must round-trip without ambiguous fields or replacement characters.
-func decodeHTTPMockJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+func decodeHTTPMockJSON(w http.ResponseWriter, r *http.Request, target any, update bool) bool {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	invalid := func() bool {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return false
 	}
-	if err != nil || !utf8.Valid(data) || !qa.ValidJSONSurrogates(data) {
+	if err != nil || !utf8.Valid(data) || !qa.ValidJSONSurrogates(data) || !validHTTPMockObject(data, update, false) {
 		return invalid()
 	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return invalid()
+	}
+	return true
+}
+
+func validHTTPMockObject(data []byte, update, complete bool) bool {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
-		return invalid()
+		return false
 	}
 	seen := make(map[string]bool)
 	for decoder.More() {
 		token, err := decoder.Token()
 		name, ok := token.(string)
 		if err != nil || !ok || seen[name] {
-			return invalid()
+			return false
 		}
-		switch name {
-		case "method", "path", "status", "content_type", "body":
-		default:
-			return invalid()
+		if update {
+			if name != "rule" && name != "expected" {
+				return false
+			}
+		} else {
+			switch name {
+			case "method", "path", "status", "content_type", "body":
+			default:
+				return false
+			}
 		}
 		seen[name] = true
 		var value json.RawMessage
 		if err := decoder.Decode(&value); err != nil {
-			return invalid()
+			return false
+		}
+		if complete && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return false
+		}
+		if update && !validHTTPMockObject(value, false, name == "expected") {
+			return false
 		}
 	}
 	if token, err := decoder.Token(); err != nil || token != json.Delim('}') {
-		return invalid()
+		return false
 	}
 	if _, err := decoder.Token(); err != io.EOF {
-		return invalid()
+		return false
 	}
-	if err := json.Unmarshal(data, target); err != nil {
-		return invalid()
+	if complete && (!seen["method"] || !seen["path"] || !seen["status"] || !seen["content_type"] || !seen["body"]) {
+		return false
 	}
 	return true
 }

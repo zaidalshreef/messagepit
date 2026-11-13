@@ -157,7 +157,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			}
 			want := map[string]map[string]string{
 				"/api/v1/environments/{env}/mock-rules":        {"get": "200", "post": "201"},
-				"/api/v1/environments/{env}/mock-rules/{rule}": {"delete": "204"},
+				"/api/v1/environments/{env}/mock-rules/{rule}": {"put": "200", "delete": "204"},
 				"/api/v1/groups":                                             {"get": "200", "post": "201"},
 				"/api/v1/groups/{id}/projects":                               {"get": "200", "post": "201"},
 				"/api/v1/projects/{id}/environments":                         {"get": "200", "post": "201"},

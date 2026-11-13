@@ -57,6 +57,7 @@ The original inventory covered 69 explicit `server.apiRoutes` declarations; sele
 | DELETE | `/api/v1/environments/{env}/{kind:messages&#124;sms&#124;webhooks}/{record}` | `DeleteEnvironmentMessage` | `W` |
 | GET | `/api/v1/environments/{env}/mock-rules` | `EnvironmentHTTPMocks` | `R` |
 | POST | `/api/v1/environments/{env}/mock-rules` | `EnvironmentHTTPMocks` | `W` |
+| PUT | `/api/v1/environments/{env}/mock-rules/{rule}` | `UpdateEnvironmentHTTPMock` | `W` |
 | DELETE | `/api/v1/environments/{env}/mock-rules/{rule}` | `DeleteEnvironmentHTTPMock` | `W` |
 | GET | `/api/v1/environments/{env}/webhooks/{record}/body` | `EnvironmentWebhookBody` | `R` |
 | POST | `/api/v1/environments/{env}/webhooks/{record}/assert-json` | `EnvironmentWebhookJSONAssertion` | `R` |

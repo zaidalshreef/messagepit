@@ -48,8 +48,11 @@ async (page) => {
 	await page.getByText("Mock created. Requests matching its method and path will receive this response.").waitFor();
 	await page.getByText("View response", { exact: true }).click();
 	await page.getByText('{"error":"synthetic outage"}', { exact: true }).waitFor();
-	await page.screenshot({ path: `../http-mock-evidence/${open ? "open" : "local"}-desktop.png` });
+	await page.screenshot({ path: `../http-mock-edit-evidence/legacy-${open ? "open" : "local"}-desktop.png` });
 	await page.getByRole("button", { name: "Create mock", exact: true }).click();
+	await page.getByLabel("Method", { exact: true }).selectOption("POST");
+	await page.getByLabel("Request path").fill("/api/check");
+	await page.getByLabel("Response status").fill("503");
 	await page.getByRole("button", { name: "Save mock" }).click();
 	await page.getByRole("alert").getByText(/already uses this method and path/).waitFor();
 	await page.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -66,11 +69,11 @@ async (page) => {
 	let layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "API mocks overflow in Arabic dark mode.");
 	await page.getByRole("heading", { name: "محاكاة واجهات البرمجة", exact: true }).evaluate((node) => node.scrollIntoView({ block: "start" }));
-	await page.screenshot({ path: `../http-mock-evidence/${open ? "open" : "local"}-mobile.png` });
+	await page.screenshot({ path: `../http-mock-edit-evidence/legacy-${open ? "open" : "local"}-mobile.png` });
 	await page.getByRole("button", { name: "إنشاء محاكاة", exact: true }).click();
 	layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
 	check(layout.scroll <= layout.width, "The mock form overflows on mobile.");
-	await page.screenshot({ path: `../http-mock-evidence/${open ? "open" : "local"}-form-mobile.png` });
+	await page.screenshot({ path: `../http-mock-edit-evidence/legacy-${open ? "open" : "local"}-form-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
 	await page.getByRole("button", { name: "Cancel", exact: true }).click();
 	await page.getByRole("button", { name: "Captured data", exact: true }).click();

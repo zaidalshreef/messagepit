@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, ref } from "vue";
+import { nextTick, onBeforeUnmount, ref } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
@@ -17,22 +17,68 @@ const loading = ref(true);
 const saving = ref(false);
 const deleting = ref("");
 const editing = ref(false);
+const editingID = ref("");
+const expected = ref(null);
+const editorHeading = ref(null);
+const createButton = ref(null);
 const error = ref("");
 const notice = ref("");
-const form = ref({
+const newForm = () => ({
 	method: "GET",
 	path: "/api/example",
 	status: 200,
 	content_type: "application/json",
 	body: '{"message":"Hello from MIM DevLab"}',
 });
+const form = ref(newForm());
 
-function messageFor(error) {
+function ruleFields(rule) {
+	return {
+		method: rule.method,
+		path: rule.path,
+		status: rule.status,
+		content_type: rule.content_type,
+		body: rule.body,
+	};
+}
+
+async function openForm(rule = null) {
+	if (saving.value || deleting.value || editing.value) return;
+	editingID.value = rule?.id || "";
+	expected.value = rule ? ruleFields(rule) : null;
+	form.value = rule ? ruleFields(rule) : newForm();
+	editing.value = true;
+	error.value = "";
+	notice.value = "";
+	await nextTick();
+	editorHeading.value?.focus();
+}
+
+async function cancelForm() {
+	if (saving.value) return;
+	const reload = !!editingID.value;
+	editing.value = false;
+	editingID.value = "";
+	expected.value = null;
+	error.value = "";
+	if (reload) await load();
+	await nextTick();
+	createButton.value?.focus();
+}
+
+function messageFor(error, isEdit = false) {
+	if (isEdit && !error?.response)
+		return "Could not confirm whether the mock was updated. Cancel to reload its current response.";
+	if (error?.response?.status === 409 && isEdit)
+		return "This mock changed since it was opened, or another mock already uses this method and path. Change the match or cancel and reopen to refresh.";
 	if (error?.response?.status === 409)
 		return "A mock already uses this method and path, or this environment has reached its limit of 100 rules.";
 	if (error?.response?.status === 400)
 		return "Check the method, path, response status and content type, then try again.";
-	if (error?.response?.status === 404) return "This environment is no longer available or your access has changed.";
+	if (error?.response?.status === 404)
+		return isEdit
+			? "This mock is no longer available or your access has changed. Cancel to refresh."
+			: "This environment is no longer available or your access has changed.";
 	return "Unable to update API mocks. Try again.";
 }
 
@@ -49,7 +95,8 @@ async function load() {
 	}
 }
 
-async function create() {
+async function save() {
+	if (saving.value || deleting.value) return;
 	error.value = "";
 	notice.value = "";
 	if (new TextEncoder().encode(form.value.body).length > 4096) {
@@ -61,24 +108,36 @@ async function create() {
 		return;
 	}
 	saving.value = true;
+	const isEdit = !!editingID.value;
 	try {
-		const response = await axios.post(
-			endpoint,
-			{ ...form.value, status: Number(form.value.status) },
-			{ signal: controller.signal },
-		);
-		rules.value.push(response.data.rule);
+		const input = { ...form.value, status: Number(form.value.status) };
+		const response = isEdit
+			? await axios.put(
+					`${endpoint}/${encodeURIComponent(editingID.value)}`,
+					{ rule: input, expected: expected.value },
+					{ signal: controller.signal },
+				)
+			: await axios.post(endpoint, input, { signal: controller.signal });
+		if (isEdit) rules.value = rules.value.map((rule) => (rule.id === editingID.value ? response.data.rule : rule));
+		else rules.value.push(response.data.rule);
 		rules.value.sort((a, b) => a.method.localeCompare(b.method) || a.path.localeCompare(b.path));
 		editing.value = false;
-		notice.value = "Mock created. Requests matching its method and path will receive this response.";
+		editingID.value = "";
+		expected.value = null;
+		notice.value = isEdit
+			? "Mock updated. Matching requests will use the new response."
+			: "Mock created. Requests matching its method and path will receive this response.";
+		await nextTick();
+		createButton.value?.focus();
 	} catch (failure) {
-		if (!controller.signal.aborted) error.value = messageFor(failure);
+		if (!controller.signal.aborted) error.value = messageFor(failure, isEdit);
 	} finally {
 		if (!controller.signal.aborted) saving.value = false;
 	}
 }
 
 async function remove(rule) {
+	if (saving.value || deleting.value || editing.value) return;
 	error.value = "";
 	notice.value = "";
 	deleting.value = rule.id;
@@ -109,14 +168,11 @@ load();
 				</div>
 				<button
 					v-if="canWrite && !editing"
+					ref="createButton"
 					type="button"
 					class="btn btn-primary btn-sm"
 					:disabled="loading || !!deleting"
-					@click="
-						editing = true;
-						error = '';
-						notice = '';
-					"
+					@click="openForm()"
 				>
 					<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("Create mock") }}
 				</button>
@@ -138,8 +194,10 @@ load();
 				</button>
 			</div>
 			<p v-if="notice" class="small text-success" role="status">{{ t(notice) }}</p>
-			<form v-if="editing && canWrite" class="devlab-mock-form mb-4" @submit.prevent="create">
-				<h3 class="h6">{{ t("New mock response") }}</h3>
+			<form v-if="editing && canWrite" class="devlab-mock-form mb-4" @submit.prevent="save">
+				<h3 ref="editorHeading" class="h6" tabindex="-1">
+					{{ t(editingID ? "Edit mock response" : "New mock response") }}
+				</h3>
 				<div class="row g-3">
 					<div class="col-sm-4 col-lg-3">
 						<label for="mock-method" class="form-label">{{ t("Method") }}</label>
@@ -211,16 +269,13 @@ load();
 				</div>
 				<div class="d-flex gap-2 mt-3">
 					<button type="submit" class="btn btn-primary btn-sm" :disabled="saving">
-						{{ t(saving ? "Saving…" : "Save mock") }}
+						{{ t(saving ? "Saving…" : editingID ? "Save changes" : "Save mock") }}
 					</button>
 					<button
 						type="button"
 						class="btn btn-outline-secondary btn-sm"
 						:disabled="saving"
-						@click="
-							editing = false;
-							error = '';
-						"
+						@click="cancelForm"
 					>
 						{{ t("Cancel") }}
 					</button>
@@ -242,7 +297,17 @@ load();
 								v-if="canWrite"
 								type="button"
 								class="btn btn-sm btn-outline-secondary"
-								:disabled="!!deleting || saving"
+								:disabled="!!deleting || saving || editing"
+								:aria-label="t('Edit mock {method} {path}', { method: rule.method, path: rule.path })"
+								@click="openForm(rule)"
+							>
+								{{ t("Edit") }}
+							</button>
+							<button
+								v-if="canWrite"
+								type="button"
+								class="btn btn-sm btn-outline-secondary"
+								:disabled="!!deleting || saving || editing"
 								:aria-label="t('Delete mock {method} {path}', { method: rule.method, path: rule.path })"
 								@click="remove(rule)"
 							>

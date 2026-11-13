@@ -86,6 +86,10 @@ const arabic = {
 		"تطابق القواعد طريقة الطلب ومساره بالكامل وتتجاهل معلمات الاستعلام. تتلقى الطلبات الأخرى الاستجابة الافتراضية.",
 	"Create mock": "إنشاء محاكاة",
 	"New mock response": "استجابة محاكاة جديدة",
+	"Edit mock response": "تعديل استجابة المحاكاة",
+	"Edit mock {method} {path}": "تعديل محاكاة {method} {path}",
+	"Save changes": "حفظ التغييرات",
+	Edit: "تعديل",
 	"Request path": "مسار الطلب",
 	"Response status": "رمز الاستجابة",
 	"Response body": "محتوى الاستجابة",
@@ -101,16 +105,24 @@ const arabic = {
 	"Delete mock {method} {path}": "حذف محاكاة {method} {path}",
 	"A mock already uses this method and path, or this environment has reached its limit of 100 rules.":
 		"توجد محاكاة لهذه الطريقة والمسار، أو بلغت البيئة الحد الأقصى وهو ١٠٠ قاعدة.",
+	"This mock changed since it was opened, or another mock already uses this method and path. Change the match or cancel and reopen to refresh.":
+		"تغيرت هذه المحاكاة منذ فتحها، أو توجد محاكاة أخرى للطريقة والمسار نفسيهما. غيّر المطابقة أو ألغِ التعديل وأعد فتحه لتحديث البيانات.",
+	"Could not confirm whether the mock was updated. Cancel to reload its current response.":
+		"تعذر تأكيد تحديث المحاكاة. ألغِ التعديل لإعادة تحميل الاستجابة الحالية.",
 	"Check the method, path, response status and content type, then try again.":
 		"تحقق من الطريقة والمسار ورمز الاستجابة ونوع المحتوى ثم حاول مرة أخرى.",
 	"This environment is no longer available or your access has changed.":
 		"لم تعد هذه البيئة متاحة أو تغيرت صلاحية وصولك إليها.",
+	"This mock is no longer available or your access has changed. Cancel to refresh.":
+		"لم تعد هذه المحاكاة متاحة أو تغيرت صلاحية وصولك إليها. ألغِ التعديل لتحديث البيانات.",
 	"Unable to update API mocks. Try again.": "تعذر تحديث محاكاة واجهات البرمجة. حاول مرة أخرى.",
 	"Unable to load API mocks. Try again.": "تعذر تحميل محاكاة واجهات البرمجة. حاول مرة أخرى.",
 	"The response body must be 4,096 bytes or less.": "يجب ألا يتجاوز محتوى الاستجابة ٤٬٠٩٦ بايت.",
 	"This response status requires an empty body.": "يتطلب رمز الاستجابة هذا محتوى فارغًا.",
 	"Mock created. Requests matching its method and path will receive this response.":
 		"تم إنشاء المحاكاة. ستتلقى الطلبات المطابقة للطريقة والمسار هذه الاستجابة.",
+	"Mock updated. Matching requests will use the new response.":
+		"تم تحديث المحاكاة. ستستخدم الطلبات المطابقة الاستجابة الجديدة.",
 	"Mock deleted. Matching requests now receive the default response.":
 		"تم حذف المحاكاة. تتلقى الطلبات المطابقة الآن الاستجابة الافتراضية.",
 	"Environment ID": "معرّف البيئة",

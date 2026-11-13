@@ -138,6 +138,78 @@
       }
     },
     "/api/v1/environments/{env}/mock-rules/{rule}": {
+      "put": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Update an HTTP mock rule",
+        "operationId": "DevLabUpdateHTTPMock",
+        "description": "Requires write access to the rule's environment. Supply the new rule and all fields of the previously read rule as expected. A concurrent change or another rule using the new method and path returns 409 without modifying either rule. The rule ID and creation time are retained. If a response is lost, reload the rule before retrying.",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "rule",
+            "in": "path",
+            "required": true,
+            "type": "string",
+            "description": "ID of a rule in this environment."
+          },
+          {
+            "name": "update",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabHTTPMockUpdate"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The updated rule.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "rule"
+              ],
+              "properties": {
+                "rule": {
+                  "$ref": "#/definitions/DevLabHTTPMock"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid update, expected rule or request body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "409": {
+            "description": "The expected rule changed or the new method and path already exist.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Scoped workspace"
@@ -3096,6 +3168,33 @@
     }
   },
   "definitions": {
+    "DevLabHTTPMockUpdate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule",
+        "expected"
+      ],
+      "properties": {
+        "rule": {
+          "$ref": "#/definitions/DevLabHTTPMockInput"
+        },
+        "expected": {
+          "description": "All five editable fields from the rule as last read, including an empty body.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/DevLabHTTPMockInput"
+            },
+            {
+              "type": "object",
+              "required": [
+                "body"
+              ]
+            }
+          ]
+        }
+      }
+    },
     "DevLabHTTPMockInput": {
       "type": "object",
       "additionalProperties": false,

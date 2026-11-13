@@ -64,6 +64,8 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Invalid HTTP mock rule", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrHTTPMockConflict):
 		http.Error(w, "A rule already matches this method and path, or the rule limit was reached", http.StatusConflict)
+	case errors.Is(err, storage.ErrHTTPMockChanged):
+		http.Error(w, "HTTP mock changed since it was loaded", http.StatusConflict)
 	case errors.Is(err, storage.ErrHTTPMockNotFound):
 		http.Error(w, "HTTP mock not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrUnreadableHTTPMock):

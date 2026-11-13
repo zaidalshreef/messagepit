@@ -30,11 +30,11 @@ func TestTagScopeMigrationPreservesLinksAndRollsBack(t *testing.T) {
 				t.Fatal("tag scope migration is missing")
 			}
 			for _, query := range []string{
-				fmt.Sprintf(`DROP INDEX %s`, tenant("idx_tag_legacy_name")),
+				fmt.Sprintf(`DROP INDEX %s`, tenant("idx_tag_legacy_exact")),
 				fmt.Sprintf(`DROP INDEX %s`, tenant("idx_tag_environment_name")),
 				fmt.Sprintf(`ALTER TABLE %s DROP COLUMN EnvironmentID`, tags),
 				fmt.Sprintf(`CREATE UNIQUE INDEX %s ON %s (Name)`, tenant("idx_tag_name"), tags),
-				fmt.Sprintf(`DELETE FROM %s WHERE Version IN ('4.15.0', '4.16.0')`, versions),
+				fmt.Sprintf(`DELETE FROM %s WHERE Version IN ('4.15.0', '4.16.0', '4.17.0')`, versions),
 				fmt.Sprintf(`INSERT INTO %s (Name) VALUES ('Existing')`, tags),
 				fmt.Sprintf(`INSERT INTO %s (ID, TagID) SELECT 'legacy', ID FROM %s WHERE Name = 'Existing'`, links, tags),
 				fmt.Sprintf(`INSERT INTO %s (ID, TagID) SELECT 'owned-a', ID FROM %s WHERE Name = 'Existing'`, links, tags),

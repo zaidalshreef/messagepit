@@ -271,14 +271,19 @@ print(json.dumps(result))
             postmark_items = [item for item in captures if item['ID'] != record_id]
             if len(postmark_items) != 3 or api('GET', bases[1] + '/messages')['messages']:
                 raise RuntimeError('Postmark capture count or isolation failed')
+            tag_query = urllib.parse.urlencode({'tag': 'sdk-tag-مرحبا / <literal>', 'limit': 50})
+            if len(api('GET', bases[0] + '/messages-by-tag?' + tag_query)['messages']) != 3 or api('GET', bases[1] + '/messages-by-tag?' + tag_query)['messages']:
+                raise RuntimeError('Postmark SDK tag filtering or isolation failed')
             for item in postmark_items:
                 stored = api('GET', bases[0] + '/messages/' + item['ID'])
                 if len(stored['Bcc']) != 1 or len(stored['Attachments']) != 1 or 'Synthetic Postmark body مرحبا' not in stored['Text']:
                     raise RuntimeError('Postmark SDK data, attachment or Bcc was not preserved')
                 if stored.get('CaptureMetadata') != {'scenario': 'sdk-metadata-check', 'client-id': 'synthetic-user'}:
                     raise RuntimeError('Postmark SDK metadata was not preserved')
+                if stored.get('Tags') != ['sdk-tag-مرحبا / <literal>']:
+                    raise RuntimeError('Postmark SDK tag was not preserved')
                 code, raw = call(bases[0] + '/messages/' + item['ID'] + '/raw')
-                if code != 200 or b'blind@example.test' in raw or b'sdk-metadata-check' in raw or writer['secret'].encode() in raw:
+                if code != 200 or b'blind@example.test' in raw or b'sdk-metadata-check' in raw or 'sdk-tag-مرحبا'.encode() in raw or writer['secret'].encode() in raw:
                     raise RuntimeError('Postmark raw message exposed capture metadata, a blind recipient or credential')
                 part_path = bases[0] + '/messages/' + item['ID'] + '/part/' + urllib.parse.quote(stored['Attachments'][0]['PartID'], safe='')
                 if call(part_path) != (200, bytes([0, 1, 2, 254, 255])):
@@ -286,7 +291,7 @@ print(json.dumps(result))
                 api('DELETE', bases[0] + '/messages/' + item['ID'], wanted=204)
             if client(viewer['secret'], kind='postmark')['success']:
                 raise RuntimeError('Postmark SDK accepted a viewer credential')
-            print('PASS: Postmark Node SDK single and mixed-result batch capture, metadata, attachment and scope', flush=True)
+            print('PASS: Postmark Node SDK single and mixed-result batch capture, metadata, tags, attachment and scope', flush=True)
         api('DELETE', bases[0] + '/tokens/' + writer['token']['id'], wanted=204)
         if client(writer['secret'])['success']:
             raise RuntimeError('Revoked credential was accepted')
@@ -300,7 +305,7 @@ print(json.dumps(result))
         if api('GET', bases[0] + '/messages')['messages']:
             raise RuntimeError('Synthetic capture remains')
         logs = run(['docker', 'logs', app])
-        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'synthetic-user', 'sdk-mailgun-variable', 'sdk-custom-header', 'blind@example.test', 'sender@example.test']):
+        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'sdk-tag-مرحبا', 'synthetic-user', 'sdk-mailgun-variable', 'sdk-custom-header', 'blind@example.test', 'sender@example.test']):
             raise RuntimeError('Synthetic content or credential appeared in application logs')
         if repo_state() != before:
             raise RuntimeError('Compass worktree status or selected mailer file changed')

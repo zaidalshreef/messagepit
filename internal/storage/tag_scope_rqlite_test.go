@@ -33,8 +33,10 @@ func TestRqliteTagScopeMigrationAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
+		`DROP INDEX tag_scope_rqlite_idx_tag_legacy_exact`,
 		`ALTER TABLE tag_scope_rqlite_tags DROP COLUMN EnvironmentID`,
-		`DELETE FROM tag_scope_rqlite_schemas WHERE Version = '4.15.0'`,
+		`CREATE UNIQUE INDEX tag_scope_rqlite_idx_tag_name ON tag_scope_rqlite_tags (Name)`,
+		`DELETE FROM tag_scope_rqlite_schemas WHERE Version IN ('4.15.0', '4.17.0')`,
 		`CREATE TRIGGER tag_scope_rqlite_reject_marker BEFORE INSERT ON tag_scope_rqlite_schemas WHEN NEW.Version = '4.15.0' BEGIN SELECT RAISE(ABORT, 'synthetic marker failure'); END`,
 	} {
 		if _, err := db.Exec(statement); err != nil {

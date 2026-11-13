@@ -7,6 +7,10 @@ import { mailboxHome, useCommon } from "../composables/useCommon";
 const router = useRouter();
 const { colorHash, hideNav } = useCommon();
 
+function escapeRegex(value) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function inSearch(tag) {
 	const urlParams = new URLSearchParams(window.location.search);
 	const query = urlParams.get("q");
@@ -14,7 +18,8 @@ function inSearch(tag) {
 		return false;
 	}
 
-	const re = new RegExp(`(^|\\s)tag:("${tag}"|${tag}\\b)`, "i");
+	const escaped = escapeRegex(tag);
+	const re = new RegExp(`(^|\\s)tag:("${escaped}"|${escaped})(?=$|\\s)`, "i");
 	return query.match(re);
 }
 
@@ -24,7 +29,7 @@ function toggleTag(e, tag) {
 	const urlParams = new URLSearchParams(window.location.search);
 	let query = urlParams.get("q") ? urlParams.get("q") : "";
 
-	const re = new RegExp(`(^|\\s)((-|\\!)?tag:"?${tag}"?)($|\\s)`, "i");
+	const re = new RegExp(`(^|\\s)((-|\\!)?tag:"?${escapeRegex(tag)}"?)($|\\s)`, "i");
 
 	if (query.match(re)) {
 		query = query.replace(re, "$1$4");

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -17,9 +18,41 @@ import (
 )
 
 var (
-	addressPlusRe = regexp.MustCompile(`(?U)^(.*){1,}\+(.*)@`)
-	addTagMutex   sync.RWMutex
+	addressPlusRe         = regexp.MustCompile(`(?U)^(.*){1,}\+(.*)@`)
+	addTagMutex           sync.Mutex
+	errAmbiguousLegacyTag = errors.New("tag name is ambiguous; use its exact spelling")
 )
+
+// legacyTag finds an exact name first and preserves the old case-insensitive
+// lookup when it has only one possible match.
+func legacyTag(ctx context.Context, reader sqlf.Executor, name string) (int, string, error) {
+	var id int
+	var stored string
+	query := `SELECT ID, Name FROM ` + tenant("tags") + ` WHERE EnvironmentID = '' AND Name = ? COLLATE BINARY`
+	err := reader.QueryRowContext(ctx, query, name).Scan(&id, &stored)
+	if err == nil || !errors.Is(err, sql.ErrNoRows) {
+		return id, stored, err
+	}
+	query = `SELECT ID, Name FROM ` + tenant("tags") + ` WHERE EnvironmentID = '' AND Name = ? COLLATE NOCASE LIMIT 2`
+	rows, err := reader.QueryContext(ctx, query, name)
+	if err != nil {
+		return 0, "", err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return 0, "", err
+		}
+		return 0, "", sql.ErrNoRows
+	}
+	if err := rows.Scan(&id, &stored); err != nil {
+		return 0, "", err
+	}
+	if rows.Next() {
+		return 0, "", errAmbiguousLegacyTag
+	}
+	return id, stored, rows.Err()
+}
 
 // SetMessageTags will set the tags for a given database ID, removing any not in the array
 func SetMessageTags(id string, tags []string) ([]string, error) {
@@ -27,19 +60,26 @@ func SetMessageTags(id string, tags []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	currentTags, err := getMessageTags(context.Background(), db, id)
+	if err != nil {
+		return nil, err
+	}
 	applyTags := []string{}
 	for _, t := range tags {
-		t = tools.CleanTag(t)
-		if t != "" && config.ValidTagRegexp.MatchString(t) && !tools.InArray(t, applyTags) {
+		// Existing application tags must survive a legacy bulk edit unchanged.
+		// Newly entered legacy tags keep the original normalization rules.
+		if !tools.InArray(t, currentTags) || !ValidEmailTag(t) {
+			t = tools.CleanTag(t)
+			if t == "" || !config.ValidTagRegexp.MatchString(t) {
+				continue
+			}
+		}
+		if !tools.InArray(t, applyTags) {
 			applyTags = append(applyTags, t)
 		}
 	}
 
 	tagNames := []string{}
-	currentTags, err := getMessageTags(context.Background(), db, id)
-	if err != nil {
-		return nil, err
-	}
 	origTagCount := len(currentTags)
 
 	for _, t := range applyTags {
@@ -82,63 +122,27 @@ func SetMessageTags(id string, tags []string) ([]string, error) {
 
 // AddMessageTag adds a tag to a message
 func addMessageTag(id, name, scope string) (string, error) {
-	// prevent two identical tags being added at the same time
 	addTagMutex.Lock()
+	defer addTagMutex.Unlock()
+
+	insert := `INSERT INTO ` + tenant("tags") + ` (Name, EnvironmentID) VALUES (?, ?) ON CONFLICT DO NOTHING`
+	if _, err := db.ExecContext(context.Background(), insert, name, scope); err != nil {
+		return "", err
+	}
 
 	var tagID int
-	var foundName sql.NullString
-
-	q := sqlf.From(tenant("tags")).
-		Select("ID").To(&tagID).
-		Select("Name").To(&foundName).
-		Where("EnvironmentID = ?", scope)
+	var foundName string
+	indexScope := `EnvironmentID <> ''`
 	if scope == "" {
-		q.Where("Name = ?", name)
-	} else {
-		q.Where("EnvironmentID <> ''").Where("Name = ? COLLATE BINARY", name)
+		indexScope = `EnvironmentID = ''`
 	}
-
-	// if tag exists - add tag to message
-	if err := q.QueryRowAndClose(context.TODO(), db); err == nil {
-		addTagMutex.Unlock()
-		// check message does not already have this tag
-		var exists int
-
-		if err := sqlf.From(tenant("message_tags")).
-			Select("COUNT(ID)").To(&exists).
-			Where("ID = ?", id).
-			Where("TagID = ?", tagID).
-			QueryRowAndClose(context.Background(), db); err != nil {
-			return "", err
-		}
-		if exists > 0 {
-			// already exists
-			return foundName.String, nil
-		}
-
-		logger.Log().Debug("[tags] adding a message tag")
-
-		_, err := sqlf.InsertInto(tenant("message_tags")).
-			Set("ID", id).
-			Set("TagID", tagID).
-			ExecAndClose(context.TODO(), db)
-
-		return foundName.String, err
+	query := `SELECT ID, Name FROM ` + tenant("tags") + ` WHERE EnvironmentID = ? AND ` + indexScope + ` AND Name = ? COLLATE BINARY`
+	if err := db.QueryRowContext(context.Background(), query, scope, name).Scan(&tagID, &foundName); err != nil {
+		return "", err
 	}
-
-	// new tag, add to the database
-	if _, err := sqlf.InsertInto(tenant("tags")).
-		Set("Name", name).
-		Set("EnvironmentID", scope).
-		ExecAndClose(context.TODO(), db); err != nil {
-		addTagMutex.Unlock()
-		return name, err
-	}
-
-	addTagMutex.Unlock()
-
-	// add tag to the message
-	return addMessageTag(id, name, scope)
+	link := `INSERT INTO ` + tenant("message_tags") + ` (ID, TagID) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM ` + tenant("message_tags") + ` WHERE ID = ? AND TagID = ?)`
+	_, err := db.ExecContext(context.Background(), link, id, tagID, id, tagID)
+	return foundName, err
 }
 
 // DeleteMessageTag deletes a tag from a message
@@ -159,10 +163,10 @@ func GetAllTags() []string {
 	var name string
 
 	if err := sqlf.
-		Select(`DISTINCT Name`).
+		Select(`DISTINCT Name COLLATE BINARY`).
 		From(tenant("tags")).To(&name).
 		Where(`EnvironmentID = ''`).
-		OrderBy("Name").
+		OrderBy("Name COLLATE BINARY").
 		QueryAndClose(context.TODO(), db, func(_ *sql.Rows) {
 			tags = append(tags, name)
 		}); err != nil {
@@ -206,20 +210,17 @@ func RenameTag(from, to string) error {
 		return nil // ignore
 	}
 
-	var id, existsID int
-
-	q := sqlf.From(tenant("tags")).
-		Select(`ID`).To(&id).
-		Where(`EnvironmentID = ''`).
-		Where(`Name = ?`, from).
-		Limit(1)
-	err := q.QueryRowAndClose(context.Background(), db)
+	id, _, err := legacyTag(context.Background(), db, from)
 	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		return fmt.Errorf("tag not found: %s", from)
 	}
 
 	// check if another tag by this name already exists
-	q = sqlf.From(tenant("tags")).
+	var existsID int
+	q := sqlf.From(tenant("tags")).
 		Select("ID").To(&existsID).
 		Where(`EnvironmentID = ''`).
 		Where(`Name = ?`, to).
@@ -240,20 +241,16 @@ func RenameTag(from, to string) error {
 
 // DeleteTag deleted a tag and removed all references to the tag
 func DeleteTag(tag string) error {
-	var id int
-
-	q := sqlf.From(tenant("tags")).
-		Select(`ID`).To(&id).
-		Where(`EnvironmentID = ''`).
-		Where(`Name = ?`, tag).
-		Limit(1)
-	err := q.QueryRowAndClose(context.Background(), db)
+	id, _, err := legacyTag(context.Background(), db, tag)
 	if err != nil {
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
 		return fmt.Errorf("tag not found: %s", tag)
 	}
 
 	// delete all references
-	q = sqlf.DeleteFrom(tenant("message_tags")).
+	q := sqlf.DeleteFrom(tenant("message_tags")).
 		Where(`TagID = ?`, id)
 	_, err = q.ExecAndClose(context.Background(), db)
 	if err != nil {

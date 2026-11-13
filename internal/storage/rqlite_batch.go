@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/rqlite/gorqlite"
 	rqlitedriver "github.com/rqlite/gorqlite/stdlib"
@@ -34,31 +35,63 @@ func rqliteBatch(ctx context.Context, statements []gorqlite.ParameterizedStateme
 
 // applyRqliteSchema commits a schema change and its marker together.
 func applyRqliteSchema(script, marker, version string) error {
-	statements := []gorqlite.ParameterizedStatement{
-		{Query: script},
-		{Query: marker, Arguments: []any{version}},
+	scripts := []string{script}
+	if version == "4.17.0" {
+		// This migration has three simple DDL statements. rqlite executes each
+		// separately inside the same atomic batch as its version marker.
+		scripts = nil
+		for _, statement := range strings.Split(script, ";") {
+			if statement = strings.TrimSpace(statement); statement != "" {
+				scripts = append(scripts, statement)
+			}
+		}
+		if len(scripts) != 3 {
+			return errors.New("invalid rqlite tag migration")
+		}
 	}
+	statements := make([]gorqlite.ParameterizedStatement, 0, len(scripts)+1)
+	for _, statement := range scripts {
+		statements = append(statements, gorqlite.ParameterizedStatement{Query: statement})
+	}
+	statements = append(statements, gorqlite.ParameterizedStatement{Query: marker, Arguments: []any{version}})
 	results, err := rqliteBatch(context.Background(), statements)
 	if err != nil {
 		return err
 	}
-	if len(results) != len(statements) || results[0].Write == nil || results[1].Write == nil {
+	if len(results) != len(statements) {
 		return errors.New("failed to apply rqlite schema")
+	}
+	for _, result := range results {
+		if result.Write == nil {
+			return errors.New("failed to apply rqlite schema")
+		}
 	}
 	return nil
 }
 
-func storeRqliteMessage(ctx context.Context, summarySQL string, summaryArgs []any, dataSQL string, dataArgs []any) error {
+func storeRqliteMessage(ctx context.Context, summarySQL string, summaryArgs []any, dataSQL string, dataArgs []any, id string, tags []string) error {
 	statements := []gorqlite.ParameterizedStatement{
 		{Query: summarySQL, Arguments: summaryArgs},
 		{Query: dataSQL, Arguments: dataArgs},
+	}
+	insertTag, insertLink := capturedEmailTagSQL("")
+	for _, tag := range tags {
+		statements = append(statements,
+			gorqlite.ParameterizedStatement{Query: insertTag, Arguments: []any{tag, ""}},
+			gorqlite.ParameterizedStatement{Query: insertLink, Arguments: []any{id, "", tag}},
+		)
 	}
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
 		return err
 	}
-	if len(results) != len(statements) || results[0].Write == nil || results[1].Write == nil {
+	if len(results) != len(statements) {
 		return errors.New("invalid rqlite capture response")
+	}
+	for _, result := range results {
+		if result.Write == nil {
+			return errors.New("invalid rqlite capture response")
+		}
 	}
 	return nil
 }

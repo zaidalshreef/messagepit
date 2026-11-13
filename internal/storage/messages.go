@@ -83,6 +83,7 @@ type preparedEmail struct {
 	summaryJSON                                    []byte
 	envelope                                       *enmime.Envelope
 	metadata                                       Metadata
+	tags                                           []string
 }
 
 func prepareEmail(ctx context.Context, environmentID string, capture EmailCapture, username *string) (*preparedEmail, error) {
@@ -91,6 +92,9 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 	}
 	if !ValidCaptureMetadata(capture.CaptureMetadata) {
 		return nil, errors.New("invalid capture metadata")
+	}
+	if !validCaptureTags(capture.Tags) {
+		return nil, ErrInvalidEmailTag
 	}
 	body := &capture.Body
 	parser := mimeparser.New()
@@ -197,7 +201,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		id: id, messageID: messageID, subject: subject, snippet: snippet,
 		correlationID: env.GetHeader(CorrelationHeader), created: created,
 		size: size, attachments: attachments, summarySQL: summarySQL, dataSQL: dataSQL,
-		summaryArgs: summaryArgs, dataArgs: dataArgs, summaryJSON: summaryJSON,
+		summaryArgs: summaryArgs, dataArgs: dataArgs, summaryJSON: summaryJSON, tags: append([]string(nil), capture.Tags...),
 	}
 	if environmentID == "" {
 		prepared.envelope, prepared.metadata = env, obj
@@ -213,9 +217,11 @@ func insertPreparedEmail(ctx context.Context, tx *sql.Tx, environmentID string, 
 		return err
 	}
 	if environmentID != "" {
-		return addOwnership(ctx, tx, "email", prepared.id, environmentID, prepared.correlationID)
+		if err := addOwnership(ctx, tx, "email", prepared.id, environmentID, prepared.correlationID); err != nil {
+			return err
+		}
 	}
-	return nil
+	return insertCapturedEmailTags(ctx, tx, environmentID, prepared.id, prepared.tags)
 }
 
 func storeMessage(ctx context.Context, environmentID, tokenID string, capture EmailCapture, username *string) (string, error) {
@@ -228,7 +234,7 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, capture Em
 	}
 
 	if sqlDriver == "rqlite" {
-		if err := storeRqliteMessage(ctx, prepared.summarySQL, prepared.summaryArgs, prepared.dataSQL, prepared.dataArgs); err != nil {
+		if err := storeRqliteMessage(ctx, prepared.summarySQL, prepared.summaryArgs, prepared.dataSQL, prepared.dataArgs, prepared.id, prepared.tags); err != nil {
 			return "", err
 		}
 	} else {
@@ -284,10 +290,21 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, capture Em
 	tags = sortedUniqueTags(append(tags, tagFilterMatches(id)...))
 
 	setTags := []string{}
-	if len(tags) > 0 {
-		setTags, err = SetMessageTags(id, tags)
+	if len(tags) > 0 || len(prepared.tags) > 0 {
+		for _, tag := range tags {
+			if _, err := addMessageTag(id, tag, ""); err != nil {
+				return "", err
+			}
+		}
+		setTags, err = getMessageTags(ctx, db, id)
 		if err != nil {
 			return "", err
+		}
+		if len(tags) > 0 {
+			broadcast("update", struct {
+				ID   string
+				Tags []string
+			}{ID: id, Tags: setTags})
 		}
 	}
 

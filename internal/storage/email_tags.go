@@ -72,11 +72,9 @@ func ChangeEnvironmentEmailTag(ctx context.Context, environmentID, id, tag strin
 			return nil
 		}
 		scope := emailTagScope(environmentID)
-		comparison := `Name = ? COLLATE BINARY`
+		comparison := `EnvironmentID <> '' AND Name = ? COLLATE BINARY`
 		if scope == "" {
-			comparison = `Name = ? COLLATE NOCASE`
-		} else {
-			comparison = `EnvironmentID <> '' AND ` + comparison
+			comparison = `EnvironmentID = '' AND Name = ? COLLATE BINARY`
 		}
 		lookup := fmt.Sprintf(`SELECT ID FROM %s WHERE EnvironmentID = ? AND %s`, tenant("tags"), comparison)
 		var tagID int64

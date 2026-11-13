@@ -41,6 +41,13 @@ async (page) => {
 		});
 		check(sent.status() === 202, "Synthetic email was not captured.");
 	}
+	const applicationTag = "application / مرحبا";
+	const applicationHeaders = open ? { "X-DevLab-Environment": environment.id } : { "X-Postmark-Server-Token": headers.Authorization.slice("Bearer ".length) };
+	const applicationSend = await page.request.post(`http://127.0.0.1:${open ? 8177 : 8178}/email`, {
+		headers: applicationHeaders,
+		data: { From: "sender@example.test", To: "recipient@example.test", Subject: "Application tagged email", TextBody: "Synthetic body", Tag: applicationTag },
+	});
+	check(applicationSend.status() === 200, "Application tag was not captured.");
 	const workspace = `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`;
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
@@ -53,7 +60,7 @@ async (page) => {
 	await detail.getByRole("button", { name: "Add tag", exact: true }).click();
 	await detail.getByRole("button", { name: `Show emails with tag ${tag}`, exact: true }).waitFor();
 	check(await detail.locator("synthetic").count() === 0, "Tag text was interpreted as markup.");
-	await page.screenshot({ path: `../scoped-email-tags-evidence/${open ? "open" : "local"}-desktop.png` });
+	await page.screenshot({ path: `../application-email-tags-evidence/${open ? "open" : "local"}-desktop.png` });
 	await Promise.all([
 		page.waitForResponse((response) => response.url().includes("/messages-by-tag?") && response.status() === 200),
 		detail.getByRole("button", { name: `Show emails with tag ${tag}`, exact: true }).click(),
@@ -63,6 +70,16 @@ async (page) => {
 	check(await page.getByRole("button", { name: /Other synthetic email/ }).count() === 0, "Tag filter included an unrelated email.");
 	await page.getByRole("button", { name: "Clear filter", exact: true }).click();
 	await page.getByRole("button", { name: /Other synthetic email/ }).waitFor();
+	await page.getByRole("button", { name: /Application tagged email/ }).click();
+	await detail.getByRole("button", { name: `Show emails with tag ${applicationTag}`, exact: true }).waitFor();
+	await Promise.all([
+		page.waitForResponse((response) => response.url().includes("/messages-by-tag?") && response.status() === 200),
+		detail.getByRole("button", { name: `Show emails with tag ${applicationTag}`, exact: true }).click(),
+	]);
+	check(await page.getByRole("button", { name: /Application tagged email/ }).count() === 1, "Application tag was not available in the shared filter.");
+	check(await page.getByRole("button", { name: /Other synthetic email/ }).count() === 0, "Application tag filter included an unrelated email.");
+	await page.getByRole("button", { name: "Clear filter", exact: true }).click();
+	await page.getByRole("button", { name: /Tagged synthetic email/ }).waitFor();
 	await page.getByRole("button", { name: /Tagged synthetic email/ }).click();
 	await detail.getByRole("button", { name: `Show emails with tag ${tag}`, exact: true }).waitFor();
 	await detail.getByLabel("New email tag").fill("x".repeat(1001));
@@ -78,7 +95,7 @@ async (page) => {
 	await detail.locator(".devlab-email-tags").scrollIntoViewIfNeeded();
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Tags overflow in Arabic dark mobile mode.");
-	await page.screenshot({ path: `../scoped-email-tags-evidence/${open ? "open" : "local"}-mobile.png` });
+	await page.screenshot({ path: `../application-email-tags-evidence/${open ? "open" : "local"}-mobile.png` });
 	await detail.getByRole("button", { name: `إزالة الوسم ${tag}`, exact: true }).click();
 	await detail.getByRole("button", { name: `عرض الرسائل ذات الوسم ${tag}`, exact: true }).waitFor({ state: "detached" });
 	if (!open) {
@@ -95,5 +112,5 @@ async (page) => {
 		} finally { await viewer.close(); }
 	}
 	check(errors.length === 0, "The tag workflow raised a browser exception.");
-	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["add and persist", "exact filter and clear", "remove", "literal safe rendering", "input limit", "viewer permissions", "Arabic dark mobile"] };
+	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["application capture", "add and persist", "exact filter and clear", "remove", "literal safe rendering", "input limit", "viewer permissions", "Arabic dark mobile"] };
 }

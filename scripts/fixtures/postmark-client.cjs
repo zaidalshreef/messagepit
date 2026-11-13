@@ -11,6 +11,7 @@ const { ServerClient } = require("/sdk/node_modules/postmark");
 		Bcc: "blind@example.test",
 		Subject: "Synthetic Postmark SDK",
 		TextBody: "Synthetic Postmark body مرحبا",
+		Tag: "sdk-tag-مرحبا / <literal>",
 		Metadata: { scenario: "sdk-metadata-check", "client-id": "synthetic-user" },
 		Headers: [{ Name: "X-Synthetic", Value: "sdk" }],
 		Attachments: [{ Name: "report.bin", Content: "AAEC/v8=", ContentType: "application/octet-stream" }],

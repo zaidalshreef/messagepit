@@ -26,6 +26,7 @@ type EmailCapture struct {
 	BlindCopies                []mail.Address
 	CaptureMetadata            map[string]string
 	CaptureMetadataUnavailable bool
+	Tags                       []string
 }
 
 // EmailCaptureWeight bounds raw data and expanded capture metadata.
@@ -39,7 +40,27 @@ func EmailCaptureWeight(capture EmailCapture) int {
 		metadata, _ := json.Marshal(capture.CaptureMetadata)
 		weight += 2 * len(metadata)
 	}
+	if len(capture.Tags) > 0 {
+		tags, _ := json.Marshal(capture.Tags)
+		weight += 2 * len(tags)
+	}
 	return weight
+}
+
+func validCaptureTags(tags []string) bool {
+	if len(tags) > maxEmailTags {
+		return false
+	}
+	total := 0
+	seen := make(map[string]bool, len(tags))
+	for _, tag := range tags {
+		if !ValidEmailTag(tag) || seen[tag] {
+			return false
+		}
+		seen[tag] = true
+		total += len(tag)
+	}
+	return total <= maxEmailTagTotal
 }
 
 // ValidCaptureMetadata reports whether fields fit the shared metadata representation.

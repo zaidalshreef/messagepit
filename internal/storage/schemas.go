@@ -150,10 +150,10 @@ func dbApplySchemas() error {
 // applySchema commits shared-era SQLite migrations with their version marker.
 // Older migrations retain their existing behavior because some change PRAGMAs
 // that cannot take effect inside a transaction. Rqlite migrations 4.11, 4.12
-// and 4.15 use its atomic batch API so the change and marker commit together.
+// 4.15 and 4.17 use its atomic batch API so changes and markers commit together.
 func applySchema(version, script string) error {
 	marker := `INSERT INTO ` + tenant("schemas") + ` (Version) VALUES (?)`
-	if sqlDriver == "rqlite" && (version == "4.11.0" || version == "4.12.0" || version == "4.15.0") {
+	if sqlDriver == "rqlite" && (version == "4.11.0" || version == "4.12.0" || version == "4.15.0" || version == "4.17.0") {
 		return applyRqliteSchema(script, marker, version)
 	}
 	if sqlDriver != "sqlite" || semver.Compare(version, "4.0.0") < 0 {

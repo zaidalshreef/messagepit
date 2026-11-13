@@ -13,7 +13,7 @@ The [API inventory](mailgun-api-inventory.tsv) records every HTTP operation in t
 | Optimize | [Optimize API](https://documentation.mailgun.com/_bundle/docs/inboxready/api-reference/optimize/inboxready.json?download=) | 0.0.1 | 59 | 73 | `d505cc8eb8717c6c98c5720f1a0b4bf5be129f3f26b4f579e76cea9c386969e7` |
 | Inspect | [Email Preview API](https://documentation.mailgun.com/_bundle/docs/inspect/api-reference/openapi-final.json?download=) | 1.0.0 | 40 | 59 | `93bd567347e2508dd8b923e23fec9db199fefd1e015d865ec566e53d62a3a6e2` |
 
-Current evidence: [selected Compass multipart capture](mailgun-capture-verification.md) uses a real application mailer factory and pinned client packages in a disposable local environment. It covers a subset of one Send operation. Full Mailgun send behavior, the other operations and the full application deployment remain open.
+Current evidence: [selected Compass multipart capture](mailgun-capture-verification.md) uses a real application mailer factory and pinned client packages in a disposable local environment. [MIME capture checks](mailgun-mime-verification.md) cover a separate SDK workflow. These are subsets of two Send operations. Full Mailgun send behavior, the other operations and the full application deployment remain open.
 
 ## Delivery order
 

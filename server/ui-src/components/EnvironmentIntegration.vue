@@ -185,6 +185,11 @@ async function copy(value, label) {
 					<bdi dir="ltr"><code>/v3/&lt;test-domain&gt;/messages</code></bdi
 					>.
 				</p>
+				<p>
+					{{ t("For a prebuilt MIME message, send to") }}
+					<bdi dir="ltr"><code>/v3/&lt;test-domain&gt;/messages.mime</code></bdi>
+					{{ t("with to and message form fields.") }}
+				</p>
 				<p v-if="openWorkspace">
 					{{
 						t(

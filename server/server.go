@@ -309,6 +309,7 @@ func ListenSendGrid() {
 	r := mux.NewRouter()
 	r.HandleFunc("/v3/mail/send", sendgrid.CreateMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/messages", mailgun.CreateMessage).Methods("POST")
+	r.HandleFunc("/v3/{domain}/messages.mime", mailgun.CreateMIMEMessage).Methods("POST")
 
 	server := &http.Server{
 		Addr:         config.SendGridListen,

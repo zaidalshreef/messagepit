@@ -1,0 +1,175 @@
+package mailgun
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"net/mail"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/tools"
+	"github.com/lithammer/shortuuid/v4"
+)
+
+func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture, string, error) {
+	var empty storage.EmailCapture
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "multipart/form-data" {
+		return empty, "", errors.New("multipart form data required")
+	}
+	reader, err := r.MultipartReader()
+	if err != nil {
+		return empty, "", err
+	}
+	var raw []byte
+	var recipients []string
+	for parts := 0; ; parts++ {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return empty, "", err
+		}
+		if parts >= maxFormParts {
+			return empty, "", errors.New("too many form parts")
+		}
+		data, err := io.ReadAll(part)
+		if err != nil {
+			return empty, "", err
+		}
+		switch part.FormName() {
+		case "to":
+			if part.FileName() != "" || !utf8.Valid(data) {
+				return empty, "", errors.New("invalid recipient field")
+			}
+			recipients = append(recipients, string(data))
+		case "message":
+			if raw != nil || len(data) == 0 {
+				return empty, "", errors.New("invalid MIME field")
+			}
+			raw = data
+		default:
+			return empty, "", errors.New("unsupported form field")
+		}
+	}
+	if _, err := io.Copy(io.Discard, r.Body); err != nil {
+		return empty, "", err
+	}
+	if len(recipients) == 0 || raw == nil {
+		return empty, "", errors.New("recipients and MIME required")
+	}
+	message, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return empty, "", err
+	}
+	from := message.Header["From"]
+	if len(from) != 1 || len(from[0]) > maxAddressBytes || !validHeader(from[0]) {
+		return empty, "", errors.New("invalid MIME sender")
+	}
+	if _, err := mail.ParseAddress(from[0]); err != nil {
+		return empty, "", err
+	}
+
+	// The form's To fields are envelope recipients. Preserve recipients absent
+	// from visible headers as blind metadata, and never expose Bcc in raw MIME.
+	visible := make(map[string]bool)
+	blind := make(map[string]bool)
+	var blindCopies []mail.Address
+	addressBytes, addressCount := 0, 0
+	parse := func(values []string, collect func(*mail.Address)) error {
+		for _, value := range values {
+			addressBytes += len(value)
+			if addressBytes > maxAddressBytes || !validHeader(value) {
+				return errors.New("invalid or oversized address field")
+			}
+			if strings.TrimSpace(value) == "" {
+				continue
+			}
+			addresses, err := mail.ParseAddressList(value)
+			if err != nil {
+				return err
+			}
+			for _, address := range addresses {
+				addressCount++
+				if addressCount > 3*maxRecipients {
+					return errors.New("too many addresses")
+				}
+				collect(address)
+			}
+		}
+		return nil
+	}
+	addVisible := func(address *mail.Address) { visible[strings.ToLower(address.Address)] = true }
+	for _, name := range []string{"To", "Cc", "Resent-To", "Resent-Cc"} {
+		if err := parse(message.Header[name], addVisible); err != nil {
+			return empty, "", err
+		}
+	}
+	addBlind := func(address *mail.Address) {
+		key := strings.ToLower(address.Address)
+		if !visible[key] && !blind[key] {
+			blind[key] = true
+			blindCopies = append(blindCopies, *address)
+		}
+	}
+	for _, name := range []string{"Bcc", "Resent-Bcc"} {
+		if err := parse(message.Header[name], addBlind); err != nil {
+			return empty, "", err
+		}
+	}
+	envelopeCount := 0
+	if err := parse(recipients, func(address *mail.Address) { envelopeCount++; addBlind(address) }); err != nil {
+		return empty, "", err
+	}
+	if envelopeCount == 0 || envelopeCount > maxRecipients || len(blindCopies) > maxRecipients {
+		return empty, "", errors.New("invalid recipient count")
+	}
+	ids := message.Header["Message-Id"]
+	if len(ids) > 1 {
+		return empty, "", errors.New("duplicate message ID")
+	}
+	messageID := shortuuid.New() + "@devlab.invalid"
+	if len(ids) == 1 {
+		id := strings.TrimSpace(ids[0])
+		if len(id) < 3 || len(id) > 998 || id[0] != '<' || id[len(id)-1] != '>' || !validHeader(id) || strings.ContainsAny(id[1:len(id)-1], " <>\t") {
+			return empty, "", errors.New("invalid message ID")
+		}
+		messageID = id[1 : len(id)-1]
+	} else {
+		raw, err = tools.SetMessageHeader(raw, "Message-ID", "<"+messageID+">")
+		if err != nil {
+			return empty, "", err
+		}
+	}
+	raw, err = tools.RemoveMessageHeaders(raw, []string{"Bcc", "Resent-Bcc"})
+	if err != nil {
+		return empty, "", err
+	}
+	if config.WorkspaceEnabled() {
+		if correlation == "" {
+			values := message.Header[http.CanonicalHeaderKey(storage.CorrelationHeader)]
+			if len(values) > 1 || len(values) == 1 && !storage.ValidCorrelationID(values[0]) {
+				return empty, "", errors.New("invalid MIME correlation ID")
+			}
+		} else {
+			raw, err = tools.RemoveMessageHeaders(raw, []string{storage.CorrelationHeader})
+			if err == nil {
+				raw, err = tools.SetMessageHeader(raw, storage.CorrelationHeader, correlation)
+			}
+			if err != nil {
+				return empty, "", err
+			}
+		}
+	}
+	if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(raw)); err != nil {
+		return empty, "", err
+	}
+	return storage.EmailCapture{Body: raw, BlindCopies: blindCopies}, messageID, nil
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the selected Compass Mailgun factory in a disposable local workspace.
+"""Exercise Compass and Mailgun Node clients in a disposable local workspace.
 
 The committed TypeScript is transpiled without changing its repository. Its
 environment and logging imports are stubbed; pinned client packages are mounted
@@ -122,14 +122,15 @@ print(json.dumps(result))
             raise RuntimeError(f'{path}: HTTP {status}, expected {wanted}')
         return json.loads(result) if result and 200 <= status < 300 else None
 
-    def client(token, trusted=True):
+    def client(token, trusted=True, kind='compass'):
         name = app + '-client-' + str(len(client_names))
         client_names.append(name)
+        fixture = 'compass-mailgun-client.cjs' if kind == 'compass' else 'mailgun-mime-client.cjs'
         command = ['docker', 'run', '--rm', '-i', '--pull=never', '--name', name, '--network', 'container:' + app,
                    '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
                    '--mount', f'type=bind,src={sdk},dst=/sdk,readonly',
                    '--mount', f'type=bind,src={temp},dst=/fixture,readonly',
-                   '--mount', f'type=bind,src={ROOT / "scripts/fixtures/compass-mailgun-client.cjs"},dst=/client.cjs,readonly']
+                   '--mount', f'type=bind,src={ROOT / "scripts/fixtures" / fixture},dst=/client.cjs,readonly']
         if trusted:
             command.extend(['--env', 'NODE_EXTRA_CA_CERTS=/fixture/cert.pem'])
         command.extend([args.node_image, 'node', '/client.cjs'])
@@ -203,9 +204,29 @@ print(json.dumps(result))
                 raise RuntimeError('Invalid credential, viewer or untrusted certificate was accepted')
         if len(api('GET', bases[0] + '/messages')['messages']) != 1:
             raise RuntimeError('A rejected request created a capture')
+        mime_result = client(writer['secret'], kind='mime')
+        if not mime_result['success'] or mime_result.get('messageId') != '<sdk-mime@example.test>':
+            raise RuntimeError('Mailgun Node SDK MIME submission failed')
+        captures = api('GET', bases[0] + '/messages')['messages']
+        mime_items = [item for item in captures if item['ID'] != record_id]
+        if len(mime_items) != 1 or api('GET', bases[1] + '/messages')['messages']:
+            raise RuntimeError('SDK MIME capture count or isolation failed')
+        mime_id = mime_items[0]['ID']
+        mime_record = api('GET', bases[0] + '/messages/' + mime_id)
+        if mime_record['MessageID'] != 'sdk-mime@example.test' or mime_record['Subject'] != 'Synthetic SDK MIME' or len(mime_record['Bcc']) != 1 or 'Synthetic MIME body مرحبا' not in mime_record['Text']:
+            raise RuntimeError('SDK MIME data or blind recipient was not preserved')
+        code, mime_raw = call(bases[0] + '/messages/' + mime_id + '/raw')
+        if code != 200 or b'blind@example.test' in mime_raw or writer['secret'].encode() in mime_raw:
+            raise RuntimeError('SDK MIME raw data exposed a blind recipient or credential')
+        if client(viewer['secret'], kind='mime')['success']:
+            raise RuntimeError('SDK MIME accepted a viewer credential')
+        api('DELETE', bases[0] + '/messages/' + mime_id, wanted=204)
+        print('PASS: Mailgun Node SDK submitted prebuilt MIME with scoped blind-recipient capture', flush=True)
         api('DELETE', bases[0] + '/tokens/' + writer['token']['id'], wanted=204)
         if client(writer['secret'])['success']:
             raise RuntimeError('Revoked credential was accepted')
+        if client(writer['secret'], kind='mime')['success']:
+            raise RuntimeError('SDK MIME accepted a revoked credential')
         api('DELETE', bases[0] + '/messages/' + record_id, wanted=204)
         if api('GET', bases[0] + '/messages')['messages']:
             raise RuntimeError('Synthetic capture remains')

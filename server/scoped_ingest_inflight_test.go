@@ -91,6 +91,10 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
 			return len(items), err
 		}},
+		{"mailgun-mime", "/v3/example.test/messages.mime", "--test\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\nqa@example.test\r\n--test\r\nContent-Disposition: form-data; name=\"message\"; filename=\"message.eml\"\r\n\r\nFrom: sender@example.test\r\nTo: qa@example.test\r\nSubject: Synthetic\r\n\r\nSynthetic body\r\n--test--\r\n", "multipart/form-data; boundary=test", mailgun.CreateMIMEMessage, true, http.StatusOK, 1, func(env string) (int, error) {
+			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
+			return len(items), err
+		}},
 		{"twilio", "/2010-04-01/Accounts/ACtest/Messages.json", url.Values{"From": {"+15550000001"}, "To": {"+15550000002"}, "Body": {"synthetic body"}}.Encode(), "application/x-www-form-urlencoded", twilio.CreateMessage, true, http.StatusCreated, 1, func(env string) (int, error) {
 			items, err := storage.ListEnvironmentSMS(env, 0, 100)
 			return len(items), err
@@ -125,7 +129,7 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 				request.Header.Set("Content-Type", adapter.contentType)
 				if adapter.basic {
 					account := "ACtest"
-					if adapter.name == "mailgun" {
+					if adapter.name == "mailgun" || adapter.name == "mailgun-mime" {
 						account = "api"
 					} else {
 						request = mux.SetURLVars(request, map[string]string{"AccountSid": account})

@@ -93,6 +93,8 @@ const arabic = {
 	"Mailgun API setup": "إعداد واجهة Mailgun",
 	"Send a multipart request to the email API listener at":
 		"أرسل طلبًا متعدد الأجزاء إلى منفذ واجهة البريد عبر المسار",
+	"For a prebuilt MIME message, send to": "لرسالة MIME مُعدّة مسبقًا، أرسل إلى",
+	"with to and message form fields.": "مع حقلي النموذج to وmessage.",
 	"Open workspace does not check the Mailgun key. Use a test value if your client requires one.":
 		"لا تتحقق مساحة العمل المفتوحة من مفتاح Mailgun. استخدم قيمة اختبار إذا تطلبها العميل.",
 	"Use HTTP Basic authentication with username api and an environment-scoped developer credential as the password.":

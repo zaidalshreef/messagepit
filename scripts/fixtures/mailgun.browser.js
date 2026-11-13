@@ -40,6 +40,15 @@ async (page) => {
 		},
 	});
 	check(response.status() === 200 && (await response.json()).id, "The synthetic Mailgun message was not captured.");
+	const mimeMessage = ["From: sender@example.test", "To: visible@example.test", "Bcc: blind-mime@example.test", "Subject: Synthetic Mailgun MIME", "Content-Type: text/plain; charset=utf-8", "", "Synthetic MIME browser body", ""].join("\r\n");
+	const mimeResponse = await page.request.post(`http://127.0.0.1:${open ? 8177 : 8178}/v3/example.test/messages.mime`, {
+		headers,
+		multipart: {
+			to: "visible@example.test, blind-mime@example.test",
+			message: { name: "message.eml", mimeType: "message/rfc822", buffer: Buffer.from(mimeMessage) },
+		},
+	});
+	check(mimeResponse.status() === 200 && (await mimeResponse.json()).id, "The synthetic Mailgun MIME message was not captured.");
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ colorScheme: "light" });
 	await page.goto(origin + `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`);
@@ -50,7 +59,7 @@ async (page) => {
 	await guide.getByRole("heading", { name: "Email (Mailgun)", exact: true }).waitFor();
 	const mailgunGuide = guide.locator("details").filter({ has: page.getByText("Mailgun API setup", { exact: true }) });
 	await mailgunGuide.getByText("Mailgun API setup", { exact: true }).click();
-	for (const value of ["/v3/<test-domain>/messages", "EMAIL_TRANSPORT=mailgun", "EMAIL_MAILGUN_HOST=<listener-host>", "EMAIL_MAILGUN_DOMAIN=<test-domain>"]) {
+	for (const value of ["/v3/<test-domain>/messages", "/v3/<test-domain>/messages.mime", "EMAIL_TRANSPORT=mailgun", "EMAIL_MAILGUN_HOST=<listener-host>", "EMAIL_MAILGUN_DOMAIN=<test-domain>"]) {
 		check(await mailgunGuide.getByText(value, { exact: true }).isVisible(), "Mailgun connection guidance is missing.");
 	}
 	check(await mailgunGuide.getByText(open ? "EMAIL_MAILGUN_API_KEY=<test-value>" : "EMAIL_MAILGUN_API_KEY=<developer-credential>", { exact: true }).isVisible(), "Mode-specific key guidance is missing.");
@@ -73,6 +82,10 @@ async (page) => {
 	await detail.getByText("<blind@example.test>", { exact: true }).waitFor();
 	const download = await page.request.get(new URL(await detail.getByRole("link", { name: "report.bin", exact: true }).getAttribute("href"), origin).href);
 	check(download.status() === 200 && (await download.body()).equals(Buffer.from([0, 1, 2, 254, 255])), "Mailgun attachment bytes changed.");
+	await detail.getByRole("button", { name: "Back to captures", exact: true }).click();
+	await page.getByRole("button", { name: /Synthetic Mailgun MIME/ }).click();
+	await detail.getByText("<blind-mime@example.test>", { exact: true }).waitFor();
+	await detail.getByText("Synthetic MIME browser body", { exact: true }).waitFor();
 	check(errors.length === 0, "The Mailgun flow raised a browser exception.");
-	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["connection guide", "multipart capture", "Bcc and attachment", "Arabic dark mobile"] };
+	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["connection guide", "multipart and MIME capture", "Bcc and attachment", "Arabic dark mobile"] };
 }

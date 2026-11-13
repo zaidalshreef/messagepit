@@ -56,6 +56,26 @@ func jsonError(w http.ResponseWriter, code int, message string) {
 
 // CreateMessage captures the supported multipart Mailgun send fields.
 func CreateMessage(w http.ResponseWriter, r *http.Request) {
+	captureMessage(w, r, func(r *http.Request, correlation string) (storage.EmailCapture, string, error) {
+		msg, err := readMessage(r)
+		if err != nil {
+			return storage.EmailCapture{}, "", err
+		}
+		messageID := shortuuid.New() + "@devlab.invalid"
+		blind := make([]mail.Address, len(msg.bcc))
+		for i, address := range msg.bcc {
+			blind[i] = *address
+		}
+		return storage.EmailCapture{Body: buildMIME(msg, messageID, correlation), BlindCopies: blind}, messageID, nil
+	})
+}
+
+// CreateMIMEMessage captures a prebuilt MIME message and its envelope recipients.
+func CreateMIMEMessage(w http.ResponseWriter, r *http.Request) {
+	captureMessage(w, r, readMIMEMessage)
+}
+
+func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string) (storage.EmailCapture, string, error)) {
 	if r.Method != http.MethodPost {
 		jsonError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -89,7 +109,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	mailadapter.LimitBody(w, r)
-	msg, err := readMessage(r)
+	capture, messageID, err := read(r, correlation)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
@@ -99,17 +119,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	messageID := shortuuid.New() + "@devlab.invalid"
-	body := buildMIME(msg, messageID, correlation)
-	if len(body) > storage.MaxEmailBatchBytes {
+	if storage.EmailCaptureWeight(capture) > storage.MaxEmailBatchBytes {
 		jsonError(w, http.StatusRequestEntityTooLarge, "message too large")
 		return
 	}
-	blind := make([]mail.Address, len(msg.bcc))
-	for i, address := range msg.bcc {
-		blind[i] = *address
-	}
-	capture := storage.EmailCapture{Body: body, BlindCopies: blind}
 	username := "mailgun"
 	if config.OpenWorkspace {
 		_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, []storage.EmailCapture{capture}, &username)

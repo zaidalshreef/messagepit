@@ -98,4 +98,54 @@ func TestRqliteMailgunApplicationTags(t *testing.T) {
 	if storage.CountTotal() != 4 {
 		t.Fatal("rqlite retry did not capture both messages")
 	}
+	t.Run("recipient_batch", func(t *testing.T) {
+		fields := []testField{
+			textField("from", "sender@example.test"), textField("to", "one@example.test, two@example.test"),
+			textField("subject", "Batch %recipient.name%"), textField("text", "Hello %recipient.name%"),
+			textField("recipient-variables", `{"one@example.test":{"name":"One"},"two@example.test":{"name":"Two"}}`),
+			textField("v:name", "%recipient.name%"), textField("o:tag", "batch"),
+		}
+		batch := func() *httptest.ResponseRecorder {
+			body, contentType := testMultipart(t, fields)
+			r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+			r.Header.Set("Content-Type", contentType)
+			w := httptest.NewRecorder()
+			CreateMessage(w, r)
+			return w
+		}
+		if w := batch(); w.Code != http.StatusOK || storage.CountTotal() != 6 {
+			t.Fatal("rqlite did not capture both recipients")
+		}
+		items, err := storage.List(0, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for _, item := range items {
+			if item.Subject != "Batch One" && item.Subject != "Batch Two" {
+				continue
+			}
+			message, err := storage.ReadMessage(item.ID)
+			if err != nil || len(message.To) != 1 || message.CaptureMetadata["name"] != item.Subject[len("Batch "):] || !slices.Contains(message.Tags, "batch") {
+				t.Fatal("rqlite personalized capture was incorrect")
+			}
+			found++
+		}
+		if found != 2 {
+			t.Fatal("rqlite personalized captures missing")
+		}
+		if _, err := db.Exec(`CREATE TRIGGER fail_rqlite_recipient BEFORE INSERT ON mailgun_tag_rqlite_mailbox WHEN (SELECT COUNT(*) FROM mailgun_tag_rqlite_mailbox) >= 7 BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(`DROP TRIGGER IF EXISTS fail_rqlite_recipient`)
+		if w := batch(); w.Code != http.StatusInternalServerError || storage.CountTotal() != 7 {
+			t.Fatal("rqlite standalone partial-failure behavior changed")
+		}
+		if _, err := db.Exec(`DROP TRIGGER fail_rqlite_recipient`); err != nil {
+			t.Fatal(err)
+		}
+		if w := batch(); w.Code != http.StatusOK || storage.CountTotal() != 9 {
+			t.Fatal("rqlite personalized capture did not recover")
+		}
+	})
 }

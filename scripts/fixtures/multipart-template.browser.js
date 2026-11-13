@@ -43,6 +43,16 @@ async (page) => {
 		},
 	});
 	check(response.status() === 200 && (await response.json()).id, "The template message was not captured.");
+	const batchResponse = await page.request.post(`http://127.0.0.1:${open ? 8190 : 8191}/v3/example.test/messages`, {
+		headers,
+		multipart: {
+			from: "sender@example.test", to: "alice@example.test, bob@example.test", bcc: "blind@example.test",
+			subject: "Batch %recipient.name%", text: "Hello %recipient.name%",
+			"v:identifier": "%recipient.id%",
+			"recipient-variables": JSON.stringify({ "alice@example.test": { name: "Alice", id: 1, private: "private-alice" }, "bob@example.test": { name: "Bob", id: 2, private: "private-bob" } }),
+		},
+	});
+	check(batchResponse.status() === 200 && (await batchResponse.json()).id, "The personalized batch was not captured.");
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 	await page.goto(origin + `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`);
@@ -64,6 +74,14 @@ async (page) => {
 	await attachment.waitFor();
 	const download = await page.request.get(new URL(await attachment.getAttribute("href"), origin).href);
 	check(download.status() === 200 && (await download.body()).equals(Buffer.from([0, 1, 254, 255])), "Attachment bytes changed.");
+	for (const [name, email, other] of [["Alice", "alice@example.test", "bob@example.test"], ["Bob", "bob@example.test", "alice@example.test"]]) {
+		await page.getByRole("button", { name: new RegExp(`Batch ${name}`) }).click();
+		await detail.getByRole("heading", { name: `Batch ${name}`, exact: true }).waitFor();
+		await detail.getByText(`<${email}>`, { exact: true }).waitFor();
+		await detail.getByText(`Hello ${name}`, { exact: true }).waitFor();
+		check(await detail.getByText(`<${other}>`, { exact: true }).count() === 0, "Another To recipient appeared in the selected capture.");
+		check(await detail.getByText("private-alice", { exact: true }).count() === 0 && await detail.getByText("private-bob", { exact: true }).count() === 0, "Unused recipient data appeared in the details.");
+	}
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
@@ -71,5 +89,5 @@ async (page) => {
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl", "Details overflow in Arabic mobile view.");
 	check(errors.length === 0, "The template capture flow raised a browser exception.");
-	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["rendered inbox", "text and HTML", "private variables", "metadata", "blind recipient", "attachment", "Arabic mobile"] };
+	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["rendered inbox", "individualized recipients", "text and HTML", "private variables", "metadata", "blind recipient", "attachment", "Arabic mobile"] };
 }

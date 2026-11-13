@@ -164,7 +164,6 @@ func TestMultipartTemplateSelectionAndValidation(t *testing.T) {
 				{textField("from", "sender@example.test"), textField("to", "one@example.test"), textField("template", "welcome"), textField("t:variables", `{"name":"bad\tname"}`)},
 				append(templateFields("welcome"), textField("t:text", "maybe")),
 				append(templateFields("welcome"), textField("t:version", "v1")),
-				append(templateFields("welcome"), textField("recipient-variables", `{}`)),
 				{textField("from", "sender@example.test"), textField("to", "one@example.test"), textField("subject", "Normal"), textField("text", "Body"), textField("t:variables", `{}`)},
 				{textField("from", "sender@example.test"), textField("to", "one@example.test"), textField("template", "welcome"), textField("t:variables", `{"value":"`+strings.Repeat("x", 17<<10)+`"}`)},
 			}

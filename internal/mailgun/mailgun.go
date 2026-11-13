@@ -46,6 +46,7 @@ type message struct {
 	template        string
 	templateData    json.RawMessage
 	generateText    bool
+	recipients      map[string]recipientVariables
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -56,42 +57,36 @@ func jsonError(w http.ResponseWriter, code int, message string) {
 
 // CreateMessage captures the supported multipart Mailgun send fields.
 func CreateMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) (storage.EmailCapture, string, error) {
+	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) ([]storage.EmailCapture, string, error) {
 		msg, err := readMessage(r)
 		if err != nil {
-			return storage.EmailCapture{}, "", err
+			return nil, "", err
 		}
 		if msg.template != "" {
-			if err := renderMessageTemplate(r.Context(), environmentID, msg); err != nil {
-				return storage.EmailCapture{}, "", err
+			generateText := msg.generateText
+			if msg.recipients != nil {
+				msg.generateText = false
 			}
+			if err := renderMessageTemplate(r.Context(), environmentID, msg); err != nil {
+				return nil, "", err
+			}
+			msg.generateText = generateText
 		}
 		messageID := shortuuid.New() + "@devlab.invalid"
-		blind := make([]mail.Address, len(msg.bcc))
-		for i, address := range msg.bcc {
-			blind[i] = *address
-		}
-		headers := append([]mailadapter.MIMEHeader(nil), msg.headers...)
-		if correlation != "" {
-			headers = append(headers, mailadapter.MIMEHeader{Name: storage.CorrelationHeader, Value: correlation})
-		}
-		if msg.variablesHeader != "" {
-			headers = append(headers, mailadapter.MIMEHeader{Name: "X-Mailgun-Variables", Value: msg.variablesHeader})
-		}
-		body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
-			MessageID: messageID, Subject: msg.subject, Text: msg.text, HTML: msg.html, Headers: headers, Files: msg.files})
-		return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags}, messageID, nil
+		captures, err := buildMessageCaptures(r.Context(), msg, correlation, messageID)
+		return captures, messageID, err
 	})
 }
 
 // CreateMIMEMessage captures a prebuilt MIME message and its envelope recipients.
 func CreateMIMEMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, func(r *http.Request, correlation, _ string) (storage.EmailCapture, string, error) {
-		return readMIMEMessage(r, correlation)
+	captureMessage(w, r, func(r *http.Request, correlation, _ string) ([]storage.EmailCapture, string, error) {
+		capture, id, err := readMIMEMessage(r, correlation)
+		return []storage.EmailCapture{capture}, id, err
 	})
 }
 
-func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string, string) (storage.EmailCapture, string, error)) {
+func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string, string) ([]storage.EmailCapture, string, error)) {
 	if r.Method != http.MethodPost {
 		jsonError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -125,11 +120,13 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		}
 	}
 	mailadapter.LimitBody(w, r)
-	capture, messageID, err := read(r, correlation, token.EnvironmentID)
+	captures, messageID, err := read(r, correlation, token.EnvironmentID)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.Is(err, errTemplateStorage) {
 			jsonError(w, http.StatusInternalServerError, "unable to read template")
+		} else if errors.Is(err, storage.ErrEmailBatchTooLarge) {
+			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 		} else if errors.As(err, &tooLarge) {
 			jsonError(w, http.StatusRequestEntityTooLarge, "request body too large")
 		} else {
@@ -137,20 +134,32 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		}
 		return
 	}
-	if storage.EmailCaptureWeight(capture) > storage.MaxEmailBatchBytes {
-		jsonError(w, http.StatusRequestEntityTooLarge, "message too large")
-		return
-	}
 	username := "mailgun"
 	if config.OpenWorkspace {
-		_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, []storage.EmailCapture{capture}, &username)
+		_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, captures, &username)
 	} else if config.WorkspaceEnabled() {
-		_, err = storage.StoreServiceEmailCaptures(r.Context(), token, []storage.EmailCapture{capture}, &username)
+		_, err = storage.StoreServiceEmailCaptures(r.Context(), token, captures, &username)
 	} else {
-		var id string
-		id, err = storage.StoreStandaloneEmailCapture(capture, &username)
-		if err == nil && id == "" {
-			err = errors.New("capture was not stored")
+		total := 0
+		for _, capture := range captures {
+			weight := storage.EmailCaptureWeight(capture)
+			if weight > storage.MaxEmailBatchBytes-total {
+				err = storage.ErrEmailBatchTooLarge
+				break
+			}
+			total += weight
+		}
+		if err == nil {
+			for _, capture := range captures {
+				var id string
+				id, err = storage.StoreStandaloneEmailCapture(capture, &username)
+				if err == nil && id == "" {
+					err = errors.New("capture was not stored")
+				}
+				if err != nil {
+					break
+				}
+			}
 		}
 	}
 	if err != nil {
@@ -234,7 +243,7 @@ func readMessage(r *http.Request) (*message, error) {
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "template" || name == "t:variables" || name == "t:text":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "template" || name == "t:variables" || name == "t:text" || name == "recipient-variables":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -264,7 +273,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text"} {
+	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text", "recipient-variables"} {
 		if len(fields[name]) > 1 {
 			return nil, errors.New("duplicate field")
 		}
@@ -300,6 +309,15 @@ func readMessage(r *http.Request) (*message, error) {
 		return nil, err
 	}
 	msg := &message{from: from, files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags, template: template}
+	if len(fields["recipient-variables"]) == 1 {
+		msg.recipients, err = parseRecipientVariables(r.Context(), []byte(fields["recipient-variables"][0]))
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := expandRecipientAddressField(fields, msg.recipients); err != nil {
+		return nil, err
+	}
 	if len(fields["subject"]) == 1 {
 		msg.subject = fields["subject"][0]
 	}
@@ -354,6 +372,17 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	if len(msg.to) == 0 || len(msg.replyTo) > maxRecipients {
 		return nil, errors.New("recipient required")
+	}
+	if msg.recipients != nil {
+		to := make(map[string]bool, len(msg.to))
+		for _, address := range msg.to {
+			to[strings.ToLower(address.Address)] = true
+		}
+		for address := range msg.recipients {
+			if !to[address] {
+				return nil, errors.New("recipient variables do not match To addresses")
+			}
+		}
 	}
 	return msg, nil
 }

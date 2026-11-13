@@ -273,7 +273,7 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 			badCases := [][]testField{
 				nil,
 				append(append([]testField{}, fields...), textField("template", "synthetic-template")),
-				append(append([]testField{}, fields...), textField("recipient-variables", `{}`)),
+				append(append([]testField{}, fields...), textField("recipient-variables", `null`)),
 				append(append([]testField{}, fields...), textField("o:deliverytime", "tomorrow")),
 				append(append([]testField{}, fields...), textField("subject", "duplicate")),
 				append(append([]testField{}, fields...), textField("to", "not-an-email")),

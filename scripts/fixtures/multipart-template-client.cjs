@@ -169,6 +169,58 @@ async function main() {
 		/Content-Type:\s*text\/plain/i,
 		"Boolean text option did not generate a plain-text part.",
 	);
+	const batch = {
+		from: "sender@example.test",
+		to: ["alice@example.test", "bob@example.test"],
+		cc: "copy@example.test",
+		bcc: "blind@example.test",
+		subject: "Batch %recipient.name%",
+		template: "welcome-v1",
+		"t:variables": JSON.stringify({ name: "%recipient.name%", user: { city: "%recipient.city%" } }),
+		"t:text": true,
+		"v:identifier": "%recipient.id%",
+		"recipient-variables": JSON.stringify({
+			"alice@example.test": { name: "Alice", city: "Riyadh", id: 1, unused: "private-alice" },
+			"bob@example.test": { name: "Bob", city: "Jeddah", id: 2, unused: "private-bob" },
+		}),
+		attachment: {
+			filename: "batch.txt",
+			data: Buffer.from("synthetic batch attachment"),
+			contentType: "text/plain",
+		},
+	};
+	const batchResult = await client(writer?.secret, env).messages.create("example.test", batch);
+	assert.ok(batchResult.id, "SDK personalized batch failed.");
+	const afterBatch = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	assert.equal(afterBatch.length, 4, "Expected one capture per To recipient.");
+	for (const [name, email, otherEmail, city, id] of [
+		["Alice", "alice@example.test", "bob@example.test", "Riyadh", "1"],
+		["Bob", "bob@example.test", "alice@example.test", "Jeddah", "2"],
+	]) {
+		const entry = afterBatch.find((item) => item.Subject === `Batch ${name}`);
+		assert.ok(entry, "Personalized capture missing.");
+		const detail = await api("GET", `/api/v1/environments/${env}/messages/${entry.ID}`);
+		assert.equal(detail.To.length, 1);
+		assert.equal(detail.To[0].Address, email);
+		assert.equal(detail.Cc.length, 1);
+		assert.equal(detail.Bcc.length, 1);
+		assert.equal(detail.Attachments.length, 1);
+		assert.equal(detail.CaptureMetadata.identifier, id);
+		assert.match(detail.Text, new RegExp(`Hello ${name} from ${city}`));
+		assert.match(detail.HTML, new RegExp(`Hello ${name} from ${city}`));
+		const downloaded = await fetch(origin + `/api/v1/environments/${env}/messages/${entry.ID}/raw`, {
+			headers: cookie ? { Cookie: cookie } : {},
+		});
+		assert.equal(downloaded.status, 200);
+		const mime = await downloaded.text();
+		assert.ok(
+			!mime.includes(otherEmail) &&
+				!mime.includes("blind@example.test") &&
+				!mime.includes("private-alice") &&
+				!mime.includes("private-bob"),
+			"Personalized raw MIME leaked another recipient or unused data.",
+		);
+	}
 	async function rejected(action, expected) {
 		let status;
 		try {
@@ -179,6 +231,11 @@ async function main() {
 		assert.equal(status, expected, "Invalid SDK request did not fail as expected.");
 	}
 	await rejected(() => client(otherWriter?.secret, other).messages.create("example.test", message), 400);
+	await rejected(() => client(otherWriter?.secret, other).messages.create("example.test", batch), 400);
+	await rejected(
+		() => client(writer?.secret, env).messages.create("example.test", { ...batch, "recipient-variables": "null" }),
+		400,
+	);
 	if (mode === "local") {
 		await rejected(() => client(viewer.secret, env).messages.create("example.test", message), 401);
 		await api("DELETE", `/api/v1/environments/${env}/tokens/${writer.token.id}`, undefined, 204);
@@ -191,7 +248,7 @@ async function main() {
 	);
 	assert.equal(
 		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
-		2,
+		4,
 		"Denied request captured a message.",
 	);
 	console.log(
@@ -203,6 +260,7 @@ async function main() {
 				"template reference and name",
 				"variable precedence",
 				"local text fallback",
+				"individualized recipient captures",
 				"attachments and recipients",
 				"scope and credentials",
 				"no external delivery",

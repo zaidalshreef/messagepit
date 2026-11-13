@@ -95,6 +95,43 @@ func TestGenerateTestIdeasRejectsUnusableProviderResponses(t *testing.T) {
 	}
 }
 
+func TestCompletionLimitsOutputBytes(t *testing.T) {
+	const maxOutput = 32 << 10
+	for _, action := range []struct {
+		name string
+		call func(context.Context, Config, string, string) (string, error)
+	}{
+		{"summary", Summarize},
+		{"test ideas", GenerateTestIdeas},
+	} {
+		for _, tc := range []struct {
+			name, content string
+			accepted      bool
+		}{
+			{"ASCII boundary", strings.Repeat("x", maxOutput), true},
+			{"ASCII over limit", strings.Repeat("x", maxOutput+1), false},
+			{"Arabic boundary", strings.Repeat("ا", maxOutput/2), true},
+			{"Arabic over limit", strings.Repeat("ا", maxOutput/2+1), false},
+		} {
+			t.Run(action.name+"/"+tc.name, func(t *testing.T) {
+				provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"choices": []any{map[string]any{"finish_reason": "stop", "message": map[string]string{"content": tc.content}}},
+					})
+				}))
+				defer provider.Close()
+				result, err := action.call(context.Background(), Config{BaseURL: provider.URL + "/v1", Model: "test-model"}, "email", "synthetic capture")
+				if tc.accepted && (err != nil || result != tc.content) {
+					t.Fatal("valid output at the byte limit was rejected or changed")
+				}
+				if !tc.accepted && (!errors.Is(err, ErrUnavailable) || result != "") {
+					t.Fatal("oversized provider output was returned")
+				}
+			})
+		}
+	}
+}
+
 func TestSummarizeDoesNotFollowRedirects(t *testing.T) {
 	redirected := false
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { redirected = true }))

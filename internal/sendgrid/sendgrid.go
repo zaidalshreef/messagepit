@@ -104,6 +104,7 @@ type personalization struct {
 	SendAt              json.RawMessage   `json:"send_at"`
 	Substitutions       json.RawMessage   `json:"substitutions"`
 	DynamicTemplateData json.RawMessage   `json:"dynamic_template_data"`
+	blindCopies         []mail.Address
 }
 
 type mailSendRequest struct {
@@ -378,6 +379,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	recipientCount := 0
+	blindCopyBytes := 0
 	for i, p := range msg.Personalizations {
 		if field := unsupportedSendGridField([]unsupportedJSONField{
 			{"template_id", p.TemplateID},
@@ -439,12 +441,29 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 			recipientCount += len(recipients.addresses)
 			for j, recipient := range recipients.addresses {
-				if _, err := mail.ParseAddress(recipient.Email); err != nil {
+				parsed, err := mail.ParseAddress(recipient.Email)
+				if err != nil {
 					jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s[%d] is invalid", i, recipients.name, j))
 					return
 				}
+				if recipients.name == "bcc" {
+					if recipient.Name != "" {
+						parsed.Name = recipient.Name
+					}
+					if !httpguts.ValidHeaderFieldValue(parsed.Name) {
+						jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].bcc[%d] is invalid", i, j))
+						return
+					}
+					msg.Personalizations[i].blindCopies = append(msg.Personalizations[i].blindCopies, *parsed)
+				}
 			}
 		}
+		weight := storage.EmailCaptureWeight(storage.EmailCapture{BlindCopies: msg.Personalizations[i].blindCopies})
+		if weight > 0 && weight > (storage.MaxEmailBatchBytes-blindCopyBytes)/len(p.To) {
+			jsonError(w, http.StatusRequestEntityTooLarge, "expanded blind-recipient data too large")
+			return
+		}
+		blindCopyBytes += weight * len(p.To)
 	}
 
 	for i, c := range msg.Content {
@@ -472,7 +491,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	username := "sendgrid"
-	var scopedBodies [][]byte
+	var scopedCaptures []storage.EmailCapture
 	scopedBytes := 0
 
 	for _, p := range msg.Personalizations {
@@ -486,16 +505,17 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, to := range p.To {
 			mimeBytes := buildMIME(&msg, &p, to, merged, replies)
+			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies}
 			if environmentID != "" {
 				if len(mimeBytes) > storage.MaxEmailBatchBytes-scopedBytes {
 					jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 					return
 				}
 				scopedBytes += len(mimeBytes)
-				scopedBodies = append(scopedBodies, mimeBytes)
+				scopedCaptures = append(scopedCaptures, capture)
 				continue
 			}
-			id, err := storage.Store(&mimeBytes, &username)
+			id, err := storage.StoreStandaloneEmailCapture(capture, &username)
 			if err != nil {
 				if mimeparser.IsPartLimitError(err) {
 					jsonError(w, http.StatusBadRequest, "too many MIME parts")
@@ -511,9 +531,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	if environmentID != "" {
 		var ids []string
 		if config.OpenWorkspace {
-			ids, err = storage.StoreEmailBatchInEnvironment(r.Context(), environmentID, scopedBodies, &username)
+			ids, err = storage.StoreEmailCapturesInEnvironment(r.Context(), environmentID, scopedCaptures, &username)
 		} else {
-			ids, err = storage.StoreServiceEmailBatch(r.Context(), captureToken, scopedBodies, &username)
+			ids, err = storage.StoreServiceEmailCaptures(r.Context(), captureToken, scopedCaptures, &username)
 		}
 		if err != nil {
 			switch {

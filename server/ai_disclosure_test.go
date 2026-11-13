@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	netmail "net/mail"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -60,13 +61,19 @@ func TestAISummarySendsOnlyDisclosedFieldsFromSelectedRecord(t *testing.T) {
 	mail := []byte("From: sender-marker@example.test\r\nTo: recipient-marker@example.test\r\nSubject: subject-allowed\r\nX-Secret: email-header-marker\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n" +
 		"--fixture\r\nContent-Type: text/plain\r\n\r\nemail-body-allowed " + hostile + "\r\n" +
 		"--fixture\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=secret.txt\r\nContent-Transfer-Encoding: base64\r\n\r\n" + base64.StdEncoding.EncodeToString([]byte("text-attachment-marker")) + "\r\n--fixture--\r\n")
-	emailID, err := storage.StoreInEnvironment(ctx, environments[0], &mail, nil)
+	emailIDs, err := storage.StoreEmailCapturesInEnvironment(ctx, environments[0], []storage.EmailCapture{{
+		Body: mail, BlindCopies: []netmail.Address{{Address: "ai-bcc-private-marker@example.test"}},
+	}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(emailIDs) != 1 {
+		t.Fatal("synthetic email capture was not stored")
+	}
+	emailID := emailIDs[0]
 	parsed, err := storage.ReadMessage(emailID)
-	if err != nil || len(parsed.Attachments) != 1 {
-		t.Fatal("synthetic text attachment was not stored")
+	if err != nil || len(parsed.Attachments) != 1 || len(parsed.Bcc) != 1 || parsed.Bcc[0].Address != "ai-bcc-private-marker@example.test" {
+		t.Fatal("synthetic attachment or blind recipient was not stored")
 	}
 	htmlMail := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: html-subject-allowed\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><p>html-body-allowed</p></body></html>")
 	htmlID, err := storage.StoreInEnvironment(ctx, environments[0], &htmlMail, nil)
@@ -123,7 +130,7 @@ func TestAISummarySendsOnlyDisclosedFieldsFromSelectedRecord(t *testing.T) {
 		router.ServeHTTP(w, r)
 		return w
 	}
-	excluded := []string{"sender-marker", "recipient-marker", "email-header-marker", "text-attachment-marker", "sms-sender-marker", "sms-recipient-marker", "sms-account-marker", "sms-correlation-marker", "sms-media-marker", "sms-media-secret", serviceID, "query-marker", "webhook-header-marker", "other-project-marker"}
+	excluded := []string{"sender-marker", "recipient-marker", "email-header-marker", "text-attachment-marker", "ai-bcc-private-marker", "sms-sender-marker", "sms-recipient-marker", "sms-account-marker", "sms-correlation-marker", "sms-media-marker", "sms-media-secret", serviceID, "query-marker", "webhook-header-marker", "other-project-marker"}
 	for _, fixture := range []struct {
 		name, kind, id string
 		included       []string

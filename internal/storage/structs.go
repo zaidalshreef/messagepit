@@ -235,12 +235,13 @@ type WebhookMailboxStats struct {
 
 // Metadata struct for storing message metadata
 type Metadata struct {
-	From     *mail.Address   `json:"From,omitempty"`
-	To       []*mail.Address `json:"To,omitempty"`
-	Cc       []*mail.Address `json:"Cc,omitempty"`
-	Bcc      []*mail.Address `json:"Bcc,omitempty"`
-	ReplyTo  []*mail.Address `json:"ReplyTo,omitempty"`
-	Username string          `json:"Username,omitempty"`
+	From            *mail.Address   `json:"From,omitempty"`
+	To              []*mail.Address `json:"To,omitempty"`
+	Cc              []*mail.Address `json:"Cc,omitempty"`
+	Bcc             []*mail.Address `json:"Bcc,omitempty"`
+	BccFromEnvelope bool            `json:"BccFromEnvelope,omitempty"`
+	ReplyTo         []*mail.Address `json:"ReplyTo,omitempty"`
+	Username        string          `json:"Username,omitempty"`
 }
 
 // ListUnsubscribe contains a summary of List-Unsubscribe & List-Unsubscribe-Post headers

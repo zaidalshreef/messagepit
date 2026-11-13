@@ -189,8 +189,13 @@ async function main() {
 				subject: "رسالة خاصة",
 				from: { email: "special@example.test", name: "فريق المختبر" },
 				headers: { "x-trace": "one", "X-Only-One": "first" },
+				bcc: [{ email: "blind-one@example.test", name: "فريق الاختبار" }],
 			},
-			{ to: "two@example.test", headers: { "X-Only-Two": "second" } },
+			{
+				to: "two@example.test",
+				headers: { "X-Only-Two": "second" },
+				bcc: [{ email: "blind-two@example.test", name: "Second blind recipient" }],
+			},
 		],
 	};
 	assert.equal((await sdk(writer?.secret).send(personalized))[0].statusCode, 202);
@@ -219,6 +224,29 @@ async function main() {
 	];
 	assert.deepEqual(one?.ReplyTo, expectedReplies, "Multiple reply-to addresses were lost");
 	assert.deepEqual(two?.ReplyTo, expectedReplies, "Multiple reply-to addresses changed for another recipient");
+	const firstBlind = [{ Name: "فريق الاختبار", Address: "blind-one@example.test" }];
+	const secondBlind = [{ Name: "Second blind recipient", Address: "blind-two@example.test" }];
+	assert.deepEqual(one?.Bcc, firstBlind, "First personalization lost its blind recipient");
+	assert.deepEqual(two?.Bcc, secondBlind, "Blind recipients were mixed between personalizations");
+	const oneDetail = await api("GET", `/api/v1/environments/${env}/messages/${one.ID}`);
+	assert.deepEqual(oneDetail.Bcc, firstBlind, "Message details lost the blind recipient");
+	const search = await api(
+		"GET",
+		`/api/v1/environments/${env}/messages?query=${encodeURIComponent("bcc:blind-one@example.test")}`,
+	);
+	assert.equal(search.messages.length, 1, "Blind-recipient search did not find exactly one message");
+	assert.equal(search.messages[0].ID, one.ID, "Blind-recipient search found the wrong personalization");
+	const readHeaders = mode === "local" ? { Authorization: `Bearer ${viewer.secret}` } : {};
+	const rawResponse = await fetch(origin + `/api/v1/environments/${env}/messages/${one.ID}/raw`, {
+		headers: readHeaders,
+	});
+	assert.equal(rawResponse.status, 200, "Authorized raw message was unavailable");
+	const rawMessage = await rawResponse.text();
+	assert.doesNotMatch(rawMessage, /(^|\r?\n)bcc\s*:/i, "Raw MIME exposed a Bcc header");
+	assert.ok(
+		!rawMessage.includes("blind-one@example.test") && !rawMessage.includes("blind-two@example.test"),
+		"Raw MIME exposed a blind recipient",
+	);
 	const oneHeaders = await api("GET", `/api/v1/environments/${env}/messages/${one.ID}/headers`);
 	const twoHeaders = await api("GET", `/api/v1/environments/${env}/messages/${two.ID}/headers`);
 	assert.deepEqual(oneHeaders["X-Trace"], ["one"], "Per-recipient header did not override the default");
@@ -230,6 +258,17 @@ async function main() {
 	assert.deepEqual(twoHeaders["X-Shared"], ["common"], "Shared header was lost");
 	if (mode === "local") {
 		const viewerHeaders = { Authorization: `Bearer ${viewer.secret}` };
+		const viewerMessage = await fetch(origin + `/api/v1/environments/${env}/messages/${one.ID}`, {
+			headers: viewerHeaders,
+		});
+		assert.equal(viewerMessage.status, 200, "Viewer could not inspect authorized blind recipients");
+		assert.deepEqual((await viewerMessage.json()).Bcc, firstBlind, "Viewer saw different blind recipients");
+		assert.equal(
+			(await fetch(origin + `/api/v1/environments/${other}/messages/${one.ID}`, { headers: viewerHeaders }))
+				.status,
+			404,
+			"Viewer reached another environment's message",
+		);
 		assert.equal(
 			(await fetch(origin + `/api/v1/environments/${env}/messages/${one.ID}/headers`, { headers: viewerHeaders }))
 				.status,
@@ -322,7 +361,7 @@ async function main() {
 	assert.equal(messages.find((item) => item.To[0].Address === "four@example.test")?.Subject, "Fourth subject");
 	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0);
 	console.log(
-		`PASS: SendGrid Node SDK captures, personalized headers, unsupported-field rejection and ${mode} scope`,
+		`PASS: SendGrid Node SDK captures, blind recipients, personalized headers, unsupported-field rejection and ${mode} scope`,
 	);
 }
 

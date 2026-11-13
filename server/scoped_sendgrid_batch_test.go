@@ -74,7 +74,7 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 			if _, err := otherDB.Exec(trigger); err != nil {
 				t.Fatal(err)
 			}
-			payload := `{"from":{"email":"sender@example.test"},"subject":"Synthetic batch","personalizations":[{"to":[{"email":"first@example.test"},{"email":"second@example.test"}],"cc":[{"email":"first-copy@example.test"}],"custom_args":{"notification_id":"first-group"}},{"to":[{"email":"third@example.test"}],"cc":[{"email":"third-copy@example.test"}],"custom_args":{"notification_id":"third-group"}}],"content":[{"type":"text/plain","value":"Synthetic body"}]}`
+			payload := `{"from":{"email":"sender@example.test"},"subject":"Synthetic batch","personalizations":[{"to":[{"email":"first@example.test"},{"email":"second@example.test"}],"cc":[{"email":"first-copy@example.test"}],"bcc":[{"email":"first-blind@example.test"}],"custom_args":{"notification_id":"first-group"}},{"to":[{"email":"third@example.test"}],"cc":[{"email":"third-copy@example.test"}],"bcc":[{"email":"third-blind@example.test"}],"custom_args":{"notification_id":"third-group"}}],"content":[{"type":"text/plain","value":"Synthetic body"}]}`
 			request := func() *httptest.ResponseRecorder {
 				r := httptest.NewRequest(http.MethodPost, "/v3/mail/send", strings.NewReader(payload))
 				r.RemoteAddr = "127.0.0.1:1234"
@@ -124,15 +124,15 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 				if len(item.To) != 1 || !wanted[item.To[0].Address] {
 					t.Fatal("batch lost or duplicated a recipient")
 				}
-				copyAddress, notification := "first-copy@example.test", "first-group"
+				copyAddress, blindAddress, notification := "first-copy@example.test", "first-blind@example.test", "first-group"
 				if item.To[0].Address == "third@example.test" {
-					copyAddress, notification = "third-copy@example.test", "third-group"
+					copyAddress, blindAddress, notification = "third-copy@example.test", "third-blind@example.test", "third-group"
 				}
-				if len(item.Cc) != 1 || item.Cc[0].Address != copyAddress || item.Username != "sendgrid" {
+				if len(item.Cc) != 1 || item.Cc[0].Address != copyAddress || len(item.Bcc) != 1 || item.Bcc[0].Address != blindAddress || item.Username != "sendgrid" {
 					t.Fatal("batch lost personalization metadata")
 				}
 				raw, err := storage.GetMessageRaw(item.ID)
-				if err != nil || !strings.Contains(string(raw), "X-Notification-Id: "+notification) {
+				if err != nil || !strings.Contains(string(raw), "X-Notification-Id: "+notification) || strings.Contains(string(raw), blindAddress) {
 					t.Fatalf("batch lost personalized headers: %v", err)
 				}
 				delete(wanted, item.To[0].Address)

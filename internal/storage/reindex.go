@@ -73,7 +73,11 @@ func ReindexAll() {
 				continue
 			}
 
-			meta, _ := GetMetadata(id)
+			meta, err := GetMetadata(id)
+			if err != nil {
+				logger.Log().Warn("[message] unable to reindex unreadable metadata")
+				continue
+			}
 
 			fromJSON := addressToSlice(env, "From")
 			if len(fromJSON) > 0 {
@@ -85,7 +89,9 @@ func ReindexAll() {
 			}
 			meta.To = addressToSlice(env, "To")
 			meta.Cc = addressToSlice(env, "Cc")
-			meta.Bcc = addressToSlice(env, "Bcc")
+			if !meta.BccFromEnvelope {
+				meta.Bcc = addressToSlice(env, "Bcc")
+			}
 			meta.ReplyTo = addressToSlice(env, "Reply-To")
 
 			MetadataJSON, err := json.Marshal(meta)
@@ -94,7 +100,7 @@ func ReindexAll() {
 				continue
 			}
 
-			searchText := createSearchText(env)
+			searchText := createSearchText(env, meta)
 			snippet := tools.CreateSnippet(env.Text, env.HTML)
 
 			u := updateStruct{}

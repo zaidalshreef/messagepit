@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/mail"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -77,13 +78,19 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 		}
 		attachment := "attachment-" + marker
 		message := []byte(fmt.Sprintf("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: shared %s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nshared %s body\r\n--fixture\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=fixture.bin\r\nContent-Transfer-Encoding: base64\r\n\r\n%s\r\n--fixture--\r\n", marker, marker, base64.StdEncoding.EncodeToString([]byte(attachment))))
-		email, err := storage.StoreInEnvironment(ctx, envs[0].ID, &message, nil)
+		emailIDs, err := storage.StoreEmailCapturesInEnvironment(ctx, envs[0].ID, []storage.EmailCapture{{
+			Body: message, BlindCopies: []mail.Address{{Address: "blind-" + marker + "@example.test"}},
+		}}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(emailIDs) != 1 {
+			t.Fatal("synthetic email capture was not stored")
+		}
+		email := emailIDs[0]
 		parsed, err := storage.ReadMessage(email)
-		if err != nil || len(parsed.Attachments) != 1 {
-			t.Fatal("synthetic email attachment was not stored")
+		if err != nil || len(parsed.Attachments) != 1 || len(parsed.Bcc) != 1 || parsed.Bcc[0].Address != "blind-"+marker+"@example.test" {
+			t.Fatal("synthetic email attachment or blind recipient was not stored")
 		}
 		sms, err := storage.StoreSMSInEnvironment(ctx, envs[0].ID, "sender", "recipient", "shared "+marker, "", "")
 		if err != nil {
@@ -307,6 +314,21 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 			if !strings.Contains(string(body), "Unable to read stored capture data") {
 				t.Error("unreadable service result did not explain the storage failure")
 			}
+			if tc.name == "email_metadata" {
+				for _, client := range []struct {
+					client *http.Client
+					bearer string
+				}{{alice, ""}, {service, secret}} {
+					status, body := request(client.client, http.MethodGet, base+"/messages/"+tc.id, "", client.bearer)
+					if status != http.StatusInternalServerError || !strings.Contains(string(body), "Unable to read stored capture data") || strings.Contains(string(body), "sensitive-synthetic-value") || strings.Contains(string(body), "blind-alpha@example.test") {
+						t.Errorf("unreadable email detail returned incomplete or sensitive data: HTTP %d", status)
+					}
+					status, raw := request(client.client, http.MethodGet, base+"/messages/"+tc.id+"/raw?dl=1", "", client.bearer)
+					if status != http.StatusOK || strings.Contains(string(raw), "blind-alpha@example.test") || strings.Contains(string(raw), "sensitive-synthetic-value") {
+						t.Errorf("raw email recovery failed or exposed metadata: HTTP %d", status)
+					}
+				}
+			}
 			otherBase := "/api/v1/environments/" + fixtures[1].environment
 			check(bob, otherBase+"/"+tc.kind+"?query=shared", "", http.StatusOK)
 			check(bob, otherBase+"/search?query=shared", "", http.StatusOK)
@@ -328,6 +350,12 @@ func TestLocalSearchAndDownloadsStayWithinEnvironment(t *testing.T) {
 			restored = true
 			check(alice, base+"/"+tc.kind+"?query=shared", "", http.StatusOK)
 			check(alice, base+"/search?query=shared", "", http.StatusOK)
+			if tc.name == "email_metadata" {
+				status, body := request(alice, http.MethodGet, base+"/messages/"+tc.id, "", "")
+				if status != http.StatusOK || !strings.Contains(string(body), "blind-alpha@example.test") {
+					t.Errorf("repaired email detail did not restore the blind recipient: HTTP %d", status)
+				}
+			}
 		})
 	}
 

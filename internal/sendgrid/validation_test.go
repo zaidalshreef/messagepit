@@ -59,6 +59,16 @@ func invalidSendGridPayloads() map[string]map[string]any {
 		"invalid bcc address": {"personalizations": []map[string]any{
 			{"to": []map[string]string{{"email": "first@example.test"}}, "bcc": []map[string]string{{"email": "not-an-address"}}},
 		}},
+		"newline in later bcc name": {"personalizations": []map[string]any{
+			{"to": []map[string]string{{"email": "first@example.test"}}},
+			{"to": []map[string]string{{"email": "second@example.test"}}, "bcc": []map[string]string{{"email": "blind@example.test", "name": "Test\r\nInjected"}}},
+		}},
+		"control in bcc name": {"personalizations": []map[string]any{
+			{"to": []map[string]string{{"email": "first@example.test"}}, "bcc": []map[string]string{{"email": "blind@example.test", "name": "Test\x00Injected"}}},
+		}},
+		"encoded control in bcc address name": {"personalizations": []map[string]any{
+			{"to": []map[string]string{{"email": "first@example.test"}}, "bcc": []map[string]string{{"email": "=?UTF-8?B?VGVzdA0KSW5qZWN0ZWQ=?= <blind@example.test>"}}},
+		}},
 		"newline in address": {"personalizations": []map[string]any{
 			{"to": []map[string]string{{"email": "first@example.test\r\nBcc: hidden@example.test"}}},
 		}},

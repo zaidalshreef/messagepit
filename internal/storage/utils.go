@@ -46,7 +46,7 @@ func addressToSlice(env *enmime.Envelope, key string) []*mail.Address {
 
 // Generate the search text based on some header fields (to, from, subject etc)
 // and either the stripped HTML body (if exists) or text body
-func createSearchText(env *enmime.Envelope) string {
+func createSearchText(env *enmime.Envelope, metadata Metadata) string {
 	var b strings.Builder
 
 	b.WriteString(env.GetHeader("From") + " ")
@@ -54,6 +54,13 @@ func createSearchText(env *enmime.Envelope) string {
 	b.WriteString(env.GetHeader("To") + " ")
 	b.WriteString(env.GetHeader("Cc") + " ")
 	b.WriteString(env.GetHeader("Bcc") + " ")
+	if metadata.BccFromEnvelope {
+		for _, recipient := range metadata.Bcc {
+			if recipient != nil {
+				b.WriteString(recipient.Name + " " + recipient.Address + " ")
+			}
+		}
+	}
 	b.WriteString(env.GetHeader("Reply-To") + " ")
 	b.WriteString(env.GetHeader("Return-Path") + " ")
 

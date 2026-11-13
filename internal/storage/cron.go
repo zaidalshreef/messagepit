@@ -2,14 +2,14 @@ package storage
 
 import (
 	"context"
-	"database/sql"
+	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
-	"github.com/leporo/sqlf"
 )
 
 // Database cron runs every minute
@@ -66,76 +66,49 @@ func dbCron(ctx context.Context) {
 	}
 }
 
-// PruneMessages will auto-delete the oldest messages if messages > config.MaxMessages.
-// Set config.MaxMessages to 0 to disable.
-func pruneMessages() {
-	if config.MaxMessages < 1 && config.MaxAgeInHours == 0 {
-		return
-	}
-
-	start := time.Now()
-
-	ids := []string{}
-	seen := make(map[string]bool)
-	collect := func(q *sqlf.Stmt) error {
-		var scanErr error
-		err := q.QueryAndClose(context.Background(), db, func(row *sql.Rows) {
-			if scanErr != nil {
-				return
-			}
-			var id string
-			if scanErr = row.Scan(&id); scanErr == nil && !seen[id] {
-				seen[id] = true
-				ids = append(ids, id)
-			}
-		})
-		if err != nil {
-			return err
-		}
-		return scanErr
-	}
-
-	// prune using `--max` if set
-	if config.MaxMessages > 0 && CountTotal() > uint64(config.MaxMessages) {
+// automaticEmailSelection builds a bounded selection to execute inside the
+// same transaction as deletion, including the count used by --max.
+func automaticEmailSelection(now time.Time) (string, []any) {
+	var selections []string
+	var args []any
+	mailbox := tenant("mailbox")
+	if config.MaxMessages > 0 {
 		offset := config.MaxMessages
 		if config.DemoMode {
 			offset = 500
 		}
-		q := sqlf.Select("m.ID").
-			From(tenant("mailbox") + " m").
-			OrderBy("Created DESC").
-			Limit(5000).
-			Offset(offset)
+		selection := fmt.Sprintf(`SELECT m.ID FROM %s m WHERE (SELECT COUNT(*) FROM %s) > ?`, mailbox, mailbox)
+		args = append(args, config.MaxMessages)
+		countEligible := fmt.Sprintf(`SELECT COUNT(*) FROM %s c`, mailbox)
 		if config.WorkspaceEnabled() {
-			q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, LegacyEnvironmentID)
+			selection += ` AND ` + ownershipPredicate("m.ID")
+			args = append(args, "email", LegacyEnvironmentID, LegacyEnvironmentID)
+			countEligible += ` WHERE ` + ownershipPredicate("c.ID")
+			args = append(args, "email", LegacyEnvironmentID, LegacyEnvironmentID)
 		}
-
-		if err := collect(q); err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
-			return
-		}
+		selection += ` ORDER BY m.Created ASC, m.ID ASC LIMIT MIN(5000, MAX(0, (` + countEligible + `) - ?))`
+		args = append(args, offset)
+		selections = append(selections, `SELECT ID FROM (`+selection+`)`)
 	}
-
-	// prune using `--max-age` if set
 	if config.MaxAgeInHours > 0 {
-		// now() minus the number of hours
-		ts := time.Now().Add(time.Duration(-config.MaxAgeInHours) * time.Hour).UnixMilli()
-
-		q := sqlf.Select("m.ID").
-			From(tenant("mailbox")+" m").
-			Where("Created < ?", ts).
-			Limit(5000)
+		cutoff := now.Add(time.Duration(-config.MaxAgeInHours) * time.Hour).UnixMilli()
+		selection := fmt.Sprintf(`SELECT m.ID FROM %s m WHERE m.Created < ?`, mailbox)
+		args = append(args, cutoff)
 		if config.WorkspaceEnabled() {
-			q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, LegacyEnvironmentID)
+			selection += ` AND ` + ownershipPredicate("m.ID")
+			args = append(args, "email", LegacyEnvironmentID, LegacyEnvironmentID)
 		}
-
-		if err := collect(q); err != nil {
-			logger.Log().Errorf("[db] %s", err.Error())
-			return
-		}
+		selection += ` LIMIT 5000`
+		selections = append(selections, `SELECT ID FROM (`+selection+`)`)
 	}
+	return strings.Join(selections, ` UNION `), args
+}
 
-	if len(ids) == 0 {
+// pruneMessages deletes emails selected by the configured count and age limits.
+func pruneMessages() {
+	start := time.Now()
+	selection, args := automaticEmailSelection(start)
+	if selection == "" {
 		return
 	}
 
@@ -143,11 +116,9 @@ func pruneMessages() {
 	var prunedSize uint64
 	var err error
 	if sqlDriver == "rqlite" {
-		deleted, prunedSize, err = deleteRqliteMessages(context.Background(), ids)
-	} else if config.WorkspaceEnabled() {
-		deleted, prunedSize, err = deleteSQLiteMessagesInEnvironment(ids, LegacyEnvironmentID)
+		deleted, prunedSize, err = pruneRqliteMessages(context.Background(), selection, args)
 	} else {
-		deleted, prunedSize, err = deleteSQLiteMessages(ids)
+		deleted, prunedSize, err = deleteSQLiteMessagesMatching(`m.ID IN (`+selection+`)`, args)
 	}
 	if err != nil {
 		logger.Log().Errorf("[db] %s", err.Error())

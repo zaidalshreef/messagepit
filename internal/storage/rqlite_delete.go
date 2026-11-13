@@ -52,7 +52,45 @@ func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, 
 	if len(results) != len(statements) || results[0].Query == nil {
 		return nil, 0, errors.New("invalid rqlite deletion response")
 	}
-	query := results[0].Query
+	return rqliteDeletedMessages(results[0].Query)
+}
+
+// pruneRqliteMessages freezes the selected IDs in the server-side transaction,
+// because the rqlite database/sql driver's transaction methods are no-ops.
+func pruneRqliteMessages(ctx context.Context, selection string, args []any) ([]string, uint64, error) {
+	const selected = `temp.__messagepit_retention_candidates`
+	mailbox, data := tenant("mailbox"), tenant("mailbox_data")
+	links, tags := tenant("message_tags"), tenant("tags")
+	selectedIDs := `SELECT ID FROM ` + selected
+	validateSizes := fmt.Sprintf(`SELECT CASE WHEN EXISTS (
+		SELECT 1 FROM %s WHERE ID IN (%s) AND (Size IS NULL OR typeof(Size) NOT IN ('integer', 'real'))
+	) THEN json('invalid message size') ELSE 1 END`, mailbox, selectedIDs)
+	validateTags := fmt.Sprintf(`SELECT CASE WHEN changes() > 0 AND EXISTS (
+		SELECT 1 FROM %s WHERE Name IS NULL
+	) THEN json('invalid tag data') ELSE 1 END`, tags)
+	statements := []gorqlite.ParameterizedStatement{
+		{Query: `CREATE TEMP TABLE __messagepit_retention_candidates (ID TEXT PRIMARY KEY)`},
+		{Query: `INSERT INTO ` + selected + ` (ID) ` + selection, Arguments: args},
+		{Query: fmt.Sprintf(`SELECT ID, Size FROM %s WHERE ID IN (%s)`, mailbox, selectedIDs)},
+		{Query: validateSizes},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, data, selectedIDs)},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, links, selectedIDs)},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, mailbox, selectedIDs)},
+		{Query: validateTags},
+		{Query: fmt.Sprintf(`DELETE FROM %s WHERE changes() > 0 AND NOT EXISTS (SELECT 1 FROM %s WHERE %s.TagID = %s.ID)`, tags, links, links, tags)},
+		{Query: `DROP TABLE ` + selected},
+	}
+	results, err := rqliteBatch(ctx, statements)
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(results) != len(statements) || results[2].Query == nil {
+		return nil, 0, errors.New("invalid rqlite retention response")
+	}
+	return rqliteDeletedMessages(results[2].Query)
+}
+
+func rqliteDeletedMessages(query *gorqlite.QueryResult) ([]string, uint64, error) {
 	var deleted []string
 	var totalSize uint64
 	for query.Next() {

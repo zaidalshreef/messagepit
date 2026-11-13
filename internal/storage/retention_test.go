@@ -101,10 +101,13 @@ func TestEnvironmentRetentionOnlyPrunesExpiredOwnedRecords(t *testing.T) {
 func TestLegacyMailboxLimitDoesNotPruneProjectMail(t *testing.T) {
 	setup("retention_legacy_limit")
 	defer Close()
-	previousLocal, previousMax := config.LocalAuth, config.MaxMessages
-	defer func() { config.LocalAuth, config.MaxMessages = previousLocal, previousMax }()
+	previousLocal, previousMax, previousAge := config.LocalAuth, config.MaxMessages, config.MaxAgeInHours
+	defer func() {
+		config.LocalAuth, config.MaxMessages, config.MaxAgeInHours = previousLocal, previousMax, previousAge
+	}()
 	config.LocalAuth = true
 	config.MaxMessages = 1
+	config.MaxAgeInHours = 1
 	ctx := context.Background()
 	group, err := CreateGroup(ctx, "A")
 	if err != nil {
@@ -120,11 +123,20 @@ func TestLegacyMailboxLimitDoesNotPruneProjectMail(t *testing.T) {
 	}
 	message := []byte("From: a@example.com\r\nTo: b@example.com\r\nSubject: test\r\n\r\nBody")
 	for i := 0; i < 2; i++ {
-		if _, err := StoreInEnvironment(ctx, envs[0].ID, &message, nil); err != nil {
+		projectID, err := StoreInEnvironment(ctx, envs[0].ID, &message, nil)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Store(&message, nil); err != nil {
+		legacyID, err := Store(&message, nil)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if i == 0 {
+			for _, id := range []string{projectID, legacyID} {
+				if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Created = ? WHERE ID = ?`, tenant("mailbox")), time.Now().Add(-2*time.Hour).UnixMilli(), id); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 	}
 	updates, stop, err := scopedevents.Subscribe(LegacyEnvironmentID)

@@ -15,7 +15,7 @@ Snapshot: 12 November 2026. Initial capture and selected-delete application sour
 
 The bundled `database/sql` rqlite driver still has no-op transaction methods. Email capture, selected deletion and delete-all use the server's atomic batch API; search deletion, migrations and other transaction-dependent paths remain open. Shared local-account mode continues to reject rqlite. A lost response or leader change during a request can leave its outcome uncertain; those retry conditions, in-flight failure, other rqlite versions, TLS/authentication, recovery after restart, and multiple MIM DevLab processes were not established by these tests. rqlite documents [atomic batch transactions](https://rqlite.io/docs/api/api/) and SQLite documents the [`changes()` function](https://sqlite.org/lang_corefunc.html#changes) used by the selected-delete batch.
 
-The later [automatic email cleanup checks](automatic-email-retention-verification.md) also use the atomic selected-deletion batch for standalone rqlite; count-based candidates are still selected before that batch.
+The later [automatic email cleanup checks](automatic-email-retention-verification.md) also use atomic deletion for standalone rqlite. A further [selection follow-up](atomic-retention-selection-verification.md) moves the count-based selection into the same batch.
 
 To repeat the single-node regression with existing local Go caches and a local tools image containing Go and Python:
 

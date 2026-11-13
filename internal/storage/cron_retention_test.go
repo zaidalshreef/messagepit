@@ -158,6 +158,194 @@ func TestAutomaticPruneHonorsAgeWithoutCountLimit(t *testing.T) {
 	}
 }
 
+func TestAutomaticPruneRejectsMalformedSizeWithoutDeletion(t *testing.T) {
+	oldID, freshID := retentionFixture(t, "auto_prune_bad_size")
+	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Size = ? WHERE ID = ?`, tenant("mailbox")), "invalid", oldID); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	pruneMessages()
+	assertRetentionRows(t, oldID, freshID, true)
+	if got := DeletedCount(); got != before {
+		t.Errorf("malformed size changed the deletion count: before=%d after=%d", before, got)
+	}
+	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Size = ? WHERE ID = ?`, tenant("mailbox")), len(testTextEmail), oldID); err != nil {
+		t.Fatal(err)
+	}
+	pruneMessages()
+	assertRetentionRows(t, oldID, freshID, false)
+}
+
+func TestAutomaticPruneWithNoCandidatesPreservesUnusedTags(t *testing.T) {
+	oldID, freshID := retentionFixture(t, "auto_prune_no_candidates")
+	config.MaxMessages = 2
+	if _, err := db.Exec(fmt.Sprintf(`INSERT INTO %s (Name) VALUES (?)`, tenant("tags")), "synthetic-unused"); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	pruneMessages()
+	assertRetentionRows(t, oldID, freshID, true)
+	selection, args := automaticEmailSelection(time.Now())
+	var deleted []string
+	var err error
+	if sqlDriver == "rqlite" {
+		deleted, _, err = pruneRqliteMessages(context.Background(), selection, args)
+	} else {
+		deleted, _, err = deleteSQLiteMessagesMatching(`m.ID IN (`+selection+`)`, args)
+	}
+	if err != nil || len(deleted) != 0 {
+		t.Errorf("empty cleanup returned records or an error: count=%d error=%v", len(deleted), err)
+	}
+	var tags int
+	if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE Name = ?`, tenant("tags")), "synthetic-unused").Scan(&tags); err != nil || tags != 1 {
+		t.Errorf("empty cleanup changed unrelated tags: count=%d error=%v", tags, err)
+	}
+	if got := DeletedCount(); got != before {
+		t.Errorf("empty cleanup counted deletions: before=%d after=%d", before, got)
+	}
+}
+
+func TestAutomaticPruneHonorsDemoOffset(t *testing.T) {
+	oldID, freshID := retentionFixture(t, "auto_prune_demo")
+	config.DemoMode = true
+	before := DeletedCount()
+	pruneMessages()
+	assertRetentionRows(t, oldID, freshID, true)
+	if got := DeletedCount(); got != before {
+		t.Errorf("demo offset counted deletions: before=%d after=%d", before, got)
+	}
+	config.DemoMode = false
+	pruneMessages()
+	assertRetentionRows(t, oldID, freshID, false)
+}
+
+func TestConcurrentAutomaticPrunesPreserveLimit(t *testing.T) {
+	oldID, freshID := retentionFixture(t, "auto_prune_concurrent")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	connection, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	waits, before := db.Stats().WaitCount, DeletedCount()
+	done := make(chan struct{}, 2)
+	for range 2 {
+		go func() { pruneMessages(); done <- struct{}{} }()
+	}
+	for db.Stats().WaitCount < waits+2 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("both cleanup calls did not reach the database")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if err := connection.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			t.Fatal("concurrent cleanup did not finish")
+		}
+	}
+	assertRetentionRows(t, oldID, freshID, false)
+	if got := DeletedCount(); got != before+1 {
+		t.Errorf("concurrent cleanup deletion count: before=%d after=%d", before, got)
+	}
+}
+
+func TestAutomaticPruneBatchesLargeMailbox(t *testing.T) {
+	oldID, _ := retentionFixture(t, "auto_prune_bounded")
+	insert := fmt.Sprintf(`WITH RECURSIVE n(i) AS (VALUES (3) UNION ALL SELECT i+1 FROM n WHERE i < 5002)
+		INSERT INTO %s (Created, ID, MessageID, Subject, Metadata, Size, Inline, Attachments, SearchText, Read, Snippet)
+		SELECT i, printf('synthetic-%%05d', i), '', 'Synthetic', '{}', 1, 0, 0, '', 0, '' FROM n`, tenant("mailbox"))
+	if _, err := db.Exec(insert); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) SELECT ID, 'x', 0 FROM %s WHERE ID LIKE 'synthetic-%%'`, tenant("mailbox_data"), tenant("mailbox"))); err != nil {
+		t.Fatal(err)
+	}
+	before := DeletedCount()
+	for run, want := range []int{2, 1} {
+		pruneMessages()
+		for _, table := range []string{"mailbox", "mailbox_data"} {
+			var count int
+			if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant(table))).Scan(&count); err != nil || count != want {
+				t.Errorf("cleanup run %d left %s count=%d, want %d, error=%v", run+1, table, count, want, err)
+			}
+		}
+		if run == 0 {
+			for _, item := range []struct {
+				id   string
+				want int
+			}{{oldID, 0}, {"synthetic-05001", 1}, {"synthetic-05002", 1}} {
+				var count int
+				err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE ID = ?`, tenant("mailbox")), item.id).Scan(&count)
+				if err != nil || count != item.want {
+					t.Errorf("first batch retained the wrong message: count=%d want=%d error=%v", count, item.want, err)
+				}
+			}
+		}
+	}
+	if got := DeletedCount(); got != before+5001 {
+		t.Errorf("bounded cleanup deletion count: before=%d after=%d", before, got)
+	}
+}
+
+func TestAutomaticPruneBoundsCombinedPolicies(t *testing.T) {
+	oldID, _ := retentionFixture(t, "auto_prune_combined_bound")
+	insert := fmt.Sprintf(`WITH RECURSIVE n(i) AS (VALUES (3) UNION ALL SELECT i+1 FROM n WHERE i < 10002)
+		INSERT INTO %s (Created, ID, MessageID, Subject, Metadata, Size, Inline, Attachments, SearchText, Read, Snippet)
+		SELECT 10004-i, printf('synthetic-%%05d', i), '', 'Synthetic', '{}', 1, 0, 0, '', 0, '' FROM n`, tenant("mailbox"))
+	if _, err := db.Exec(insert); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) SELECT ID, 'x', 0 FROM %s WHERE ID LIKE 'synthetic-%%'`, tenant("mailbox_data"), tenant("mailbox"))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Created = ? WHERE ID = ?`, tenant("mailbox")), time.Now().UnixMilli(), "synthetic-00003"); err != nil {
+		t.Fatal(err)
+	}
+	// Exercise disjoint candidates from the age and count policies.
+	if _, err := db.Exec(fmt.Sprintf(`DROP INDEX IF EXISTS %s`, tenant("idx_created"))); err != nil {
+		t.Fatal(err)
+	}
+	config.MaxAgeInHours = 1
+	before := DeletedCount()
+	remaining := 10002
+	for run := 0; run < 3 && remaining > 1; run++ {
+		previous := remaining
+		pruneMessages()
+		if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant("mailbox"))).Scan(&remaining); err != nil {
+			t.Fatal(err)
+		}
+		var bodies, fresh int
+		if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant("mailbox_data"))).Scan(&bodies); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE ID = ?`, tenant("mailbox")), "synthetic-00003").Scan(&fresh); err != nil {
+			t.Fatal(err)
+		}
+		if remaining < 1 || previous-remaining < 1 || previous-remaining > 10000 || bodies != remaining || fresh != 1 {
+			t.Errorf("combined cleanup run %d: before=%d after=%d bodies=%d fresh=%d", run+1, previous, remaining, bodies, fresh)
+		}
+		if run == 0 {
+			var oldest int
+			if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE ID = ?`, tenant("mailbox")), oldID).Scan(&oldest); err != nil || oldest != 0 {
+				t.Errorf("combined cleanup retained the oldest message: count=%d error=%v", oldest, err)
+			}
+		}
+	}
+	if remaining != 1 {
+		t.Errorf("combined cleanup left %d messages after three runs, want one", remaining)
+	}
+	if got := DeletedCount(); got != before+10001 {
+		t.Errorf("combined cleanup deletion count: before=%d after=%d", before, got)
+	}
+}
+
 func TestAutomaticPruneRechecksLegacyOwnership(t *testing.T) {
 	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "retention-ownership.db"))
 	oldID, freshID := retentionFixture(t, "auto_prune_ownership")

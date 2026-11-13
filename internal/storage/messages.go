@@ -889,22 +889,30 @@ func deleteSQLiteMessages(ids []string) ([]string, uint64, error) {
 }
 
 func deleteSQLiteMessagesInEnvironment(ids []string, environmentID string) ([]string, uint64, error) {
+	if len(ids) == 0 {
+		return nil, 0, nil
+	}
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		args[i] = id
 	}
 
+	condition := `m.ID IN (?` + strings.Repeat(",?", len(args)-1) + `)`
+	if environmentID != "" {
+		condition += ` AND ` + ownershipPredicate("m.ID")
+		args = append(args, "email", LegacyEnvironmentID, environmentID)
+	}
+	return deleteSQLiteMessagesMatching(condition, args)
+}
+
+func deleteSQLiteMessagesMatching(condition string, args []any) ([]string, uint64, error) {
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	sql := fmt.Sprintf(`SELECT m.ID, m.Size FROM %s m WHERE m.ID IN (?%s)`, tenant("mailbox"), strings.Repeat(",?", len(args)-1)) // #nosec
-	if environmentID != "" {
-		sql += ` AND ` + ownershipPredicate("m.ID")
-		args = append(args, "email", LegacyEnvironmentID, environmentID)
-	}
+	sql := fmt.Sprintf(`SELECT m.ID, m.Size FROM %s m WHERE %s`, tenant("mailbox"), condition) // #nosec
 	rows, err := tx.Query(sql, args...)
 	if err != nil {
 		return nil, 0, err

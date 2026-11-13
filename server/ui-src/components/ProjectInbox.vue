@@ -15,6 +15,7 @@ const props = defineProps({
 	environment: { type: Object, required: true },
 	canDelete: { type: Boolean, default: false },
 });
+defineEmits(["show-integration"]);
 const { resolve, getFileSize } = useCommon();
 const kind = ref("messages");
 const detailKind = ref("messages");
@@ -64,6 +65,13 @@ let liveGeneration = 0;
 let pendingRefresh = false;
 let aiRequestVersion = 0;
 let inspectionController = null;
+
+function emailRecipients(item) {
+	if (!Array.isArray(item.To)) return "";
+	return item.To.map((address) => address?.Address || address?.Name || "")
+		.filter(Boolean)
+		.join(", ");
+}
 
 function path(suffix = "", category = kind.value) {
 	return resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/${category}${suffix}`);
@@ -557,6 +565,14 @@ onBeforeUnmount(() => {
 											: "No captured records yet.",
 							)
 						}}
+						<button
+							v-if="!submittedQuery && kind !== 'all' && kind !== 'runs'"
+							type="button"
+							class="btn btn-sm btn-outline-primary d-block mt-2"
+							@click="$emit('show-integration')"
+						>
+							{{ t("View connection guide") }}
+						</button>
 					</p>
 					<div v-else class="list-group devlab-capture-list">
 						<button
@@ -586,6 +602,11 @@ onBeforeUnmount(() => {
 								dir="auto"
 								><span class="visually-hidden">{{ t("From") }}: </span
 								>{{ item.From.Name || item.From.Address }}</span
+							>
+							<span
+								v-if="(item._kind || kind) === 'messages' && emailRecipients(item)"
+								class="devlab-capture-recipient small text-muted"
+								>{{ t("To") }}: <bdi>{{ emailRecipients(item) }}</bdi></span
 							>
 							<span v-if="kind === 'all' || kind === 'runs'" class="d-block small text-muted">{{
 								t(item._kind === "messages" ? "Email" : item._kind === "sms" ? "SMS" : "Webhook")

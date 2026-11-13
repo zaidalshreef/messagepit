@@ -26,6 +26,10 @@ async (page) => {
 	await scope.getByRole("button", { name: "Done", exact: true }).click();
 	check(!(await page.locator("#inbox-group").isVisible()), "Context selectors did not close.");
 	check(await first.getByText("sender@example.test").isVisible(), "Email sender is missing from the list.");
+	const multipleRecipients = page.getByRole("button", { name: /Synthetic delivery details/ });
+	check(await multipleRecipients.getByText(/layla@example.test, qa2@example.test/).isVisible(), "Multiple recipients are missing from the list.");
+	const missingRecipient = page.getByRole("button", { name: /Missing recipient headers/ });
+	check((await missingRecipient.locator(".devlab-capture-recipient").count()) === 0, "A missing recipient was fabricated.");
 	const longSnippet = page.getByRole("button", { name: /Large HTML message/ }).locator(".devlab-capture-snippet");
 	check((await longSnippet.evaluate((el) => getComputedStyle(el).webkitLineClamp)) === "2", "Long previews are not limited.");
 	await page.getByRole("button", { name: /HTML-only message/ }).click();

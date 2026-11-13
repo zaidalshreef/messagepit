@@ -661,8 +661,8 @@ body {
 .devlab-channel-tabs .nav-link.active { background: var(--devlab-surface); color: var(--devlab-purple); box-shadow: 0 1px 3px rgba(26, 26, 26, 0.14); }
 .devlab-channel-tabs .nav-link:focus-visible { outline: 3px solid #0b8390; outline-offset: 2px; }
 .devlab-capture-list .list-group-item { padding: 0.9rem; font-size: 0.875rem; }
-.devlab-capture-title, .devlab-capture-snippet, .devlab-capture-sender { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.devlab-capture-sender { -webkit-line-clamp: 1; }
+.devlab-capture-title, .devlab-capture-snippet, .devlab-capture-sender, .devlab-capture-recipient { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.devlab-capture-sender, .devlab-capture-recipient { -webkit-line-clamp: 1; overflow-wrap: anywhere; }
 #project-capture-detail { scroll-margin-block-start: 1rem; }
 .devlab-capture-list .list-group-item.active { background: var(--devlab-purple-soft); border-color: var(--devlab-purple); color: var(--devlab-ink); }
 .devlab-record-detail { padding: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.6rem; }

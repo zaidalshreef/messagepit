@@ -1,4 +1,5 @@
 <script setup>
+import { nextTick, ref } from "vue";
 import EnvironmentIntegration from "./EnvironmentIntegration.vue";
 import ProjectInbox from "./ProjectInbox.vue";
 import { locale, t } from "../stores/locale";
@@ -11,7 +12,14 @@ defineProps({
 	credentialsRoute: { type: Object, default: null },
 	view: { type: String, default: "captures" },
 });
-defineEmits(["update:view"]);
+const emit = defineEmits(["update:view"]);
+const integrationTitle = ref(null);
+
+async function showIntegration() {
+	emit("update:view", "integration");
+	await nextTick();
+	integrationTitle.value?.focus();
+}
 </script>
 
 <template>
@@ -41,6 +49,7 @@ defineEmits(["update:view"]);
 			id="environment-captures"
 			:environment="environment"
 			:can-delete="canDelete"
+			@show-integration="showIntegration"
 		/>
 		<section
 			v-show="view === 'integration'"
@@ -49,7 +58,9 @@ defineEmits(["update:view"]);
 			aria-labelledby="integration-title"
 		>
 			<div class="card-body">
-				<h2 id="integration-title" class="h5 mb-1">{{ t("Connect an application or CI") }}</h2>
+				<h2 id="integration-title" ref="integrationTitle" class="h5 mb-1" tabindex="-1">
+					{{ t("Connect an application or CI") }}
+				</h2>
 				<p class="small text-muted mb-0">
 					{{ t("Connection instructions for") }} <bdi dir="auto">{{ environment.name }}</bdi
 					>.

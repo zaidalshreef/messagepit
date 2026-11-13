@@ -143,6 +143,7 @@ const arabic = {
 	"Project role": "صلاحية المشروع",
 	Grant: "منح الصلاحية",
 	"Connect an application or CI": "ربط تطبيق أو نظام تكامل مستمر",
+	"View connection guide": "عرض دليل الربط",
 	"Available in English": "متاح باللغة الإنجليزية",
 	"Environment settings": "إعدادات البيئة",
 	"Select a project": "اختر مشروعًا",

@@ -261,6 +261,7 @@ func ListenTwilio() {
 
 	r := mux.NewRouter()
 	r.HandleFunc("/2010-04-01/Accounts/{AccountSid}/Messages.json", twilio.CreateMessage).Methods("POST")
+	r.HandleFunc("/2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json", twilio.FetchMessage).Methods("GET")
 
 	server := &http.Server{
 		Addr:         config.TwilioListen,

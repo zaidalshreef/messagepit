@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -95,6 +96,13 @@ func TestMediaCaptureAndValidation(t *testing.T) {
 				}
 				if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil || result.SID == "" || result.Body != body || result.NumMedia != fmt.Sprint(len(links)) {
 					t.Errorf("response did not retain the body and media count")
+				}
+				prefix := "SM"
+				if len(links) > 0 {
+					prefix = "MM"
+				}
+				if !regexp.MustCompile(`^` + prefix + `[0-9a-f]{32}$`).MatchString(result.SID) {
+					t.Errorf("provider message SID has an invalid shape: %q", result.SID)
 				}
 				message, err := storage.GetSMS(result.SID)
 				if err != nil {

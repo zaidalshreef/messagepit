@@ -61,6 +61,12 @@ async function main() {
 		{ name: "Synthetic SDK viewer", role: "viewer", ttl_seconds: 3600 },
 		201,
 	);
+	const foreignViewer = await api(
+		"POST",
+		`/api/v1/environments/${other}/tokens`,
+		{ name: "Synthetic other viewer", role: "viewer", ttl_seconds: 3600 },
+		201,
+	);
 	function client(secret) {
 		const transport = new RequestClient({ keepAlive: false });
 		return twilio(account, secret, {
@@ -68,12 +74,14 @@ async function main() {
 				request(options) {
 					const target = new URL(options.uri);
 					assert.equal(target.origin, "https://api.twilio.com", "SDK attempted an unexpected host");
-					assert.equal(
-						target.pathname,
-						`/2010-04-01/Accounts/${account}/Messages.json`,
-						"SDK attempted an unexpected operation",
-					);
-					assert.equal(options.method.toLowerCase(), "post", "SDK attempted an unexpected method");
+					const collection = `/2010-04-01/Accounts/${account}/Messages`;
+					const method = options.method.toLowerCase();
+					const isCreate = method === "post" && target.pathname === collection + ".json";
+					const isFetch =
+						method === "get" &&
+						target.pathname.startsWith(collection + "/") &&
+						/^[A-Za-z0-9]+\.json$/.test(target.pathname.slice(collection.length + 1));
+					assert.ok(isCreate || isFetch, "SDK attempted an unexpected operation");
 					options.uri = captureOrigin + target.pathname + target.search;
 					options.headers["X-DevLab-Environment"] = other;
 					return transport.request(options);
@@ -82,6 +90,8 @@ async function main() {
 		});
 	}
 	const writerClient = client(writer.secret);
+	const viewerClient = client(viewer.secret);
+	const foreignClient = client(foreignViewer.secret);
 	for (const body of [
 		"  First line\nSecond line  ",
 		"\tرمز التحقق: 123456\r\n\nتابع هنا\u00a0",
@@ -89,6 +99,11 @@ async function main() {
 	]) {
 		const message = await writerClient.messages.create({ from: sender, to: destination, body });
 		assert.equal(message.body, body, "SDK response changed SMS body whitespace");
+		const fetched = await writerClient.messages(message.sid).fetch();
+		assert.equal(fetched.body, body, "SDK fetch changed the SMS body");
+		assert.equal(fetched.sid, message.sid, "SDK fetch returned a different message");
+		assert.equal(fetched.status, "delivered", "SDK fetch did not return the simulated terminal status");
+		assert.match(message.sid, /^SM[0-9a-f]{32}$/, "SMS SID does not match Twilio's shape");
 		const saved = await api("GET", `/api/v1/environments/${env}/sms/${message.sid}`);
 		assert.equal(saved.Body, body, "Scoped capture changed SMS body whitespace");
 	}
@@ -100,6 +115,17 @@ async function main() {
 		mediaUrl: media,
 	});
 	assert.equal(withBody.numMedia, "2", "SDK response lost the media count");
+	assert.match(withBody.sid, /^MM[0-9a-f]{32}$/, "MMS SID does not match Twilio's shape");
+	const fetchedMedia = await viewerClient.messages(withBody.sid).fetch();
+	assert.equal(fetchedMedia.numMedia, "2", "Viewer SDK fetch lost the media count");
+	assert.equal(fetchedMedia.body, "Synthetic MMS", "Viewer SDK fetch lost the message body");
+	let foreignFetchStatus;
+	try {
+		await foreignClient.messages(withBody.sid).fetch();
+	} catch (error) {
+		foreignFetchStatus = error.status;
+	}
+	assert.equal(foreignFetchStatus, 404, "A viewer fetched a capture from another environment");
 	assert.deepEqual(
 		(await api("GET", `/api/v1/environments/${env}/sms/${withBody.sid}`)).MediaURLs,
 		media,
@@ -131,6 +157,9 @@ async function main() {
 	assert.equal(serviceOnly.status, "accepted", "Service-selected sender returned the wrong initial state");
 	assert.equal(serviceOnly.from, "", "Simulator invented a sender");
 	assert.equal(serviceOnly.messagingServiceSid, messagingServiceSid, "SDK response lost the service ID");
+	const fetchedService = await viewerClient.messages(serviceOnly.sid).fetch();
+	assert.equal(fetchedService.messagingServiceSid, messagingServiceSid, "SDK fetch lost the service ID");
+	assert.equal(fetchedService.from, "", "SDK fetch invented a service sender");
 	const storedService = await api("GET", `/api/v1/environments/${env}/sms/${serviceOnly.sid}`);
 	assert.equal(storedService.From, "", "Stored capture invented a sender");
 	assert.equal(storedService.MessagingServiceSID, messagingServiceSid, "Stored capture lost the service ID");
@@ -201,12 +230,19 @@ async function main() {
 	await rejected(client(viewer.secret), "Synthetic viewer message", 401);
 	await api("DELETE", `/api/v1/environments/${env}/tokens/${writer.token.id}`, undefined, 204);
 	await rejected(writerClient, "Synthetic revoked message", 401);
+	let revokedFetchStatus;
+	try {
+		await writerClient.messages(withBody.sid).fetch();
+	} catch (error) {
+		revokedFetchStatus = error.status;
+	}
+	assert.equal(revokedFetchStatus, 401, "A revoked token fetched a message");
 	const visible = await api("GET", `/api/v1/environments/${env}/sms`);
 	const hidden = await api("GET", `/api/v1/environments/${other}/sms`);
 	assert.equal(visible.messages.length, 8, "Rejected sends changed the capture count");
 	assert.equal(hidden.messages.length, 0, "A request escaped its token's environment");
 	console.log(
-		"PASS: Twilio Node SDK body, media and service sender capture, rejection, revocation and environment isolation",
+		"PASS: Twilio Node SDK capture and fetch, simulated status, media, service sender, revocation and isolation",
 	);
 }
 

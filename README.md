@@ -53,10 +53,11 @@ Point your application's Twilio SDK at the SMS ingest server instead of `api.twi
 http://localhost:8200
 ```
 
-The SMS server implements the Twilio Messages API endpoint:
+The SMS server implements selected Twilio Messages API operations:
 
 ```
 POST /2010-04-01/Accounts/{AccountSid}/Messages.json
+GET  /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
 ```
 
 Required form fields: `To`, either `From` or `MessagingServiceSid`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
@@ -64,6 +65,10 @@ Required form fields: `To`, either `From` or `MessagingServiceSid`, and either `
 The submitted body is captured unchanged after form decoding, including leading and trailing whitespace and line breaks; a message with no media must have a non-whitespace body. Up to ten HTTP(S) media URLs, each at most 8192 bytes, are stored in order with the message. The response reports their count as `num_media`; message lists show a count and authorized message details show the original URLs. URLs, including signed query parameters, are sensitive message data. They are displayed as text and are not fetched by the server or browser. The simulator does not validate media availability, type or size, expose Twilio media subresources, or deliver files.
 
 A `MessagingServiceSid` must have the documented `MG` and 32 hexadecimal character format. It is retained with the message. When no `From` is supplied, the response has an empty `from` and an initial `accepted` status; the inbox says the sender was not selected. With an explicit sender, the initial status is `queued`. The simulator does not choose a sender or verify the service, its sender pool, or membership of an explicit sender. Scheduled sends and Content Templates are not implemented: nonempty `ScheduleType`, `SendAt`, `ContentSid`, or `ContentVariables` fields return HTTP 400. Other Twilio operations and optional fields require separate verification.
+
+New Twilio captures receive an `SM` SMS or `MM` MMS ID followed by 32 hexadecimal characters. Older captures keep their original IDs and remain retrievable. Search the SMS inbox using the ID returned by your application; the selected message also displays it. A fetch requires the same account ID used to create the capture. In local-account workspaces, a viewer or developer service credential can fetch only messages in its environment; open workspaces use their selected capture environment. A fetched response is marked `Cache-Control: no-store` and `X-MIM-DevLab-Simulation: true`.
+
+The fetch status is a **time-based simulation**, not a record of delivery or callback success. It follows the configured magic-number scenario using the capture time and current `MP_TWILIO_CALLBACK_DELAY`: an explicit sender starts at `queued`, while a service request without a sender stays `accepted` for one interval before `queued`. Later states advance at each interval. With the default zero delay, a fetch immediately returns the scenario's terminal state, even if callbacks are disabled or still pending. Callback retries, the scoped callback delay cap and configuration changes can make callback timing differ from the fetched scenario. Changing the delay later also changes status calculations for existing captures. Sender selection and carrier delivery do not occur.
 
 This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation. See the [media capture verification](docs/sprints/twilio-media-verification.md) and [Messaging Service checks](docs/sprints/twilio-messaging-service-verification.md) for tested clients and limits.
 
@@ -102,7 +107,7 @@ In standalone mode, when `MP_TWILIO_AUTH_TOKEN` is set, callbacks carry an `X-Tw
 
 **Standalone priority**: the `StatusCallback` field in the send request takes precedence over the global `MP_TWILIO_WEBHOOK_URL`.
 
-Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to space the callbacks out. The default is `0` — the states still arrive in order, just without the wall-clock gap. Standalone callback logs report the event and response status without recording the destination URL or recipient address.
+Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to space the callbacks out and set the interval used by fetched simulated statuses. The default is `0` — the callback states still arrive in order, just without the wall-clock gap. Standalone callback logs report the event and response status without recording the destination URL or recipient address.
 
 #### Scoped Twilio callbacks
 
@@ -351,7 +356,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--twilio-auth-token` | `MP_TWILIO_AUTH_TOKEN` | | Twilio auth token — validates Basic Auth on inbound SMS; signs outgoing delivery callbacks |
 | `--twilio-webhook-url` | `MP_TWILIO_WEBHOOK_URL` | | URL to POST SMS status callbacks to (fallback when no per-request `StatusCallback`) |
 | `--scoped-callback-policy-file` | `MP_SCOPED_CALLBACK_POLICY_FILE` | | Administrator-approved environment destinations for scoped Twilio callbacks |
-| `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Delay between callbacks in the `queued`/`sent`/`delivered` progression |
+| `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Callback delay and interval used for fetched simulated statuses |
 | `--webhook` | `MP_WEBHOOK_BIND_ADDR` | `[::]:8300` | HTTP webhook capture bind address (`--webhook ""` to disable) |
 | `--listen` | `MP_UI_BIND_ADDR` | `0.0.0.0:8025` | HTTP UI/API bind address |
 | `--enable-prometheus` | `MP_ENABLE_PROMETHEUS` | disabled | `true` serves metrics through the UI; an address starts a separate listener |

@@ -950,6 +950,9 @@ onBeforeUnmount(() => {
 								<span v-else>{{ t("Sender not selected") }}</span>
 								<span aria-hidden="true"> → </span><bdi dir="ltr">{{ detail.To }}</bdi>
 							</h3>
+							<p class="small text-muted text-break mb-2">
+								{{ t("Message ID") }}: <bdi dir="ltr">{{ detail.ID }}</bdi>
+							</p>
 							<p v-if="detail.MessagingServiceSID" class="small text-muted mb-2">
 								{{ t("Messaging Service ID") }}: <bdi dir="ltr">{{ detail.MessagingServiceSID }}</bdi>
 							</p>

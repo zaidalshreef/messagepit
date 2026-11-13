@@ -64,8 +64,12 @@ func openCapture(r *http.Request) (storage.ServiceToken, error) {
 
 // Authenticate checks a credential and the write permission needed for capture.
 func Authenticate(ctx context.Context, secret string) (storage.ServiceToken, error) {
+	return authenticate(ctx, secret, access.WriteMessages)
+}
+
+func authenticate(ctx context.Context, secret string, permission access.Permission) (storage.ServiceToken, error) {
 	token, err := storage.AuthenticateServiceToken(ctx, secret)
-	if err != nil || !token.Role.Allows(access.WriteMessages) {
+	if err != nil || !token.Role.Allows(permission) {
 		return storage.ServiceToken{}, ErrUnauthorized
 	}
 	return token, nil
@@ -85,6 +89,15 @@ func Bearer(r *http.Request) (storage.ServiceToken, error) {
 
 // Basic authenticates a Twilio-compatible request using its account and token.
 func Basic(r *http.Request, account string) (storage.ServiceToken, error) {
+	return basic(r, account, access.WriteMessages)
+}
+
+// BasicRead authenticates a Twilio-compatible read with an environment viewer or developer token.
+func BasicRead(r *http.Request, account string) (storage.ServiceToken, error) {
+	return basic(r, account, access.ReadMessages)
+}
+
+func basic(r *http.Request, account string, permission access.Permission) (storage.ServiceToken, error) {
 	if config.OpenWorkspace {
 		return openCapture(r)
 	}
@@ -92,5 +105,5 @@ func Basic(r *http.Request, account string) (storage.ServiceToken, error) {
 	if !ok || username != account || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized
 	}
-	return Authenticate(r.Context(), password)
+	return authenticate(r.Context(), password, permission)
 }

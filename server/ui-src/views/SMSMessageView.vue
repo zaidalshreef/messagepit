@@ -271,6 +271,12 @@ onUnmounted(() => {
 						<table class="table table-sm table-borderless small mb-3 devlab-sms-metadata">
 							<tbody>
 								<tr>
+									<th class="text-muted fw-normal">{{ t("Message ID") }}</th>
+									<td class="font-monospace">
+										<bdi dir="ltr">{{ message.ID }}</bdi>
+									</td>
+								</tr>
+								<tr>
 									<th class="text-muted fw-normal" style="width: 4rem">From</th>
 									<td class="privacy">
 										<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>

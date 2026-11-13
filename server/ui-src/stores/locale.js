@@ -484,6 +484,7 @@ const arabic = {
 	"Media links": "روابط الوسائط",
 	"Sender not selected": "لم يتم اختيار المرسل",
 	"Messaging Service ID": "معرّف خدمة الرسائل",
+	"Message ID": "معرّف الرسالة",
 	"Links are captured for inspection; files are not downloaded.": "تم التقاط الروابط للفحص؛ لا يتم تنزيل الملفات.",
 	"Credential environment variable (optional)": "متغير البيئة لبيانات الاعتماد (اختياري)",
 	"Set the variable on the server before saving. Do not paste an API key here.":

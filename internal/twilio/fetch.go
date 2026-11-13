@@ -1,0 +1,133 @@
+package twilio
+
+import (
+	"crypto/subtle"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/access"
+	"github.com/coreydaley/messagepit/internal/serviceauth"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/gorilla/mux"
+)
+
+// FetchMessage returns one captured message through the Twilio-compatible API.
+func FetchMessage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	account, id := mux.Vars(r)["AccountSid"], mux.Vars(r)["MessageSid"]
+	var token storage.ServiceToken
+	if config.WorkspaceEnabled() {
+		var err error
+		token, err = serviceauth.BasicRead(r, account)
+		if err != nil {
+			status, message := serviceauth.CaptureError(err)
+			httpError(w, status, message)
+			return
+		}
+	} else if config.TwilioAuthToken != "" {
+		username, password, ok := r.BasicAuth()
+		if !ok || username != account || subtle.ConstantTimeCompare([]byte(password), []byte(config.TwilioAuthToken)) != 1 {
+			httpError(w, http.StatusForbidden, "invalid credentials")
+			return
+		}
+	}
+
+	notFound := func() { twilioError(w, http.StatusNotFound, 20404, "The requested resource was not found") }
+	if token.EnvironmentID != "" {
+		owned, err := storage.RecordInEnvironment(r.Context(), "sms", id, token.EnvironmentID)
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, "unable to read message")
+			return
+		}
+		if !owned {
+			notFound()
+			return
+		}
+	}
+	message, err := storage.GetSMSContext(r.Context(), id)
+	// The read can outlive a token revocation or a change in record ownership.
+	if token.EnvironmentID != "" {
+		if _, err := storage.GetProjectEnvironment(r.Context(), token.EnvironmentID); err != nil {
+			notFound()
+			return
+		}
+		if !config.OpenWorkspace {
+			active, err := storage.ActiveServiceToken(r.Context(), token.ID)
+			if err != nil || active.EnvironmentID != token.EnvironmentID || !active.Role.Allows(access.ReadMessages) {
+				notFound()
+				return
+			}
+		}
+		owned, err := storage.RecordInEnvironment(r.Context(), "sms", id, token.EnvironmentID)
+		if err != nil {
+			httpError(w, http.StatusInternalServerError, "unable to read message")
+			return
+		}
+		if !owned {
+			notFound()
+			return
+		}
+	}
+	if r.Context().Err() != nil {
+		return
+	}
+	if errors.Is(err, sql.ErrNoRows) || err == nil && message.AccountSID != account {
+		notFound()
+		return
+	}
+	if err != nil {
+		httpError(w, http.StatusInternalServerError, "unable to read message")
+		return
+	}
+	step, updated := simulatedState(message, time.Now())
+	var errorCode, errorMessage any
+	if step.ErrorCode != 0 {
+		errorCode, errorMessage = step.ErrorCode, step.ErrorMsg
+	}
+	response := twilioMessageResponse{
+		SID: id, AccountSID: account, From: message.From, MessagingServiceSID: message.MessagingServiceSID,
+		To: message.To, Body: message.Body, NumMedia: strconv.Itoa(len(message.MediaURLs)),
+		Status: step.Status, Direction: "outbound-api", NumSegments: "1", Price: "0", PriceUnit: "USD",
+		ErrorCode: errorCode, ErrorMessage: errorMessage,
+		DateCreated: message.Created.UTC().Format(time.RFC1123Z), DateUpdated: updated.UTC().Format(time.RFC1123Z),
+		APIVersion: apiVersion, URI: fmt.Sprintf("/%s/Accounts/%s/Messages/%s.json", apiVersion, account, id),
+	}
+	w.Header().Set("X-MIM-DevLab-Simulation", "true")
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(response)
+}
+
+// simulatedState is a time-based scenario, independent of callback delivery.
+func simulatedState(message storage.SMSMessage, now time.Time) (statusStep, time.Time) {
+	steps := progressionFor(message.To)
+	delay := config.TwilioCallbackDelay
+	if delay <= 0 {
+		return steps[len(steps)-1], message.Created
+	}
+	elapsed := now.Sub(message.Created)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	updated := message.Created
+	if message.From == "" && message.MessagingServiceSID != "" {
+		if elapsed < delay {
+			return statusStep{Status: "accepted"}, updated
+		}
+		elapsed -= delay
+		updated = updated.Add(delay)
+	}
+	index := int64(elapsed / delay)
+	if index >= int64(len(steps)) {
+		index = int64(len(steps) - 1)
+	}
+	for i := int64(0); i < index; i++ {
+		updated = updated.Add(delay)
+	}
+	return steps[index], updated
+}

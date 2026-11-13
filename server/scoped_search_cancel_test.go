@@ -47,7 +47,10 @@ func TestScopedSearchCancellationAndAccessChanges(t *testing.T) {
 	var target atomic.Value
 	target.Store("")
 	if err := sqlite.RegisterScalarFunction("like", 3, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
-		if slow.Load() && strings.Contains(fmt.Sprint(args[1]), target.Load().(string)) {
+		if slow.Load() {
+			if !strings.Contains(fmt.Sprint(args[1]), target.Load().(string)) {
+				return int64(0), nil
+			}
 			select {
 			case entered <- struct{}{}:
 			default:

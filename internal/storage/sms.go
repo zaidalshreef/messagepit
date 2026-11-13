@@ -2,7 +2,9 @@ package storage
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +16,7 @@ import (
 	"github.com/lithammer/shortuuid/v4"
 )
 
-// SearchSMS returns SMS messages matching query across From, To, and Body fields.
+// SearchSMS returns SMS messages matching their ID, From, To, or Body fields.
 // Returns the matching page and total match count.
 func SearchSMS(query string, start, limit int) ([]SMSMessageSummary, int, error) {
 	return searchSMS(context.Background(), "", query, start, limit, nil)
@@ -49,16 +51,16 @@ func searchSMS(ctx context.Context, environmentID, query string, start, limit in
 
 func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query string, start, limit int, after *capturePosition) ([]SMSMessageSummary, int, error) {
 	like := "%" + query + "%"
-	condition := `(FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`
+	condition := `(m.ID LIKE ? OR FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`
 	if environmentID != "" {
 		like = literalSearchPattern(query)
-		condition = `(FromNumber LIKE ? ESCAPE '\' OR ToNumber LIKE ? ESCAPE '\' OR Body LIKE ? ESCAPE '\')`
+		condition = `(m.ID LIKE ? ESCAPE '\' OR FromNumber LIKE ? ESCAPE '\' OR ToNumber LIKE ? ESCAPE '\' OR Body LIKE ? ESCAPE '\')`
 	}
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox")+" m").
 		Select(`ID, FromNumber, ToNumber, Body, Read, Created, MediaURLs, MessagingServiceSID`).
-		Where(condition, like, like, like).
+		Where(condition, like, like, like, like).
 		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
 		Offset(start)
@@ -98,7 +100,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 
 	var count int
 	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM %s m WHERE %s`, tenant("sms_mailbox"), condition)
-	args := []any{like, like, like}
+	args := []any{like, like, like, like}
 	if environmentID != "" {
 		countQuery += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "sms", LegacyEnvironmentID, environmentID)
@@ -116,7 +118,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 // StoreSMS saves an inbound SMS message to the database.
 // Returns the database ID of the saved message.
 func StoreSMS(from, to, body, accountSID string, mediaURLs ...string) (string, error) {
-	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, mediaURLs)
+	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, mediaURLs, "")
 }
 
 // StoreSMSInEnvironment atomically saves an SMS and its environment ownership.
@@ -124,7 +126,7 @@ func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, a
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, mediaURLs)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, mediaURLs, "")
 }
 
 // StoreSMSWithCallbackInEnvironment atomically saves a capture and its pending callback report.
@@ -132,7 +134,7 @@ func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, mediaURLs)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, mediaURLs, "")
 }
 
 // StoreServiceSMS saves using a previously authenticated service identity.
@@ -141,7 +143,7 @@ func StoreServiceSMS(ctx context.Context, token ServiceToken, from, to, body, ac
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, mediaURLs)
+	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, mediaURLs, "")
 }
 
 // StoreTwilioSMS saves the submitted provider fields without choosing a sender.
@@ -154,11 +156,22 @@ func StoreTwilioSMS(ctx context.Context, environmentID string, token *ServiceTok
 		}
 		tokenID = token.ID
 	}
-	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.MediaURLs)
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", err
+	}
+	prefix := "SM"
+	if len(message.MediaURLs) > 0 {
+		prefix = "MM"
+	}
+	id := prefix + hex.EncodeToString(random[:])
+	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.MediaURLs, id)
 }
 
-func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback bool, mediaURLs []string) (string, error) {
-	id := shortuuid.New()
+func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback bool, mediaURLs []string, id string) (string, error) {
+	if id == "" {
+		id = shortuuid.New()
+	}
 	created := time.Now()
 
 	err := saveRecord(ctx, environmentID, tokenID, "sms", id, correlationID, func(execer recordExecer) error {

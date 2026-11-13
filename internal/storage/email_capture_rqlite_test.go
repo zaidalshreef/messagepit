@@ -30,8 +30,9 @@ func TestRqliteBlindRecipientCaptureAndRecovery(t *testing.T) {
 			setup("blind_rqlite")
 			defer Close()
 			capture := EmailCapture{
-				Body:        []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic\r\n\r\nBody"),
-				BlindCopies: []mail.Address{{Address: "blind-rqlite@example.test", Name: "Synthetic"}},
+				Body:            []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic\r\n\r\nBody"),
+				BlindCopies:     []mail.Address{{Address: "blind-rqlite@example.test", Name: "Synthetic"}},
+				CaptureMetadata: map[string]string{"scenario": "rqlite-metadata-qa"},
 			}
 			id, err := StoreStandaloneEmailCapture(capture, nil)
 			if err != nil {
@@ -40,16 +41,20 @@ func TestRqliteBlindRecipientCaptureAndRecovery(t *testing.T) {
 			verify := func() {
 				t.Helper()
 				message, err := ReadMessage(id)
-				if err != nil || len(message.Bcc) != 1 || message.Bcc[0].Address != "blind-rqlite@example.test" {
+				if err != nil || len(message.Bcc) != 1 || message.Bcc[0].Address != "blind-rqlite@example.test" || message.CaptureMetadata["scenario"] != "rqlite-metadata-qa" {
 					t.Fatalf("rqlite lost blind-recipient metadata: %v", err)
 				}
 				raw, err := GetMessageRaw(id)
-				if err != nil || strings.Contains(string(raw), "blind-rqlite@example.test") {
+				if err != nil || strings.Contains(string(raw), "blind-rqlite@example.test") || strings.Contains(string(raw), "rqlite-metadata-qa") {
 					t.Fatalf("rqlite raw message exposed the blind recipient: %v", err)
 				}
 				items, _, err := Search("bcc:blind-rqlite@example.test", "UTC", 0, 0, 10)
 				if err != nil || len(items) != 1 || items[0].ID != id {
 					t.Fatalf("rqlite blind-recipient search failed: %v", err)
+				}
+				items, _, err = Search("rqlite-metadata-qa", "UTC", 0, 0, 10)
+				if err != nil || len(items) != 1 || items[0].ID != id {
+					t.Fatalf("rqlite capture metadata search failed: %v", err)
 				}
 			}
 			verify()

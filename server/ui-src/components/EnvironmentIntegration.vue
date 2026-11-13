@@ -270,6 +270,7 @@ async function copy(value, label) {
 						)
 					}}
 				</p>
+				<p>{{ t("Application metadata is shown with the capture and is not included in the raw email.") }}</p>
 			</div>
 		</details>
 

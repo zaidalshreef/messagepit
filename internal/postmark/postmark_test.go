@@ -117,7 +117,7 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 				}
 				return items
 			}
-			valid := `{"From":"QA Sender <sender@example.test>","To":"one@example.test,two@example.test","Cc":"copy@example.test","Bcc":"blind@example.test","ReplyTo":"reply@example.test","Subject":"اختبار Postmark","TextBody":"Hello مرحبا \ud83d\ude00","HtmlBody":"<p>Hello</p>","Headers":[{"Name":"X-Synthetic","Value":"fixture"}],"Attachments":[{"Name":"report.bin","Content":"AAEC/v8=","ContentType":"application/octet-stream"}],"MessageStream":"outbound"}`
+			valid := `{"From":"QA Sender <sender@example.test>","To":"one@example.test,two@example.test","Cc":"copy@example.test","Bcc":"blind@example.test","ReplyTo":"reply@example.test","Subject":"اختبار Postmark","TextBody":"Hello مرحبا \ud83d\ude00","HtmlBody":"<p>Hello</p>","Headers":[{"Name":"X-Synthetic","Value":"fixture"}],"Attachments":[{"Name":"report.bin","Content":"AAEC/v8=","ContentType":"application/octet-stream"}],"Metadata":{"scenario":"registration","client-id":"synthetic-fixture-id"},"MessageStream":"outbound"}`
 			if mode != "open" {
 				for _, secret := range []string{"", "wrong", viewer, revoked, "POSTMARK_API_TEST"} {
 					if w := request(false, []byte(valid), secret, env, "127.0.0.1:1234", false, false); w.Code != http.StatusUnauthorized {
@@ -143,6 +143,14 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Headers":[{"Name":"Resent-Bcc","Value":"hidden@example.test"}]}`,
 				`{"From":"sender@example.test","from":"other@example.test","To":"one@example.test","TextBody":"body"}`,
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Headers":[{"Name":"X-Safe","name":"Bcc","Value":"hidden@example.test"}]}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"Name":"a","name":"b"}}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"name":null}}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"name":123}}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"":"value"}}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"name":"line\nbreak"}}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"` + strings.Repeat("k", 21) + `":"value"}}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"name":"` + strings.Repeat("v", 81) + `"}}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"a":"1","b":"2","c":"3","d":"4","e":"5","f":"6","g":"7","h":"8","i":"9","j":"10","k":"11"}}`,
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Attachments":[{"Name":"bad.bin","Content":"!!!","ContentType":"application/octet-stream"}]}`,
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","TrackOpens":true}`,
 				`{"From":"sender@example.test","To":"` + strings.Repeat("one@example.test,", 50) + `one@example.test","TextBody":"body"}`,
@@ -175,13 +183,26 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 			if err != nil || message.Subject != "اختبار Postmark" || len(message.To) != 2 || len(message.Cc) != 1 || len(message.Bcc) != 1 || len(message.ReplyTo) != 1 || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا 😀") {
 				t.Fatal("captured message fields differ")
 			}
+			encoded, err := json.Marshal(message)
+			var details struct{ CaptureMetadata map[string]string }
+			if err != nil || json.Unmarshal(encoded, &details) != nil || details.CaptureMetadata["scenario"] != "registration" || details.CaptureMetadata["client-id"] != "synthetic-fixture-id" {
+				t.Fatal("capture metadata was not preserved in message details")
+			}
 			part, err := storage.GetAttachmentPart(items[0].ID, message.Attachments[0].PartID)
 			if err != nil || !bytes.Equal(part.Content, []byte{0, 1, 2, 254, 255}) {
 				t.Fatal("attachment bytes changed")
 			}
 			raw, err := storage.GetMessageRaw(items[0].ID)
-			if err != nil || bytes.Contains(raw, []byte("blind@example.test")) || !bytes.Contains(raw, []byte("X-Synthetic: fixture")) {
+			if err != nil || bytes.Contains(raw, []byte("blind@example.test")) || bytes.Contains(raw, []byte("synthetic-fixture-id")) || !bytes.Contains(raw, []byte("X-Synthetic: fixture")) {
 				t.Fatal("raw message lost headers or exposed Bcc")
+			}
+			storage.Close()
+			if err := storage.InitDB(); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := storage.ReadMessage(items[0].ID)
+			if err != nil || reopened.CaptureMetadata["client-id"] != "synthetic-fixture-id" {
+				t.Fatal("capture metadata did not survive database restart")
 			}
 			var matches []storage.MessageSummary
 			if mode == "standalone" {
@@ -192,9 +213,21 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 			if err != nil || len(matches) != 1 || matches[0].ID != items[0].ID {
 				t.Fatal("captured message cannot be found by the response ID")
 			}
+			if mode == "standalone" {
+				matches, _, err = storage.Search("synthetic-fixture-id", "", 0, 0, 10)
+			} else {
+				matches, _, err = storage.SearchEnvironmentMessages(env, "synthetic-fixture-id", "", 0, 0, 10)
+			}
+			if err != nil || len(matches) != 1 || matches[0].ID != items[0].ID {
+				t.Fatal("capture metadata could not be searched")
+			}
 			if mode != "standalone" {
 				if len(list(other)) != 0 {
 					t.Fatal("capture escaped its environment")
+				}
+				otherMatches, _, err := storage.SearchEnvironmentMessages(other, "synthetic-fixture-id", "", 0, 0, 10)
+				if err != nil || len(otherMatches) != 0 {
+					t.Fatal("metadata search escaped its environment")
 				}
 				if records, err := storage.ListCorrelatedRecords(ctx, env, "postmark-run"); err != nil || len(records) != 1 {
 					t.Fatal("correlation was not retained")
@@ -214,7 +247,7 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 			if _, err := db.Exec(`CREATE TRIGGER reject_postmark BEFORE INSERT ON mailbox WHEN NEW.Subject = 'Batch reject' BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
 				t.Fatal(err)
 			}
-			failureBatch := `[{"From":"sender@example.test","To":"one@example.test","Subject":"Batch first","TextBody":"body"},{"From":"sender@example.test","To":"two@example.test","Subject":"Batch reject","TextBody":"body"}]`
+			failureBatch := `[{"From":"sender@example.test","To":"one@example.test","Subject":"Batch first","TextBody":"body","Metadata":{"scenario":"first"}},{"From":"sender@example.test","To":"two@example.test","Subject":"Batch reject","TextBody":"body","Metadata":{"scenario":"second"}}]`
 			if w := request(true, []byte(failureBatch), writer, env, "127.0.0.1:1234", false, false); w.Code != http.StatusInternalServerError {
 				t.Fatalf("storage failure returned %d", w.Code)
 			}
@@ -300,5 +333,41 @@ func TestPostmarkRequestLimits(t *testing.T) {
 	body, _ := json.Marshal(map[string]string{"From": "sender@example.test", "To": strings.Join(recipients, ","), "TextBody": "Synthetic"})
 	if w := call(false, http.MethodPost, "application/json", body); w.Code != http.StatusOK {
 		t.Fatalf("50 recipients returned %d", w.Code)
+	}
+}
+
+func TestPostmarkMetadataBoundaries(t *testing.T) {
+	fields := map[string]string{}
+	for i := 0; i < 10; i++ {
+		fields[fmt.Sprintf("field%015d", i)] = strings.Repeat("ي", 80)
+	}
+	cases := []struct {
+		name     string
+		metadata any
+		want     int
+	}{
+		{name: "omitted", want: 0},
+		{name: "null", metadata: nil, want: 0},
+		{name: "empty", metadata: map[string]string{}, want: 0},
+		{name: "ten values at the character limits", metadata: fields, want: 10},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := map[string]any{"From": "sender@example.test", "To": "recipient@example.test", "TextBody": "synthetic"}
+			if tc.name != "omitted" {
+				payload["Metadata"] = tc.metadata
+			}
+			data, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			capture, _, err := prepare(data, "")
+			if err != nil || len(capture.CaptureMetadata) != tc.want {
+				t.Fatalf("metadata count = %d, error = %v", len(capture.CaptureMetadata), err)
+			}
+			if tc.want == 10 && capture.CaptureMetadata["field000000000000000"] != strings.Repeat("ي", 80) {
+				t.Fatal("Unicode metadata changed")
+			}
+		})
 	}
 }

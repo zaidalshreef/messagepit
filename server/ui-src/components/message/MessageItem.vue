@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from "vue";
 import Attachments from "./MessageAttachments.vue";
+import EmailCaptureMetadata from "../EmailCaptureMetadata.vue";
 import Headers from "./MessageHeaders.vue";
 import HTMLCheck from "./HTMLCheck.vue";
 import LinkCheck from "./LinkCheck.vue";
@@ -440,6 +441,7 @@ onMounted(() => {
 						</tr>
 					</tbody>
 				</table>
+				<EmailCaptureMetadata :metadata="message.CaptureMetadata" />
 			</div>
 			<div
 				v-if="(message.Attachments && message.Attachments.length) || (message.Inline && message.Inline.length)"

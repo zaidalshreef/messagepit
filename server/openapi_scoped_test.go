@@ -129,6 +129,9 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["WebhookRequest"].Properties["BodyIsUTF8"].Type != "boolean" {
 				t.Error("webhook detail schema lacks its UTF-8 status")
 			}
+			if spec.Definitions["Message"].Properties["CaptureMetadata"].Type != "object" {
+				t.Error("email detail schema lacks application capture metadata")
+			}
 			if spec.Definitions["WebhookRequestSummary"].Properties["SnippetIsUTF8"].Type != "boolean" {
 				t.Error("webhook summary schema lacks its UTF-8 status")
 			}

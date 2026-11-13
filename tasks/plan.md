@@ -8,7 +8,7 @@ The product is being renamed MIM DevLab. Historical candidate names and existing
 
 ## Current status snapshot — 13 November 2026
 
-The tracker has 18 checked tasks and 54 open tasks. Open tasks include partly implemented features; these counts do not measure a percentage of product completion. The platform is in active development and is not release-ready.
+The tracker has 19 checked tasks and 54 open tasks. Open tasks include partly implemented features; these counts do not measure a percentage of product completion. The platform is in active development and is not release-ready.
 
 - **Implemented with bounded local checks:** local accounts and scoped project roles; email, SMS and webhook capture and inspection; exact method/path [API mocks](../docs/sprints/http-mock-workflow.md); search and selected OTP workflows; administrator-approved AI providers and user-selected models; a MIM-referenced workspace with light/dark and partial Arabic support; and an installable-app foundation with opt-in notification controls. Standalone and optional open-workspace modes remain available.
 - **Partly complete:** broader provider and MIME contracts, connection guidance, Senaei runtime-only integration, accessibility and localization, security/content boundaries, backup/retention recovery, and local CI-style assertions and reports. Existing evidence is linked below and in the tracker; it does not prove complete provider or deployed-application compatibility.

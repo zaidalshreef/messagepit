@@ -57,6 +57,9 @@ const arabic = {
 	"Ask a project administrator to issue a service credential.": "اطلب من مدير المشروع إصدار بيانات اعتماد للخدمة.",
 	"Connection details": "تفاصيل الاتصال",
 	"API mocks": "محاكاة واجهات البرمجة",
+	"Application metadata": "بيانات التطبيق الوصفية",
+	"Application metadata is shown with the capture and is not included in the raw email.":
+		"تظهر بيانات التطبيق الوصفية مع الرسالة المستقبلة ولا تُدرج في البريد الخام.",
 	Method: "الطريقة",
 	Status: "الحالة",
 	Retry: "إعادة المحاولة",

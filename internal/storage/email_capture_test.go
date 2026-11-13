@@ -24,8 +24,9 @@ func TestBlindRecipientMetadataFailureDoesNotEraseCapture(t *testing.T) {
 	setup("blind_metadata")
 	defer Close()
 	capture := EmailCapture{
-		Body:        []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic\r\n\r\nBody"),
-		BlindCopies: []mail.Address{{Address: "blind@example.test", Name: "Synthetic"}},
+		Body:            []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic\r\n\r\nBody"),
+		BlindCopies:     []mail.Address{{Address: "blind@example.test", Name: "Synthetic"}},
+		CaptureMetadata: map[string]string{"scenario": "preserve"},
 	}
 	id, err := StoreStandaloneEmailCapture(capture, nil)
 	if err != nil {
@@ -47,12 +48,19 @@ func TestBlindRecipientMetadataFailureDoesNotEraseCapture(t *testing.T) {
 	if err := db.QueryRow(fmt.Sprintf(`SELECT Metadata FROM %s WHERE ID = ?`, tenant("mailbox")), id).Scan(&after); err != nil || after != damaged {
 		t.Fatalf("reindex overwrote unreadable metadata: %v", err)
 	}
+	oversized := `{"CaptureMetadata":{"synthetic":"` + strings.Repeat("x", MaxCaptureMetadataBytes) + `"}}`
+	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Metadata = ? WHERE ID = ?`, tenant("mailbox")), oversized, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadMessage(id); !errors.Is(err, ErrUnreadableCapture) {
+		t.Fatalf("oversized stored metadata was exposed: %v", err)
+	}
 	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Metadata = ? WHERE ID = ?`, tenant("mailbox")), original, id); err != nil {
 		t.Fatal(err)
 	}
 	ReindexAll()
 	message, err := ReadMessage(id)
-	if err != nil || len(message.Bcc) != 1 || message.Bcc[0].Address != "blind@example.test" {
+	if err != nil || len(message.Bcc) != 1 || message.Bcc[0].Address != "blind@example.test" || message.CaptureMetadata["scenario"] != "preserve" {
 		t.Fatalf("blind recipient did not recover after repair: %v", err)
 	}
 }
@@ -93,6 +101,14 @@ func TestBlindRecipientBatchLimitPreventsPartialCapture(t *testing.T) {
 	if ids, err := StoreEmailCapturesInEnvironment(ctx, envs[0].ID, []EmailCapture{capture}, nil); err != nil || len(ids) != 1 {
 		t.Fatalf("normal retry after oversized batch failed: %v", err)
 	}
+	bad := capture
+	bad.CaptureMetadata = map[string]string{"synthetic": strings.Repeat("x", MaxCaptureMetadataBytes)}
+	if _, err := StoreEmailCapturesInEnvironment(ctx, envs[0].ID, []EmailCapture{capture, bad}, nil); err == nil {
+		t.Fatal("oversized capture metadata was accepted")
+	}
+	if messages, err := ListEnvironmentMessages(envs[0].ID, 0, 0, 10); err != nil || len(messages) != 1 {
+		t.Fatalf("invalid metadata left a partial batch: %v", err)
+	}
 }
 
 func TestBlindRecipientBatchRollsBackCredentialRevocation(t *testing.T) {
@@ -126,8 +142,8 @@ func TestBlindRecipientBatchRollsBackCredentialRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	captures := []EmailCapture{
-		{Body: []byte("From: a@example.test\r\nTo: first@example.test\r\n\r\nSynthetic"), BlindCopies: []mail.Address{{Address: "blind-one@example.test"}}},
-		{Body: []byte("From: a@example.test\r\nTo: second@example.test\r\n\r\nSynthetic"), BlindCopies: []mail.Address{{Address: "blind-two@example.test"}}},
+		{Body: []byte("From: a@example.test\r\nTo: first@example.test\r\n\r\nSynthetic"), BlindCopies: []mail.Address{{Address: "blind-one@example.test"}}, CaptureMetadata: map[string]string{"scenario": "first"}},
+		{Body: []byte("From: a@example.test\r\nTo: second@example.test\r\n\r\nSynthetic"), BlindCopies: []mail.Address{{Address: "blind-two@example.test"}}, CaptureMetadata: map[string]string{"scenario": "second"}},
 	}
 	if ids, err := StoreServiceEmailCaptures(ctx, token, captures, nil); len(ids) != 0 || !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("batch accepted a revoked credential: %v", err)
@@ -147,7 +163,7 @@ func TestBlindRecipientBatchRollsBackCredentialRevocation(t *testing.T) {
 	}
 	for i, id := range ids {
 		message, err := ReadMessage(id)
-		if err != nil || len(message.Bcc) != 1 || message.Bcc[0].Address != captures[i].BlindCopies[0].Address {
+		if err != nil || len(message.Bcc) != 1 || message.Bcc[0].Address != captures[i].BlindCopies[0].Address || message.CaptureMetadata["scenario"] != captures[i].CaptureMetadata["scenario"] {
 			t.Fatalf("retry lost blind recipient: %v", err)
 		}
 	}

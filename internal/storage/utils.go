@@ -4,6 +4,7 @@ import (
 	"net/mail"
 	"os"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 
@@ -63,6 +64,14 @@ func createSearchText(env *enmime.Envelope, metadata Metadata) string {
 	}
 	b.WriteString(env.GetHeader("Reply-To") + " ")
 	b.WriteString(env.GetHeader("Return-Path") + " ")
+	keys := make([]string, 0, len(metadata.CaptureMetadata))
+	for key := range metadata.CaptureMetadata {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		b.WriteString(key + " " + metadata.CaptureMetadata[key] + " ")
+	}
 
 	h := html2text.Strip(env.HTML, true)
 	if h != "" {

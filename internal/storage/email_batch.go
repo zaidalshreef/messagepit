@@ -5,30 +5,50 @@ import (
 	"encoding/json"
 	"errors"
 	"net/mail"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 )
 
 const (
-	MaxEmailBatchMessages = 1000
-	MaxEmailBatchBytes    = 32 << 20
+	MaxEmailBatchMessages   = 1000
+	MaxEmailBatchBytes      = 32 << 20
+	MaxCaptureMetadataBytes = 10 << 10
 )
 
 var ErrEmailBatchTooLarge = errors.New("email batch exceeds capture limits")
 
-// EmailCapture keeps blind envelope recipients separate from the raw MIME.
+// EmailCapture keeps blind recipients and application metadata separate from raw MIME.
 type EmailCapture struct {
-	Body        []byte
-	BlindCopies []mail.Address
+	Body            []byte
+	BlindCopies     []mail.Address
+	CaptureMetadata map[string]string
 }
 
-// EmailCaptureWeight bounds raw data and expanded blind-recipient metadata.
+// EmailCaptureWeight bounds raw data and expanded capture metadata.
 func EmailCaptureWeight(capture EmailCapture) int {
-	if len(capture.BlindCopies) == 0 {
-		return len(capture.Body)
+	weight := len(capture.Body)
+	if len(capture.BlindCopies) > 0 {
+		blind, _ := json.Marshal(capture.BlindCopies)
+		weight += 2 * len(blind)
 	}
-	encoded, _ := json.Marshal(capture.BlindCopies) // mail.Address contains only strings.
-	return len(capture.Body) + 2*len(encoded)
+	if len(capture.CaptureMetadata) > 0 {
+		metadata, _ := json.Marshal(capture.CaptureMetadata)
+		weight += 2 * len(metadata)
+	}
+	return weight
+}
+
+func validCaptureMetadata(fields map[string]string) bool {
+	for name, value := range fields {
+		if name == "" || !utf8.ValidString(name) || !utf8.ValidString(value) || strings.ContainsFunc(name, unicode.IsControl) || strings.ContainsFunc(value, unicode.IsControl) {
+			return false
+		}
+	}
+	encoded, err := json.Marshal(fields)
+	return err == nil && len(encoded) <= MaxCaptureMetadataBytes
 }
 
 func capturesFromBodies(bodies [][]byte) []EmailCapture {
@@ -90,7 +110,7 @@ func storeEmailBatch(ctx context.Context, environmentID, tokenID string, capture
 
 	prepared := make([]*preparedEmail, 0, len(captures))
 	for i := range captures {
-		message, err := prepareEmail(ctx, environmentID, &captures[i].Body, username, captures[i].BlindCopies)
+		message, err := prepareEmail(ctx, environmentID, &captures[i].Body, username, captures[i].BlindCopies, captures[i].CaptureMetadata)
 		if err != nil {
 			return nil, err
 		}

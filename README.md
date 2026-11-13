@@ -255,13 +255,15 @@ Requests are limited to 10 MiB, 1,000 submitted recipients, 2,100 form parts and
 
 The same email API listener accepts a selected subset of [Postmark's Email API](https://postmarkapp.com/developer/api/email-api): `POST /email` captures one message and `POST /email/batch` accepts up to 500. Responses are marked `X-MIM-DevLab-Simulation: true` and do not indicate real delivery or sender/domain verification. The batch response uses HTTP 200 for a valid batch envelope even when individual messages fail validation; check each ordered result's `ErrorCode`.
 
-Supported JSON fields are `From`, `To`, `Cc`, `Bcc`, `ReplyTo`, `Subject`, `TextBody`, `HtmlBody`, `Headers` and base64 `Attachments` (`Name`, `Content`, `ContentType`, optional `ContentID` with the `cid:` prefix). `MessageStream` may be omitted or `outbound`; `TrackOpens` may be omitted or false and `TrackLinks` omitted or `None`. Tracking, templates, tags, metadata, other streams and unsupported fields are rejected rather than ignored. Reserved or repeated custom headers, ambiguous duplicate JSON fields and unpaired Unicode escapes are rejected. Authorized users can inspect Bcc metadata, while generated raw MIME omits Bcc.
+Supported JSON fields are `From`, `To`, `Cc`, `Bcc`, `ReplyTo`, `Subject`, `TextBody`, `HtmlBody`, `Headers`, `Metadata` and base64 `Attachments` (`Name`, `Content`, `ContentType`, optional `ContentID` with the `cid:` prefix). `MessageStream` may be omitted or `outbound`; `TrackOpens` may be omitted or false and `TrackLinks` omitted or `None`. Tracking, templates, tags, other streams and unsupported fields are rejected rather than ignored. Reserved or repeated custom headers, ambiguous duplicate JSON fields and unpaired Unicode escapes are rejected. Authorized users can inspect Bcc and application metadata, while generated raw MIME omits both.
+
+`Metadata` is an optional object with up to ten string values: names are nonempty and at most 20 Unicode characters, values at most 80, duplicate names ignoring case and control characters are rejected. The shared message detail shows it as **Application metadata**, and normal scoped search can find its names and values. This is captured application data, not an external provider event. Metadata is retained with the email; a client using an older version may not preserve it if it rewrites stored message metadata. See the [metadata workflow](docs/sprints/message-metadata-workflow.md) for tested limits and recovery behavior.
 
 ```bash
 curl http://127.0.0.1:8100/email \
   -H 'Content-Type: application/json' \
   -H 'X-Postmark-Server-Token: <developer-credential>' \
-  -d '{"From":"sender@example.test","To":"recipient@example.test","Subject":"Local test","TextBody":"Captured in MIM DevLab"}'
+  -d '{"From":"sender@example.test","To":"recipient@example.test","Subject":"Local test","TextBody":"Captured in MIM DevLab","Metadata":{"scenario":"registration"}}'
 ```
 
 Local-account workspaces require an environment-scoped developer credential in `X-Postmark-Server-Token`. Open workspaces skip authentication and select the environment with `X-DevLab-Environment` or `MP_OPEN_CAPTURE_ENVIRONMENT`. In standalone mode, the token must match `MP_SENDGRID_API_KEY` if set; otherwise it is not checked. Postmark's `POSTMARK_API_TEST` does not bypass local-account authentication. Point a supported client at the local listener; the tested Postmark Node SDK allows a custom host and HTTP or HTTPS in its client options.

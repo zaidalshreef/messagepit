@@ -711,6 +711,7 @@ body {
 .devlab-email-metadata { display: grid; gap: 0.35rem; margin-bottom: 1rem; font-size: 0.82rem; }
 .devlab-email-metadata > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0.5rem; }
 .devlab-email-metadata dt { color: var(--devlab-muted); font-weight: 500; }
+.devlab-capture-metadata dt { overflow-wrap: anywhere; }
 .devlab-email-metadata dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .devlab-email-files h4 { margin-bottom: 0.5rem; font-size: 0.875rem; }
 .devlab-email-files li { margin-bottom: 0.35rem; font-size: 0.875rem; }

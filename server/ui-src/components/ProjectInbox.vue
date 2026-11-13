@@ -7,6 +7,7 @@ import OTPNotifications from "./OTPNotifications.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
 import ScopedEmailInspection from "./ScopedEmailInspection.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
+import EmailCaptureMetadata from "./EmailCaptureMetadata.vue";
 import ScopedSMSCallbackReport from "./ScopedSMSCallbackReport.vue";
 import SMSMediaLinks from "./SMSMediaLinks.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
@@ -839,6 +840,7 @@ onBeforeUnmount(() => {
 								>
 							</div>
 							<ScopedEmailMetadata :message="detail" />
+							<EmailCaptureMetadata :metadata="detail.CaptureMetadata" />
 							<section v-for="group in emailFiles" :key="group.label" class="devlab-email-files mb-3">
 								<h4 class="h6">
 									{{ t(group.label) }} <span class="text-muted">({{ group.parts.length }})</span>

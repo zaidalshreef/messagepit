@@ -3617,6 +3617,13 @@
             "$ref": "#/definitions/Address"
           }
         },
+        "CaptureMetadata": {
+          "description": "Application-supplied capture metadata, when present.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "Cc": {
           "description": "Cc addresses",
           "type": "array",

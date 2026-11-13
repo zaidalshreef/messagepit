@@ -276,7 +276,11 @@ func prepare(payload []byte, correlation string) (storage.EmailCapture, result, 
 	if err != nil || len(from.Address) > 254 {
 		return invalid()
 	}
-	if msg.MessageStream != "" && msg.MessageStream != "outbound" || msg.TrackOpens != nil && *msg.TrackOpens || msg.TrackLinks != "" && msg.TrackLinks != "None" || msg.Tag != "" || len(msg.Metadata) > 0 && string(msg.Metadata) != "null" {
+	if msg.MessageStream != "" && msg.MessageStream != "outbound" || msg.TrackOpens != nil && *msg.TrackOpens || msg.TrackLinks != "" && msg.TrackLinks != "None" || msg.Tag != "" {
+		return invalid()
+	}
+	metadata, err := parseMetadata(msg.Metadata)
+	if err != nil {
 		return invalid()
 	}
 	count := 0
@@ -368,7 +372,25 @@ func prepare(payload []byte, correlation string) (storage.EmailCapture, result, 
 	for i, address := range bcc {
 		blind[i] = *address
 	}
-	return storage.EmailCapture{Body: body, BlindCopies: blind}, result{To: msg.To, SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano), MessageID: messageID, Message: "OK"}, nil
+	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata}, result{To: msg.To, SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano), MessageID: messageID, Message: "OK"}, nil
+}
+
+func parseMetadata(raw json.RawMessage) (map[string]string, error) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil, nil
+	}
+	var values map[string]*string
+	if err := json.Unmarshal(raw, &values); err != nil || values == nil || len(values) > 10 {
+		return nil, errors.New("invalid metadata")
+	}
+	fields := make(map[string]string, len(values))
+	for key, value := range values {
+		if key == "" || utf8.RuneCountInString(key) > 20 || !validText(key) || value == nil || utf8.RuneCountInString(*value) > 80 || !validText(*value) {
+			return nil, errors.New("invalid metadata")
+		}
+		fields[key] = *value
+	}
+	return fields, nil
 }
 
 func reservedHeader(name string) bool {

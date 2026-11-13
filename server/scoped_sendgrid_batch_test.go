@@ -74,9 +74,9 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 			if _, err := otherDB.Exec(trigger); err != nil {
 				t.Fatal(err)
 			}
-			payload := `{"from":{"email":"sender@example.test"},"subject":"Synthetic batch","personalizations":[{"to":[{"email":"first@example.test"},{"email":"second@example.test"}],"cc":[{"email":"first-copy@example.test"}],"bcc":[{"email":"first-blind@example.test"}],"custom_args":{"notification_id":"first-group"}},{"to":[{"email":"third@example.test"}],"cc":[{"email":"third-copy@example.test"}],"bcc":[{"email":"third-blind@example.test"}],"custom_args":{"notification_id":"third-group"}}],"content":[{"type":"text/plain","value":"Synthetic body"}]}`
-			request := func() *httptest.ResponseRecorder {
-				r := httptest.NewRequest(http.MethodPost, "/v3/mail/send", strings.NewReader(payload))
+			payload := `{"from":{"email":"sender@example.test"},"subject":"Synthetic batch","custom_args":{"scenario":"global-synthetic"},"personalizations":[{"to":[{"email":"first@example.test"},{"email":"second@example.test"}],"cc":[{"email":"first-copy@example.test"}],"bcc":[{"email":"first-blind@example.test"}],"custom_args":{"notification_id":"first-group","scenario":"first-personalized"}},{"to":[{"email":"third@example.test"}],"cc":[{"email":"third-copy@example.test"}],"bcc":[{"email":"third-blind@example.test"}],"custom_args":{"notification_id":"third-group"}}],"content":[{"type":"text/plain","value":"Synthetic body"}]}`
+			request := func(body string) *httptest.ResponseRecorder {
+				r := httptest.NewRequest(http.MethodPost, "/v3/mail/send", strings.NewReader(body))
 				r.RemoteAddr = "127.0.0.1:1234"
 				r.Header.Set("Content-Type", "application/json")
 				r.Header.Set(storage.CorrelationHeader, flow)
@@ -89,7 +89,7 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 				sendgrid.CreateMessage(w, r)
 				return w
 			}
-			if response := request(); response.Code != http.StatusInternalServerError {
+			if response := request(payload); response.Code != http.StatusInternalServerError {
 				t.Fatalf("injected failure returned %d", response.Code)
 			}
 			items, err := storage.ListEnvironmentMessages(environments[0], 0, 0, 20)
@@ -112,7 +112,7 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 			if _, err := otherDB.Exec(`DROP TRIGGER reject_second_batch_message`); err != nil {
 				t.Fatal(err)
 			}
-			if response := request(); response.Code != http.StatusAccepted {
+			if response := request(payload); response.Code != http.StatusAccepted {
 				t.Fatalf("batch retry returned %d", response.Code)
 			}
 			items, err = storage.ListEnvironmentMessages(environments[0], 0, 0, 20)
@@ -131,6 +131,14 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 				if len(item.Cc) != 1 || item.Cc[0].Address != copyAddress || len(item.Bcc) != 1 || item.Bcc[0].Address != blindAddress || item.Username != "sendgrid" {
 					t.Fatal("batch lost personalization metadata")
 				}
+				message, err := storage.ReadMessage(item.ID)
+				scenario := "first-personalized"
+				if item.To[0].Address == "third@example.test" {
+					scenario = "global-synthetic"
+				}
+				if err != nil || message.CaptureMetadata["scenario"] != scenario || message.CaptureMetadata["notification_id"] != notification || message.CaptureMetadataUnavailable {
+					t.Fatalf("personalized application metadata was lost: %v", err)
+				}
 				raw, err := storage.GetMessageRaw(item.ID)
 				if err != nil || !strings.Contains(string(raw), "X-Notification-Id: "+notification) || strings.Contains(string(raw), blindAddress) {
 					t.Fatalf("batch lost personalized headers: %v", err)
@@ -139,6 +147,14 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 			}
 			if len(wanted) != 0 {
 				t.Fatal("batch did not preserve every recipient")
+			}
+			matches, count, err := storage.SearchEnvironmentMessages(environments[0], "first-personalized", "", 0, 0, 20)
+			if err != nil || count != 2 || len(matches) != 2 {
+				t.Fatalf("scoped metadata search returned %d results: %v", count, err)
+			}
+			_, count, err = storage.SearchEnvironmentMessages(environments[1], "first-personalized", "", 0, 0, 20)
+			if err != nil || count != 0 {
+				t.Fatalf("metadata search crossed environments: %d %v", count, err)
 			}
 			records, err := storage.ListCorrelatedRecords(ctx, environments[0], flow)
 			if err != nil || len(records) != 3 {
@@ -161,6 +177,18 @@ func TestScopedSendGridBatchRollsBackOnLaterStorageFailure(t *testing.T) {
 			other, err := storage.ListEnvironmentMessages(environments[1], 0, 0, 20)
 			if err != nil || len(other) != 0 {
 				t.Fatal("batch crossed into another environment")
+			}
+			unsupported := `{"from":{"email":"sender@example.test"},"subject":"Synthetic unusual metadata","personalizations":[{"to":[{"email":"unusual@example.test"}]}],"custom_args":{"synthetic":"before\u0000after"},"content":[{"type":"text/plain","value":"Synthetic body"}]}`
+			if response := request(unsupported); response.Code != http.StatusAccepted {
+				t.Fatalf("previously accepted custom argument returned %d", response.Code)
+			}
+			items, _, err = storage.SearchEnvironmentMessages(environments[0], "subject:Synthetic unusual metadata", "", 0, 0, 20)
+			if err != nil || len(items) != 1 {
+				t.Fatalf("unusual argument capture was lost: %v", err)
+			}
+			message, err := storage.ReadMessage(items[0].ID)
+			if err != nil || !message.CaptureMetadataUnavailable || len(message.CaptureMetadata) != 0 {
+				t.Fatalf("unusual argument was not identified as unavailable: %v", err)
 			}
 		})
 	}

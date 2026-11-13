@@ -839,7 +839,10 @@ onBeforeUnmount(() => {
 								>
 							</div>
 							<ScopedEmailMetadata :message="detail" />
-							<EmailCaptureMetadata :metadata="detail.CaptureMetadata" />
+							<EmailCaptureMetadata
+								:metadata="detail.CaptureMetadata"
+								:unavailable="detail.CaptureMetadataUnavailable"
+							/>
 							<section v-for="group in emailFiles" :key="group.label" class="devlab-email-files mb-3">
 								<h4 class="h6">
 									{{ t(group.label) }} <span class="text-muted">({{ group.parts.length }})</span>

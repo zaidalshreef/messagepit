@@ -32,12 +32,12 @@ import (
 // The username is the authentication username of either the SMTP or HTTP client (blank for none).
 // Returns the database ID of the saved message.
 func Store(body *[]byte, username *string) (string, error) {
-	return storeMessage(context.Background(), "", "", body, username, nil, nil)
+	return storeMessage(context.Background(), "", "", EmailCapture{Body: *body}, username)
 }
 
 // StoreStandaloneEmailCapture stores raw MIME and any blind envelope recipients.
 func StoreStandaloneEmailCapture(capture EmailCapture, username *string) (string, error) {
-	return storeMessage(context.Background(), "", "", &capture.Body, username, capture.BlindCopies, capture.CaptureMetadata)
+	return storeMessage(context.Background(), "", "", capture, username)
 }
 
 // StoreInEnvironment atomically saves an email and its environment ownership.
@@ -45,7 +45,7 @@ func StoreInEnvironment(ctx context.Context, environmentID string, body *[]byte,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeMessage(ctx, environmentID, "", body, username, nil, nil)
+	return storeMessage(ctx, environmentID, "", EmailCapture{Body: *body}, username)
 }
 
 // StoreServiceEmail saves using a previously authenticated service identity.
@@ -54,7 +54,7 @@ func StoreServiceEmail(ctx context.Context, token ServiceToken, body *[]byte, us
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeMessage(ctx, token.EnvironmentID, token.ID, body, username, nil, nil)
+	return storeMessage(ctx, token.EnvironmentID, token.ID, EmailCapture{Body: *body}, username)
 }
 
 type preparedEmail struct {
@@ -69,13 +69,14 @@ type preparedEmail struct {
 	metadata                                       Metadata
 }
 
-func prepareEmail(ctx context.Context, environmentID string, body *[]byte, username *string, blindCopies []mail.Address, captureMetadata map[string]string) (*preparedEmail, error) {
+func prepareEmail(ctx context.Context, environmentID string, capture EmailCapture, username *string) (*preparedEmail, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !validCaptureMetadata(captureMetadata) {
+	if !ValidCaptureMetadata(capture.CaptureMetadata) {
 		return nil, errors.New("invalid capture metadata")
 	}
+	body := &capture.Body
 	parser := mimeparser.New()
 
 	// Parse message body with enmime
@@ -101,17 +102,18 @@ func prepareEmail(ctx context.Context, environmentID string, body *[]byte, usern
 	}
 
 	obj := Metadata{
-		From:            from,
-		To:              addressToSlice(env, "To"),
-		Cc:              addressToSlice(env, "Cc"),
-		Bcc:             addressToSlice(env, "Bcc"),
-		ReplyTo:         addressToSlice(env, "Reply-To"),
-		CaptureMetadata: maps.Clone(captureMetadata),
+		From:                       from,
+		To:                         addressToSlice(env, "To"),
+		Cc:                         addressToSlice(env, "Cc"),
+		Bcc:                        addressToSlice(env, "Bcc"),
+		ReplyTo:                    addressToSlice(env, "Reply-To"),
+		CaptureMetadata:            maps.Clone(capture.CaptureMetadata),
+		CaptureMetadataUnavailable: capture.CaptureMetadataUnavailable,
 	}
-	if len(blindCopies) > 0 {
+	if len(capture.BlindCopies) > 0 {
 		obj.BccFromEnvelope = true
-		for i := range blindCopies {
-			recipient := blindCopies[i]
+		for i := range capture.BlindCopies {
+			recipient := capture.BlindCopies[i]
 			obj.Bcc = append(obj.Bcc, &recipient)
 		}
 	}
@@ -200,11 +202,11 @@ func insertPreparedEmail(ctx context.Context, tx *sql.Tx, environmentID string, 
 	return nil
 }
 
-func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]byte, username *string, blindCopies []mail.Address, captureMetadata map[string]string) (string, error) {
+func storeMessage(ctx context.Context, environmentID, tokenID string, capture EmailCapture, username *string) (string, error) {
 	if sqlDriver == "rqlite" && environmentID != "" {
 		return "", errors.New("scoped capture requires transactional SQLite")
 	}
-	prepared, err := prepareEmail(ctx, environmentID, body, username, blindCopies, captureMetadata)
+	prepared, err := prepareEmail(ctx, environmentID, capture, username)
 	if err != nil || prepared == nil {
 		return "", err
 	}
@@ -242,7 +244,7 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]by
 	env, obj, summaryJSON := prepared.envelope, prepared.metadata, prepared.summaryJSON
 
 	// extract tags using pre-set tag filters, empty slice if not set
-	tags := findTagsInRawMessage(body)
+	tags := findTagsInRawMessage(&capture.Body)
 
 	if !config.TagsDisableXTags {
 		xTagsHdr := env.GetHeader("X-Tags")
@@ -536,22 +538,23 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		}
 	}
 	obj := Message{
-		ID:              id,
-		MessageID:       messageID,
-		From:            from,
-		Date:            date,
-		To:              addressToSlice(env, "To"),
-		Cc:              addressToSlice(env, "Cc"),
-		Bcc:             addressToSlice(env, "Bcc"),
-		ReplyTo:         addressToSlice(env, "Reply-To"),
-		ReturnPath:      returnPath,
-		Subject:         env.GetHeader("Subject"),
-		Tags:            tags,
-		Size:            uint64(len(raw)),
-		Text:            env.Text,
-		TextIsGenerated: textIsGenerated,
-		Username:        meta.Username,
-		CaptureMetadata: meta.CaptureMetadata,
+		ID:                         id,
+		MessageID:                  messageID,
+		From:                       from,
+		Date:                       date,
+		To:                         addressToSlice(env, "To"),
+		Cc:                         addressToSlice(env, "Cc"),
+		Bcc:                        addressToSlice(env, "Bcc"),
+		ReplyTo:                    addressToSlice(env, "Reply-To"),
+		ReturnPath:                 returnPath,
+		Subject:                    env.GetHeader("Subject"),
+		Tags:                       tags,
+		Size:                       uint64(len(raw)),
+		Text:                       env.Text,
+		TextIsGenerated:            textIsGenerated,
+		Username:                   meta.Username,
+		CaptureMetadata:            meta.CaptureMetadata,
+		CaptureMetadataUnavailable: meta.CaptureMetadataUnavailable,
 	}
 	if meta.BccFromEnvelope {
 		obj.Bcc = meta.Bcc
@@ -1072,7 +1075,7 @@ func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 	if err := json.Unmarshal([]byte(metadataJSON), &meta); err != nil {
 		return Metadata{}, err
 	}
-	if !validCaptureMetadata(meta.CaptureMetadata) {
+	if !ValidCaptureMetadata(meta.CaptureMetadata) {
 		return Metadata{}, unreadableCapture("email")
 	}
 	return meta, nil

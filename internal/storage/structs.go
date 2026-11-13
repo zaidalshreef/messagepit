@@ -38,6 +38,8 @@ type Message struct {
 	Username string
 	// Application-supplied capture metadata, when present.
 	CaptureMetadata map[string]string `json:",omitempty"`
+	// CaptureMetadataUnavailable indicates that metadata could not be represented in the shared view.
+	CaptureMetadataUnavailable bool `json:",omitempty"`
 	// Message body text
 	Text string
 	// TextIsGenerated indicates that the parser generated Text from HTML.
@@ -237,14 +239,15 @@ type WebhookMailboxStats struct {
 
 // Metadata struct for storing message metadata
 type Metadata struct {
-	From            *mail.Address     `json:"From,omitempty"`
-	To              []*mail.Address   `json:"To,omitempty"`
-	Cc              []*mail.Address   `json:"Cc,omitempty"`
-	Bcc             []*mail.Address   `json:"Bcc,omitempty"`
-	BccFromEnvelope bool              `json:"BccFromEnvelope,omitempty"`
-	ReplyTo         []*mail.Address   `json:"ReplyTo,omitempty"`
-	Username        string            `json:"Username,omitempty"`
-	CaptureMetadata map[string]string `json:"CaptureMetadata,omitempty"`
+	From                       *mail.Address     `json:"From,omitempty"`
+	To                         []*mail.Address   `json:"To,omitempty"`
+	Cc                         []*mail.Address   `json:"Cc,omitempty"`
+	Bcc                        []*mail.Address   `json:"Bcc,omitempty"`
+	BccFromEnvelope            bool              `json:"BccFromEnvelope,omitempty"`
+	ReplyTo                    []*mail.Address   `json:"ReplyTo,omitempty"`
+	Username                   string            `json:"Username,omitempty"`
+	CaptureMetadata            map[string]string `json:"CaptureMetadata,omitempty"`
+	CaptureMetadataUnavailable bool              `json:"CaptureMetadataUnavailable,omitempty"`
 }
 
 // ListUnsubscribe contains a summary of List-Unsubscribe & List-Unsubscribe-Post headers

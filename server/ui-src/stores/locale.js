@@ -59,6 +59,8 @@ const arabic = {
 	"Connection details": "تفاصيل الاتصال",
 	"API mocks": "محاكاة واجهات البرمجة",
 	"Application metadata": "بيانات التطبيق الوصفية",
+	"Some application metadata cannot be shown here. Check the X-SMTPAPI header in the original email.":
+		"تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع ترويسة X-SMTPAPI في الرسالة الأصلية.",
 	"Application metadata is shown with the capture and is not included in the raw email.":
 		"تظهر بيانات التطبيق الوصفية مع الرسالة المستقبلة ولا تُدرج في البريد الخام.",
 	Method: "الطريقة",

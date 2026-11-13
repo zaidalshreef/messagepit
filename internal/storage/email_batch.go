@@ -22,9 +22,10 @@ var ErrEmailBatchTooLarge = errors.New("email batch exceeds capture limits")
 
 // EmailCapture keeps blind recipients and application metadata separate from raw MIME.
 type EmailCapture struct {
-	Body            []byte
-	BlindCopies     []mail.Address
-	CaptureMetadata map[string]string
+	Body                       []byte
+	BlindCopies                []mail.Address
+	CaptureMetadata            map[string]string
+	CaptureMetadataUnavailable bool
 }
 
 // EmailCaptureWeight bounds raw data and expanded capture metadata.
@@ -41,7 +42,8 @@ func EmailCaptureWeight(capture EmailCapture) int {
 	return weight
 }
 
-func validCaptureMetadata(fields map[string]string) bool {
+// ValidCaptureMetadata reports whether fields fit the shared metadata representation.
+func ValidCaptureMetadata(fields map[string]string) bool {
 	for name, value := range fields {
 		if name == "" || !utf8.ValidString(name) || !utf8.ValidString(value) || strings.ContainsFunc(name, unicode.IsControl) || strings.ContainsFunc(value, unicode.IsControl) {
 			return false
@@ -110,7 +112,7 @@ func storeEmailBatch(ctx context.Context, environmentID, tokenID string, capture
 
 	prepared := make([]*preparedEmail, 0, len(captures))
 	for i := range captures {
-		message, err := prepareEmail(ctx, environmentID, &captures[i].Body, username, captures[i].BlindCopies, captures[i].CaptureMetadata)
+		message, err := prepareEmail(ctx, environmentID, captures[i], username)
 		if err != nil {
 			return nil, err
 		}

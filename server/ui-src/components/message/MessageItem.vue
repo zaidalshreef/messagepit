@@ -441,7 +441,10 @@ onMounted(() => {
 						</tr>
 					</tbody>
 				</table>
-				<EmailCaptureMetadata :metadata="message.CaptureMetadata" />
+				<EmailCaptureMetadata
+					:metadata="message.CaptureMetadata"
+					:unavailable="message.CaptureMetadataUnavailable"
+				/>
 			</div>
 			<div
 				v-if="(message.Attachments && message.Attachments.length) || (message.Inline && message.Inline.length)"

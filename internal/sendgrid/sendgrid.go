@@ -503,9 +503,17 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		for k, v := range p.CustomArgs {
 			merged[k] = v
 		}
+		metadataValid := len(merged) == 0 || storage.ValidCaptureMetadata(merged)
 		for _, to := range p.To {
 			mimeBytes := buildMIME(&msg, &p, to, merged, replies)
 			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies}
+			if len(merged) > 0 {
+				if metadataValid {
+					capture.CaptureMetadata = merged
+				} else {
+					capture.CaptureMetadataUnavailable = true
+				}
+			}
 			if environmentID != "" {
 				if len(mimeBytes) > storage.MaxEmailBatchBytes-scopedBytes {
 					jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
@@ -529,6 +537,24 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if environmentID != "" {
+		// Preserve the existing batch acceptance limit. Metadata is already
+		// retained in X-SMTPAPI, so omit its extra index copy if it would make
+		// an otherwise acceptable batch exceed that limit.
+		if blindCopyBytes > storage.MaxEmailBatchBytes-scopedBytes {
+			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
+			return
+		}
+		remaining := storage.MaxEmailBatchBytes - scopedBytes - blindCopyBytes
+		for i := range scopedCaptures {
+			capture := &scopedCaptures[i]
+			extra := storage.EmailCaptureWeight(storage.EmailCapture{CaptureMetadata: capture.CaptureMetadata})
+			if extra > remaining {
+				capture.CaptureMetadata = nil
+				capture.CaptureMetadataUnavailable = true
+			} else {
+				remaining -= extra
+			}
+		}
 		var ids []string
 		if config.OpenWorkspace {
 			ids, err = storage.StoreEmailCapturesInEnvironment(r.Context(), environmentID, scopedCaptures, &username)

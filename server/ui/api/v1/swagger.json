@@ -3624,6 +3624,10 @@
             "type": "string"
           }
         },
+        "CaptureMetadataUnavailable": {
+          "description": "Application metadata could not be represented in the shared view.",
+          "type": "boolean"
+        },
         "Cc": {
           "description": "Cc addresses",
           "type": "array",

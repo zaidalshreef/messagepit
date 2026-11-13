@@ -179,6 +179,7 @@ async function main() {
 		subject: "Default subject",
 		text: "Synthetic personalized message",
 		headers: { "X-Trace": "global", "X-Shared": "common" },
+		customArgs: { shared: "sdk-metadata-shared", override: "global", unsafe: "<img src=x onerror=alert(1)>" },
 		replyToList: [
 			{ email: "first-reply@example.test", name: "First" },
 			{ email: "second-reply@example.test", name: "Second" },
@@ -189,6 +190,7 @@ async function main() {
 				subject: "رسالة خاصة",
 				from: { email: "special@example.test", name: "فريق المختبر" },
 				headers: { "x-trace": "one", "X-Only-One": "first" },
+				customArgs: { override: "sdk-first-only", arabic: "تجربة" },
 				bcc: [{ email: "blind-one@example.test", name: "فريق الاختبار" }],
 			},
 			{
@@ -230,6 +232,29 @@ async function main() {
 	assert.deepEqual(two?.Bcc, secondBlind, "Blind recipients were mixed between personalizations");
 	const oneDetail = await api("GET", `/api/v1/environments/${env}/messages/${one.ID}`);
 	assert.deepEqual(oneDetail.Bcc, firstBlind, "Message details lost the blind recipient");
+	assert.deepEqual(
+		oneDetail.CaptureMetadata,
+		{
+			shared: "sdk-metadata-shared",
+			override: "sdk-first-only",
+			unsafe: "<img src=x onerror=alert(1)>",
+			arabic: "تجربة",
+		},
+		"Personalized application metadata was lost",
+	);
+	const twoDetail = await api("GET", `/api/v1/environments/${env}/messages/${two.ID}`);
+	assert.deepEqual(
+		twoDetail.CaptureMetadata,
+		{ shared: "sdk-metadata-shared", override: "global", unsafe: "<img src=x onerror=alert(1)>" },
+		"Global application metadata changed for another personalization",
+	);
+	const metadataSearch = await api("GET", `/api/v1/environments/${env}/messages?query=sdk-first-only`);
+	assert.deepEqual(
+		metadataSearch.messages.map((item) => item.ID),
+		[one.ID],
+		"Metadata search mixed personalizations",
+	);
+	assert.equal((await api("GET", `/api/v1/environments/${other}/messages?query=sdk-first-only`)).messages.length, 0);
 	const search = await api(
 		"GET",
 		`/api/v1/environments/${env}/messages?query=${encodeURIComponent("bcc:blind-one@example.test")}`,
@@ -360,8 +385,35 @@ async function main() {
 	assert.equal(messages.find((item) => item.To[0].Address === "three@example.test")?.Subject, "Third subject");
 	assert.equal(messages.find((item) => item.To[0].Address === "four@example.test")?.Subject, "Fourth subject");
 	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0);
+	assert.equal(
+		(
+			await sdk(writer?.secret).send({
+				from: "sender@example.test",
+				to: "unusual@example.test",
+				subject: "Synthetic unusual SDK metadata",
+				text: "Synthetic body",
+				customArgs: { unusual: "before\u0000after" },
+			})
+		)[0].statusCode,
+		202,
+		"Unusual previously accepted arguments were rejected",
+	);
+	messages = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	const unusual = messages.find((item) => item.To[0].Address === "unusual@example.test");
+	const unusualDetail = await api("GET", `/api/v1/environments/${env}/messages/${unusual.ID}`);
+	assert.equal(unusualDetail.CaptureMetadataUnavailable, true, "Unavailable metadata was not identified");
+	assert.equal(unusualDetail.CaptureMetadata, undefined, "Unusual metadata was only partially represented");
+	const unusualRaw = await fetch(origin + `/api/v1/environments/${env}/messages/${unusual.ID}/raw`, {
+		headers: readHeaders,
+	});
+	assert.equal(unusualRaw.status, 200);
+	assert.match(
+		await unusualRaw.text(),
+		/X-SMTPAPI:.*unique_args/i,
+		"Unusual arguments were not retained in raw MIME",
+	);
 	console.log(
-		`PASS: SendGrid Node SDK captures, blind recipients, personalized headers, unsupported-field rejection and ${mode} scope`,
+		`PASS: SendGrid Node SDK captures, blind recipients, personalized headers and metadata, unsupported-field rejection and ${mode} scope`,
 	);
 }
 

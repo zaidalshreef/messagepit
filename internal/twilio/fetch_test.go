@@ -2,7 +2,6 @@ package twilio
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -140,10 +139,7 @@ func TestFetchCapturedMessageRespectsScopeAndSimulation(t *testing.T) {
 				}
 			}
 			check("queued")
-			db, err := sql.Open("sqlite", config.Database)
-			if err != nil {
-				t.Fatal(err)
-			}
+			db := openFetchFixtureDB(t, config.Database, 5*time.Second)
 			defer db.Close()
 			for _, tc := range []struct {
 				age  time.Duration
@@ -242,10 +238,7 @@ func TestFetchReportsServiceAndFailureScenarios(t *testing.T) {
 	if got := request(sent.SID); got.Status != "accepted" || got.From != "" {
 		t.Fatal("service fetch did not retain its initial unselected sender")
 	}
-	db, err := sql.Open("sqlite", config.Database)
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := openFetchFixtureDB(t, config.Database, 5*time.Second)
 	defer db.Close()
 	for _, tc := range []struct {
 		age  time.Duration

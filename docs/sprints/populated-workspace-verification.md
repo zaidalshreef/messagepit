@@ -15,7 +15,7 @@ The full run seeded **35 local users, 8 groups, 32 projects, 96 environments and
 
 - **PASS:** The complete dataset and browser drill passed on Docker client/server 29.8.2 using the cached `golang:1.25.14` image (`sha256:699337d620559a59b4a2bb298ad59611e535d2ee755a34cf2d2a98f37578dc80`). A smaller rerun passed the extra account-disablement checks. The existing sign-in limiter was retained; the fixture waited for it when needed.
 - **PASS:** A deliberately failing browser command returned a failure, and the fixture still removed its container and temporary database. No matching fixture container remained afterward. Frontend lint and Python syntax checks passed. The application Go suite and focused provider checks were run for the preceding application candidate, not repeated for this test-only change.
-- **Not established:** This is a bounded local fixture, not exhaustive coverage of every input, provider, operating system, browser, assistive technology, PWA background delivery, TLS deployment or real application integration. The earlier intermittent Twilio test-fixture SQLite lock remains a separate open investigation; this drill's successful concurrent MIM SMS test does not resolve it.
+- **Not established:** This is a bounded local fixture, not exhaustive coverage of every input, provider, operating system, browser, assistive technology, PWA background delivery, TLS deployment or real application integration. The earlier Twilio fixture lock was separately investigated with a [controlled writer](twilio-fixture-lock-verification.md); this drill's successful concurrent MIM SMS test does not establish Twilio production behavior.
 
 ## Repeat locally
 

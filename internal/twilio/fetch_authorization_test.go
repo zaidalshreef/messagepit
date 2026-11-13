@@ -2,7 +2,6 @@ package twilio
 
 import (
 	"context"
-	"database/sql"
 	"database/sql/driver"
 	"fmt"
 	"net/http"
@@ -72,14 +71,8 @@ func TestFetchRechecksRevocationAndOwnershipAfterReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	database, err := sql.Open("sqlite", config.Database)
-	if err != nil {
-		t.Fatal(err)
-	}
+	database := openFetchFixtureDB(t, config.Database, 5*time.Second)
 	defer database.Close()
-	if _, err := database.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := database.Exec(`ALTER TABLE sms_mailbox RENAME TO sms_mailbox_backing`); err != nil {
 		t.Fatal(err)
 	}

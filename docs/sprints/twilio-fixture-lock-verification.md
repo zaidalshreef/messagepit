@@ -1,0 +1,12 @@
+# Twilio fetch fixture lock investigation
+
+Date: 13 November 2026. This investigation concerns the SQLite connections used by Twilio tests, not the application's database configuration.
+
+## Evidence
+
+- **Original FAIL:** A full Go-suite run reported `SQLITE_BUSY` while `TestFetchReportsServiceAndFailureScenarios` updated a synthetic message through a separate fixture connection. Ten focused repetitions and a later full-suite run passed without changes. The other writer in that original run was not captured.
+- **Controlled FAIL:** On a fresh database, the `DeletedSize` setting can be empty and the asynchronous startup data migration writes its initial value. A test paused that actual write while updating a synthetic Messaging Service capture. With the original fixture connection, which had no busy timeout, the update produced the same `SQLITE_BUSY`. This proves a matching failure mechanism, but does not identify the writer from the original run.
+- **PASS and recovery:** The fixture now opens the existing database with `mode=rw` and a five-second busy timeout applied to each physical connection. A controlled 75 ms timeout still returned `SQLITE_BUSY` when the writer stayed locked and left the message unchanged. After the startup writer was released, the regular fixture update succeeded and the Twilio fetch returned the expected simulated status. An escaped synthetic database path and replacement physical connections were also checked. SQLite documents the per-connection [busy timeout](https://www.sqlite.org/c3ref/busy_timeout.html) and [URI filename options](https://www.sqlite.org/uri.html); the pinned `modernc.org/sqlite` driver supports its `_pragma` connection option.
+- **PASS:** The Twilio fetch tests passed 20 repeated race-enabled runs, and `go test -count=1 ./...` plus `go vet ./...` passed using a source-mounted `golang:1.25.14` container. After a final test cleanup and independent counter change, three more race-enabled Twilio fetch runs and `go vet ./internal/twilio` passed. No image was rebuilt.
+
+The first failure and controlled reproduction logs are retained locally in the sibling `message-metadata-evidence` and `twilio-fixture-lock-evidence` directories. These checks do not establish which writer caused the historical failure, Windows behavior, multi-process application write behavior, or complete Twilio compatibility. The broader M4.1 provider contract remains open.

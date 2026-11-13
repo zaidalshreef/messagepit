@@ -132,6 +132,20 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["WebhookRequestSummary"].Properties["SnippetIsUTF8"].Type != "boolean" {
 				t.Error("webhook summary schema lacks its UTF-8 status")
 			}
+			for _, definition := range []string{"DevLabCaptureList", "DevLabMatches"} {
+				if spec.Definitions[definition].Properties["next_cursor"].Type != "string" {
+					t.Errorf("%s does not document its continuation cursor", definition)
+				}
+			}
+			cursorDocumented := false
+			for _, parameter := range spec.Paths["/api/v1/environments/{env}/{kind}"]["get"].Parameters {
+				if parameter.Name == "cursor" && parameter.In == "query" && !parameter.Required {
+					cursorDocumented = true
+				}
+			}
+			if !cursorDocumented {
+				t.Error("scoped capture list lacks its optional cursor parameter")
+			}
 			if !strings.Contains(strings.ToLower(spec.Info.Description), "open workspace") || !strings.Contains(strings.ToLower(spec.Info.Description), "local account") {
 				t.Error("document does not explain the supported authentication modes")
 			}

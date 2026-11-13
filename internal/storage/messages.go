@@ -309,7 +309,7 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]by
 // List returns a subset of messages from the mailbox,
 // sorted latest to oldest
 func List(start int, beforeTS int64, limit int) ([]MessageSummary, error) {
-	return listMessages(context.Background(), "", start, beforeTS, limit)
+	return listMessages(context.Background(), "", start, beforeTS, limit, nil)
 }
 
 // ListEnvironmentMessages returns messages belonging to one environment.
@@ -322,19 +322,20 @@ func ListEnvironmentMessagesContext(ctx context.Context, environmentID string, s
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return listMessages(ctx, environmentID, start, beforeTS, limit)
+	return listMessages(ctx, environmentID, start, beforeTS, limit, nil)
 }
 
-func listMessages(ctx context.Context, environmentID string, start int, beforeTS int64, limit int) ([]MessageSummary, error) {
+func listMessages(ctx context.Context, environmentID string, start int, beforeTS int64, limit int, after *capturePosition) ([]MessageSummary, error) {
 	results := []MessageSummary{}
 	tsStart := time.Now()
 
 	q := sqlf.From(tenant("mailbox") + " m").
 		Select(`m.Created, m.ID, m.MessageID, m.Subject, m.Metadata, m.Size, m.Attachments, m.Read, m.Snippet`).
-		OrderBy("m.Created DESC")
+		OrderBy(captureOrder(environmentID))
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, environmentID)
 	}
+	applyCapturePosition(q, after)
 
 	if limit > 0 {
 		q = q.Limit(limit).Offset(start)

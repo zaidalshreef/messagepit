@@ -21,7 +21,7 @@ import (
 // is:read, is:unread, has:attachment, to:<term>, from:<term> & subject:<term>
 // Negative searches also also included by prefixing the search term with a `-` or `!`
 func Search(search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
-	return searchMessages(context.Background(), "", search, timezone, start, beforeTS, limit)
+	return searchMessages(context.Background(), "", search, timezone, start, beforeTS, limit, nil)
 }
 
 // SearchEnvironmentMessages searches email within one environment.
@@ -34,7 +34,7 @@ func SearchEnvironmentMessagesContext(ctx context.Context, environmentID, search
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchMessages(ctx, environmentID, search, timezone, start, beforeTS, limit)
+	return searchMessages(ctx, environmentID, search, timezone, start, beforeTS, limit, nil)
 }
 
 // literalSearchPattern builds a substring pattern without SQL wildcard expansion.
@@ -80,12 +80,12 @@ func withSearchReader(ctx context.Context, environmentID string, search func(sql
 	return nil
 }
 
-func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
+func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition) ([]MessageSummary, int, error) {
 	var results []MessageSummary
 	var total int
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		results, total, err = searchMessagesWithReader(ctx, reader, environmentID, search, timezone, start, beforeTS, limit)
+		results, total, err = searchMessagesWithReader(ctx, reader, environmentID, search, timezone, start, beforeTS, limit, after)
 		return err
 	})
 	if err != nil {
@@ -95,7 +95,7 @@ func searchMessages(ctx context.Context, environmentID, search, timezone string,
 	return results, total, nil
 }
 
-func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environmentID, search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
+func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition) ([]MessageSummary, int, error) {
 	results := []MessageSummary{}
 	allResults := []MessageSummary{}
 	tsStart := time.Now()
@@ -114,6 +114,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 		if err := reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
 			return nil, 0, preferContextError(ctx, err)
 		}
+		applyCapturePosition(q, after)
 		q = q.Limit(limit).Offset(start)
 	}
 
@@ -426,7 +427,7 @@ func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sq
 			IFNULL(json_extract(Metadata, '$.Bcc'), '{}') as BccJSON,
 			IFNULL(json_extract(Metadata, '$.ReplyTo'), '{}') as ReplyToJSON
 		`).
-		OrderBy("m.Created DESC")
+		OrderBy(captureOrderForSearch(literal))
 
 	addMatch := func(fields []string, value string, exclude bool) {
 		if value == "" {

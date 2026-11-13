@@ -95,15 +95,18 @@ func TestScopedSearchCancellationAndAccessChanges(t *testing.T) {
 		}
 	}
 	router := apiRoutes()
-	for _, tc := range []struct{ path, signal string }{
-		{"messages", "email-signal"},
-		{"sms", "sms-signal"},
-		{"webhooks", "webhook-signal"},
-		{"search", "email-signal"},
-		{"search", "sms-signal"},
-		{"search", "webhook-signal"},
+	for _, tc := range []struct{ path, signal, suffix string }{
+		{"messages", "email-signal", ""},
+		{"sms", "sms-signal", ""},
+		{"webhooks", "webhook-signal", ""},
+		{"messages", "email-signal", "&cursor="},
+		{"sms", "sms-signal", "&cursor="},
+		{"webhooks", "webhook-signal", "&cursor="},
+		{"search", "email-signal", ""},
+		{"search", "sms-signal", ""},
+		{"search", "webhook-signal", ""},
 	} {
-		t.Run(tc.path+"/"+tc.signal, func(t *testing.T) {
+		t.Run(tc.path+"/"+tc.signal+tc.suffix, func(t *testing.T) {
 			for len(entered) > 0 {
 				<-entered
 			}
@@ -111,7 +114,7 @@ func TestScopedSearchCancellationAndAccessChanges(t *testing.T) {
 			slow.Store(true)
 			requestCtx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+env+"/"+tc.path+"?query=slow-marker", nil)
+			r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+env+"/"+tc.path+"?query=slow-marker"+tc.suffix, nil)
 			r = r.WithContext(websession.WithPrincipal(requestCtx, websession.Principal{Admin: true}))
 			w := httptest.NewRecorder()
 			done := make(chan struct{})
@@ -159,7 +162,7 @@ func TestScopedSearchCancellationAndAccessChanges(t *testing.T) {
 		args      []any
 	}
 	var cases []accessCase
-	for _, kind := range []string{"role", "disabled", "version"} {
+	for _, kind := range []string{"role", "disabled", "version", "cursor-role"} {
 		username := "search-" + kind
 		const password = "synthetic-test-password"
 		if err := storage.CreateLocalUser(ctx, username, password); err != nil {
@@ -177,7 +180,7 @@ func TestScopedSearchCancellationAndAccessChanges(t *testing.T) {
 		}
 		tc := accessCase{name: kind, principal: &principal}
 		switch kind {
-		case "role":
+		case "role", "cursor-role":
 			tc.mutation = `DELETE FROM project_memberships WHERE ProjectID = ? AND Issuer = ? AND Subject = ?`
 			tc.args = []any{project.ID, principal.Issuer, principal.Subject}
 		case "disabled":
@@ -212,7 +215,11 @@ func TestScopedSearchCancellationAndAccessChanges(t *testing.T) {
 	for _, tc := range cases {
 		t.Run("search/access-"+tc.name, func(t *testing.T) {
 			makeRequest := func() *http.Request {
-				r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+env+"/search?query=slow-marker", nil)
+				path := "/search?query=slow-marker"
+				if tc.name == "cursor-role" {
+					path = "/sms?query=slow-marker&cursor="
+				}
+				r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+env+path, nil)
 				if tc.principal != nil {
 					return r.WithContext(websession.WithPrincipal(r.Context(), *tc.principal))
 				}

@@ -16,7 +16,7 @@ import (
 // SearchSMS returns SMS messages matching query across From, To, and Body fields.
 // Returns the matching page and total match count.
 func SearchSMS(query string, start, limit int) ([]SMSMessageSummary, int, error) {
-	return searchSMS(context.Background(), "", query, start, limit)
+	return searchSMS(context.Background(), "", query, start, limit, nil)
 }
 
 // SearchEnvironmentSMS searches SMS within one environment.
@@ -29,15 +29,15 @@ func SearchEnvironmentSMSContext(ctx context.Context, environmentID, query strin
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchSMS(ctx, environmentID, query, start, limit)
+	return searchSMS(ctx, environmentID, query, start, limit, nil)
 }
 
-func searchSMS(ctx context.Context, environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
+func searchSMS(ctx context.Context, environmentID, query string, start, limit int, after *capturePosition) ([]SMSMessageSummary, int, error) {
 	var results []SMSMessageSummary
 	var total int
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		results, total, err = searchSMSWithReader(ctx, reader, environmentID, query, start, limit)
+		results, total, err = searchSMSWithReader(ctx, reader, environmentID, query, start, limit, after)
 		return err
 	})
 	if err != nil {
@@ -46,7 +46,7 @@ func searchSMS(ctx context.Context, environmentID, query string, start, limit in
 	return results, total, nil
 }
 
-func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query string, start, limit int) ([]SMSMessageSummary, int, error) {
+func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query string, start, limit int, after *capturePosition) ([]SMSMessageSummary, int, error) {
 	like := "%" + query + "%"
 	condition := `(FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`
 	if environmentID != "" {
@@ -58,12 +58,13 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 	q := sqlf.From(tenant("sms_mailbox")+" m").
 		Select(`ID, FromNumber, ToNumber, Body, Read, Created`).
 		Where(condition, like, like, like).
-		OrderBy("Created DESC").
+		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
 		Offset(start)
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "sms", LegacyEnvironmentID, environmentID)
 	}
+	applyCapturePosition(q, after)
 
 	var scanErr error
 	if err := q.QueryAndClose(ctx, reader, func(row *sql.Rows) {
@@ -176,7 +177,7 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 
 // ListSMS returns a subset of SMS messages, sorted latest to oldest.
 func ListSMS(start, limit int) ([]SMSMessageSummary, error) {
-	return listSMS(context.Background(), "", start, limit)
+	return listSMS(context.Background(), "", start, limit, nil)
 }
 
 // ListEnvironmentSMS returns SMS messages belonging to one environment.
@@ -189,20 +190,21 @@ func ListEnvironmentSMSContext(ctx context.Context, environmentID string, start,
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return listSMS(ctx, environmentID, start, limit)
+	return listSMS(ctx, environmentID, start, limit, nil)
 }
 
-func listSMS(ctx context.Context, environmentID string, start, limit int) ([]SMSMessageSummary, error) {
+func listSMS(ctx context.Context, environmentID string, start, limit int, after *capturePosition) ([]SMSMessageSummary, error) {
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox") + " m").
 		Select(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created`).
-		OrderBy("m.Created DESC").
+		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
 		Offset(start)
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "sms", LegacyEnvironmentID, environmentID)
 	}
+	applyCapturePosition(q, after)
 
 	var scanErr error
 	if err := q.QueryAndClose(ctx, db, func(row *sql.Rows) {

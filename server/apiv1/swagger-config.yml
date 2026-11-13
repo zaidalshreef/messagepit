@@ -206,6 +206,9 @@ paths:
       operationId: DevLabListCaptures
       description: Requires read access to the selected environment. Returns email, SMS, or webhook summaries in `messages`.
         `total` is included when a query is supplied; items have channel-specific fields. Access is rechecked before results are returned.
+        Set `cursor` to an empty string for the first continuation-based page and pass the returned `next_cursor` for later pages.
+        Keep the environment, channel, query and timezone unchanged. A cursor is a position, not an authorization credential or snapshot;
+        inserts older than the position, deletions and changes to matching data can still affect later results.
       produces:
       - application/json
       - text/plain
@@ -234,23 +237,29 @@ paths:
         in: query
         required: false
         type: integer
-        description: Zero-based starting offset.
+        description: Zero-based starting offset; cannot be combined with cursor.
         minimum: 0
+      - name: cursor
+        in: query
+        required: false
+        type: string
+        description: Empty for the first page, then the previous response's next_cursor; cannot be combined with start or before.
+        maxLength: 1024
       - name: limit
         in: query
         required: false
         type: integer
-        description: Requested page size; values outside 1–100 use the default of 50.
+        description: Requested page size. Cursor mode requires 1–100; legacy offset mode uses 50 for out-of-range values.
       - name: before
         in: query
         required: false
         type: string
-        description: Optional date boundary for email.
+        description: Optional date boundary for email in offset mode; cannot be combined with cursor.
       - name: timezone
         in: query
         required: false
         type: string
-        description: Optional time zone for email searches.
+        description: Optional time zone for email searches; at most 256 bytes in cursor mode.
   /api/v1/environments/{env}/{kind}/{record}:
     get:
       tags:
@@ -578,7 +587,8 @@ paths:
       summary: Search all scoped capture channels
       operationId: DevLabSearchCaptures
       description: Requires read access to the selected environment. Searches email, SMS and webhooks in one SQLite snapshot
-        and returns up to 20 matches per channel with separate totals. Access is rechecked before results are returned. Later
+        and returns up to 20 matches per channel with separate totals. A channel with more results includes a next_cursor for
+        that channel's list endpoint; keep query and timezone unchanged. Access is rechecked before results are returned. Later
         requests may see different data.
       produces:
       - application/json
@@ -619,7 +629,7 @@ paths:
         in: query
         required: false
         type: string
-        description: Optional time zone for email searches.
+        description: Optional time zone for email searches; at most 256 bytes.
   /api/v1/environments/{env}/tokens:
     get:
       tags:
@@ -1011,6 +1021,9 @@ definitions:
       total:
         type: integer
         description: Present when a search query is supplied.
+      next_cursor:
+        type: string
+        description: Present in cursor mode; empty when there is no subsequent page.
     required:
     - messages
   DevLabCode:
@@ -1056,6 +1069,9 @@ definitions:
           type: object
       total:
         type: integer
+      next_cursor:
+        type: string
+        description: Present when more results exist for this channel.
     required:
     - messages
     - total

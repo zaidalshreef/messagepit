@@ -128,6 +128,7 @@ func EnvironmentSimulation(w http.ResponseWriter, r *http.Request) {
 
 // EnvironmentSearch searches email, SMS, and webhooks in one authorized environment.
 func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	environment, ok := environmentForRequest(w, r, access.ReadMessages)
 	if !ok {
 		return
@@ -137,8 +138,13 @@ func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "A search query of at most 512 bytes is required", http.StatusBadRequest)
 		return
 	}
+	timezone := r.URL.Query().Get("timezone")
+	if len(timezone) > 256 {
+		http.Error(w, "Invalid timezone", http.StatusBadRequest)
+		return
+	}
 	const limit = 20
-	results, err := storage.SearchEnvironmentCapturesContext(r.Context(), environment.ID, query, r.URL.Query().Get("timezone"), limit)
+	results, err := storage.SearchEnvironmentCapturesContext(r.Context(), environment.ID, query, timezone, limit)
 	if err != nil {
 		groupError(w, err)
 		return
@@ -148,14 +154,15 @@ func EnvironmentSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type matches struct {
-		Messages any `json:"messages"`
-		Total    int `json:"total"`
+		Messages   any    `json:"messages"`
+		Total      int    `json:"total"`
+		NextCursor string `json:"next_cursor,omitempty"`
 	}
 	groupJSON(w, http.StatusOK, struct {
 		Email    matches `json:"email"`
 		SMS      matches `json:"sms"`
 		Webhooks matches `json:"webhooks"`
-	}{matches{results.Email, results.EmailTotal}, matches{results.SMS, results.SMSTotal}, matches{results.Webhooks, results.WebhookTotal}})
+	}{matches{results.Email, results.EmailTotal, results.EmailNext}, matches{results.SMS, results.SMSTotal, results.SMSNext}, matches{results.Webhooks, results.WebhookTotal, results.WebhookNext}})
 }
 
 // EnvironmentCorrelation finds related records without crossing environment boundaries.
@@ -726,8 +733,41 @@ func recheckScopedRecord(w http.ResponseWriter, r *http.Request) bool {
 
 // EnvironmentMessages lists records only from an authorized environment.
 func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	environment, ok := environmentForRequest(w, r, access.ReadMessages)
 	if !ok {
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	if len(query) > 512 {
+		http.Error(w, "Search query is too long", http.StatusBadRequest)
+		return
+	}
+	params := r.URL.Query()
+	if cursors, useCursor := params["cursor"]; useCursor {
+		limits, hasLimit := params["limit"]
+		if len(cursors) != 1 || params.Has("start") || params.Has("before") || hasLimit && len(limits) != 1 {
+			http.Error(w, "Invalid page", http.StatusBadRequest)
+			return
+		}
+		limit := 50
+		if hasLimit {
+			var err error
+			limit, err = strconv.Atoi(limits[0])
+			if err != nil || limit < 1 || limit > 100 {
+				http.Error(w, "Invalid page", http.StatusBadRequest)
+				return
+			}
+		}
+		page, err := storage.ListEnvironmentCapturePage(r.Context(), environment.ID, scopedKind(r), query, params.Get("timezone"), cursors[0], limit)
+		if err != nil {
+			groupError(w, err)
+			return
+		}
+		if !recheckEnvironmentRead(w, r, environment.ID) {
+			return
+		}
+		groupJSON(w, http.StatusOK, page)
 		return
 	}
 	start, before, limit := getStartLimit(r)
@@ -737,11 +777,6 @@ func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 	var items any
 	var err error
 	var total *int
-	query := strings.TrimSpace(r.URL.Query().Get("query"))
-	if len(query) > 512 {
-		http.Error(w, "Search query is too long", http.StatusBadRequest)
-		return
-	}
 	count := 0
 	switch scopedKind(r) {
 	case "email":

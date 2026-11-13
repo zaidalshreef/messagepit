@@ -23,6 +23,9 @@ const detailKind = ref("messages");
 const query = ref("");
 const submittedQuery = ref("");
 const start = ref(0);
+const pageCursors = ref([""]);
+const pageIndex = ref(0);
+const nextCursor = ref("");
 const items = ref([]);
 const detail = ref(null);
 const emailFiles = computed(() =>
@@ -85,6 +88,21 @@ function path(suffix = "", category = kind.value) {
 	return resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/${category}${suffix}`);
 }
 
+function resetPagination() {
+	start.value = 0;
+	pageCursors.value = [""];
+	pageIndex.value = 0;
+	nextCursor.value = "";
+}
+
+function compareCaptures(a, b) {
+	return (
+		new Date(b.Created) - new Date(a.Created) ||
+		a._kind.localeCompare(b._kind) ||
+		(a.ID < b.ID ? 1 : a.ID > b.ID ? -1 : 0)
+	);
+}
+
 async function load() {
 	const version = ++requestVersion;
 	cancelInspection();
@@ -92,6 +110,7 @@ async function load() {
 	newActivity.value = false;
 	expandedSearch.value = false;
 	searchPages.value = {};
+	nextCursor.value = "";
 	busy.value = true;
 	error.value = "";
 	rawRecovery.value = "";
@@ -131,7 +150,14 @@ async function load() {
 						params: { start: start.value, limit: 50 },
 					})
 				: await axios.get(path("", kind.value === "all" ? "search" : kind.value), {
-						params: { query: submittedQuery.value, start: start.value, limit: 50 },
+						params:
+							kind.value === "all"
+								? { query: submittedQuery.value }
+								: {
+										query: submittedQuery.value,
+										cursor: pageCursors.value[pageIndex.value],
+										limit: 50,
+									},
 					});
 		if (version !== requestVersion) return;
 		if (kind.value === "runs") {
@@ -152,14 +178,15 @@ async function load() {
 			];
 			items.value = groups
 				.flatMap(({ result, type }) => result.messages.map((item) => ({ ...item, _kind: type })))
-				.sort((a, b) => new Date(b.Created) - new Date(a.Created));
+				.sort(compareCaptures);
 			total.value = groups.reduce((sum, group) => sum + group.result.total, 0);
 			searchPages.value = Object.fromEntries(
-				groups.map(({ result, type }) => [type, { loaded: result.messages.length, total: result.total }]),
+				groups.map(({ result, type }) => [type, { total: result.total, next: result.next_cursor || "" }]),
 			);
 		} else {
 			items.value = response.data.messages;
 			total.value = response.data.total ?? null;
+			nextCursor.value = response.data.next_cursor || "";
 		}
 	} catch {
 		if (version === requestVersion) error.value = "Unable to load captured data.";
@@ -178,23 +205,24 @@ async function load() {
 async function loadMore(category) {
 	if (busy.value || !searchPages.value[category]) return;
 	const version = requestVersion;
-	const offset = searchPages.value[category].loaded;
+	const cursor = searchPages.value[category].next;
+	if (!cursor) return;
 	busy.value = true;
 	expandedSearch.value = true;
 	error.value = "";
 	rawRecovery.value = "";
 	try {
 		const response = await axios.get(path("", category), {
-			params: { query: submittedQuery.value, start: offset, limit: 20 },
+			params: { query: submittedQuery.value, cursor, limit: 20 },
 		});
 		if (version !== requestVersion) return;
 		const known = new Set(items.value.map((item) => `${item._kind}:${item.ID}`));
 		const more = response.data.messages
 			.filter((item) => !known.has(`${category}:${item.ID}`))
 			.map((item) => ({ ...item, _kind: category }));
-		items.value = [...items.value, ...more].sort((a, b) => new Date(b.Created) - new Date(a.Created));
-		searchPages.value[category].loaded += response.data.messages.length;
+		items.value = [...items.value, ...more].sort(compareCaptures);
 		searchPages.value[category].total = response.data.total;
+		searchPages.value[category].next = response.data.next_cursor || "";
 		total.value = Object.values(searchPages.value).reduce((sum, page) => sum + page.total, 0);
 	} catch {
 		if (version === requestVersion) error.value = "Unable to load more search results.";
@@ -500,18 +528,28 @@ function selectKind(value) {
 	kind.value = value;
 	detailKind.value = value;
 	submittedQuery.value = query.value.trim();
-	start.value = 0;
+	resetPagination();
 	load();
 }
 
 function search() {
 	submittedQuery.value = query.value.trim();
-	start.value = 0;
+	resetPagination();
 	load();
 }
 
 function page(change) {
-	start.value = Math.max(0, start.value + change);
+	if (busy.value) return;
+	if (kind.value === "runs") {
+		start.value = Math.max(0, start.value + change);
+	} else if (change > 0 && nextCursor.value) {
+		pageCursors.value = [...pageCursors.value.slice(0, pageIndex.value + 1), nextCursor.value];
+		pageIndex.value++;
+		start.value = pageIndex.value * 50;
+	} else if (change < 0 && pageIndex.value > 0) {
+		pageIndex.value--;
+		start.value = pageIndex.value * 50;
+	} else return;
 	load();
 }
 
@@ -537,7 +575,7 @@ watch(
 	() => {
 		query.value = "";
 		submittedQuery.value = "";
-		start.value = 0;
+		resetPagination();
 		items.value = [];
 		aiEnabled.value = false;
 		aiProviders.value = [];
@@ -631,17 +669,19 @@ onBeforeUnmount(() => {
 					<p v-if="!busy && !error && !items.length" class="text-muted">
 						{{
 							t(
-								kind === "runs" && !submittedQuery
-									? "Enter a test run ID to see its captures."
-									: kind === "all" && !submittedQuery
-										? "Enter a search term to search all channels."
-										: submittedQuery
-											? "No matching records."
-											: "No captured records yet.",
+								start > 0
+									? "No records remain on this page. Use Previous to return."
+									: kind === "runs" && !submittedQuery
+										? "Enter a test run ID to see its captures."
+										: kind === "all" && !submittedQuery
+											? "Enter a search term to search all channels."
+											: submittedQuery
+												? "No matching records."
+												: "No captured records yet.",
 							)
 						}}
 						<button
-							v-if="!submittedQuery && kind !== 'all' && kind !== 'runs'"
+							v-if="!submittedQuery && start === 0 && kind !== 'all' && kind !== 'runs'"
 							type="button"
 							class="btn btn-sm btn-outline-primary d-block mt-2"
 							@click="$emit('show-integration')"
@@ -714,7 +754,12 @@ onBeforeUnmount(() => {
 						</button>
 						<button
 							class="btn btn-sm btn-outline-secondary"
-							:disabled="busy || items.length < 50 || (total !== null && start + 50 >= total)"
+							:disabled="
+								busy ||
+								(kind === 'runs'
+									? items.length < 50 || (total !== null && start + 50 >= total)
+									: !nextCursor)
+							"
 							@click="page(50)"
 						>
 							{{ t("Next") }}
@@ -725,7 +770,12 @@ onBeforeUnmount(() => {
 					</div>
 					<div v-else-if="total !== null" class="mt-3">
 						<p class="small text-muted mb-2">
-							{{ t("Showing {shown} of {total} results.", { shown: items.length, total }) }}
+							{{
+								t("Loaded {shown} results; last reported total: {total}.", {
+									shown: items.length,
+									total,
+								})
+							}}
 						</p>
 						<template
 							v-for="category in [
@@ -736,17 +786,12 @@ onBeforeUnmount(() => {
 							:key="category.id"
 						>
 							<button
-								v-if="searchPages[category.id]?.loaded < searchPages[category.id]?.total"
+								v-if="searchPages[category.id]?.next"
 								class="btn btn-sm btn-outline-secondary me-2 mb-2"
 								:disabled="busy"
 								@click="loadMore(category.id)"
 							>
-								{{
-									t("Load more {category} ({count} left)", {
-										category: category.label,
-										count: searchPages[category.id].total - searchPages[category.id].loaded,
-									})
-								}}
+								{{ t("Load more {category}", { category: category.label }) }}
 							</button>
 						</template>
 					</div>

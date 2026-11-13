@@ -33,9 +33,16 @@ async (page) => {
 	await page.getByRole("button", { name: "Integration", exact: true }).click();
 	const guide = page.locator("#environment-integration .devlab-connection-guide");
 	check((await guide.innerText()).includes(first.id), "The guide did not show the first environment.");
+	await page.getByRole("button", { name: "Change", exact: true }).click();
 	await page.getByLabel("Environment", { exact: true }).selectOption(second.id);
 	await page.waitForFunction((id) => document.querySelector("#environment-integration .devlab-connection-guide")?.textContent.includes(id), second.id);
 	check(!(await guide.innerText()).includes(first.id), "The old environment remained in the guide.");
+	await page.getByLabel("Project", { exact: true }).selectOption(hidden.id);
+	await page.waitForFunction((id) => document.querySelector("#environment-integration .devlab-connection-guide")?.textContent.includes(id), hiddenEnvironment.id);
+	await page.getByLabel("Project", { exact: true }).selectOption(project.id);
+	await page.waitForFunction((id) => { const select = document.querySelector("#inbox-project"); return select?.value === id && !select.disabled && document.querySelector("#environment-integration"); }, project.id);
+	await page.getByLabel("Environment", { exact: true }).selectOption(second.id);
+	await page.waitForFunction((id) => document.querySelector("#environment-integration .devlab-connection-guide")?.textContent.includes(id), second.id);
 	await guide.getByRole("link", { name: "Manage service credentials" }).click();
 	await page.locator("#environment-settings[open]").waitFor();
 	check(page.url().includes(encodeURIComponent(second.id)), "The credential link lost its environment.");
@@ -58,5 +65,5 @@ async (page) => {
 	} finally {
 		await viewer.close();
 	}
-	return { result: "PASS", checks: ["local accounts", "environment switching", "credential settings navigation", "viewer permissions", "project isolation"] };
+	return { result: "PASS", checks: ["local accounts", "project and environment switching", "credential settings navigation", "viewer permissions", "project isolation"] };
 }

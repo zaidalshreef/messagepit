@@ -34,6 +34,7 @@ const error = ref("");
 const environmentSettings = ref(null);
 const scopeReady = ref(false);
 const scopeExpanded = ref(false);
+const workspaceView = ref("captures");
 
 const environment = computed(() => environments.value.find((item) => item.id === environmentID.value));
 const activeGroup = computed(() => groups.value.find((item) => item.id === groupID.value));
@@ -265,7 +266,7 @@ onMounted(async () => {
 		:show-sidebar="false"
 		:loading="busy ? 1 : 0"
 	>
-		<main class="container-fluid devlab-workspace overflow-y-auto">
+		<main class="container-fluid devlab-workspace overflow-y-auto" :class="{ 'devlab-inbox-workspace': !manage }">
 			<RouterLink v-if="manage" to="/settings" class="devlab-back-link"
 				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
 			>
@@ -290,14 +291,20 @@ onMounted(async () => {
 			<template v-if="!manage">
 				<div class="devlab-scope-bar" :class="{ 'is-expanded': scopeExpanded || !environment }">
 					<div class="devlab-scope-summary">
-						<div>
+						<div class="devlab-scope-current">
 							<span>{{ t("Current context") }}</span>
 							<strong v-if="environment"
-								><bdi dir="auto">{{ project.name }}</bdi> <span aria-hidden="true">·</span>
+								><template v-if="activeGroup"
+									><span class="visually-hidden">{{ t("Group") }}: </span
+									><bdi dir="auto">{{ activeGroup.name }}</bdi>
+									<span class="devlab-scope-divider" aria-hidden="true">/</span> </template
+								><span class="visually-hidden">{{ t("Project") }}: </span
+								><bdi dir="auto">{{ project.name }}</bdi>
+								<span class="devlab-scope-divider" aria-hidden="true">/</span>
+								<span class="visually-hidden">{{ t("Environment") }}: </span>
 								<bdi dir="auto">{{ environment.name }}</bdi></strong
 							>
-							<strong v-else>{{ t("Select a project") }}</strong>
-							<small v-if="activeGroup" dir="auto">{{ activeGroup.name }}</small>
+							<strong v-else>{{ t(project ? "Select an environment" : "Select a project") }}</strong>
 						</div>
 						<button
 							v-if="environment"
@@ -366,6 +373,7 @@ onMounted(async () => {
 				</div>
 				<EnvironmentWorkspace
 					v-if="environment"
+					v-model:view="workspaceView"
 					:environment="environment"
 					:can-delete="canWrite"
 					:open-workspace="openWorkspace"

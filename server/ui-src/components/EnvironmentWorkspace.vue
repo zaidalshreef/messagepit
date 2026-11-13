@@ -1,5 +1,4 @@
 <script setup>
-import { ref } from "vue";
 import EnvironmentIntegration from "./EnvironmentIntegration.vue";
 import ProjectInbox from "./ProjectInbox.vue";
 import { locale, t } from "../stores/locale";
@@ -10,8 +9,9 @@ defineProps({
 	openWorkspace: { type: Boolean, default: false },
 	canManage: { type: Boolean, default: false },
 	credentialsRoute: { type: Object, default: null },
+	view: { type: String, default: "captures" },
 });
-const view = ref("captures");
+defineEmits(["update:view"]);
 </script>
 
 <template>
@@ -22,7 +22,7 @@ const view = ref("captures");
 				:class="{ active: view === 'captures' }"
 				:aria-pressed="view === 'captures'"
 				aria-controls="environment-captures"
-				@click="view = 'captures'"
+				@click="$emit('update:view', 'captures')"
 			>
 				{{ t("Captured data") }}
 			</button>
@@ -31,7 +31,7 @@ const view = ref("captures");
 				:class="{ active: view === 'integration' }"
 				:aria-pressed="view === 'integration'"
 				aria-controls="environment-integration"
-				@click="view = 'integration'"
+				@click="$emit('update:view', 'integration')"
 			>
 				{{ t("Integration") }}
 			</button>

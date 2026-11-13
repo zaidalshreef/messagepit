@@ -576,6 +576,8 @@ body {
 .mim-logo { background: #fff; height: auto; max-width: 100%; }
 
 .devlab-workspace { width: 100%; max-width: 100rem; margin-inline: auto; padding: 2.5rem clamp(1.25rem, 3vw, 2.5rem) 3rem; }
+.devlab-inbox-workspace { padding-block-start: 1.5rem; }
+.devlab-inbox-workspace .devlab-page-heading { margin-bottom: 1.1rem; }
 .devlab-workspace-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 2.5rem; }
 .devlab-workspace-intro h1 { margin: 0 0 0.45rem; color: var(--devlab-ink); font-size: clamp(1.75rem, 2.3vw, 2.25rem); font-weight: 600; letter-spacing: -0.035em; }
 .devlab-workspace-intro p { max-width: 42rem; margin: 0; color: var(--devlab-muted); font-size: 0.9rem; line-height: 1.55; }
@@ -616,8 +618,13 @@ body {
 .devlab-back-link { display: inline-flex; align-items: center; gap: 0.4rem; margin-bottom: 1.25rem; color: var(--devlab-purple); font-size: 0.85rem; text-decoration: none; }
 .devlab-back-link:hover, .devlab-scope-settings:hover { color: var(--devlab-purple); text-decoration: underline; }
 .devlab-scope-bar { padding: 1.1rem 1.25rem; border: 1px solid var(--devlab-border); border-radius: 0.85rem; background: var(--devlab-surface); }
-.devlab-scope-summary { display: none; }
-.devlab-scope-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 1rem; }
+.devlab-scope-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.devlab-scope-current { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; gap: 0.35rem 0.75rem; }
+.devlab-scope-current > span { color: var(--devlab-muted); font-size: 0.75rem; }
+.devlab-scope-current strong { min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+.devlab-scope-divider { margin-inline: 0.4rem; color: var(--devlab-muted); font-weight: 400; }
+.devlab-scope-fields { display: none; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; align-items: end; gap: 1rem; margin-top: 1rem; }
+.devlab-scope-bar.is-expanded .devlab-scope-fields { display: grid; }
 .devlab-scope-bar label { display: block; margin-bottom: 0.4rem; color: var(--devlab-muted); font-size: 0.8rem; font-weight: 600; }
 .devlab-scope-settings { align-self: center; padding: 1rem 0 0; color: var(--devlab-purple); font-size: 0.8rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .devlab-page-heading { margin-bottom: 2rem; }
@@ -640,7 +647,8 @@ body {
 .devlab-empty-project .bi, .devlab-record-empty .bi { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; margin-bottom: 1rem; border-radius: 1rem; background: var(--devlab-purple-soft); color: var(--devlab-purple); font-size: 1.5rem; }
 .devlab-empty-project h2 { margin-bottom: 0.5rem; font-size: 1.1rem; font-weight: 600; }
 .devlab-empty-project p, .devlab-record-empty p { max-width: 26rem; margin: 0; color: var(--devlab-muted); font-size: 0.875rem; }
-.devlab-inbox-heading h2 { font-size: 1.1rem; font-weight: 600; }
+.devlab-inbox-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
+.devlab-inbox-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .devlab-workspace-tabs { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 1.25rem; border-bottom: 1px solid var(--devlab-border); }
 .devlab-workspace-tabs button { margin-bottom: -1px; padding: 0.35rem 0 0.75rem; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--devlab-muted); font-size: 0.875rem; font-weight: 600; }
 .devlab-workspace-tabs button.active { border-bottom-color: var(--devlab-purple); color: var(--devlab-purple); }
@@ -653,6 +661,8 @@ body {
 .devlab-channel-tabs .nav-link.active { background: var(--devlab-surface); color: var(--devlab-purple); box-shadow: 0 1px 3px rgba(26, 26, 26, 0.14); }
 .devlab-channel-tabs .nav-link:focus-visible { outline: 3px solid #0b8390; outline-offset: 2px; }
 .devlab-capture-list .list-group-item { padding: 0.9rem; font-size: 0.875rem; }
+.devlab-capture-title, .devlab-capture-snippet, .devlab-capture-sender { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.devlab-capture-sender { -webkit-line-clamp: 1; }
 #project-capture-detail { scroll-margin-block-start: 1rem; }
 .devlab-capture-list .list-group-item.active { background: var(--devlab-purple-soft); border-color: var(--devlab-purple); color: var(--devlab-ink); }
 .devlab-record-detail { padding: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.6rem; }
@@ -741,28 +751,25 @@ body {
 	#message-page, #webhook-list { margin: 0.75rem 0.75rem 0; padding: 0.75rem; }
 	.devlab-breadcrumb > span, .devlab-breadcrumb > i { display: none; }
 	.devlab-workspace { padding: 1.5rem 1rem 2rem; }
+	.devlab-inbox-workspace .devlab-page-heading p:first-of-type { display: none; }
 	.devlab-workspace-intro { align-items: flex-start; margin-bottom: 1.75rem; }
 	.devlab-project-toolbar { align-items: stretch; flex-direction: column; }
 	.devlab-project-search { width: 100%; }
-	.devlab-scope-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-	.devlab-scope-summary > div { display: grid; min-width: 0; gap: 0.2rem; }
-	.devlab-scope-summary > div > span, .devlab-scope-summary small { color: var(--devlab-muted); font-size: 0.75rem; }
-	.devlab-scope-summary strong { overflow-wrap: anywhere; font-size: 0.9rem; }
-	.devlab-scope-fields { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 1rem; }
-	.devlab-scope-bar.is-expanded .devlab-scope-fields { display: grid; }
+	.devlab-scope-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.devlab-scope-settings { align-self: end; padding: 0 0 0.7rem; }
 	.devlab-page-heading { margin-bottom: 1.25rem; }
 	.devlab-project-heading { align-items: stretch; flex-direction: column; }
 	.devlab-environment-picker { width: 100%; }
-	.devlab-channel-tabs { width: 100%; }
+	.devlab-channel-tabs { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 1.4fr); width: 100%; }
+	:lang(ar) .devlab-channel-tabs { grid-template-columns: minmax(0, 0.65fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.15fr); }
+	.devlab-channel-tabs .nav-link { display: grid; place-items: center; min-height: 2.75rem; padding: 0.35rem 0.1rem; font-size: 0.75rem; line-height: 1.15; }
+	.devlab-inbox-search .form-control { flex: 1 1 0; min-width: 0; }
 }
 
 @media (max-width: 420px) {
 	.devlab-header-actions { gap: 0; }
 	.devlab-header-actions .btn { padding-inline: 0.4rem; }
 	.devlab-breadcrumb { font-size: 0.75rem; }
-	.devlab-inbox-search { flex-wrap: wrap; }
-	.devlab-inbox-search .form-control { min-width: 0; }
 	.devlab-scope-fields { grid-template-columns: minmax(0, 1fr); }
 	.devlab-scope-settings { padding: 0.2rem 0; }
 	.devlab-email-metadata > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }

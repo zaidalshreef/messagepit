@@ -1,0 +1,15 @@
+# Mailtrap-informed inbox workspace
+
+Date: 13 November 2026. Starting candidate: `ee173a3` plus this change. Browser tests used disposable databases, local accounts and synthetic messages.
+
+Mailtrap's [project organization](https://docs.mailtrap.io/email-sandbox/collaboration/sharing-projects), [sandbox integration](https://docs.mailtrap.io/email-sandbox/setup/sandbox-smtp-integration) and [message inspector](https://docs.mailtrap.io/email-sandbox/testing/email-template) informed this pass. DevLab retains its MIM-referenced identity and existing access model; this is not a claim of Mailtrap feature parity.
+
+- **FAIL, then PASS:** The initial desktop check found the context-change control unavailable when the three selectors were displayed. The selected group, project and environment now remain visible in a compact path, and keyboard users can open and close the labeled selectors.
+- **PASS:** In the same synthetic Chromium fixture, the first list row moved from about 670 to 542 pixels from the top at 1280 × 720, and from about 854 to 704 pixels at 390 × 844. A complete first message fits in the latter viewport. These numbers describe this fixture, not every screen or content length.
+- **PASS:** Email sender names are visible in list rows where available, long previews are limited visually, all channel controls remain available, and returning from Integration preserves the selected record within an environment. At 320 pixels, Arabic/RTL dark mode has no page-level overflow and channel labels fit their buttons.
+- **FAIL, then PASS:** Switching projects while viewing Integration originally returned to Captured data. The view now stays selected and loads the new scope. A separate local-account fixture switched projects and environments, followed the credential-settings link, and verified viewer permissions and cross-project denial.
+- **FAIL, then PASS:** The first local-account test container used an invalid empty SMTP bind and did not start; a fresh container with a valid internal bind passed. An email regression rerun inherited an Arabic browser locale and could not find English labels; explicitly restoring English made the fixture repeatable. The corrected email inspection, text/source, slow-request cancellation, and mobile Arabic checks passed.
+- **PASS:** The frontend build and lint completed. The design detector reported no findings in the changed workspace components. Testing used source-mounted development containers without rebuilding an application image.
+- **PASS:** A protected online backup of the existing preview passed SQLite integrity checks. After the preview restarted, all rows in its 22 tables matched the backup, integrity remained healthy, and the served JavaScript and CSS matched the current build.
+
+Browser viewport checks do not establish support on physical mobile devices, all browsers, screen readers, or complete Arabic localization. The email preview width controls still use a browser rendering engine rather than real email-client renderers.

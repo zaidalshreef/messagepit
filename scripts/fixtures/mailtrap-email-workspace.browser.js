@@ -10,6 +10,8 @@ async (page) => {
 	await page.setViewportSize({ width: 1440, height: 1000 });
 	await page.emulateMedia({ colorScheme: "light" });
 	await page.goto(origin.origin + "/projects");
+	const english = page.getByRole("button", { name: "Switch to English" });
+	if (await english.isVisible()) await english.click();
 	await page.getByRole("button", { name: /HTML-only message/ }).click();
 	const detail = page.locator("#project-capture-detail");
 	await detail.getByRole("heading", { name: "HTML-only message" }).waitFor();

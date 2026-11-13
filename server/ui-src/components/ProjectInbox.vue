@@ -487,38 +487,35 @@ onBeforeUnmount(() => {
 <template>
 	<section class="card devlab-inbox mt-3" aria-labelledby="inbox-title">
 		<div class="card-body">
-			<div class="devlab-inbox-heading d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-				<div>
-					<h2 id="inbox-title" class="h5 mb-1">{{ t("Captured data") }}</h2>
-					<p class="small text-muted mb-0">
-						<bdi dir="auto">{{ environment.name }}</bdi> <span aria-hidden="true">·</span>
-						<span class="devlab-live-state" :class="{ connected: live }">{{
-							t(live ? "Live updates on" : "Connecting")
-						}}</span>
-					</p>
+			<h2 id="inbox-title" class="visually-hidden">{{ t("Captured data") }}</h2>
+			<div class="devlab-inbox-toolbar">
+				<div class="nav nav-pills devlab-channel-tabs gap-1" role="group" :aria-label="t('Message type')">
+					<button
+						v-for="tab in [
+							{ id: 'all', label: t('All') },
+							{ id: 'runs', label: t('Test run') },
+							{ id: 'messages', label: t('Email') },
+							{ id: 'sms', label: t('SMS') },
+							{ id: 'webhooks', label: t('Webhooks') },
+						]"
+						:key="tab.id"
+						class="nav-link"
+						:class="{ active: kind === tab.id }"
+						:aria-pressed="kind === tab.id"
+						@click="selectKind(tab.id)"
+					>
+						{{ tab.label }}
+					</button>
 				</div>
-				<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="load">
-					<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-					{{ t(newActivity ? "New activity · Refresh" : "Refresh") }}
-				</button>
-			</div>
-			<div class="nav nav-pills devlab-channel-tabs gap-1 mb-3" :aria-label="t('Message type')">
-				<button
-					v-for="tab in [
-						{ id: 'all', label: t('All') },
-						{ id: 'runs', label: t('Test run') },
-						{ id: 'messages', label: t('Email') },
-						{ id: 'sms', label: t('SMS') },
-						{ id: 'webhooks', label: t('Webhooks') },
-					]"
-					:key="tab.id"
-					class="nav-link"
-					:class="{ active: kind === tab.id }"
-					:aria-pressed="kind === tab.id"
-					@click="selectKind(tab.id)"
-				>
-					{{ tab.label }}
-				</button>
+				<div class="devlab-inbox-actions">
+					<span class="small text-muted devlab-live-state" :class="{ connected: live }">{{
+						t(live ? "Live updates on" : "Connecting")
+					}}</span>
+					<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="load">
+						<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+						{{ t(newActivity ? "New activity · Refresh" : "Refresh") }}
+					</button>
+				</div>
 			</div>
 			<form class="devlab-inbox-search d-flex gap-2 mb-3" @submit.prevent="search">
 				<label class="visually-hidden" for="project-search">{{ t("Search captured data") }}</label>
@@ -571,7 +568,7 @@ onBeforeUnmount(() => {
 							aria-controls="project-capture-detail"
 							@click="show(item)"
 						>
-							<strong class="d-block text-break" dir="auto">{{
+							<strong class="devlab-capture-title text-break" dir="auto">{{
 								item.Subject ||
 								(item.Method
 									? `${item.Method} ${item.Path}`
@@ -579,6 +576,17 @@ onBeforeUnmount(() => {
 										? item.From?.Address
 										: item.From)
 							}}</strong>
+							<span
+								v-if="
+									(item._kind || kind) === 'messages' &&
+									item.Subject &&
+									(item.From?.Name || item.From?.Address)
+								"
+								class="devlab-capture-sender small text-muted"
+								dir="auto"
+								><span class="visually-hidden">{{ t("From") }}: </span
+								>{{ item.From.Name || item.From.Address }}</span
+							>
 							<span v-if="kind === 'all' || kind === 'runs'" class="d-block small text-muted">{{
 								t(item._kind === "messages" ? "Email" : item._kind === "sms" ? "SMS" : "Webhook")
 							}}</span>
@@ -590,7 +598,9 @@ onBeforeUnmount(() => {
 								class="small text-muted"
 								>{{ t("Preview unavailable") }}</span
 							>
-							<span v-else class="small text-break" dir="auto">{{ item.Snippet || item.Body }}</span>
+							<span v-else class="devlab-capture-snippet small text-break" dir="auto">{{
+								item.Snippet || item.Body
+							}}</span>
 							<span class="d-block small opacity-75">{{
 								new Date(item.Created).toLocaleString(
 									locale === "ar" ? "ar-SA-u-ca-gregory" : undefined,

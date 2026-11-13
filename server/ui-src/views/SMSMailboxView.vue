@@ -5,6 +5,7 @@ import Pagination from "../components/NavPagination.vue";
 import { useCommon } from "../composables/useCommon";
 import { pagination } from "../stores/pagination";
 import { smsStore } from "../stores/sms";
+import { t } from "../stores/locale";
 import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -23,8 +24,8 @@ const normalizedMessages = computed(() =>
 		Created: msg.Created,
 		From: { Name: "", Address: msg.From },
 		To: [{ Address: msg.To, Name: "" }],
-		Subject: msg.Body || "[ no message ]",
-		Snippet: "",
+		Subject: msg.Body || (msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "[ no message ]"),
+		Snippet: msg.Body && msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "",
 		Tags: [],
 		Attachments: 0,
 		Size: msg.Body ? msg.Body.length : 0,

@@ -34,6 +34,7 @@ type twilioMessageResponse struct {
 	From         string `json:"from"`
 	To           string `json:"to"`
 	Body         string `json:"body"`
+	NumMedia     string `json:"num_media"`
 	Status       string `json:"status"`
 	Direction    string `json:"direction"`
 	NumSegments  string `json:"num_segments"`
@@ -90,9 +91,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	from := strings.TrimSpace(r.FormValue("From"))
 	to := strings.TrimSpace(r.FormValue("To"))
 	body := r.FormValue("Body")
+	mediaURLs := r.PostForm["MediaUrl"]
 
-	if from == "" || to == "" || strings.TrimSpace(body) == "" {
-		httpError(w, http.StatusBadRequest, "From, To and Body are required")
+	if err := storage.ValidateSMSMediaURLs(mediaURLs); err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if from == "" || to == "" || (strings.TrimSpace(body) == "" && len(mediaURLs) == 0) {
+		httpError(w, http.StatusBadRequest, "From, To and either Body or MediaUrl are required")
 		return
 	}
 
@@ -130,14 +136,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if environmentID != "" {
 		if !config.OpenWorkspace {
-			id, err = storage.StoreServiceSMS(r.Context(), captureToken, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), reservation != nil)
+			id, err = storage.StoreServiceSMS(r.Context(), captureToken, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), reservation != nil, mediaURLs...)
 		} else if reservation != nil {
-			id, err = storage.StoreSMSWithCallbackInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader))
+			id, err = storage.StoreSMSWithCallbackInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), mediaURLs...)
 		} else {
-			id, err = storage.StoreSMSInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader))
+			id, err = storage.StoreSMSInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), mediaURLs...)
 		}
 	} else {
-		id, err = storage.StoreSMS(from, to, body, accountSID)
+		id, err = storage.StoreSMS(from, to, body, accountSID, mediaURLs...)
 	}
 	if err != nil {
 		if errors.Is(err, storage.ErrInvalidToken) {
@@ -176,6 +182,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		From:         from,
 		To:           to,
 		Body:         body,
+		NumMedia:     strconv.Itoa(len(mediaURLs)),
 		Status:       "queued",
 		Direction:    "outbound-api",
 		NumSegments:  "1",

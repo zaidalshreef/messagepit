@@ -131,6 +131,8 @@ type SMSMessage struct {
 	To string
 	// Message body
 	Body string
+	// Captured media URLs; the files are not downloaded.
+	MediaURLs []string `json:",omitempty"`
 	// Twilio AccountSID used to send the message
 	AccountSID string
 	// Read status
@@ -151,6 +153,8 @@ type SMSMessageSummary struct {
 	To string
 	// Message body (full — SMS messages are short)
 	Body string
+	// Number of captured media URLs.
+	MediaCount int `json:",omitempty"`
 	// Read status
 	Read bool
 	// Received date & time

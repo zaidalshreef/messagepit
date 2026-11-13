@@ -8,6 +8,7 @@ import ScopedEmailBody from "./ScopedEmailBody.vue";
 import ScopedEmailInspection from "./ScopedEmailInspection.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
 import ScopedSMSCallbackReport from "./ScopedSMSCallbackReport.vue";
+import SMSMediaLinks from "./SMSMediaLinks.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import { locale, t } from "../stores/locale";
 
@@ -732,6 +733,13 @@ onBeforeUnmount(() => {
 							<span v-else class="devlab-capture-snippet small text-break" dir="auto">{{
 								item.Snippet || item.Body
 							}}</span>
+							<span
+								v-if="(item._kind || kind) === 'sms' && item.MediaCount"
+								class="d-block small text-muted"
+							>
+								<i class="bi bi-paperclip" aria-hidden="true"></i> {{ t("Media links") }} ·
+								{{ item.MediaCount }}
+							</span>
 							<span class="d-block small opacity-75">{{
 								new Date(item.Created).toLocaleString(
 									locale === "ar" ? "ar-SA-u-ca-gregory" : undefined,
@@ -935,6 +943,7 @@ onBeforeUnmount(() => {
 								<bdi dir="ltr">{{ detail.From }} → {{ detail.To }}</bdi>
 							</h3>
 							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
+							<SMSMediaLinks :urls="detail.MediaURLs || []" />
 						</template>
 						<template v-else>
 							<ScopedWebhookDetail

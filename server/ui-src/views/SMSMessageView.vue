@@ -4,8 +4,10 @@ import { useRoute, useRouter } from "vue-router";
 import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
 import DevLabBrand from "../components/DevLabBrand.vue";
+import SMSMediaLinks from "../components/SMSMediaLinks.vue";
 import { useCommon } from "../composables/useCommon";
 import { smsStore } from "../stores/sms";
+import { t } from "../stores/locale";
 import dayjs from "dayjs";
 
 const route = useRoute();
@@ -248,7 +250,7 @@ onUnmounted(() => {
 							</div>
 							<div class="col-12 overflow-x-hidden mt-1">
 								<div class="text-truncate small">
-									<b>{{ msg.Body || "[ no message ]" }}</b>
+									<b>{{ msg.Body || (msg.MediaCount ? t("Media links") : "[ no message ]") }}</b>
 								</div>
 							</div>
 						</RouterLink>
@@ -268,11 +270,15 @@ onUnmounted(() => {
 							<tbody>
 								<tr>
 									<th class="text-muted fw-normal" style="width: 4rem">From</th>
-									<td class="privacy">{{ message.From }}</td>
+									<td class="privacy">
+										<bdi dir="ltr">{{ message.From }}</bdi>
+									</td>
 								</tr>
 								<tr>
 									<th class="text-muted fw-normal">To</th>
-									<td class="privacy">{{ message.To }}</td>
+									<td class="privacy">
+										<bdi dir="ltr">{{ message.To }}</bdi>
+									</td>
 								</tr>
 								<tr>
 									<th class="text-muted fw-normal">Date</th>
@@ -285,7 +291,7 @@ onUnmounted(() => {
 							</tbody>
 						</table>
 
-						<div class="card">
+						<div v-if="message.Body" class="card">
 							<div class="card-body">
 								<p
 									class="mb-0 privacy"
@@ -294,6 +300,7 @@ onUnmounted(() => {
 								></p>
 							</div>
 						</div>
+						<SMSMediaLinks :urls="message.MediaURLs || []" />
 					</div>
 				</template>
 			</div>

@@ -92,6 +92,36 @@ async function main() {
 		const saved = await api("GET", `/api/v1/environments/${env}/sms/${message.sid}`);
 		assert.equal(saved.Body, body, "Scoped capture changed SMS body whitespace");
 	}
+	const media = ["https://media.example.test/one.png?token=synthetic", "http://127.0.0.1:9999/two.pdf"];
+	const withBody = await writerClient.messages.create({
+		from: sender,
+		to: destination,
+		body: "Synthetic MMS",
+		mediaUrl: media,
+	});
+	assert.equal(withBody.numMedia, "2", "SDK response lost the media count");
+	assert.deepEqual(
+		(await api("GET", `/api/v1/environments/${env}/sms/${withBody.sid}`)).MediaURLs,
+		media,
+		"MMS media URLs changed",
+	);
+	const viewerHeaders = { Authorization: `Bearer ${viewer.secret}` };
+	const authorizedMedia = await fetch(origin + `/api/v1/environments/${env}/sms/${withBody.sid}`, {
+		headers: viewerHeaders,
+	});
+	assert.equal(authorizedMedia.status, 200, "Viewer could not inspect authorized media");
+	assert.deepEqual((await authorizedMedia.json()).MediaURLs, media, "Viewer saw different media URLs");
+	const deniedMedia = await fetch(origin + `/api/v1/environments/${other}/sms/${withBody.sid}`, {
+		headers: viewerHeaders,
+	});
+	assert.equal(deniedMedia.status, 404, "Viewer reached media in another environment");
+	const mediaOnly = await writerClient.messages.create({ from: sender, to: destination, mediaUrl: [media[0]] });
+	assert.equal(mediaOnly.numMedia, "1", "Media-only request lost its media count");
+	assert.deepEqual(
+		(await api("GET", `/api/v1/environments/${env}/sms/${mediaOnly.sid}`)).MediaURLs,
+		[media[0]],
+		"Media-only capture lost its URL",
+	);
 	async function rejected(sdkClient, body, expected) {
 		let status;
 		try {
@@ -107,9 +137,9 @@ async function main() {
 	await rejected(writerClient, "Synthetic revoked message", 401);
 	const visible = await api("GET", `/api/v1/environments/${env}/sms`);
 	const hidden = await api("GET", `/api/v1/environments/${other}/sms`);
-	assert.equal(visible.messages.length, 3, "Rejected sends changed the capture count");
+	assert.equal(visible.messages.length, 5, "Rejected sends changed the capture count");
 	assert.equal(hidden.messages.length, 0, "A request escaped its token's environment");
-	console.log("PASS: Twilio Node SDK body fidelity, rejection, revocation and environment isolation");
+	console.log("PASS: Twilio Node SDK body and media fidelity, rejection, revocation and environment isolation");
 }
 
 main().catch((error) => {

@@ -59,9 +59,11 @@ The SMS server implements the Twilio Messages API endpoint:
 POST /2010-04-01/Accounts/{AccountSid}/Messages.json
 ```
 
-Required form fields: `From`, `To`, `Body`. Authentication uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
+Required form fields: `From`, `To`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
 
-The submitted body is captured unchanged after form decoding, including leading and trailing whitespace and line breaks; an empty or whitespace-only body is rejected. This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation or support MMS and Messaging Services.
+The submitted body is captured unchanged after form decoding, including leading and trailing whitespace and line breaks; a message with no media must have a non-whitespace body. Up to ten HTTP(S) media URLs, each at most 8192 bytes, are stored in order with the message. The response reports their count as `num_media`; message lists show a count and authorized message details show the original URLs. URLs, including signed query parameters, are sensitive message data. They are displayed as text and are not fetched by the server or browser. The simulator does not validate media availability, type or size, expose Twilio media subresources, or deliver files.
+
+This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation or support Messaging Service senders. See the [media capture verification](docs/sprints/twilio-media-verification.md) for the tested client and limits.
 
 ### Senaei-style SMS capture
 
@@ -471,7 +473,7 @@ The optional `disable_thinking: true` model setting sends a vLLM-specific chat-t
 
 The administrator settings API uses a revision to prevent one edit from silently overwriting another. If an AI request is active in the same process, saving returns a temporary error; retry when it finishes. Run one DevLab process per database: coordination between multiple processes sharing a database has not been established. The settings and approved model list do not provide per-project model policies or automatic model discovery.
 
-The project inbox shows approved provider and model choices when configured. It shows the selected destination and what will be sent before the user requests a summary or test ideas. The selected email body and subject, SMS body, or webhook method, path and body are sent; attachments, webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information. AI responses can be inaccurate, and suggested tests must be reviewed; the platform does not run them automatically. Data is not sent to AI automatically.
+The project inbox shows approved provider and model choices when configured. It shows the selected destination and what will be sent before the user requests a summary or test ideas. The selected email body and subject, SMS body, or webhook method, path and body are sent; attachments, SMS media URLs, webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information. AI responses can be inaccurate, and suggested tests must be reviewed; the platform does not run them automatically. Data is not sent to AI automatically.
 
 The server rechecks access and ownership immediately before sending a selected capture and again before returning a model result. Access can change after either check, and content already sent to a provider cannot be recalled. The inbox offers **Cancel AI request** while waiting; selecting another capture, changing the environment or leaving the inbox also cancels its pending request. Signing out or canceling stops an in-progress model request on a best-effort basis; the provider may continue processing content it has already received.
 

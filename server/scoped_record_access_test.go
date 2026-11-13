@@ -121,7 +121,8 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	if err != nil || len(message.Attachments) != 1 || len(message.Inline) != 1 {
 		t.Fatal("synthetic email attachment was not stored")
 	}
-	smsID, err := storage.StoreSMSWithCallbackInEnvironment(ctx, env, "sender", "recipient", "synthetic-marker", "", "")
+	const smsMediaURL = "https://media.example.test/private-media?token=media-sensitive-only"
+	smsID, err := storage.StoreSMSWithCallbackInEnvironment(ctx, env, "sender", "recipient", "synthetic-marker", "", "", smsMediaURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	// Test-only views pause the content read after the initial authorization.
 	views := map[string]string{
 		"mailbox_data":         `ID, ` + function + `(Email) AS Email, Compressed`,
-		"sms_mailbox":          `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created`,
+		"sms_mailbox":          `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs`,
 		"sms_callback_reports": `RecordID, EnvironmentID, State, ` + function + `(Attempts) AS Attempts, Updated`,
 		"webhook_requests":     `Sort, ID, Method, Path, Query, ` + function + `(Headers) AS Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
 	}
@@ -209,6 +210,9 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 				if before.Code != http.StatusOK {
 					t.Fatalf("authorized read returned HTTP %d", before.Code)
 				}
+				if route.name == "SMS detail" && !strings.Contains(before.Body.String(), smsMediaURL) {
+					t.Fatal("authorized SMS detail did not include the media URL")
+				}
 				arm()
 				defer unblock()
 				w := httptest.NewRecorder()
@@ -239,7 +243,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 				case <-time.After(5 * time.Second):
 					t.Fatal("read did not finish after access changed")
 				}
-				if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "synthetic-marker") || strings.Contains(w.Header().Get("Content-Disposition"), "synthetic-marker") {
+				if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "synthetic-marker") || strings.Contains(w.Body.String(), "media-sensitive-only") || strings.Contains(w.Header().Get("Content-Disposition"), "synthetic-marker") {
 					t.Errorf("read returned data after %s: HTTP %d", tc.name, w.Code)
 				}
 			})

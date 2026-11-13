@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -56,7 +57,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox")+" m").
-		Select(`ID, FromNumber, ToNumber, Body, Read, Created`).
+		Select(`ID, FromNumber, ToNumber, Body, Read, Created, MediaURLs`).
 		Where(condition, like, like, like).
 		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
@@ -74,10 +75,17 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 		var msg SMSMessageSummary
 		var created float64
 		var read int
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created); err != nil {
+		var mediaJSON string
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON); err != nil {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
+		media, err := decodeSMSMedia(mediaJSON)
+		if err != nil {
+			scanErr = err
+			return
+		}
+		msg.MediaCount = len(media)
 		msg.Read = read == 1
 		msg.Created = time.UnixMilli(int64(created))
 		results = append(results, msg)
@@ -107,41 +115,41 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 
 // StoreSMS saves an inbound SMS message to the database.
 // Returns the database ID of the saved message.
-func StoreSMS(from, to, body, accountSID string) (string, error) {
-	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, false)
+func StoreSMS(from, to, body, accountSID string, mediaURLs ...string) (string, error) {
+	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, false, mediaURLs)
 }
 
 // StoreSMSInEnvironment atomically saves an SMS and its environment ownership.
-func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, accountSID, correlationID string) (string, error) {
+func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, accountSID, correlationID string, mediaURLs ...string) (string, error) {
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, false)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, false, mediaURLs)
 }
 
 // StoreSMSWithCallbackInEnvironment atomically saves a capture and its pending callback report.
-func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from, to, body, accountSID, correlationID string) (string, error) {
+func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from, to, body, accountSID, correlationID string, mediaURLs ...string) (string, error) {
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, true)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, true, mediaURLs)
 }
 
 // StoreServiceSMS saves using a previously authenticated service identity.
 // The token and any pending callback report share the capture transaction.
-func StoreServiceSMS(ctx context.Context, token ServiceToken, from, to, body, accountSID, correlationID string, callback bool) (string, error) {
+func StoreServiceSMS(ctx context.Context, token ServiceToken, from, to, body, accountSID, correlationID string, callback bool, mediaURLs ...string) (string, error) {
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, callback)
+	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, callback, mediaURLs)
 }
 
-func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID string, callback bool) (string, error) {
+func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID string, callback bool, mediaURLs []string) (string, error) {
 	id := shortuuid.New()
 	created := time.Now()
 
 	err := saveRecord(ctx, environmentID, tokenID, "sms", id, correlationID, func(execer recordExecer) error {
-		if err := insertSMS(ctx, execer, id, from, to, body, accountSID, created.UnixMilli()); err != nil {
+		if err := insertSMS(ctx, execer, id, from, to, body, accountSID, created.UnixMilli(), mediaURLs...); err != nil {
 			return err
 		}
 		if callback {
@@ -157,12 +165,13 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 	}
 
 	c := &SMSMessageSummary{
-		ID:      id,
-		From:    from,
-		To:      to,
-		Body:    body,
-		Read:    false,
-		Created: created,
+		ID:         id,
+		From:       from,
+		To:         to,
+		Body:       body,
+		MediaCount: len(mediaURLs),
+		Read:       false,
+		Created:    created,
 	}
 
 	broadcast("sms", c)
@@ -197,7 +206,7 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox") + " m").
-		Select(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created`).
+		Select(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs`).
 		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
 		Offset(start)
@@ -214,11 +223,18 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 		var msg SMSMessageSummary
 		var created float64
 		var read int
+		var mediaJSON string
 
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created); err != nil {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON); err != nil {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
+		media, err := decodeSMSMedia(mediaJSON)
+		if err != nil {
+			scanErr = err
+			return
+		}
+		msg.MediaCount = len(media)
 
 		msg.Read = read == 1
 		msg.Created = time.UnixMilli(int64(created))
@@ -246,15 +262,20 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var msg SMSMessage
 	var created float64
 	var read int
+	var mediaJSON string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
+		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created)
+	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON)
 	if err != nil {
 		return msg, err
 	}
 	if err := ctx.Err(); err != nil {
+		return SMSMessage{}, err
+	}
+	msg.MediaURLs, err = decodeSMSMedia(mediaJSON)
+	if err != nil {
 		return SMSMessage{}, err
 	}
 
@@ -380,10 +401,28 @@ func storeSMSBatch(ctx context.Context, environmentID, tokenID, from string, rec
 	return ids, nil
 }
 
-func insertSMS(ctx context.Context, execer recordExecer, id, from, to, body, accountSID string, created int64) error {
-	_, err := execer.ExecContext(ctx, fmt.Sprintf( // #nosec
-		`INSERT INTO %s (ID, FromNumber, ToNumber, Body, AccountSID, Read, Created) VALUES (?, ?, ?, ?, ?, 0, ?)`,
+func insertSMS(ctx context.Context, execer recordExecer, id, from, to, body, accountSID string, created int64, mediaURLs ...string) error {
+	if err := ValidateSMSMediaURLs(mediaURLs); err != nil {
+		return err
+	}
+	if mediaURLs == nil {
+		mediaURLs = []string{}
+	}
+	mediaJSON, err := json.Marshal(mediaURLs)
+	if err != nil {
+		return err
+	}
+	_, err = execer.ExecContext(ctx, fmt.Sprintf( // #nosec
+		`INSERT INTO %s (ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
 		tenant("sms_mailbox"),
-	), id, from, to, body, accountSID, created)
+	), id, from, to, body, accountSID, created, string(mediaJSON))
 	return err
+}
+
+func decodeSMSMedia(value string) ([]string, error) {
+	var media []string
+	if err := json.Unmarshal([]byte(value), &media); err != nil || media == nil || ValidateSMSMediaURLs(media) != nil {
+		return nil, unreadableCapture("SMS")
+	}
+	return media, nil
 }

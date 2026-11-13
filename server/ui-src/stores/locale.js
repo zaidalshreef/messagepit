@@ -477,6 +477,8 @@ const arabic = {
 	Local: "محلي",
 	API: "واجهة برمجة",
 	"Base URL": "الرابط الأساسي",
+	"Media links": "روابط الوسائط",
+	"Links are captured for inspection; files are not downloaded.": "تم التقاط الروابط للفحص؛ لا يتم تنزيل الملفات.",
 	"Credential environment variable (optional)": "متغير البيئة لبيانات الاعتماد (اختياري)",
 	"Set the variable on the server before saving. Do not paste an API key here.":
 		"اضبط المتغير على الخادم قبل الحفظ. لا تلصق مفتاح واجهة البرمجة هنا.",

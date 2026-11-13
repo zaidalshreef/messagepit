@@ -70,10 +70,25 @@ func (s *optionalSubject) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, &s.value)
 }
 
+// A missing sender uses the global address; an explicit null is invalid.
+type optionalSender struct {
+	value   address
+	present bool
+}
+
+func (s *optionalSender) UnmarshalJSON(data []byte) error {
+	s.present = true
+	if string(data) == "null" {
+		return errors.New("sender cannot be null")
+	}
+	return json.Unmarshal(data, &s.value)
+}
+
 type personalization struct {
 	To         []address         `json:"to"`
 	CC         []address         `json:"cc"`
 	BCC        []address         `json:"bcc"`
+	From       optionalSender    `json:"from"`
 	Subject    optionalSubject   `json:"subject"`
 	CustomArgs map[string]string `json:"custom_args"`
 }
@@ -291,6 +306,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	recipientCount := 0
 	for i, p := range msg.Personalizations {
+		if p.From.present {
+			if _, err := mail.ParseAddress(p.From.value.Email); err != nil || !httpguts.ValidHeaderFieldValue(p.From.value.Name) {
+				jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].from is invalid", i))
+				return
+			}
+		}
 		if p.Subject.present && (p.Subject.value == "" || !httpguts.ValidHeaderFieldValue(p.Subject.value)) {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].subject is invalid", i))
 			return
@@ -426,7 +447,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs map[string]string) []byte {
 	var buf bytes.Buffer
 
-	fromStr, _ := mailadapter.FormatAddress(msg.From.Email, msg.From.Name)
+	from := msg.From
+	if p.From.present {
+		from = p.From.value
+	}
+	fromStr, _ := mailadapter.FormatAddress(from.Email, from.Name)
 	toStr, _ := mailadapter.FormatAddress(to.Email, to.Name)
 
 	fmt.Fprintf(&buf, "Date: %s\r\n", time.Now().UTC().Format("Mon, 02 Jan 2006 15:04:05 +0000"))

@@ -169,10 +169,17 @@ async function main() {
 		"Rejected sends changed the capture count",
 	);
 	const personalized = {
-		from: "sender@example.test",
+		from: { email: "sender@example.test", name: "Default Sender" },
 		subject: "Default subject",
 		text: "Synthetic personalized message",
-		personalizations: [{ to: "one@example.test", subject: "رسالة خاصة" }, { to: "two@example.test" }],
+		personalizations: [
+			{
+				to: "one@example.test",
+				subject: "رسالة خاصة",
+				from: { email: "special@example.test", name: "فريق المختبر" },
+			},
+			{ to: "two@example.test" },
+		],
 	};
 	assert.equal((await sdk(writer?.secret).send(personalized))[0].statusCode, 202);
 	let messages = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
@@ -186,6 +193,14 @@ async function main() {
 		"Default subject",
 		"Default subject changed",
 	);
+	const one = messages.find((item) => item.To[0].Address === "one@example.test");
+	const two = messages.find((item) => item.To[0].Address === "two@example.test");
+	assert.deepEqual(
+		one?.From,
+		{ Name: "فريق المختبر", Address: "special@example.test" },
+		"Per-recipient sender was lost",
+	);
+	assert.deepEqual(two?.From, { Name: "Default Sender", Address: "sender@example.test" }, "Default sender changed");
 	const noDefault = {
 		from: "sender@example.test",
 		text: "Synthetic personalized message",
@@ -199,7 +214,9 @@ async function main() {
 	assert.equal(messages.find((item) => item.To[0].Address === "three@example.test")?.Subject, "Third subject");
 	assert.equal(messages.find((item) => item.To[0].Address === "four@example.test")?.Subject, "Fourth subject");
 	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0);
-	console.log(`PASS: SendGrid Node SDK attachments, personalized subjects, inline preview and ${mode} scope`);
+	console.log(
+		`PASS: SendGrid Node SDK attachments, personalized subjects and senders, inline preview and ${mode} scope`,
+	);
 }
 
 main().catch((error) => {

@@ -207,7 +207,7 @@ Point your application's SendGrid SDK at the stub by setting the API base URL to
 
 Attachments require a filename and non-empty base64 content. Optional `type`, `disposition` and `content_id` are preserved; omitted type defaults to `application/octet-stream` and omitted disposition to `attachment`. The `contentId` spelling emitted for plain attachment objects by the tested SendGrid Node SDK is also accepted. Conflicting spellings and malformed attachments are rejected before capture. Attachments and message content share the MIME part limit below.
 
-A personalization may override the message-level subject. If the message has no global subject, every personalization needs its own. Empty, null or invalid header values are rejected before capture. Per-personalization sender and other overrides are not yet simulated.
+A personalization may override the message-level subject or sender. If the message has no global subject, every personalization needs its own. Empty, null or invalid subject and sender overrides are rejected before capture. The global sender is still required. DevLab does not check that sender domains match or are authenticated by SendGrid; a successful local capture does not prove a provider would send it. Other personalization overrides remain incomplete.
 
 Custom header names must be valid and unique, ignoring case; reserved SendGrid and generated MIME headers cannot be overridden. Content types must be valid MIME media types, and To, Cc, and Bcc addresses must be valid. These fields are validated before messages are stored.
 

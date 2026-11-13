@@ -93,26 +93,48 @@ func (headers *customHeaders) UnmarshalJSON(data []byte) error {
 }
 
 type personalization struct {
-	To         []address         `json:"to"`
-	CC         []address         `json:"cc"`
-	BCC        []address         `json:"bcc"`
-	From       optional[address] `json:"from"`
-	Subject    optional[string]  `json:"subject"`
-	CustomArgs map[string]string `json:"custom_args"`
-	Headers    customHeaders     `json:"headers"`
+	To                  []address         `json:"to"`
+	CC                  []address         `json:"cc"`
+	BCC                 []address         `json:"bcc"`
+	From                optional[address] `json:"from"`
+	Subject             optional[string]  `json:"subject"`
+	CustomArgs          map[string]string `json:"custom_args"`
+	Headers             customHeaders     `json:"headers"`
+	TemplateID          json.RawMessage   `json:"template_id"`
+	SendAt              json.RawMessage   `json:"send_at"`
+	Substitutions       json.RawMessage   `json:"substitutions"`
+	DynamicTemplateData json.RawMessage   `json:"dynamic_template_data"`
 }
 
 type mailSendRequest struct {
-	From             address             `json:"from"`
-	Subject          optional[string]    `json:"subject"`
-	ReplyTo          optional[address]   `json:"reply_to"`
-	ReplyToList      optional[[]address] `json:"reply_to_list"`
-	Personalizations []personalization   `json:"personalizations"`
-	Content          []content           `json:"content"`
-	Attachments      []attachment        `json:"attachments"`
-	CustomArgs       map[string]string   `json:"custom_args"`
-	Categories       []string            `json:"categories"`
-	Headers          customHeaders       `json:"headers"`
+	From                address             `json:"from"`
+	Subject             optional[string]    `json:"subject"`
+	ReplyTo             optional[address]   `json:"reply_to"`
+	ReplyToList         optional[[]address] `json:"reply_to_list"`
+	Personalizations    []personalization   `json:"personalizations"`
+	Content             []content           `json:"content"`
+	Attachments         []attachment        `json:"attachments"`
+	CustomArgs          map[string]string   `json:"custom_args"`
+	Categories          []string            `json:"categories"`
+	Headers             customHeaders       `json:"headers"`
+	TemplateID          json.RawMessage     `json:"template_id"`
+	SendAt              json.RawMessage     `json:"send_at"`
+	Substitutions       json.RawMessage     `json:"substitutions"`
+	DynamicTemplateData json.RawMessage     `json:"dynamic_template_data"`
+}
+
+type unsupportedJSONField struct {
+	name  string
+	value json.RawMessage
+}
+
+func unsupportedSendGridField(fields []unsupportedJSONField) string {
+	for _, field := range fields {
+		if len(field.value) != 0 {
+			return field.name
+		}
+	}
+	return ""
 }
 
 func validateAttachment(a *attachment) error {
@@ -276,6 +298,15 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
+	if field := unsupportedSendGridField([]unsupportedJSONField{
+		{"template_id", msg.TemplateID},
+		{"send_at", msg.SendAt},
+		{"substitutions", msg.Substitutions},
+		{"dynamic_template_data", msg.DynamicTemplateData},
+	}); field != "" {
+		jsonError(w, http.StatusBadRequest, field+" is not supported")
+		return
+	}
 	if err := validateCustomHeaders(msg.Headers); err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
@@ -348,6 +379,15 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	recipientCount := 0
 	for i, p := range msg.Personalizations {
+		if field := unsupportedSendGridField([]unsupportedJSONField{
+			{"template_id", p.TemplateID},
+			{"send_at", p.SendAt},
+			{"substitutions", p.Substitutions},
+			{"dynamic_template_data", p.DynamicTemplateData},
+		}); field != "" {
+			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s is not supported", i, field))
+			return
+		}
 		if err := validateCustomHeaders(p.Headers); err != nil {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].headers: %s", i, err))
 			return

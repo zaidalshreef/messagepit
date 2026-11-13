@@ -1,0 +1,15 @@
+# SendGrid unsupported template and scheduling fields
+
+Date: 13 November 2026. Starting candidate: `57a84cc` plus this change. All requests, addresses and credentials in these checks were synthetic. The [SendGrid Mail Send reference](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send) describes template rendering, substitutions and message or personalization scheduling.
+
+MIM DevLab does not implement those behaviors. It now returns a structured HTTP 400 identifying `template_id`, `dynamic_template_data`, `substitutions` or `send_at` if the field appears at the root or in any personalization. This applies even to null, empty or zero values. Validation happens before any recipient is stored; ordinary supported messages remain accepted.
+
+- **FAIL, then PASS:** SQLite tests in standalone, open-workspace and local-account modes initially showed all selected fields being ignored and messages stored. The rerun checks root and later-personalization fields, null and zero values, clear errors, no partial captures, and an ordinary two-recipient request afterward.
+- **FAIL, then PASS:** SendGrid Node SDK 8.1.6 initially sent a dynamic-template request to the previous source-mounted candidate and received success. The final SDK reruns in local-account and open workspaces check rejection of dynamic templates, substitutions and global and per-personalization scheduling, with no extra captures; selected supported messages and personalized headers still pass. The SDK sends only to guarded local listeners. Synthetic DevLab credentials produce the SDK's API-key format warning.
+- **Fixture correction:** An initial SDK assertion expected dynamic-template data without a dynamic template ID to reach the server. The SDK itself removes that data in this case. The fixture now supplies a dynamic template; the independent API test checks the data field without a template ID.
+- **PASS:** The full Go suite, Go vet, focused SendGrid race checks and frontend lint passed. No frontend build was necessary for this server-only behavior change.
+- **PASS:** A protected online SQLite backup matched the existing preview before restart. The preview responded afterward, passed integrity checks and retained identical rows in all 22 tables. No application image was rebuilt. The restart may invalidate in-memory sessions and pending notifications.
+
+These fields are rejected, not simulated. Other unsupported SendGrid fields can still be ignored, and the simulator does not claim complete provider parity or real email delivery. Live SendGrid behavior, other SDK versions and broader provider error compatibility remain unverified.
+
+To repeat the SDK check, install `@sendgrid/mail@8.1.6` in an isolated prefix and run `scripts/fixtures/sendgrid-sdk-attachments.cjs local` against a disposable local-account runtime on `8073/8173`, or `open` against a disposable open workspace on `8074/8174`, with `SENDGRID_SDK_DIR` set to that prefix. Do not run the fixture against an existing workspace.

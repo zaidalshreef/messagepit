@@ -262,6 +262,52 @@ async function main() {
 		3,
 		"Invalid headers caused partial capture",
 	);
+	for (const [label, options] of [
+		["template", { templateId: "d-0123456789abcdef0123456789abcdef" }],
+		["global schedule", { sendAt: 1893456000 }],
+		[
+			"substitutions",
+			{
+				personalizations: [
+					{ to: "first@example.test" },
+					{ to: "second@example.test", substitutions: { "-name-": "synthetic" } },
+				],
+			},
+		],
+		[
+			"dynamic data",
+			{
+				templateId: "d-0123456789abcdef0123456789abcdef",
+				personalizations: [
+					{ to: "first@example.test" },
+					{ to: "second@example.test", dynamicTemplateData: { name: "synthetic" } },
+				],
+			},
+		],
+		[
+			"personalized schedule",
+			{ personalizations: [{ to: "first@example.test" }, { to: "second@example.test", sendAt: 1893456000 }] },
+		],
+	]) {
+		let unsupportedStatus;
+		try {
+			await sdk(writer?.secret).send({
+				from: "sender@example.test",
+				to: "recipient@example.test",
+				subject: "Synthetic",
+				text: "Hello -name-",
+				...options,
+			});
+		} catch (error) {
+			unsupportedStatus = error.code;
+		}
+		assert.equal(unsupportedStatus, 400, `Unsupported ${label} request was not rejected`);
+	}
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		3,
+		"Unsupported fields caused partial capture",
+	);
 	const noDefault = {
 		from: "sender@example.test",
 		text: "Synthetic personalized message",
@@ -276,7 +322,7 @@ async function main() {
 	assert.equal(messages.find((item) => item.To[0].Address === "four@example.test")?.Subject, "Fourth subject");
 	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0);
 	console.log(
-		`PASS: SendGrid Node SDK attachments, subjects, senders, reply addresses, personalized headers, inline preview and ${mode} scope`,
+		`PASS: SendGrid Node SDK captures, personalized headers, unsupported-field rejection and ${mode} scope`,
 	);
 }
 

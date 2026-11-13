@@ -93,7 +93,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 	if !ValidCaptureMetadata(capture.CaptureMetadata) {
 		return nil, errors.New("invalid capture metadata")
 	}
-	if !validCaptureTags(capture.Tags) {
+	if !ValidEmailCaptureTags(capture.Tags) {
 		return nil, ErrInvalidEmailTag
 	}
 	body := &capture.Body

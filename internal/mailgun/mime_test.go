@@ -11,6 +11,7 @@ import (
 	"net/textproto"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,6 +79,7 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 				{name: "message", filename: "message.eml", data: []byte(raw)},
 				textField("h:X-Synthetic", "mime-form-first"), textField("h:x-synthetic", "mime-form-second"),
 				textField("h:reply-to", "reply@example.test"), textField("h:List-Unsubscribe", "<mailto:unsubscribe@example.test>"),
+				textField("o:tag", "QA stage"), textField("o:tag", "qa stage"), textField("o:tag", "مرحبا / <literal>"),
 			}
 			request := func(items []testField, token, env, correlation string) *httptest.ResponseRecorder {
 				t.Helper()
@@ -166,6 +168,9 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
+			verifyTagCaptureRollback(t, db, func() *httptest.ResponseRecorder {
+				return request(fields, writer, environment, "request-run")
+			}, mode == "local")
 			if _, err := db.Exec(`CREATE TRIGGER reject_mime BEFORE INSERT ON mailbox BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
 				t.Fatal(err)
 			}
@@ -188,12 +193,16 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 			if err != nil || message.MessageID != "synthetic@example.test" || message.Subject != "Synthetic MIME" || len(message.To) != 1 || len(message.Cc) != 1 || len(message.Bcc) != 4 || len(message.ReplyTo) != 1 || message.ReplyTo[0].Address != "reply@example.test" || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا") {
 				t.Fatal("MIME content, recipients or attachment was lost")
 			}
+			if len(message.Tags) != 3 || !slices.Contains(message.Tags, "QA stage") || !slices.Contains(message.Tags, "qa stage") || !slices.Contains(message.Tags, "مرحبا / <literal>") {
+				t.Fatal("MIME application tags were not preserved literally")
+			}
+			verifyCapturedTagFilter(t, mode, environment, other, items[0].ID, "مرحبا / <literal>")
 			part, err := storage.GetAttachmentPart(items[0].ID, message.Attachments[0].PartID)
 			if err != nil || !bytes.Equal(part.Content, []byte{0, 1, 2, 254, 255}) {
 				t.Fatal("MIME attachment bytes changed")
 			}
 			stored, err := storage.GetMessageRaw(items[0].ID)
-			if err != nil || bytes.Contains(bytes.ToLower(stored), []byte("bcc:")) || bytes.Contains(stored, []byte("first@example.test")) || !bytes.Contains(stored, []byte("X-Synthetic: unchanged")) {
+			if err != nil || bytes.Contains(bytes.ToLower(stored), []byte("bcc:")) || bytes.Contains(stored, []byte("first@example.test")) || bytes.Contains(stored, []byte("QA stage")) || !bytes.Contains(stored, []byte("X-Synthetic: unchanged")) {
 				t.Fatal("raw MIME did not preserve headers or exposed blind recipients")
 			}
 			parsed, err := mail.ReadMessage(bytes.NewReader(stored))

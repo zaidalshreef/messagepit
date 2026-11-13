@@ -12,6 +12,7 @@ const FormData = require("/sdk/node_modules/form-data");
 			to: "recipient@example.test",
 			subject: "Synthetic Mailgun variables",
 			text: "Synthetic SDK variable body",
+			"o:tag": ["sdk-variable-qa", "sdk-variable-مرحبا"],
 			"v:case-id": "sdk-mailgun-variable",
 			"v:language": "مرحبا 😀",
 			"h:X-Sdk-Trace": "sdk-custom-header",

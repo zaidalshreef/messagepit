@@ -225,9 +225,15 @@ print(json.dumps(result))
         mime_record = api('GET', bases[0] + '/messages/' + mime_id)
         if mime_record['MessageID'] != 'sdk-mime@example.test' or mime_record['Subject'] != 'Synthetic SDK MIME' or len(mime_record['Bcc']) != 1 or mime_record.get('ReplyTo', [{}])[0].get('Address') != 'reply@example.test' or 'Synthetic MIME body مرحبا' not in mime_record['Text']:
             raise RuntimeError('SDK MIME data or blind recipient was not preserved')
+        if set(mime_record.get('Tags', [])) != {'sdk-mime-qa', 'sdk-mime-مرحبا'}:
+            raise RuntimeError('SDK MIME application tags were not preserved')
+        mime_tag_query = urllib.parse.urlencode({'tag': 'sdk-mime-مرحبا'})
+        mime_tag_items = api('GET', bases[0] + '/messages-by-tag?' + mime_tag_query)['messages']
+        if len(mime_tag_items) != 1 or mime_tag_items[0]['ID'] != mime_id or api('GET', bases[1] + '/messages-by-tag?' + mime_tag_query)['messages']:
+            raise RuntimeError('SDK MIME tag filtering or isolation failed')
         code, mime_raw = call(bases[0] + '/messages/' + mime_id + '/raw')
-        if code != 200 or b'blind@example.test' in mime_raw or writer['secret'].encode() in mime_raw:
-            raise RuntimeError('SDK MIME raw data exposed a blind recipient or credential')
+        if code != 200 or b'blind@example.test' in mime_raw or b'sdk-mime-qa' in mime_raw or writer['secret'].encode() in mime_raw:
+            raise RuntimeError('SDK MIME raw data exposed a blind recipient, application tag or credential')
         mime_headers = api('GET', bases[0] + '/messages/' + mime_id + '/headers')
         if mime_headers.get('X-Synthetic') != ['mime-form', 'mime-original'] or call(bases[1] + '/messages/' + mime_id + '/headers')[0] != 404:
             raise RuntimeError('SDK MIME custom headers or environment isolation failed')
@@ -247,12 +253,18 @@ print(json.dumps(result))
         expected_variables = {'case-id': 'sdk-mailgun-variable', 'language': 'مرحبا 😀'}
         if variable_record.get('CaptureMetadata') != expected_variables:
             raise RuntimeError('Mailgun SDK variables were not preserved')
+        if set(variable_record.get('Tags', [])) != {'sdk-variable-qa', 'sdk-variable-مرحبا'}:
+            raise RuntimeError('SDK multipart application tags were not preserved')
+        variable_tag_query = urllib.parse.urlencode({'tag': 'sdk-variable-مرحبا'})
+        variable_tag_items = api('GET', bases[0] + '/messages-by-tag?' + variable_tag_query)['messages']
+        if len(variable_tag_items) != 1 or variable_tag_items[0]['ID'] != variable_id or api('GET', bases[1] + '/messages-by-tag?' + variable_tag_query)['messages']:
+            raise RuntimeError('SDK multipart tag filtering or isolation failed')
         variable_headers = api('GET', bases[0] + '/messages/' + variable_id + '/headers')
         if variable_headers.get('X-Sdk-Trace') != ['sdk-custom-header'] or variable_headers.get('List-Unsubscribe') != ['<mailto:unsubscribe@example.test>']:
             raise RuntimeError('Mailgun SDK custom headers were not preserved')
         code, variable_raw = call(bases[0] + '/messages/' + variable_id + '/raw')
         raw_message = email.message_from_bytes(variable_raw, policy=email.policy.default)
-        if code != 200 or json.loads(raw_message.get('X-Mailgun-Variables', '{}')) != expected_variables:
+        if code != 200 or b'sdk-variable-qa' in variable_raw or json.loads(raw_message.get('X-Mailgun-Variables', '{}')) != expected_variables:
             raise RuntimeError('Mailgun SDK variables were not visible in the raw MIME header')
         if len(api('GET', bases[0] + '/messages?query=sdk-mailgun-variable')['messages']) != 1 or api('GET', bases[1] + '/messages?query=sdk-mailgun-variable')['messages']:
             raise RuntimeError('Mailgun SDK variable search or isolation failed')
@@ -305,7 +317,7 @@ print(json.dumps(result))
         if api('GET', bases[0] + '/messages')['messages']:
             raise RuntimeError('Synthetic capture remains')
         logs = run(['docker', 'logs', app])
-        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'sdk-tag-مرحبا', 'synthetic-user', 'sdk-mailgun-variable', 'sdk-custom-header', 'blind@example.test', 'sender@example.test']):
+        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'sdk-tag-مرحبا', 'synthetic-user', 'sdk-mailgun-variable', 'sdk-mime-qa', 'sdk-variable-qa', 'sdk-custom-header', 'blind@example.test', 'sender@example.test']):
             raise RuntimeError('Synthetic content or credential appeared in application logs')
         if repo_state() != before:
             raise RuntimeError('Compass worktree status or selected mailer file changed')

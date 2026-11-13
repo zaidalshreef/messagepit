@@ -15,6 +15,7 @@ import (
 	"net/textproto"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -206,6 +207,7 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				textField("h:X-QA-Trace", "first synthetic value"), textField("h:x-qa-trace", "second synthetic value"),
 				textField("h:List-Unsubscribe", "<mailto:unsubscribe@example.test>"),
 				textField("h:X-Unsafe", `<img src=x onerror=alert(1)>`),
+				textField("o:tag", "QA stage"), textField("o:tag", "qa stage"), textField("o:tag", "مرحبا / <literal>"),
 			}
 			request := func(items []testField, secret, env, correlation, remote string, duplicate, secure bool) *httptest.ResponseRecorder {
 				t.Helper()
@@ -315,6 +317,9 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
+			verifyTagCaptureRollback(t, db, func() *httptest.ResponseRecorder {
+				return request(fields, writer, environment, "run-mailgun", "127.0.0.1:1234", false, false)
+			}, mode == "local")
 			if _, err := db.Exec(`CREATE TRIGGER reject_mailgun_capture BEFORE INSERT ON mailbox BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
 				t.Fatal(err)
 			}
@@ -343,6 +348,10 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 			if len(message.CaptureMetadata) != 3 || message.CaptureMetadata["case-id"] != "synthetic-mailgun-metadata" || message.CaptureMetadata["language"] != "مرحبا 😀" || message.CaptureMetadata["markup"] != `<img src=x onerror=alert(1)>` {
 				t.Fatal("application variables were not preserved")
 			}
+			if len(message.Tags) != 3 || !slices.Contains(message.Tags, "QA stage") || !slices.Contains(message.Tags, "qa stage") || !slices.Contains(message.Tags, "مرحبا / <literal>") {
+				t.Fatal("multipart application tags were not preserved literally")
+			}
+			verifyCapturedTagFilter(t, mode, environment, other, items[0].ID, "مرحبا / <literal>")
 			if message.MessageID != strings.Trim(response.ID, "<>") || !strings.Contains(message.Text, "Synthetic text\nمرحبا") || !strings.Contains(message.HTML, "cid:logo-1") {
 				t.Fatal("message ID or bodies were not preserved")
 			}
@@ -359,8 +368,8 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				}
 			}
 			raw, err := storage.GetMessageRaw(items[0].ID)
-			if err != nil || strings.Contains(string(raw), "blind@example.test") || strings.Contains(string(raw), writer) && writer != "" {
-				t.Fatal("raw MIME exposed a blind recipient or credential")
+			if err != nil || strings.Contains(string(raw), "blind@example.test") || strings.Contains(string(raw), "QA stage") || strings.Contains(string(raw), writer) && writer != "" {
+				t.Fatal("raw MIME exposed a blind recipient, application tag or credential")
 			}
 			parsed, err := mail.ReadMessage(bytes.NewReader(raw))
 			if err != nil {
@@ -417,8 +426,8 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				t.Fatal(err)
 			}
 			reopened, err := storage.ReadMessage(items[0].ID)
-			if err != nil || reopened.CaptureMetadata["case-id"] != "synthetic-mailgun-metadata" {
-				t.Fatal("application variables did not survive database restart")
+			if err != nil || reopened.CaptureMetadata["case-id"] != "synthetic-mailgun-metadata" || !slices.Contains(reopened.Tags, "مرحبا / <literal>") {
+				t.Fatal("application variables or tags did not survive database restart")
 			}
 		})
 	}

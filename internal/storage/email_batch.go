@@ -48,7 +48,8 @@ func EmailCaptureWeight(capture EmailCapture) int {
 	return weight
 }
 
-func validCaptureTags(tags []string) bool {
+// ValidEmailCaptureTags checks the shared limits and exact uniqueness of tags.
+func ValidEmailCaptureTags(tags []string) bool {
 	if len(tags) > maxEmailTags {
 		return false
 	}

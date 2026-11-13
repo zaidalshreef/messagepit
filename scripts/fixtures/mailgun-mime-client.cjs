@@ -23,6 +23,7 @@ const FormData = require("/sdk/node_modules/form-data");
 		const result = await client.messages.create("example.test", {
 			to: ["visible@example.test", "blind@example.test"],
 			message,
+			"o:tag": ["sdk-mime-qa", "sdk-mime-مرحبا"],
 			"h:X-Synthetic": "mime-form",
 			"h:Reply-To": "reply@example.test",
 		});

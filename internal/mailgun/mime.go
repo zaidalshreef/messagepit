@@ -30,6 +30,8 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	var raw []byte
 	var recipients []string
 	var headers formHeaders
+	var tagValues []string
+	var tagBytes int
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -57,6 +59,12 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 				return empty, "", errors.New("invalid MIME field")
 			}
 			raw = data
+		case "o:tag":
+			if part.FileName() != "" || !utf8.Valid(data) {
+				return empty, "", errors.New("invalid tag field")
+			}
+			tagValues = append(tagValues, string(data))
+			tagBytes += len(name) + len(data)
 		default:
 			if err := headers.add(name, data, part.FileName(), true); err != nil {
 				return empty, "", err
@@ -68,6 +76,13 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	}
 	if len(recipients) == 0 || raw == nil {
 		return empty, "", errors.New("recipients and MIME required")
+	}
+	if headers.bytes+tagBytes > maxCustomHeaderBytes {
+		return empty, "", errors.New("custom options too large")
+	}
+	tags, err := formTags(tagValues)
+	if err != nil {
+		return empty, "", err
 	}
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
@@ -189,5 +204,5 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(raw)); err != nil {
 		return empty, "", err
 	}
-	return storage.EmailCapture{Body: raw, BlindCopies: blindCopies}, messageID, nil
+	return storage.EmailCapture{Body: raw, BlindCopies: blindCopies, Tags: tags}, messageID, nil
 }

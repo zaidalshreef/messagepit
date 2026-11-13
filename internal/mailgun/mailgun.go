@@ -42,6 +42,7 @@ type message struct {
 	variables       map[string]string
 	variablesHeader string
 	headers         []mailadapter.MIMEHeader
+	tags            []string
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -71,7 +72,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
 			MessageID: messageID, Subject: msg.subject, Text: msg.text, HTML: msg.html, Headers: headers, Files: msg.files})
-		return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables}, messageID, nil
+		return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags}, messageID, nil
 	})
 }
 
@@ -215,13 +216,13 @@ func readMessage(r *http.Request) (*message, error) {
 		if part.FileName() != "" || !utf8.Valid(data) {
 			return nil, errors.New("invalid form field")
 		}
-		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") {
+		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || name == "o:tag" {
 			optionBytes += len(name) + len(data)
 		}
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -243,9 +244,13 @@ func readMessage(r *http.Request) (*message, error) {
 		return nil, err
 	}
 	// Preserve the existing variable-only and Reply-To behavior. Requests using
-	// the new custom headers must also fit the combined option budget.
-	if len(headers.items) > 0 && optionBytes > maxCustomHeaderBytes {
+	// custom headers or tags must also fit the combined option budget.
+	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0) && optionBytes > maxCustomHeaderBytes {
 		return nil, errors.New("custom options too large")
+	}
+	tags, err := formTags(fields["o:tag"])
+	if err != nil {
+		return nil, err
 	}
 	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To"} {
 		if len(fields[name]) > 1 {
@@ -264,7 +269,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	msg := &message{from: from, subject: fields["subject"][0], files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items}
+	msg := &message{from: from, subject: fields["subject"][0], files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags}
 	if len(fields["text"]) == 1 {
 		msg.text = fields["text"][0]
 	}

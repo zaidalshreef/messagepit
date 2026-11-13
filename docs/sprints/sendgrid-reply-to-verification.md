@@ -9,4 +9,4 @@ Date: 13 November 2026. Starting candidate: `4c837b9` plus this change. All acco
 - **PASS:** The full Go test suite, `go vet` and the focused SendGrid race test passed using Go 1.25.14. No application image was rebuilt.
 - **PASS:** The development preview was restarted after a protected SQLite online backup. It returned HTTP 200, passed database integrity checks and retained identical rows in all 22 tables. In-memory sessions and pending notifications are reset by the restart.
 
-An empty list produces no Reply-To header. Reply fields only affect captured messages; the sandbox does not send replies. Templates, substitutions, per-personalization headers and scheduling remain incomplete and unsupported fields can still be ignored. Keep M3.3 open.
+An empty list produces no Reply-To header. Reply fields only affect captured messages; the sandbox does not send replies. At this candidate, templates, substitutions, per-personalization headers and scheduling remained incomplete. A later [personalized-header check](sendgrid-personalized-headers-verification.md) covers selected header behavior. Unsupported fields can still be ignored. Keep M3.3 open.

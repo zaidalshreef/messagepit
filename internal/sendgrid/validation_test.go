@@ -24,6 +24,7 @@ func invalidSendGridPayloads() map[string]map[string]any {
 		"colon in header name":          {"headers": map[string]string{"X-Test: Bcc": "hidden@example.test"}},
 		"space in header name":          {"headers": map[string]string{"X Test": "value"}},
 		"control in header value":       {"headers": map[string]string{"X-Test": "value\x00hidden"}},
+		"null header value":             {"headers": map[string]any{"X-Test": nil}},
 		"duplicate correlation headers": {"headers": map[string]string{"X-MessagePit-Correlation-ID": "one", "x-messagepit-correlation-id": "two"}},
 		"duplicate header names":        {"headers": map[string]string{"X-Trace": "one", "x-trace": "two"}},
 		"reserved from header":          {"headers": map[string]string{"From": "spoofed@example.test"}},

@@ -720,7 +720,7 @@ body {
 .devlab-email-addresses li { padding: 0.5rem 0; border-bottom: 1px solid var(--devlab-border); overflow-wrap: anywhere; }
 .devlab-email-addresses code { display: block; color: var(--devlab-ink); direction: ltr; text-align: start; unicode-bidi: isolate; }
 .devlab-inspection-list > div, .devlab-client-results li { display: grid; grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr); gap: 0.5rem; padding: 0.5rem 0; border-bottom: 1px solid var(--devlab-border); }
-.devlab-inspection-list dt { color: var(--devlab-muted); font-weight: 500; }
+.devlab-inspection-list dt { min-width: 0; color: var(--devlab-muted); font-weight: 500; overflow-wrap: anywhere; }
 .devlab-inspection-list dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .devlab-inspection-metrics { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; }
 .devlab-inspection-metrics dt { color: var(--devlab-muted); font-size: 0.75rem; font-weight: 500; }
@@ -792,6 +792,7 @@ body {
 }
 
 @media (max-width: 420px) {
+	.devlab-inspection-list > div { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.devlab-header-actions { gap: 0; }
 	.devlab-header-actions .btn { padding-inline: 0.4rem; }
 	.devlab-breadcrumb { font-size: 0.75rem; }

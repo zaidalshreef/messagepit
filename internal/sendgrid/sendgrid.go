@@ -70,6 +70,28 @@ func (s *optional[T]) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, &s.value)
 }
 
+type customHeaders map[string]string
+
+func (headers *customHeaders) UnmarshalJSON(data []byte) error {
+	var values map[string]*string
+	if err := json.Unmarshal(data, &values); err != nil {
+		return errors.New("headers must contain string values")
+	}
+	if values == nil {
+		*headers = nil
+		return nil
+	}
+	result := make(customHeaders, len(values))
+	for name, value := range values {
+		if value == nil {
+			return errors.New("headers must contain string values")
+		}
+		result[name] = *value
+	}
+	*headers = result
+	return nil
+}
+
 type personalization struct {
 	To         []address         `json:"to"`
 	CC         []address         `json:"cc"`
@@ -77,6 +99,7 @@ type personalization struct {
 	From       optional[address] `json:"from"`
 	Subject    optional[string]  `json:"subject"`
 	CustomArgs map[string]string `json:"custom_args"`
+	Headers    customHeaders     `json:"headers"`
 }
 
 type mailSendRequest struct {
@@ -89,7 +112,7 @@ type mailSendRequest struct {
 	Attachments      []attachment        `json:"attachments"`
 	CustomArgs       map[string]string   `json:"custom_args"`
 	Categories       []string            `json:"categories"`
-	Headers          map[string]string   `json:"headers"`
+	Headers          customHeaders       `json:"headers"`
 }
 
 func validateAttachment(a *attachment) error {
@@ -325,6 +348,23 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	recipientCount := 0
 	for i, p := range msg.Personalizations {
+		if err := validateCustomHeaders(p.Headers); err != nil {
+			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].headers: %s", i, err))
+			return
+		}
+		if environmentID != "" {
+			for name, value := range p.Headers {
+				if strings.EqualFold(name, storage.CorrelationHeader) {
+					if !storage.ValidCorrelationID(value) {
+						jsonError(w, http.StatusBadRequest, "invalid correlation ID")
+						return
+					}
+					if r.Header.Get(storage.CorrelationHeader) != "" {
+						delete(p.Headers, name)
+					}
+				}
+			}
+		}
 		if p.From.present {
 			if _, err := mail.ParseAddress(p.From.value.Email); err != nil || !httpguts.ValidHeaderFieldValue(p.From.value.Name) {
 				jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].from is invalid", i))
@@ -499,8 +539,16 @@ func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs 
 	fmt.Fprintf(&buf, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
 	fmt.Fprintf(&buf, "MIME-Version: 1.0\r\n")
 
-	for k, v := range msg.Headers {
-		fmt.Fprintf(&buf, "%s: %s\r\n", k, mailadapter.SanitizeHeaderValue(v))
+	type header struct{ name, value string }
+	headers := make(map[string]header, len(msg.Headers)+len(p.Headers))
+	for name, value := range msg.Headers {
+		headers[strings.ToLower(name)] = header{name, value}
+	}
+	for name, value := range p.Headers {
+		headers[strings.ToLower(name)] = header{name, value}
+	}
+	for _, item := range headers {
+		fmt.Fprintf(&buf, "%s: %s\r\n", item.name, mailadapter.SanitizeHeaderValue(item.value))
 	}
 
 	if notificationID := customArgs["notification_id"]; notificationID != "" {

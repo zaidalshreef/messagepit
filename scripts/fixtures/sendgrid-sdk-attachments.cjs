@@ -178,6 +178,7 @@ async function main() {
 		from: { email: "sender@example.test", name: "Default Sender" },
 		subject: "Default subject",
 		text: "Synthetic personalized message",
+		headers: { "X-Trace": "global", "X-Shared": "common" },
 		replyToList: [
 			{ email: "first-reply@example.test", name: "First" },
 			{ email: "second-reply@example.test", name: "Second" },
@@ -187,8 +188,9 @@ async function main() {
 				to: "one@example.test",
 				subject: "رسالة خاصة",
 				from: { email: "special@example.test", name: "فريق المختبر" },
+				headers: { "x-trace": "one", "X-Only-One": "first" },
 			},
-			{ to: "two@example.test" },
+			{ to: "two@example.test", headers: { "X-Only-Two": "second" } },
 		],
 	};
 	assert.equal((await sdk(writer?.secret).send(personalized))[0].statusCode, 202);
@@ -217,6 +219,49 @@ async function main() {
 	];
 	assert.deepEqual(one?.ReplyTo, expectedReplies, "Multiple reply-to addresses were lost");
 	assert.deepEqual(two?.ReplyTo, expectedReplies, "Multiple reply-to addresses changed for another recipient");
+	const oneHeaders = await api("GET", `/api/v1/environments/${env}/messages/${one.ID}/headers`);
+	const twoHeaders = await api("GET", `/api/v1/environments/${env}/messages/${two.ID}/headers`);
+	assert.deepEqual(oneHeaders["X-Trace"], ["one"], "Per-recipient header did not override the default");
+	assert.deepEqual(oneHeaders["X-Only-One"], ["first"], "First recipient lost its header");
+	assert.equal(oneHeaders["X-Only-Two"], undefined, "First recipient received another recipient's header");
+	assert.deepEqual(twoHeaders["X-Trace"], ["global"], "Default header changed for the second recipient");
+	assert.deepEqual(twoHeaders["X-Only-Two"], ["second"], "Second recipient lost its header");
+	assert.equal(twoHeaders["X-Only-One"], undefined, "Second recipient received another recipient's header");
+	assert.deepEqual(twoHeaders["X-Shared"], ["common"], "Shared header was lost");
+	if (mode === "local") {
+		const viewerHeaders = { Authorization: `Bearer ${viewer.secret}` };
+		assert.equal(
+			(await fetch(origin + `/api/v1/environments/${env}/messages/${one.ID}/headers`, { headers: viewerHeaders }))
+				.status,
+			200,
+		);
+		assert.equal(
+			(
+				await fetch(origin + `/api/v1/environments/${other}/messages/${one.ID}/headers`, {
+					headers: viewerHeaders,
+				})
+			).status,
+			404,
+		);
+	}
+	let invalidHeaderStatus;
+	try {
+		await sdk(writer?.secret).send({
+			...personalized,
+			personalizations: [
+				personalized.personalizations[0],
+				{ to: "invalid@example.test", headers: { Subject: "forged" } },
+			],
+		});
+	} catch (error) {
+		invalidHeaderStatus = error.code;
+	}
+	assert.equal(invalidHeaderStatus, 400, "Invalid later personalization was not rejected");
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		3,
+		"Invalid headers caused partial capture",
+	);
 	const noDefault = {
 		from: "sender@example.test",
 		text: "Synthetic personalized message",
@@ -231,7 +276,7 @@ async function main() {
 	assert.equal(messages.find((item) => item.To[0].Address === "four@example.test")?.Subject, "Fourth subject");
 	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0);
 	console.log(
-		`PASS: SendGrid Node SDK attachments, subjects, senders, reply addresses, inline preview and ${mode} scope`,
+		`PASS: SendGrid Node SDK attachments, subjects, senders, reply addresses, personalized headers, inline preview and ${mode} scope`,
 	);
 }
 

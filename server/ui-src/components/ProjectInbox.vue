@@ -45,6 +45,8 @@ const aiResult = ref("");
 const aiResultType = ref("");
 const aiError = ref("");
 const aiPending = ref(false);
+const aiNotice = ref("");
+const aiActions = ref(null);
 const inspection = ref(null);
 const inspectionType = ref("");
 const inspectionError = ref("");
@@ -66,6 +68,7 @@ let reconnectTimer = null;
 let liveGeneration = 0;
 let pendingRefresh = false;
 let aiRequestVersion = 0;
+let aiController = null;
 let inspectionController = null;
 
 function emailRecipients(item) {
@@ -82,6 +85,7 @@ function path(suffix = "", category = kind.value) {
 async function load() {
 	const version = ++requestVersion;
 	cancelInspection();
+	stopAIRequest();
 	newActivity.value = false;
 	expandedSearch.value = false;
 	searchPages.value = {};
@@ -255,6 +259,7 @@ function connectLive(environmentID) {
 async function show(item) {
 	const version = ++requestVersion;
 	cancelInspection();
+	stopAIRequest();
 	detailKind.value = item._kind || kind.value;
 	detail.value = null;
 	busy.value = true;
@@ -355,31 +360,53 @@ function selectEmailView(view) {
 async function requestAI(action) {
 	if (!detail.value || busy.value || !selectedProvider.value || !selectedModel.value) return;
 	const version = requestVersion;
-	busy.value = true;
 	resetAIResult();
+	const controller = new AbortController();
+	aiController = controller;
+	busy.value = true;
 	aiPending.value = true;
 	try {
-		const response = await axios.post(path(`/${encodeURIComponent(detail.value.ID)}/${action}`, detailKind.value), {
-			provider: selectedProvider.value,
-			model: selectedModel.value,
-		});
-		if (version === requestVersion) {
+		const response = await axios.post(
+			path(`/${encodeURIComponent(detail.value.ID)}/${action}`, detailKind.value),
+			{ provider: selectedProvider.value, model: selectedModel.value },
+			{ signal: controller.signal },
+		);
+		if (version === requestVersion && aiController === controller) {
 			aiResult.value = action === "summary" ? response.data.summary : response.data.ideas;
 			aiResultType.value = action;
 		}
 	} catch (error) {
-		if (version === requestVersion) {
+		if (version === requestVersion && aiController === controller && !controller.signal.aborted) {
 			aiError.value =
 				error.response?.status === 503 && error.response?.headers?.["retry-after"]
 					? "AI is busy. Try again shortly."
 					: "Unable to get a response from the selected AI service.";
 		}
 	} finally {
-		if (version === requestVersion) {
+		if (aiController === controller) {
+			aiController = null;
 			busy.value = false;
 			aiPending.value = false;
 		}
 	}
+}
+
+function stopAIRequest() {
+	if (!aiController) return false;
+	const controller = aiController;
+	aiController = null;
+	controller.abort();
+	busy.value = false;
+	aiPending.value = false;
+	return true;
+}
+
+async function cancelAIRequest() {
+	if (!stopAIRequest()) return;
+	const version = requestVersion;
+	aiNotice.value = "AI request canceled.";
+	await nextTick();
+	if (version === requestVersion && !aiController) aiActions.value?.querySelector("button:not([disabled])")?.focus();
 }
 
 function resetAIResult() {
@@ -387,6 +414,7 @@ function resetAIResult() {
 	aiResultType.value = "";
 	aiError.value = "";
 	aiPending.value = false;
+	aiNotice.value = "";
 }
 
 function changeAIProvider() {
@@ -506,6 +534,7 @@ onBeforeUnmount(() => {
 	requestVersion++;
 	aiRequestVersion++;
 	cancelInspection();
+	stopAIRequest();
 	stopLive();
 });
 </script>
@@ -943,8 +972,9 @@ onBeforeUnmount(() => {
 										"Attachments, webhook headers and query strings are excluded. AI responses may be inaccurate. Test ideas are suggestions and are not run automatically.",
 									)
 								}}
+								{{ t("The provider may keep processing data already sent, even if you cancel.") }}
 							</p>
-							<div class="d-flex flex-wrap gap-2">
+							<div ref="aiActions" class="d-flex flex-wrap gap-2">
 								<button
 									class="btn btn-sm btn-outline-primary"
 									:disabled="busy || !selectedProvider || !selectedModel"
@@ -959,9 +989,17 @@ onBeforeUnmount(() => {
 								>
 									{{ t("Suggest test ideas") }}
 								</button>
+								<button
+									v-if="aiPending"
+									type="button"
+									class="btn btn-sm btn-outline-secondary"
+									@click="cancelAIRequest"
+								>
+									{{ t("Cancel AI request") }}
+								</button>
 							</div>
-							<p v-if="aiPending" class="small text-muted mt-2 mb-0" role="status">
-								{{ t("Contacting the selected AI service…") }}
+							<p class="small text-muted mb-0" :class="{ 'mt-2': aiPending || aiNotice }" role="status">
+								{{ aiPending ? t("Contacting the selected AI service…") : aiNotice ? t(aiNotice) : "" }}
 							</p>
 							<div v-if="aiResult" class="mt-3" role="status">
 								<strong>{{

@@ -159,6 +159,8 @@ The selected environment offers Captured data and Integration views together. Th
 
 Email details group preview, plain text, HTML source, headers, web addresses and HTML checks into one labeled view selector. The selected view occupies the same space, and a slow inspection can be left without waiting for it to finish. Raw email remains available beside the subject.
 
+When an AI request is pending, a labeled cancel action appears beside the disabled AI actions. Its status announces cancellation, and keyboard focus returns to the AI actions. The disclosure explains that a provider may continue processing content it has already received.
+
 Selected SMS records offer callback activity on demand. The activity view distinguishes receiver responses from SMS delivery and labels unfinished activity as potentially interrupted.
 
 Webhook details offer a collapsed JSON value check beneath the body. Its labeled pointer and expected-value fields show match, mismatch, missing, loading and error states without displaying the captured value in the result.

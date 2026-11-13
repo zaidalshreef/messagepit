@@ -17,8 +17,8 @@ const props = defineProps({
 	environment: { type: Object, required: true },
 	canDelete: { type: Boolean, default: false },
 	canManageAi: { type: Boolean, default: false },
+	integrationRoute: { type: Object, required: true },
 });
-defineEmits(["show-integration"]);
 const { resolve, getFileSize } = useCommon();
 const kind = ref("messages");
 const detailKind = ref("messages");
@@ -680,14 +680,13 @@ onBeforeUnmount(() => {
 												: "No captured records yet.",
 							)
 						}}
-						<button
+						<RouterLink
 							v-if="!submittedQuery && start === 0 && kind !== 'all' && kind !== 'runs'"
-							type="button"
+							:to="integrationRoute"
 							class="btn btn-sm btn-outline-primary d-block mt-2"
-							@click="$emit('show-integration')"
 						>
 							{{ t("View connection guide") }}
-						</button>
+						</RouterLink>
 					</p>
 					<div v-else class="list-group devlab-capture-list">
 						<button

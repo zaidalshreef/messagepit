@@ -36,8 +36,9 @@ async (page) => {
 	await page.goto(origin + `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`);
 	const english = page.getByRole("button", { name: "Switch to English" });
 	if (await english.isVisible()) await english.click();
-	await page.getByRole("button", { name: "Integration", exact: true }).click();
-	const guide = page.locator("#environment-integration .devlab-connection-guide");
+	await page.getByRole("button", { name: "API mocks", exact: true }).click();
+	await page.getByRole("link", { name: "Connection details", exact: true }).click();
+	const guide = page.locator("#integration .devlab-connection-guide");
 	await guide.getByRole("heading", { name: "SMS (MIM applications)", exact: true }).waitFor();
 	const mimGuide = guide.locator("details").filter({ has: page.getByText("MIM SMS setup", { exact: true }) });
 	await mimGuide.getByText("MIM SMS setup", { exact: true }).click();
@@ -48,7 +49,7 @@ async (page) => {
 	check(await mimGuide.getByText(/without sending SMS/).isVisible(), "Capture-only behavior is not explained.");
 	if (open) check(await mimGuide.getByText("MP_OPEN_CAPTURE_ENVIRONMENT", { exact: true }).isVisible(), "Default environment guidance is missing.");
 	else check(await mimGuide.getByText(/client sends it in X-API-Key/).isVisible(), "API key header guidance is missing.");
-	await page.getByRole("button", { name: "Captured data", exact: true }).click();
+	await page.getByRole("link", { name: "Inbox", exact: true }).click();
 	await page.getByRole("button", { name: "SMS", exact: true }).click();
 	await page.getByRole("button", { name: new RegExp(body) }).click();
 	const detail = page.locator("#project-capture-detail");
@@ -62,7 +63,7 @@ async (page) => {
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "MIM SMS detail overflows in Arabic dark mode.");
 	await detail.scrollIntoViewIfNeeded();
 	await page.screenshot({ path: `../mim-sms-client-evidence/${open ? "open" : "auth"}-mobile.png` });
-	await page.getByRole("button", { name: "الربط", exact: true }).click();
+	await page.goto(origin + `/settings/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}#integration`);
 	await guide.getByText("إعداد الرسائل النصية لتطبيقات الوزارة", { exact: true }).waitFor();
 	check(await guide.evaluate((node) => getComputedStyle(node).direction) === "rtl", "Arabic setup guide is not right to left.");
 	check(errors.length === 0, "MIM SMS workspace raised a browser exception.");

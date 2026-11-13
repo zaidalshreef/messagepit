@@ -205,7 +205,7 @@ The capture server is enabled by default. Pass `--webhook ""` to disable it. (Se
 
 In an open or local-account workspace, select a project environment and open **API mocks** beside **Captured data**. Create a rule with a method, request path, status, content type and response text. Point the application at the HTTP capture listener; a matching request is recorded as a webhook and receives the mock response with `X-MIM-DevLab-Mock: matched`. No request is forwarded to another service. Other requests receive the existing HTTP 200 capture response, and CORS preflights remain uncaptured HTTP 204 responses.
 
-For example, in an open workspace replace `<environment-id>` with the ID shown under **Integration**:
+For example, in an open workspace replace `<environment-id>` with the ID shown under **Settings → Integration**:
 
 ```sh
 curl -X POST 'http://localhost:8025/api/v1/environments/<environment-id>/mock-rules' \
@@ -447,7 +447,7 @@ Browsers require HTTPS or a supported loopback origin for PWA installation and W
 
 Set `MP_OPEN_WORKSPACE=true` (or `--open-workspace`) to use projects, capture APIs and configured AI providers without local accounts or service credentials. Everyone who can reach this instance has administrator access to its workspace. Local-account mode and open-workspace mode are separate choices.
 
-In open mode, captures go to the default environment unless a different one is selected. HTTP capture requests may set `X-DevLab-Environment` to an existing environment ID. Set `MP_OPEN_CAPTURE_ENVIRONMENT` (or `--open-capture-environment`) to an existing ID to choose the default for SMTP and HTTP clients that do not send that header; restart after changing it. The selected environment's **Inbox → Integration** view and **Settings → Projects and environments** show its ID and connection instructions. An unknown configured default stops startup; an unknown requested HTTP environment is rejected.
+In open mode, captures go to the default environment unless a different one is selected. HTTP capture requests may set `X-DevLab-Environment` to an existing environment ID. Set `MP_OPEN_CAPTURE_ENVIRONMENT` (or `--open-capture-environment`) to an existing ID to choose the default for SMTP and HTTP clients that do not send that header; restart after changing it. **Settings → Integration** shows the selected environment's ID and connection instructions. An unknown configured default stops startup; an unknown requested HTTP environment is rejected.
 
 With local shared accounts enabled, integrated metrics at the configured webroot's `metrics` path require a system-administrator session. A separate Prometheus listener is limited to a loopback address such as `127.0.0.1:9090` or `[::1]:9090`; a hostname that resolves to loopback is pinned to that address at startup. Startup fails for a non-loopback shared listener. Separate metrics have no application authentication and can contain instance-wide counts and tag names, so restrict access to the local host and use an authenticated TLS proxy if remote collection is needed. Standalone mode retains its configurable listener behavior.
 
@@ -574,7 +574,7 @@ Project metadata is available through `/api/v1/groups/{id}/projects`, and explic
 
 The scoped email detail response includes `TextIsGenerated`, which is true when the parser generated a nonempty text body from HTML. The legacy message response is unchanged.
 
-Under **Settings → Projects and environments**, **Connect an application or CI** shows the selected environment ID and API base, explains the supported authentication methods, and points project administrators to service credentials. Capture listener addresses and TLS settings depend on the deployment and must be supplied by its administrator.
+Under **Settings → Integration**, the connection guide shows the selected environment ID and API base, explains the supported authentication methods, and points project administrators to service credentials. Capture listener addresses and TLS settings depend on the deployment and must be supplied by its administrator.
 
 ### Laravel 11 and Senaei SMTP
 

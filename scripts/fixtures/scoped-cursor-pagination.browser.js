@@ -105,7 +105,7 @@ async (page) => {
 	}
 	await page.getByRole("button", { name: "New activity · Refresh" }).click();
 	await page.getByText("No records remain on this page. Use Previous to return.").waitFor();
-	check(await page.getByRole("button", { name: "View connection guide" }).count() === 0, "An empty later page offered the first-use connection guide.");
+	check(await page.getByRole("link", { name: "View connection guide" }).count() === 0, "An empty later page offered the first-use connection guide.");
 	await page.getByRole("button", { name: "Previous", exact: true }).click();
 	await rows.nth(49).waitFor();
 	await page.setViewportSize({ width: 320, height: 900 });

@@ -35,20 +35,22 @@ async (page) => {
 	await page.goto(origin + `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`);
 	const english = page.getByRole("button", { name: "Switch to English" });
 	if (await english.isVisible()) await english.click();
-	await page.getByRole("button", { name: "Integration", exact: true }).click();
-	const guide = page.locator("#environment-integration .devlab-connection-guide");
+	await page.getByRole("button", { name: "API mocks", exact: true }).click();
+	await page.getByRole("link", { name: "Connection details", exact: true }).click();
+	const guide = page.locator("#integration .devlab-connection-guide");
 	await guide.getByLabel("Environment ID", { exact: true }).waitFor();
 	check(await guide.getByRole("heading", { name: "SMS (Senaei)", exact: true }).count() === 1, "Senaei SMS connection guidance is missing.");
-	await guide.getByText("Senaei SMS setup", { exact: true }).click();
-	check(await guide.getByText("SMS_DRIVER=oursms", { exact: true }).isVisible(), "The runtime driver example is missing.");
-	check(await guide.getByText("SMS_BASE_URL=<listener-url>/msgs/sms", { exact: true }).isVisible(), "The runtime endpoint example is missing.");
+	const senaeiGuide = guide.locator("details").filter({ has: page.getByText("Senaei SMS setup", { exact: true }) });
+	await senaeiGuide.getByText("Senaei SMS setup", { exact: true }).click();
+	check(await senaeiGuide.getByText("SMS_DRIVER=oursms", { exact: true }).isVisible(), "The runtime driver example is missing.");
+	check(await senaeiGuide.getByText("SMS_BASE_URL=<listener-url>/msgs/sms", { exact: true }).isVisible(), "The runtime endpoint example is missing.");
 	if (open) {
-		check(await guide.getByText("SMS_TOKEN=<optional test value>", { exact: true }).isVisible(), "Open-mode token guidance is missing.");
-		check(await guide.getByText("MP_OPEN_CAPTURE_ENVIRONMENT", { exact: true }).count() >= 1, "Open-mode default environment guidance is missing.");
-		check(await guide.getByText(/This default also applies to SMTP and HTTP captures/).isVisible(), "The shared default's effect on other captures is missing.");
+		check(await senaeiGuide.getByText("SMS_TOKEN=<optional test value>", { exact: true }).isVisible(), "Open-mode token guidance is missing.");
+		check(await senaeiGuide.getByText("MP_OPEN_CAPTURE_ENVIRONMENT", { exact: true }).isVisible(), "Open-mode default environment guidance is missing.");
+		check(await senaeiGuide.getByText(/This default also applies to SMTP and HTTP captures/).isVisible(), "The shared default's effect on other captures is missing.");
 	} else {
-		check(await guide.getByText("SMS_TOKEN=<developer credential>", { exact: true }).isVisible(), "Credential guidance is missing.");
-		check(await guide.getByRole("link", { name: "Manage service credentials" }).isVisible(), "Administrator credential management is missing.");
+		check(await senaeiGuide.getByText("SMS_TOKEN=<developer credential>", { exact: true }).isVisible(), "Credential guidance is missing.");
+		check(await guide.getByRole("button", { name: "Manage service credentials" }).isVisible(), "Administrator credential management is missing.");
 	}
 	await guide.getByRole("button", { name: "Copy environment ID", exact: true }).click();
 	await guide.getByRole("status").getByText("Environment ID copied.").waitFor();
@@ -67,12 +69,13 @@ async (page) => {
 			await target.getByRole("button", { name: "Sign in", exact: true }).click();
 			await target.waitForURL((url) => !url.pathname.startsWith("/auth/login"));
 			await target.goto(origin + `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`);
-			await target.getByRole("button", { name: "Integration", exact: true }).click();
-			const viewerGuide = target.locator("#environment-integration .devlab-connection-guide");
+			await target.getByRole("link", { name: "View connection guide" }).click();
+			const viewerGuide = target.locator("#integration .devlab-connection-guide");
 			await viewerGuide.getByText("Ask a project administrator to issue a service credential.").waitFor();
-			check(await viewerGuide.getByRole("link", { name: "Manage service credentials" }).count() === 0, "Viewer was offered credential management.");
-			await viewerGuide.getByText("Senaei SMS setup", { exact: true }).click();
-			check(await viewerGuide.getByText("SMS_TOKEN=<developer credential>", { exact: true }).isVisible(), "Viewer cannot see the credential guidance.");
+			check(await viewerGuide.getByRole("button", { name: "Manage service credentials" }).count() === 0, "Viewer was offered credential management.");
+			const viewerSenaeiGuide = viewerGuide.locator("details").filter({ has: target.getByText("Senaei SMS setup", { exact: true }) });
+			await viewerSenaeiGuide.getByText("Senaei SMS setup", { exact: true }).click();
+			check(await viewerSenaeiGuide.getByText("SMS_TOKEN=<developer credential>", { exact: true }).isVisible(), "Viewer cannot see the credential guidance.");
 		} finally {
 			await viewer.close();
 		}

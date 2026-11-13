@@ -36,6 +36,7 @@ const arabic = {
 	"Groups and members": "المجموعات والأعضاء",
 	"Organize projects and manage group membership.": "نظّم المشاريع وأدر عضوية المجموعات.",
 	"View project access, environments and connections.": "اعرض صلاحيات المشروع وبيئاته واتصالاته.",
+	"Connect applications and CI to a project environment.": "اربط التطبيقات وأنظمة التكامل المستمر ببيئة المشروع.",
 	"View your groups and their members.": "اعرض مجموعاتك وأعضاءها.",
 	Accounts: "الحسابات",
 	"Manage local users and passwords.": "أدر المستخدمين المحليين وكلمات المرور.",

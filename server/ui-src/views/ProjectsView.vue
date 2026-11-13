@@ -11,7 +11,7 @@ import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
 import { workspaceSelection } from "../stores/workspace";
 
-defineProps({ manage: { type: Boolean, default: false } });
+const props = defineProps({ manage: { type: Boolean, default: false } });
 const { resolve } = useCommon();
 const route = useRoute();
 const router = useRouter();
@@ -32,12 +32,19 @@ const memberRole = ref("viewer");
 const busy = ref(false);
 const error = ref("");
 const environmentSettings = ref(null);
+const integrationSettings = ref(null);
 const scopeReady = ref(false);
 const scopeExpanded = ref(false);
 const workspaceView = ref("captures");
+const integrationFocusPending = ref(route.hash === "#integration");
 
 const environment = computed(() => environments.value.find((item) => item.id === environmentID.value));
 const activeGroup = computed(() => groups.value.find((item) => item.id === groupID.value));
+const integrationRoute = computed(() => ({
+	path: "/settings/projects",
+	query: { group: groupID.value, project: project.value.id, environment: environmentID.value },
+	hash: "#integration",
+}));
 const membershipRole = computed(
 	() =>
 		projectMembers.value.find(
@@ -138,7 +145,7 @@ watch(
 		workspaceSelection.groupID = group || "";
 		workspaceSelection.projectID = selectedProject || "";
 		workspaceSelection.environmentID = selectedEnvironment || "";
-		if (scopeReady.value && route.path === "/projects") updateScopeURL();
+		if (scopeReady.value) updateScopeURL();
 	},
 	{ flush: "sync" },
 );
@@ -148,8 +155,29 @@ function updateScopeURL() {
 	if (groupID.value) query.group = groupID.value;
 	if (project.value?.id) query.project = project.value.id;
 	if (environmentID.value) query.environment = environmentID.value;
-	router.replace({ path: "/projects", query });
+	router.replace({ path: route.path, query, hash: route.hash });
 }
+
+watch(
+	() => route.hash,
+	(hash) => {
+		integrationFocusPending.value = hash === "#integration";
+	},
+	{ flush: "sync" },
+);
+watch(
+	[scopeReady, () => environment.value?.id, integrationFocusPending],
+	async ([ready, selectedEnvironment, pending]) => {
+		if (!props.manage || !ready || !selectedEnvironment || !pending) return;
+		await nextTick();
+		if (!integrationSettings.value || !integrationFocusPending.value) return;
+		integrationFocusPending.value = false;
+		integrationSettings.value.open = true;
+		integrationSettings.value.querySelector("summary")?.focus();
+		integrationSettings.value.scrollIntoView({ block: "start" });
+	},
+	{ flush: "post" },
+);
 
 async function createProject() {
 	if (!projectName.value.trim() || busy.value) return;
@@ -250,7 +278,7 @@ onMounted(async () => {
 	} finally {
 		busy.value = false;
 		scopeReady.value = true;
-		if (route.path === "/projects" && !error.value) updateScopeURL();
+		if (!error.value) updateScopeURL();
 		if (route.hash === "#environment-settings" && canManage.value) {
 			await nextTick();
 			openEnvironmentSettings();
@@ -366,7 +394,12 @@ onMounted(async () => {
 								</option>
 							</select>
 						</div>
-						<RouterLink to="/settings/projects" class="devlab-scope-settings"
+						<RouterLink
+							:to="{
+								path: '/settings/projects',
+								query: { group: groupID, project: project?.id, environment: environmentID },
+							}"
+							class="devlab-scope-settings"
 							>{{ t("Project settings") }} <i class="bi bi-arrow-right" aria-hidden="true"></i
 						></RouterLink>
 					</div>
@@ -377,13 +410,7 @@ onMounted(async () => {
 					:environment="environment"
 					:can-delete="canWrite"
 					:can-manage-ai="!!user?.admin || openWorkspace"
-					:open-workspace="openWorkspace"
-					:can-manage="canManage"
-					:credentials-route="{
-						path: '/settings/projects',
-						query: { group: groupID, project: project.id, environment: environment.id },
-						hash: '#environment-settings',
-					}"
+					:integration-route="integrationRoute"
 				/>
 				<div v-else-if="!busy" class="devlab-workspace-empty">
 					<i class="bi bi-inbox" aria-hidden="true"></i>
@@ -584,11 +611,21 @@ onMounted(async () => {
 										</div>
 									</form>
 								</details>
-								<details v-if="environment" class="devlab-project-access">
+								<details
+									v-show="environment"
+									id="integration"
+									ref="integrationSettings"
+									class="devlab-project-access"
+								>
 									<summary>
-										{{ t("Connect an application or CI") }}
+										{{ t("Integration") }}
 									</summary>
+									<p v-if="environment" class="small text-muted mt-3 mb-0">
+										{{ t("Connect an application or CI") }} · {{ t("Connection instructions for") }}
+										<bdi dir="auto">{{ environment.name }}</bdi>
+									</p>
 									<EnvironmentIntegration
+										v-if="environment"
 										:environment="environment"
 										:open-workspace="openWorkspace"
 										:can-manage="canManage"

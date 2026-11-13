@@ -29,8 +29,9 @@ async (page) => {
 	const first = (await response.json()).environments[0];
 	const second = await create(`/api/v1/projects/${project.id}/environments`, { name: "Copy guide QA" });
 	await page.goto(`${origin}/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(first.id)}`);
-	await page.getByRole("button", { name: "Integration", exact: true }).click();
-	const guide = page.locator("#environment-integration .devlab-connection-guide");
+	await page.getByRole("link", { name: "View connection guide" }).click();
+	await page.locator("#integration[open]").waitFor();
+	const guide = page.locator("#integration .devlab-connection-guide");
 	const idField = guide.getByLabel("Environment ID", { exact: true });
 	const apiField = guide.getByLabel("Environment API base", { exact: true });
 	check((await idField.count()) === 1 && (await apiField.count()) === 1, "Labeled selectable connection fields are missing.");
@@ -52,9 +53,8 @@ async (page) => {
 	await page.evaluate(() => { window.copyFixture.fail = false; window.copyFixture.pending = true; });
 	await idCopy.click();
 	await page.waitForFunction(() => typeof window.copyFixture.release === "function");
-	await page.getByRole("button", { name: "Change", exact: true }).click();
 	await page.getByLabel("Environment", { exact: true }).selectOption(second.id);
-	await page.waitForFunction((id) => document.querySelector('#environment-integration input[aria-label="Environment ID"]')?.value === id, second.id);
+	await page.waitForFunction((id) => document.querySelector('#integration input[aria-label="Environment ID"]')?.value === id, second.id);
 	await page.evaluate(() => { window.copyFixture.release(); window.copyFixture.pending = false; });
 	await page.waitForFunction(() => window.copyFixture.values.length === 3);
 	check((await guide.getByRole("status").innerText()) === "", "A previous environment left stale copy feedback.");
@@ -65,9 +65,9 @@ async (page) => {
 	try {
 		await unsupported.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }); });
 		const other = await unsupported.newPage();
-		await other.goto(`${origin}/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(second.id)}`);
-		await other.getByRole("button", { name: "Integration", exact: true }).click();
-		const fallback = other.locator("#environment-integration .devlab-connection-guide");
+		await other.goto(`${origin}/settings/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(second.id)}#integration`);
+		await other.locator("#integration[open]").waitFor();
+		const fallback = other.locator("#integration .devlab-connection-guide");
 		check((await fallback.getByRole("button", { name: /Copy environment/ }).count()) === 0, "Unavailable clipboard controls were shown.");
 		check(await fallback.getByText("Copy controls require HTTPS or localhost. Select the value to copy it manually.").isVisible(), "Manual copy guidance is missing.");
 		check((await fallback.getByLabel("Environment ID", { exact: true }).inputValue()) === second.id, "The manual copy field is unavailable.");

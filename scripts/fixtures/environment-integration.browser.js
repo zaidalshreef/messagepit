@@ -9,13 +9,13 @@ async (page) => {
 	const detail = page.locator("#project-capture-detail");
 	await detail.getByRole("heading", { name: "Synthetic address inspection" }).waitFor();
 	const workspace = page.getByRole("group", { name: "Environment workspace" });
-	await workspace.getByRole("button", { name: "Integration" }).click({ timeout: 5000 });
-	await page.getByRole("heading", { name: "Connect an application or CI" }).waitFor();
+	await workspace.getByRole("button", { name: "API mocks" }).click();
+	await page.getByRole("link", { name: "Connection details", exact: true }).click();
+	await page.locator("#integration[open]").waitFor();
 	check(await page.getByText("This workspace accepts captures and API requests without credentials.").isVisible(), "Open-workspace setup is missing.");
 	check(await page.getByText("X-DevLab-Environment", { exact: true }).isVisible(), "Environment capture instruction is missing.");
 	const environment = new URL(page.url()).searchParams.get("environment");
 	check((await page.locator(".devlab-connection-guide").getByLabel("Environment ID", { exact: true }).inputValue()) === environment, "The guide does not match the selected environment.");
-	await workspace.getByRole("button", { name: "Captured data" }).click();
-	check(await detail.getByRole("heading", { name: "Synthetic address inspection" }).isVisible(), "Returning to captures lost the selected record.");
-	return { result: "PASS", checks: ["environment integration", "open workspace instructions", "selected record preserved"] };
+	check(new URL(page.url()).pathname === "/settings/projects", "Connection guidance is not in settings.");
+	return { result: "PASS", checks: ["environment integration", "open workspace instructions", "settings navigation"] };
 }

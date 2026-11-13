@@ -7,7 +7,6 @@ const props = defineProps({
 	environment: { type: Object, required: true },
 	openWorkspace: { type: Boolean, default: false },
 	canManage: { type: Boolean, default: false },
-	credentialsRoute: { type: Object, default: null },
 });
 defineEmits(["manage-credentials"]);
 const { resolve } = useCommon();
@@ -59,15 +58,8 @@ async function copy(value, label) {
 				)
 			}}
 		</p>
-		<RouterLink
-			v-if="!openWorkspace && canManage && credentialsRoute"
-			:to="credentialsRoute"
-			class="btn btn-sm btn-outline-primary"
-		>
-			{{ t("Manage service credentials") }}
-		</RouterLink>
 		<button
-			v-else-if="!openWorkspace && canManage"
+			v-if="!openWorkspace && canManage"
 			type="button"
 			class="btn btn-sm btn-outline-primary"
 			@click="$emit('manage-credentials')"

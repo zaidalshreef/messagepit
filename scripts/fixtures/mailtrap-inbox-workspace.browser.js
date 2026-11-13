@@ -35,8 +35,8 @@ async (page) => {
 	await page.getByRole("button", { name: /HTML-only message/ }).click();
 	const detail = page.locator("#project-capture-detail");
 	await detail.getByRole("heading", { name: "HTML-only message" }).waitFor();
-	await page.getByRole("button", { name: "Integration", exact: true }).click();
-	await page.getByRole("heading", { name: "Connect an application or CI" }).waitFor();
+	await page.getByRole("button", { name: "API mocks", exact: true }).click();
+	await page.getByRole("link", { name: "Connection details", exact: true }).waitFor();
 	await page.getByRole("button", { name: "Captured data", exact: true }).click();
 	check(await detail.getByRole("heading", { name: "HTML-only message" }).isVisible(), "Switching views lost the selected message.");
 	await page.setViewportSize({ width: 390, height: 844 });

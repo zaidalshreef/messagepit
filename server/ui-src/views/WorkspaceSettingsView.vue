@@ -46,6 +46,13 @@ onMounted(async () => {
 						}}</small></span
 					><i class="bi bi-chevron-right devlab-project-arrow" aria-hidden="true"></i
 				></RouterLink>
+				<RouterLink :to="{ path: '/settings/projects', hash: '#integration' }" class="devlab-settings-item"
+					><span class="devlab-settings-icon"><i class="bi bi-plug" aria-hidden="true"></i></span
+					><span
+						><strong>{{ t("Integration") }}</strong
+						><small>{{ t("Connect applications and CI to a project environment.") }}</small></span
+					><i class="bi bi-chevron-right devlab-project-arrow" aria-hidden="true"></i
+				></RouterLink>
 				<RouterLink to="/groups" class="devlab-settings-item"
 					><span class="devlab-settings-icon"><i class="bi bi-people" aria-hidden="true"></i></span
 					><span

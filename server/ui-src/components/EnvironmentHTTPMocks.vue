@@ -7,8 +7,8 @@ import { t } from "../stores/locale";
 const props = defineProps({
 	environment: { type: Object, required: true },
 	canWrite: { type: Boolean, default: false },
+	integrationRoute: { type: Object, required: true },
 });
-defineEmits(["show-integration"]);
 const { resolve } = useCommon();
 const endpoint = resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/mock-rules`);
 const controller = new AbortController();
@@ -127,9 +127,9 @@ load();
 						"Rules match the exact method and path; query parameters are ignored. Other requests receive the default response.",
 					)
 				}}
-				<button type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="$emit('show-integration')">
+				<RouterLink :to="integrationRoute" class="btn btn-link btn-sm p-0 align-baseline">
 					{{ t("Connection details") }}
-				</button>
+				</RouterLink>
 			</p>
 			<div v-if="error" class="alert alert-danger" role="alert">
 				{{ t(error) }}

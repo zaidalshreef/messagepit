@@ -65,8 +65,9 @@ async (page) => {
 	await page.goto(origin + `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`);
 	const english = page.getByRole("button", { name: "Switch to English" });
 	if (await english.isVisible()) await english.click();
-	await page.getByRole("button", { name: "Integration", exact: true }).click();
-	const guide = page.locator("#environment-integration .devlab-connection-guide");
+	await page.getByRole("button", { name: "API mocks", exact: true }).click();
+	await page.getByRole("link", { name: "Connection details", exact: true }).click();
+	const guide = page.locator("#integration .devlab-connection-guide");
 	await guide.getByRole("heading", { name: "Email (Mailgun)", exact: true }).waitFor();
 	const mailgunGuide = guide.locator("details").filter({ has: page.getByText("Mailgun API setup", { exact: true }) });
 	await mailgunGuide.getByText("Mailgun API setup", { exact: true }).click();
@@ -93,7 +94,7 @@ async (page) => {
 	await guide.getByRole("heading", { name: "البريد الإلكتروني (Postmark)", exact: true }).evaluate((node) => node.scrollIntoView({ block: "center" }));
 	await page.screenshot({ path: `../message-metadata-evidence/${open ? "open" : "local"}-postmark-guide-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
-	await page.getByRole("button", { name: "Captured data", exact: true }).click();
+	await page.getByRole("link", { name: "Inbox", exact: true }).click();
 	await page.getByRole("button", { name: /Synthetic Mailgun browser/ }).click();
 	const detail = page.locator("#project-capture-detail");
 	await detail.getByRole("link", { name: "report.bin", exact: true }).waitFor();

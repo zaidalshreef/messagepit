@@ -35,6 +35,7 @@ The following decisions are already made:
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
 - [Workspace navigation checks](../docs/sprints/workspace-navigation-ux.md) cover the redesigned project overview, inbox and settings in selected local browser flows. Full localization and accessibility review remain open.
+- [Integration settings checks](../docs/sprints/integration-settings-navigation.md) cover the single connection guide under Settings, scoped shortcuts, viewer access and selected desktop/mobile flows.
 - The [SMTP and MIME comparison](../docs/sprints/mailpit-compatibility-baseline.md) records Bcc and encoded-filename failures followed by focused standalone and scoped reruns; broader protocol, MIME and compatibility coverage remains open.
 - [SMTP DATA recovery evidence](../docs/sprints/smtp-data-recovery-verification.md) records retained-envelope, false-success and interrupted-read failures followed by focused and local TCP reruns; broader SMTP and relay behavior remains open.
 - The [image-thumbnail follow-up](../docs/sprints/content-safety-verification.md#image-thumbnail-follow-up) records the cyclic-EXIF failure, bounded decoding and local SMTP/browser rerun. TIFF previews, non-JPEG orientation and aggregate resource limits remain open.

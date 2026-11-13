@@ -939,7 +939,7 @@ onBeforeUnmount(() => {
 							<h3 class="h6">
 								<bdi dir="ltr">{{ detail.From }} → {{ detail.To }}</bdi>
 							</h3>
-							<pre class="text-wrap text-break mb-0" dir="auto">{{ detail.Body }}</pre>
+							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
 						</template>
 						<template v-else>
 							<ScopedWebhookDetail

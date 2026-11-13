@@ -61,6 +61,8 @@ POST /2010-04-01/Accounts/{AccountSid}/Messages.json
 
 Required form fields: `From`, `To`, `Body`. Authentication uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
 
+The submitted body is captured unchanged after form decoding, including leading and trailing whitespace and line breaks; an empty or whitespace-only body is rejected. This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation or support MMS and Messaging Services.
+
 ### Senaei-style SMS capture
 
 With local shared accounts enabled, the adapter accepts the JSON request shape observed in Senaei's QA SMS service. Create an environment-scoped **developer** service token, then configure the application's test runtime with `SMS_BASE_URL=http://127.0.0.1:8201/msgs/sms`, `SMS_TOKEN` set to that token, and the test sender value in `SMS_SRC`. Confirm the application is using its HTTP SMS driver and reload its configuration/workers as needed. No application source changes are required to supply these settings.

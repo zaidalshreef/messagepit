@@ -695,6 +695,7 @@ body {
 .devlab-webhook-headers { margin: 0; font-size: 0.8rem; }
 .devlab-webhook-headers > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px solid var(--devlab-border); }
 .devlab-webhook-headers dt { min-width: 0; overflow-wrap: anywhere; }
+.devlab-sms-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 480px) {
 	.devlab-webhook-headers > div { grid-template-columns: minmax(0, 1fr); gap: 0.15rem; }
 }

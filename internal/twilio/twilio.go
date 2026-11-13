@@ -89,9 +89,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	from := strings.TrimSpace(r.FormValue("From"))
 	to := strings.TrimSpace(r.FormValue("To"))
-	body := strings.TrimSpace(r.FormValue("Body"))
+	body := r.FormValue("Body")
 
-	if from == "" || to == "" || body == "" {
+	if from == "" || to == "" || strings.TrimSpace(body) == "" {
 		httpError(w, http.StatusBadRequest, "From, To and Body are required")
 		return
 	}

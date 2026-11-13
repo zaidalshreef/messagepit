@@ -23,6 +23,11 @@ import (
 	"golang.org/x/net/http/httpguts"
 )
 
+const (
+	maxPersonalizations = 1000
+	maxRecipients       = 1000
+)
+
 // address mirrors SendGrid's {"email":"...","name":"..."} shape.
 type address struct {
 	Email string `json:"email"`
@@ -175,12 +180,17 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "from, subject, and personalizations are required")
 		return
 	}
+	if len(msg.Personalizations) > maxPersonalizations {
+		jsonError(w, http.StatusBadRequest, "too many personalizations")
+		return
+	}
 
 	if _, err := mail.ParseAddress(msg.From.Email); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid from address")
 		return
 	}
 
+	recipientCount := 0
 	for i, p := range msg.Personalizations {
 		if !validCustomArgs(p.CustomArgs) {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].custom_args is invalid", i))
@@ -196,6 +206,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}{
 			{"to", p.To}, {"cc", p.CC}, {"bcc", p.BCC},
 		} {
+			if len(recipients.addresses) > maxRecipients-recipientCount {
+				jsonError(w, http.StatusBadRequest, "too many recipients")
+				return
+			}
+			recipientCount += len(recipients.addresses)
 			for j, recipient := range recipients.addresses {
 				if _, err := mail.ParseAddress(recipient.Email); err != nil {
 					jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s[%d] is invalid", i, recipients.name, j))
@@ -230,6 +245,8 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	username := "sendgrid"
+	var scopedBodies [][]byte
+	scopedBytes := 0
 
 	for _, p := range msg.Personalizations {
 		// Merge custom_args: message-level first, personalization overrides.
@@ -242,34 +259,45 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, to := range p.To {
 			mimeBytes := buildMIME(&msg, &p, to, merged)
-			var id string
-			var err error
 			if environmentID != "" {
-				if config.OpenWorkspace {
-					id, err = storage.StoreInEnvironment(r.Context(), environmentID, &mimeBytes, &username)
-				} else {
-					id, err = storage.StoreServiceEmail(r.Context(), captureToken, &mimeBytes, &username)
-				}
-			} else {
-				id, err = storage.Store(&mimeBytes, &username)
-			}
-			if err != nil {
-				if environmentID != "" {
-					if errors.Is(err, storage.ErrInvalidToken) {
-						status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
-						jsonError(w, status, message)
-						return
-					}
-					logger.Log().Error("[sendgrid] failed to store scoped email")
-					jsonError(w, http.StatusInternalServerError, "failed to store email")
+				if len(mimeBytes) > storage.MaxEmailBatchBytes-scopedBytes {
+					jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 					return
 				}
+				scopedBytes += len(mimeBytes)
+				scopedBodies = append(scopedBodies, mimeBytes)
+				continue
+			}
+			id, err := storage.Store(&mimeBytes, &username)
+			if err != nil {
 				logger.Log().Errorf("[sendgrid] failed to store email for %s: %s", to.Email, err)
-			} else if environmentID != "" {
-				logger.Log().Debugf("[sendgrid] stored scoped email %s", id)
 			} else {
 				logger.Log().Debugf("[sendgrid] stored email %s for %s", id, to.Email)
 			}
+		}
+	}
+	if environmentID != "" {
+		var ids []string
+		if config.OpenWorkspace {
+			ids, err = storage.StoreEmailBatchInEnvironment(r.Context(), environmentID, scopedBodies, &username)
+		} else {
+			ids, err = storage.StoreServiceEmailBatch(r.Context(), captureToken, scopedBodies, &username)
+		}
+		if err != nil {
+			switch {
+			case errors.Is(err, storage.ErrInvalidToken):
+				status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+				jsonError(w, status, message)
+			case errors.Is(err, storage.ErrEmailBatchTooLarge):
+				jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
+			default:
+				logger.Log().Error("[sendgrid] failed to store scoped email batch")
+				jsonError(w, http.StatusInternalServerError, "failed to store email")
+			}
+			return
+		}
+		for _, id := range ids {
+			logger.Log().Debugf("[sendgrid] stored scoped email %s", id)
 		}
 	}
 

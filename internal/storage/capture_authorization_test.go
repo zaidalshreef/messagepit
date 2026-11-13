@@ -169,6 +169,10 @@ func TestServiceCaptureWaitsForCommittedRevocation(t *testing.T) {
 		run  func(ServiceToken) error
 	}{
 		{"email", func(token ServiceToken) error { _, err := StoreServiceEmail(ctx, token, &message, nil); return err }},
+		{"email batch", func(token ServiceToken) error {
+			_, err := StoreServiceEmailBatch(ctx, token, [][]byte{message, message}, nil)
+			return err
+		}},
 		{"sms", func(token ServiceToken) error {
 			_, err := StoreServiceSMS(ctx, token, "a", "b", "Synthetic", "", "", false)
 			return err

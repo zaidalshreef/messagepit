@@ -201,6 +201,8 @@ Point your application's SendGrid SDK at the stub by setting the API base URL to
 
 Custom header names must be valid and unique, ignoring case; reserved SendGrid and generated MIME headers cannot be overridden. Content types must be valid MIME media types, and To, Cc, and Bcc addresses must be valid. Invalid input is rejected before any message is stored.
 
+The stub accepts at most 1,000 personalizations and 1,000 total To, Cc, and Bcc recipients, matching the documented [SendGrid request limits](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/errors). It creates one captured email per To address. In project workspace mode, the generated email data for one request is additionally limited to 32 MiB; a larger expanded batch returns HTTP 413 without capturing any of it. The original JSON request remains limited to 10 MiB.
+
 The SendGrid server defaults to `127.0.0.1:8100` (loopback only). Set `MP_SENDGRID_BIND_ADDR=0.0.0.0:8100` to expose it on all interfaces (e.g. inside Docker). Pass `--sendgrid ""` to disable it entirely (an empty `MP_SENDGRID_BIND_ADDR` is ignored).
 
 ### Email event webhooks
@@ -391,7 +393,7 @@ Only system administrators can access the existing instance-wide mailbox. Existi
 
 When shared authentication is enabled, capture listeners require an environment-scoped developer credential. SendGrid, observed-client SMS and webhook capture accept it as a bearer token; Twilio uses it as the Basic Auth password with the account SID as the username; SMTP uses `mpt_<token-id>` as the username and the entire token as the password. Credentials can be issued and revoked by a system or project administrator. Viewer tokens can read but cannot capture or manage credentials. Tokens expire after at most 24 hours, and their secret is displayed only once.
 
-Each authenticated capture rechecks the credential's environment, role, expiry and revocation inside its SQLite write transaction. A revocation that commits first prevents the capture; if a capture already holds the write transaction, it can commit before revocation completes. Already committed captures remain. OurSMS batches commit together. SendGrid stores recipients separately, so a failure or revocation during a multi-recipient request can leave earlier captures in place; retrying can create duplicates.
+Each authenticated capture rechecks the credential's environment, role, expiry and revocation inside its SQLite write transaction. A revocation that commits first prevents the capture; if a capture already holds the write transaction, it can commit before revocation completes. Already committed captures remain. OurSMS batches and scoped SendGrid captures commit together. Standalone SendGrid still stores recipients separately. Retrying after an ambiguous response can create duplicate captures; the stub does not provide request idempotency.
 
 SMTP authentication requires TLS unless `--smtp-auth-allow-insecure` is explicitly enabled for local development. With shared authentication enabled and neither TLS nor that option configured, SMTP remains closed to unauthenticated submissions. HTTP service credentials are accepted over TLS or a direct loopback connection, or over remote HTTP when `--allow-insecure-http` is enabled. Forwarded headers alone do not establish a trusted connection.
 

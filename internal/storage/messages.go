@@ -51,9 +51,21 @@ func StoreServiceEmail(ctx context.Context, token ServiceToken, body *[]byte, us
 	return storeMessage(ctx, token.EnvironmentID, token.ID, body, username)
 }
 
-func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]byte, username *string) (string, error) {
-	if sqlDriver == "rqlite" && environmentID != "" {
-		return "", errors.New("scoped capture requires transactional SQLite")
+type preparedEmail struct {
+	id, messageID, subject, snippet, correlationID string
+	created                                        time.Time
+	size                                           uint64
+	attachments                                    int
+	summarySQL, dataSQL                            string
+	summaryArgs, dataArgs                          []any
+	summaryJSON                                    []byte
+	envelope                                       *enmime.Envelope
+	metadata                                       Metadata
+}
+
+func prepareEmail(ctx context.Context, environmentID string, body *[]byte, username *string) (*preparedEmail, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	parser := mimeparser.New()
 
@@ -62,10 +74,10 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]by
 	if err != nil {
 		if environmentID != "" {
 			logger.Log().Warn("[message] unable to parse scoped message")
-			return "", fmt.Errorf("parse message: %w", err)
+			return nil, fmt.Errorf("parse message: %w", err)
 		}
 		logger.Log().Warnf("[message] %s", err.Error())
-		return "", nil
+		return nil, nil
 	}
 
 	from := &mail.Address{}
@@ -105,7 +117,7 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]by
 
 	summaryJSON, err := json.Marshal(obj)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 
 	subject := env.GetHeader("Subject")
@@ -140,9 +152,45 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]by
 		dataSQL = fmt.Sprintf(`INSERT INTO %s (ID, Email, Compressed) VALUES(?, ?, 0)`, tenant("mailbox_data")) // #nosec
 		dataArgs = []any{id, string(*body)}
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	prepared := &preparedEmail{
+		id: id, messageID: messageID, subject: subject, snippet: snippet,
+		correlationID: env.GetHeader(CorrelationHeader), created: created,
+		size: size, attachments: attachments, summarySQL: summarySQL, dataSQL: dataSQL,
+		summaryArgs: summaryArgs, dataArgs: dataArgs, summaryJSON: summaryJSON,
+	}
+	if environmentID == "" {
+		prepared.envelope, prepared.metadata = env, obj
+	}
+	return prepared, nil
+}
+
+func insertPreparedEmail(ctx context.Context, tx *sql.Tx, environmentID string, prepared *preparedEmail) error {
+	if _, err := tx.ExecContext(ctx, prepared.summarySQL, prepared.summaryArgs...); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, prepared.dataSQL, prepared.dataArgs...); err != nil {
+		return err
+	}
+	if environmentID != "" {
+		return addOwnership(ctx, tx, "email", prepared.id, environmentID, prepared.correlationID)
+	}
+	return nil
+}
+
+func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]byte, username *string) (string, error) {
+	if sqlDriver == "rqlite" && environmentID != "" {
+		return "", errors.New("scoped capture requires transactional SQLite")
+	}
+	prepared, err := prepareEmail(ctx, environmentID, body, username)
+	if err != nil || prepared == nil {
+		return "", err
+	}
 
 	if sqlDriver == "rqlite" {
-		if err := storeRqliteMessage(ctx, summarySQL, summaryArgs, dataSQL, dataArgs); err != nil {
+		if err := storeRqliteMessage(ctx, prepared.summarySQL, prepared.summaryArgs, prepared.dataSQL, prepared.dataArgs); err != nil {
 			return "", err
 		}
 	} else {
@@ -151,16 +199,10 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]by
 			return "", err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if _, err := tx.ExecContext(ctx, summarySQL, summaryArgs...); err != nil {
-			return "", err
-		}
-		if _, err := tx.ExecContext(ctx, dataSQL, dataArgs...); err != nil {
+		if err := insertPreparedEmail(ctx, tx, environmentID, prepared); err != nil {
 			return "", err
 		}
 		if environmentID != "" {
-			if err := addOwnership(ctx, tx, "email", id, environmentID, env.GetHeader(CorrelationHeader)); err != nil {
-				return "", err
-			}
 			if err := checkCaptureToken(ctx, tx, environmentID, tokenID); err != nil {
 				return "", err
 			}
@@ -170,11 +212,14 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]by
 		}
 	}
 	if environmentID != "" {
-		scopedevents.NotifyCapture(environmentID, "email", id)
+		scopedevents.NotifyCapture(environmentID, "email", prepared.id)
 		// Legacy tags, broadcasts, callbacks, and event webhooks are global.
 		// Do not run them for scoped messages until those features are scoped.
-		return id, nil
+		return prepared.id, nil
 	}
+	id, messageID, subject, snippet := prepared.id, prepared.messageID, prepared.subject, prepared.snippet
+	created, size, attachments := prepared.created, prepared.size, prepared.attachments
+	env, obj, summaryJSON := prepared.envelope, prepared.metadata, prepared.summaryJSON
 
 	// extract tags using pre-set tag filters, empty slice if not set
 	tags := findTagsInRawMessage(body)

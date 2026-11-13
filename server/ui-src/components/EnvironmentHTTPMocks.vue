@@ -16,6 +16,9 @@ const rules = ref([]);
 const loading = ref(true);
 const saving = ref(false);
 const deleting = ref("");
+const fixtureBusy = ref(false);
+const fixtureFile = ref(null);
+const fixtureInput = ref(null);
 const editing = ref(false);
 const editingID = ref("");
 const expected = ref(null);
@@ -45,7 +48,7 @@ function ruleFields(rule) {
 }
 
 async function openForm(rule = null) {
-	if (saving.value || deleting.value || editing.value) return;
+	if (saving.value || deleting.value || editing.value || fixtureBusy.value) return;
 	editingID.value = rule?.id || "";
 	expected.value = rule ? ruleFields(rule) : null;
 	form.value = rule ? ruleFields(rule) : newForm();
@@ -90,10 +93,72 @@ async function load() {
 	try {
 		const response = await axios.get(endpoint, { signal: controller.signal });
 		rules.value = response.data.rules;
+		return true;
 	} catch {
 		if (!controller.signal.aborted) error.value = "Unable to load API mocks. Try again.";
+		return false;
 	} finally {
 		if (!controller.signal.aborted) loading.value = false;
+	}
+}
+
+async function exportFixture() {
+	if (fixtureBusy.value || loading.value || editing.value || saving.value || deleting.value) return;
+	fixtureBusy.value = true;
+	error.value = "";
+	notice.value = "";
+	try {
+		const response = await axios.get(`${endpoint}/fixture`, { responseType: "blob", signal: controller.signal });
+		const url = URL.createObjectURL(response.data);
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = "devlab-mocks.json";
+		link.click();
+		setTimeout(() => URL.revokeObjectURL(url), 0);
+	} catch {
+		if (!controller.signal.aborted) error.value = "Unable to export the fixture. Check your access and try again.";
+	} finally {
+		if (!controller.signal.aborted) fixtureBusy.value = false;
+	}
+}
+
+async function importFixture() {
+	if (!fixtureFile.value || fixtureBusy.value || loading.value || editing.value || saving.value || deleting.value)
+		return;
+	error.value = "";
+	notice.value = "";
+	if (fixtureFile.value.size > 12 * 1024 * 1024) {
+		error.value = "The fixture must be 12 MiB or less.";
+		return;
+	}
+	fixtureBusy.value = true;
+	let requestSent = false;
+	try {
+		const data = await fixtureFile.value.arrayBuffer();
+		if (controller.signal.aborted) return;
+		requestSent = true;
+		await axios.post(`${endpoint}/fixture`, data, {
+			headers: { "Content-Type": "application/json" },
+			signal: controller.signal,
+		});
+		fixtureFile.value = null;
+		if (fixtureInput.value) fixtureInput.value.value = "";
+		if (await load()) notice.value = "Fixture imported. The mock list is up to date.";
+		else if (!controller.signal.aborted)
+			error.value = "Fixture imported, but the list could not be refreshed. Retry to reload it.";
+	} catch (failure) {
+		if (controller.signal.aborted) return;
+		if (!requestSent) error.value = "Unable to read the fixture file. Choose another file and try again.";
+		else if (failure?.response?.status === 400) error.value = "Invalid fixture. Check the file and try again.";
+		else if (failure?.response?.status === 409)
+			error.value =
+				"No mocks were imported. A method and path already exist, or the environment has reached its limit.";
+		else if (failure?.response?.status === 404)
+			error.value = "This environment is no longer available or your access has changed.";
+		else if (failure?.response?.status === 503) error.value = "Fixture processing is busy. Try again.";
+		else error.value = "Could not confirm whether the fixture was imported. Refresh the list before trying again.";
+	} finally {
+		if (!controller.signal.aborted) fixtureBusy.value = false;
 	}
 }
 
@@ -139,7 +204,7 @@ async function save() {
 }
 
 async function remove(rule) {
-	if (saving.value || deleting.value || editing.value) return;
+	if (saving.value || deleting.value || editing.value || fixtureBusy.value) return;
 	error.value = "";
 	notice.value = "";
 	deleting.value = rule.id;
@@ -173,7 +238,7 @@ load();
 					ref="createButton"
 					type="button"
 					class="btn btn-primary btn-sm"
-					:disabled="loading || !!deleting"
+					:disabled="loading || !!deleting || fixtureBusy"
 					@click="openForm()"
 				>
 					<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("Create mock") }}
@@ -189,9 +254,51 @@ load();
 					{{ t("Connection details") }}
 				</RouterLink>
 			</p>
+			<div class="border-top pt-3 mb-3">
+				<h3 class="h6">{{ t("Reuse mocks") }}</h3>
+				<p id="mock-fixture-help" class="small text-muted mb-2">
+					{{
+						t(
+							"Fixtures include response bodies and headers. Use synthetic data before sharing. Import adds all rules or none; existing matches are never replaced.",
+						)
+					}}
+				</p>
+				<button
+					type="button"
+					class="btn btn-outline-secondary btn-sm mb-2"
+					:disabled="loading || fixtureBusy || editing || saving || !!deleting"
+					@click="exportFixture"
+				>
+					{{ t("Export fixture") }}
+				</button>
+				<form v-if="canWrite" class="row g-2 align-items-end" @submit.prevent="importFixture">
+					<div class="col-12 col-md-7 col-lg-6">
+						<label for="mock-fixture-file" class="form-label small">{{ t("Fixture file") }}</label>
+						<input
+							id="mock-fixture-file"
+							ref="fixtureInput"
+							type="file"
+							accept=".json,application/json"
+							class="form-control form-control-sm"
+							aria-describedby="mock-fixture-help"
+							:disabled="loading || fixtureBusy || editing || saving || !!deleting"
+							@change="fixtureFile = $event.target.files?.[0] || null"
+						/>
+					</div>
+					<div class="col-auto">
+						<button
+							type="submit"
+							class="btn btn-outline-secondary btn-sm"
+							:disabled="!fixtureFile || loading || fixtureBusy || editing || saving || !!deleting"
+						>
+							{{ t(fixtureBusy ? "Processing…" : "Import fixture") }}
+						</button>
+					</div>
+				</form>
+			</div>
 			<div v-if="error" class="alert alert-danger" role="alert">
 				{{ t(error) }}
-				<button v-if="!editing && rules.length === 0" type="button" class="btn btn-link btn-sm" @click="load">
+				<button v-if="!editing && !fixtureBusy" type="button" class="btn btn-link btn-sm" @click="load">
 					{{ t("Retry") }}
 				</button>
 			</div>
@@ -364,7 +471,7 @@ load();
 								v-if="canWrite"
 								type="button"
 								class="btn btn-sm btn-outline-secondary"
-								:disabled="!!deleting || saving || editing"
+								:disabled="!!deleting || saving || editing || fixtureBusy"
 								:aria-label="t('Edit mock {method} {path}', { method: rule.method, path: rule.path })"
 								@click="openForm(rule)"
 							>
@@ -374,7 +481,7 @@ load();
 								v-if="canWrite"
 								type="button"
 								class="btn btn-sm btn-outline-secondary"
-								:disabled="!!deleting || saving || editing"
+								:disabled="!!deleting || saving || editing || fixtureBusy"
 								:aria-label="t('Delete mock {method} {path}', { method: rule.method, path: rule.path })"
 								@click="remove(rule)"
 							>

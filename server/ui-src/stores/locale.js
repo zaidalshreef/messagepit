@@ -102,6 +102,27 @@ const arabic = {
 	"Rules match the exact method and path; query parameters are ignored. Other requests receive the default response.":
 		"تطابق القواعد طريقة الطلب ومساره بالكامل وتتجاهل معلمات الاستعلام. تتلقى الطلبات الأخرى الاستجابة الافتراضية.",
 	"Create mock": "إنشاء محاكاة",
+	"Reuse mocks": "إعادة استخدام المحاكاة",
+	"Fixtures include response bodies and headers. Use synthetic data before sharing. Import adds all rules or none; existing matches are never replaced.":
+		"تتضمن ملفات المحاكاة محتوى الاستجابات وترويساتها. استخدم بيانات تجريبية قبل المشاركة. يضيف الاستيراد جميع القواعد أو لا يضيف أيًا منها، ولا يستبدل القواعد المطابقة.",
+	"Export fixture": "تصدير ملف المحاكاة",
+	"Fixture file": "ملف المحاكاة",
+	"Import fixture": "استيراد ملف المحاكاة",
+	"Processing…": "جارٍ المعالجة…",
+	"Unable to export the fixture. Check your access and try again.":
+		"تعذر تصدير ملف المحاكاة. تحقق من صلاحية وصولك وحاول مرة أخرى.",
+	"The fixture must be 12 MiB or less.": "يجب ألا يتجاوز ملف المحاكاة ١٢ ميبيبايت.",
+	"Fixture imported. The mock list is up to date.": "تم استيراد ملف المحاكاة وتحديث القائمة.",
+	"Fixture imported, but the list could not be refreshed. Retry to reload it.":
+		"تم استيراد الملف، لكن تعذر تحديث القائمة. أعد المحاولة لتحميلها.",
+	"Unable to read the fixture file. Choose another file and try again.":
+		"تعذرت قراءة ملف المحاكاة. اختر ملفًا آخر وحاول مرة أخرى.",
+	"Invalid fixture. Check the file and try again.": "ملف المحاكاة غير صالح. تحقق منه وحاول مرة أخرى.",
+	"No mocks were imported. A method and path already exist, or the environment has reached its limit.":
+		"لم تُستورد أي محاكاة. توجد قاعدة للطريقة والمسار نفسيهما، أو بلغت البيئة الحد الأقصى.",
+	"Fixture processing is busy. Try again.": "معالجة ملفات المحاكاة مشغولة. حاول مرة أخرى.",
+	"Could not confirm whether the fixture was imported. Refresh the list before trying again.":
+		"تعذر تأكيد استيراد ملف المحاكاة. حدّث القائمة قبل إعادة المحاولة.",
 	"New mock response": "استجابة محاكاة جديدة",
 	"Edit mock response": "تعديل استجابة المحاكاة",
 	"Edit mock {method} {path}": "تعديل محاكاة {method} {path}",

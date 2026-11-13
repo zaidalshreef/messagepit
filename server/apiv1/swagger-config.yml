@@ -181,6 +181,71 @@ paths:
             type: string
         '500':
           $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/mock-rules/fixture:
+    get:
+      tags: [Scoped workspace]
+      summary: Export HTTP mock rules
+      operationId: DevLabExportHTTPMockFixture
+      description: Requires environment read access. The versioned fixture contains configured response bodies and headers, but no rule IDs, timestamps or environment IDs. Use synthetic data before sharing.
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: Portable mock fixture. The response is not cacheable.
+          schema:
+            $ref: '#/definitions/DevLabHTTPMockFixture'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+        '503':
+          description: Fixture processing is busy; retry later.
+          schema:
+            type: string
+    post:
+      tags: [Scoped workspace]
+      summary: Import HTTP mock rules
+      operationId: DevLabImportHTTPMockFixture
+      description: Requires environment write access. Imports all rules atomically without replacing existing matches. The fixture is limited to 12 MiB and 100 rules; the environment can hold at most 100 rules. If the response is lost, reload the list before retrying.
+      consumes: [application/json]
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: fixture
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/DevLabHTTPMockFixture'
+      responses:
+        '201':
+          description: Number of rules imported.
+          schema:
+            type: object
+            required: [imported]
+            properties:
+              imported:
+                type: integer
+        '400':
+          description: Invalid fixture or request body.
+          schema:
+            type: string
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '409':
+          description: A method and path conflict, or the environment rule limit would be exceeded. No rules were imported.
+          schema:
+            type: string
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+        '503':
+          description: Fixture processing is busy; retry later.
+          schema:
+            type: string
   /api/v1/environments/{env}/mock-rules/{rule}:
     put:
       tags: [Scoped workspace]
@@ -1266,6 +1331,22 @@ definitions:
         type: array
         items:
           type: string
+  DevLabHTTPMockFixture:
+    type: object
+    additionalProperties: false
+    required: [version, rules]
+    properties:
+      version:
+        type: integer
+        enum: [1]
+      rules:
+        type: array
+        maxItems: 100
+        items:
+          allOf:
+          - $ref: '#/definitions/DevLabHTTPMockInput'
+          - type: object
+            required: [body]
   DevLabHTTPMockUpdate:
     type: object
     additionalProperties: false

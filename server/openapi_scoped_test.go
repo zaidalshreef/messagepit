@@ -141,6 +141,9 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["WebhookRequestSummary"].Properties["SnippetIsUTF8"].Type != "boolean" {
 				t.Error("webhook summary schema lacks its UTF-8 status")
 			}
+			if spec.Definitions["DevLabHTTPMockFixture"].Properties["rules"].Type != "array" {
+				t.Error("mock fixture does not document its rules")
+			}
 			for _, definition := range []string{"DevLabHTTPMock", "DevLabHTTPMockInput"} {
 				if spec.Definitions[definition].Properties["headers"].Type != "array" {
 					t.Errorf("%s does not document response headers", definition)
@@ -167,6 +170,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				"/api/v1/environments/{env}/messages/{record}/tags": {"post": "200", "delete": "200"},
 				"/api/v1/environments/{env}/messages-by-tag":        {"get": "200"},
 				"/api/v1/environments/{env}/mock-rules":             {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/mock-rules/fixture":     {"get": "200", "post": "201"},
 				"/api/v1/environments/{env}/mock-rules/{rule}":      {"put": "200", "delete": "204"},
 				"/api/v1/groups":                                             {"get": "200", "post": "201"},
 				"/api/v1/groups/{id}/projects":                               {"get": "200", "post": "201"},

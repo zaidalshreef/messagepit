@@ -15,7 +15,8 @@ import (
 	"github.com/lithammer/shortuuid/v4"
 )
 
-const maxHTTPMockRules = 100
+// MaxHTTPMockRules bounds rules in one environment or imported fixture.
+const MaxHTTPMockRules = 100
 
 var (
 	ErrInvalidHTTPMock    = errors.New("invalid HTTP mock rule")
@@ -76,7 +77,7 @@ func ListHTTPMockRules(ctx context.Context, environmentID string) ([]HTTPMockRul
 		return nil, ErrEnvironmentNotFound
 	}
 	query := fmt.Sprintf(`SELECT ID, Method, Path, Status, ContentType, Body, Headers, Created FROM %s WHERE EnvironmentID = ? ORDER BY Method, Path LIMIT ?`, tenant("http_mock_rules"))
-	rows, err := db.QueryContext(ctx, query, environmentID, maxHTTPMockRules)
+	rows, err := db.QueryContext(ctx, query, environmentID, MaxHTTPMockRules)
 	if err != nil {
 		return nil, err
 	}
@@ -111,15 +112,8 @@ func CreateHTTPMockRule(ctx context.Context, environmentID string, input HTTPMoc
 	input.Created = time.Now().UTC().Truncate(time.Millisecond)
 	created := false
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
-		query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Method, Path, Status, ContentType, Body, Headers, Created)
-			SELECT ?, ID, ?, ?, ?, ?, ?, ?, ? FROM %s WHERE ID = ? AND (SELECT count(*) FROM %s WHERE EnvironmentID = ?) < ?
-			ON CONFLICT(EnvironmentID, Method, Path) DO NOTHING`, tenant("http_mock_rules"), tenant("project_environments"), tenant("http_mock_rules"))
-		result, err := tx.ExecContext(ctx, query, input.ID, input.Method, input.Path, input.Status, input.ContentType, input.Body, httpMockHeadersJSON(input.Headers), input.Created.UnixMilli(), environmentID, environmentID, maxHTTPMockRules)
-		if err != nil {
-			return err
-		}
-		count, err := result.RowsAffected()
-		created = count == 1
+		var err error
+		created, err = insertHTTPMockRule(ctx, tx, environmentID, input)
 		return err
 	})
 	if err != nil {
@@ -129,6 +123,55 @@ func CreateHTTPMockRule(ctx context.Context, environmentID string, input HTTPMoc
 		return HTTPMockRule{}, ErrHTTPMockConflict
 	}
 	return input, nil
+}
+
+func insertHTTPMockRule(ctx context.Context, tx *sql.Tx, environmentID string, input HTTPMockRule) (bool, error) {
+	query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Method, Path, Status, ContentType, Body, Headers, Created)
+		SELECT ?, ID, ?, ?, ?, ?, ?, ?, ? FROM %s WHERE ID = ? AND (SELECT count(*) FROM %s WHERE EnvironmentID = ?) < ?
+		ON CONFLICT(EnvironmentID, Method, Path) DO NOTHING`, tenant("http_mock_rules"), tenant("project_environments"), tenant("http_mock_rules"))
+	result, err := tx.ExecContext(ctx, query, input.ID, input.Method, input.Path, input.Status, input.ContentType, input.Body, httpMockHeadersJSON(input.Headers), input.Created.UnixMilli(), environmentID, environmentID, MaxHTTPMockRules)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	return count == 1, err
+}
+
+// ImportHTTPMockRules creates an entire fixture or leaves the environment unchanged.
+func ImportHTTPMockRules(ctx context.Context, environmentID string, inputs []HTTPMockRule) error {
+	if environmentID == "" || len(inputs) > MaxHTTPMockRules {
+		return ErrInvalidHTTPMock
+	}
+	rules := append([]HTTPMockRule(nil), inputs...)
+	for i := range rules {
+		if err := validateHTTPMock(&rules[i]); err != nil {
+			return err
+		}
+		rules[i].ID = shortuuid.New()
+		rules[i].Created = time.Now().UTC().Truncate(time.Millisecond)
+	}
+	return withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		if len(rules) == 0 {
+			// Acquire the same writer lock before checking an empty import's authority.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("http_mock_rules")+` WHERE 0`); err != nil {
+				return err
+			}
+		}
+		for _, rule := range rules {
+			created, err := insertHTTPMockRule(ctx, tx, environmentID, rule)
+			if err != nil {
+				return err
+			}
+			if !created {
+				// Return a conflict only while the caller still has write authority.
+				if err := checkEnvironmentWriter(ctx, tx, environmentID); err != nil {
+					return err
+				}
+				return ErrHTTPMockConflict
+			}
+		}
+		return nil
+	})
 }
 
 // UpdateHTTPMockRule replaces a rule only if its previously read values still match.

@@ -649,12 +649,7 @@ onBeforeUnmount(() => {
 			<p v-if="kind === 'runs'" class="small text-muted">
 				{{ t("Find related captures across channels using their shared correlation ID.") }}
 			</p>
-			<p v-if="locale === 'ar'" class="small text-muted mb-1">
-				{{ t("Notification controls are available in English.") }}
-			</p>
-			<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
-				<OTPNotifications :environment="environment" />
-			</div>
+			<OTPNotifications :environment="environment" />
 			<div v-if="error" ref="errorRegion" class="alert alert-danger" role="alert" tabindex="-1">
 				{{ t(error) }}
 				<a

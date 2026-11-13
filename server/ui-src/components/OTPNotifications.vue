@@ -1,8 +1,9 @@
 <script setup>
 import axios from "axios";
-import { ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useCommon } from "../composables/useCommon";
 import { setOTPNotificationPreference } from "../pwa";
+import { t } from "../stores/locale";
 
 const props = defineProps({ environment: { type: Object, required: true } });
 const { resolve } = useCommon();
@@ -10,11 +11,15 @@ const configured = ref(false);
 const enabled = ref(false);
 const publicKey = ref("");
 const loading = ref(true);
+const statusKnown = ref(false);
 const pending = ref(false);
 const message = ref("");
 const supported =
 	window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 let requestVersion = 0;
+let disposed = false;
+let refreshPending = false;
+let statusChannel = null;
 
 function path(id) {
 	return resolve(`/api/v1/environments/${encodeURIComponent(id)}/otp-notifications`);
@@ -39,9 +44,35 @@ async function registration() {
 	]);
 }
 
+function announceStatusChange() {
+	try {
+		statusChannel?.postMessage("changed");
+	} catch {
+		// A closed channel does not change the result of the server request.
+	}
+}
+
+function refreshFromPeer() {
+	if (pending.value) refreshPending = true;
+	else load();
+}
+
+function refreshWhenVisible() {
+	if (!pending.value && document.visibilityState === "visible") load();
+}
+
+function finishOperation(version) {
+	pending.value = false;
+	if (!disposed && (version !== requestVersion || refreshPending)) {
+		refreshPending = false;
+		load();
+	}
+}
+
 async function load() {
 	const version = ++requestVersion;
 	loading.value = true;
+	statusKnown.value = false;
 	message.value = "";
 	configured.value = false;
 	enabled.value = false;
@@ -52,11 +83,18 @@ async function load() {
 		configured.value = response.data.configured;
 		enabled.value = response.data.enabled;
 		publicKey.value = response.data.public_key || "";
+		statusKnown.value = true;
 		if (enabled.value && supported) {
-			const worker = await registration();
-			const subscription = await worker.pushManager.getSubscription();
-			if (version === requestVersion && (!subscription || Notification.permission !== "granted")) {
-				message.value = "This device is no longer subscribed. Disable alerts here, then enable them again.";
+			try {
+				const worker = await registration();
+				const subscription = await worker.pushManager.getSubscription();
+				if (version === requestVersion && (!subscription || Notification.permission !== "granted")) {
+					message.value = "This device is no longer subscribed. Disable alerts here, then enable them again.";
+				}
+			} catch {
+				if (version === requestVersion)
+					message.value =
+						"Unable to check this device's subscription. Disable alerts here, then enable them again.";
 			}
 		}
 	} catch {
@@ -69,6 +107,7 @@ async function load() {
 async function enable() {
 	if (!supported || pending.value) return;
 	const environment = props.environment.id;
+	const version = requestVersion;
 	pending.value = true;
 	message.value = "";
 	let worker;
@@ -94,7 +133,7 @@ async function enable() {
 				applicationServerKey: desiredKey,
 			});
 		}
-		if (props.environment.id !== environment)
+		if (version !== requestVersion || props.environment.id !== environment)
 			throw new Error("Environment changed. Select it again to enable alerts.");
 		const activation = Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) =>
 			value.toString(16).padStart(2, "0"),
@@ -102,78 +141,163 @@ async function enable() {
 		await setOTPNotificationPreference(worker, true, environment, activation);
 		const data = subscription.toJSON();
 		await axios.post(path(environment), { subscription: { endpoint: data.endpoint, keys: data.keys }, activation });
-		if (props.environment.id !== environment) {
+		announceStatusChange();
+		if (version !== requestVersion || props.environment.id !== environment) {
 			await axios.delete(path(environment));
+			announceStatusChange();
 			throw new Error("Environment changed. Select it again to enable alerts.");
 		}
 		enabled.value = true;
 		message.value = "OTP notifications are enabled for this environment and session.";
 	} catch (error) {
 		if (worker) await setOTPNotificationPreference(worker, false).catch(() => {});
-		message.value =
-			error.message?.startsWith("Allow notifications") || error.message?.startsWith("Environment changed")
-				? error.message
-				: "Unable to enable notifications. Check device permission and try again.";
+		if (version === requestVersion && props.environment.id === environment) {
+			message.value =
+				error.message?.startsWith("Allow notifications") || error.message?.startsWith("Environment changed")
+					? error.message
+					: "Unable to enable notifications. Check device permission and try again.";
+		}
 	} finally {
-		pending.value = false;
+		finishOperation(version);
 	}
 }
 
+async function clearDeviceAlerts() {
+	if (!window.isSecureContext || !("serviceWorker" in navigator)) return false;
+	let worker;
+	try {
+		worker = await registration();
+	} catch {
+		return false;
+	}
+	const results = await Promise.allSettled([
+		setOTPNotificationPreference(worker, false),
+		(async () => {
+			if (!worker.pushManager) throw new Error("Push manager unavailable");
+			const subscription = await worker.pushManager.getSubscription();
+			if (subscription && !(await subscription.unsubscribe())) throw new Error("Unable to unsubscribe");
+		})(),
+		(async () => {
+			if (typeof worker.getNotifications !== "function") throw new Error("Notifications unavailable");
+			for (const notification of await worker.getNotifications({ tag: "mim-devlab-otp" })) notification.close();
+		})(),
+	]);
+	return results.every((result) => result.status === "fulfilled");
+}
+
 async function disable() {
-	if (!supported || pending.value) return;
+	if (pending.value) return;
 	const environment = props.environment.id;
+	const version = requestVersion;
 	pending.value = true;
 	message.value = "";
 	try {
-		const worker = await registration();
-		await setOTPNotificationPreference(worker, false);
-		const subscription = await worker.pushManager.getSubscription();
-		if (subscription) await subscription.unsubscribe();
-		for (const notification of await worker.getNotifications({ tag: "mim-devlab-otp" })) notification.close();
-		enabled.value = false;
-		await axios.delete(path(environment));
-		message.value = "OTP notifications are off on this device.";
-	} catch {
-		message.value = "Unable to finish disabling notifications. Check your connection and device settings.";
+		const [server, device] = await Promise.allSettled([
+			axios.delete(path(environment), { timeout: 10000 }).then((response) => {
+				announceStatusChange();
+				return response;
+			}),
+			clearDeviceAlerts(),
+		]);
+		if (version !== requestVersion || props.environment.id !== environment) return;
+		if (server.status === "fulfilled") {
+			enabled.value = false;
+			message.value =
+				device.status === "fulfilled" && device.value
+					? "OTP notifications are off on this device."
+					: "Server alerts are off. Check device settings for any remaining alerts.";
+		} else {
+			message.value = "Could not turn off server alerts. Check your connection and try again.";
+		}
 	} finally {
-		pending.value = false;
+		finishOperation(version);
 	}
 }
 
 watch(() => props.environment.id, load, { immediate: true });
+onMounted(() => {
+	try {
+		if ("BroadcastChannel" in window) {
+			statusChannel = new BroadcastChannel(`mim-devlab-otp:${resolve("/")}`);
+			statusChannel.onmessage = (event) => {
+				if (event.data === "changed") refreshFromPeer();
+			};
+		}
+	} catch {
+		// Rechecking on focus remains available if cross-tab messaging is blocked.
+	}
+	window.addEventListener("focus", refreshWhenVisible);
+	document.addEventListener("visibilitychange", refreshWhenVisible);
+});
+onBeforeUnmount(() => {
+	disposed = true;
+	requestVersion++;
+	window.removeEventListener("focus", refreshWhenVisible);
+	document.removeEventListener("visibilitychange", refreshWhenVisible);
+	statusChannel?.close();
+});
 </script>
 
 <template>
 	<details class="devlab-otp-notifications mb-3">
 		<summary>
-			OTP notifications <span class="text-muted">{{ enabled ? "· On" : "· Off" }}</span>
+			{{ t("OTP notifications") }}
+			<span class="text-muted" role="status"
+				>· {{ t(loading ? "Checking…" : !statusKnown ? "Status unavailable" : enabled ? "On" : "Off") }}</span
+			>
 		</summary>
 		<div class="pt-2">
 			<p class="small text-muted mb-2">
-				Receive codes from captured email and SMS in this environment, including while the app is closed. Your
-				browser's push service delivers the encrypted alert; codes may appear on your lock screen. Enabling a
-				different environment replaces this one.
+				{{
+					t(
+						"Receive codes from captured email and SMS in this environment, including while the app is closed. Your browser's push service delivers the encrypted alert; codes may appear on your lock screen. Enabling a different environment replaces this one.",
+					)
+				}}
 			</p>
 			<p v-if="!supported" class="small text-muted mb-2">
-				Notifications require a secure connection and a supported browser. On iPhone or iPad, add the app to
-				your Home Screen first.
+				{{
+					t(
+						"Notifications require a secure connection and a supported browser. On iPhone or iPad, add the app to your Home Screen first.",
+					)
+				}}
 			</p>
-			<p v-else-if="!loading && !configured" class="small text-muted mb-2">
-				Background notifications are not configured. Contact your administrator.
+			<p v-if="!loading && statusKnown && !configured && !enabled" class="small text-muted mb-2">
+				{{ t("Background notifications are not configured. Contact your administrator.") }}
 			</p>
-			<template v-else-if="!loading">
-				<button v-if="!enabled" class="btn btn-sm btn-outline-primary" :disabled="pending" @click="enable">
-					Enable OTP notifications
-				</button>
-				<button v-else class="btn btn-sm btn-outline-secondary" :disabled="pending" @click="disable">
-					Disable OTP notifications
-				</button>
+			<button
+				v-if="!loading && statusKnown && enabled"
+				class="btn btn-sm btn-outline-secondary"
+				:disabled="pending"
+				@click="disable"
+			>
+				{{ t("Disable OTP notifications") }}
+			</button>
+			<button
+				v-else-if="!loading && statusKnown && configured && supported"
+				class="btn btn-sm btn-outline-primary"
+				:disabled="pending"
+				@click="enable"
+			>
+				{{ t("Enable OTP notifications") }}
+			</button>
+			<button
+				v-else-if="!loading && !statusKnown"
+				class="btn btn-sm btn-outline-secondary"
+				:disabled="pending"
+				@click="load"
+			>
+				{{ t("Try again") }}
+			</button>
+			<template v-if="!loading && statusKnown && configured">
 				<p class="small text-muted mt-2 mb-0">
-					Alerts are best effort. New sends stop at sign-out, session expiry, or server restart; an alert
-					already queued may arrive briefly afterward. Manage device permission in system settings.
+					{{
+						t(
+							"Alerts are best effort. New sends stop at sign-out, session expiry, or server restart; an alert already queued may arrive briefly afterward. Manage device permission in system settings.",
+						)
+					}}
 				</p>
 			</template>
-			<p v-if="message" class="small mt-2 mb-0" role="status">{{ message }}</p>
+			<p v-if="message" class="small mt-2 mb-0" role="status">{{ t(message) }}</p>
 		</div>
 	</details>
 </template>

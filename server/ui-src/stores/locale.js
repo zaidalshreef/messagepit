@@ -185,6 +185,38 @@ const arabic = {
 	"API documentation": "توثيق واجهة البرمجة",
 	"Enable browser notifications": "تفعيل إشعارات المتصفح",
 	"Disable mailbox notifications": "إيقاف إشعارات صندوق الوارد",
+	"OTP notifications": "إشعارات رموز التحقق",
+	On: "مفعّلة",
+	Off: "متوقفة",
+	"Status unavailable": "الحالة غير متاحة",
+	"Receive codes from captured email and SMS in this environment, including while the app is closed. Your browser's push service delivers the encrypted alert; codes may appear on your lock screen. Enabling a different environment replaces this one.":
+		"استقبل رموز البريد الإلكتروني والرسائل النصية المستقبلة في هذه البيئة، حتى عند إغلاق التطبيق. توصل خدمة الإشعارات في المتصفح التنبيه مشفرًا؛ وقد تظهر الرموز على شاشة القفل. يؤدي تفعيل بيئة أخرى إلى استبدال هذه البيئة.",
+	"Notifications require a secure connection and a supported browser. On iPhone or iPad, add the app to your Home Screen first.":
+		"تتطلب الإشعارات اتصالًا آمنًا ومتصفحًا يدعمها. على iPhone أو iPad، أضف التطبيق أولًا إلى الشاشة الرئيسية.",
+	"Background notifications are not configured. Contact your administrator.":
+		"لم تُضبط إشعارات الخلفية. تواصل مع مدير النظام.",
+	"Enable OTP notifications": "تفعيل إشعارات رموز التحقق",
+	"Disable OTP notifications": "إيقاف إشعارات رموز التحقق",
+	"Alerts are best effort. New sends stop at sign-out, session expiry, or server restart; an alert already queued may arrive briefly afterward. Manage device permission in system settings.":
+		"يُبذل أقصى جهد لتوصيل التنبيهات. يتوقف إرسال التنبيهات الجديدة عند تسجيل الخروج أو انتهاء الجلسة أو إعادة تشغيل الخادم؛ وقد يصل تنبيه أُرسل سابقًا بعد ذلك بوقت قصير. أدر إذن الجهاز من إعدادات النظام.",
+	"Unable to load notification settings. Refresh and try again.":
+		"تعذر تحميل إعدادات الإشعارات. حدّث الصفحة وحاول مرة أخرى.",
+	"This device is no longer subscribed. Disable alerts here, then enable them again.":
+		"لم يعد هذا الجهاز مشتركًا. أوقف التنبيهات هنا ثم فعّلها مرة أخرى.",
+	"Unable to check this device's subscription. Disable alerts here, then enable them again.":
+		"تعذر التحقق من اشتراك هذا الجهاز. أوقف التنبيهات هنا ثم فعّلها مرة أخرى.",
+	"Allow notifications in your browser or device settings to continue.":
+		"اسمح بالإشعارات في إعدادات المتصفح أو الجهاز للمتابعة.",
+	"Environment changed. Select it again to enable alerts.": "تغيّرت البيئة. اخترها مرة أخرى لتفعيل التنبيهات.",
+	"OTP notifications are enabled for this environment and session.":
+		"فُعّلت إشعارات رموز التحقق لهذه البيئة والجلسة.",
+	"Unable to enable notifications. Check device permission and try again.":
+		"تعذر تفعيل الإشعارات. تحقّق من إذن الجهاز وحاول مرة أخرى.",
+	"OTP notifications are off on this device.": "أُوقفت إشعارات رموز التحقق على هذا الجهاز.",
+	"Server alerts are off. Check device settings for any remaining alerts.":
+		"أُوقفت تنبيهات الخادم. تحقّق من إعدادات الجهاز لإزالة أي تنبيهات متبقية.",
+	"Could not turn off server alerts. Check your connection and try again.":
+		"تعذر إيقاف تنبيهات الخادم. تحقّق من الاتصال وحاول مرة أخرى.",
 	"MIM DevLab UI settings": "إعدادات واجهة MIM DevLab",
 	Close: "إغلاق",
 	"Some settings, errors and legacy pages are available in English only.":

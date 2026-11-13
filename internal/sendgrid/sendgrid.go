@@ -382,9 +382,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				logger.Log().Errorf("[sendgrid] failed to store email for %s: %s", to.Email, err)
-			} else {
-				logger.Log().Debugf("[sendgrid] stored email %s for %s", id, to.Email)
+				jsonError(w, http.StatusInternalServerError, "failed to store email")
+				return
 			}
+			logger.Log().Debugf("[sendgrid] stored email %s for %s", id, to.Email)
 		}
 	}
 	if environmentID != "" {

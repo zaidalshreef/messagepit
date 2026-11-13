@@ -2,6 +2,7 @@
 package twilio
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha1" // #nosec G505 -- Twilio's API uses SHA1; we have no choice
 	"crypto/subtle"
@@ -29,24 +30,25 @@ const apiVersion = "2010-04-01"
 
 // twilioMessageResponse mirrors the shape of a real Twilio Messages API response.
 type twilioMessageResponse struct {
-	SID          string `json:"sid"`
-	AccountSID   string `json:"account_sid"`
-	From         string `json:"from"`
-	To           string `json:"to"`
-	Body         string `json:"body"`
-	NumMedia     string `json:"num_media"`
-	Status       string `json:"status"`
-	Direction    string `json:"direction"`
-	NumSegments  string `json:"num_segments"`
-	Price        string `json:"price"`
-	PriceUnit    string `json:"price_unit"`
-	ErrorCode    any    `json:"error_code"`
-	ErrorMessage any    `json:"error_message"`
-	DateCreated  string `json:"date_created"`
-	DateUpdated  string `json:"date_updated"`
-	DateSent     any    `json:"date_sent,omitempty"`
-	APIVersion   string `json:"api_version"`
-	URI          string `json:"uri"`
+	SID                 string `json:"sid"`
+	AccountSID          string `json:"account_sid"`
+	From                string `json:"from"`
+	MessagingServiceSID string `json:"messaging_service_sid,omitempty"`
+	To                  string `json:"to"`
+	Body                string `json:"body"`
+	NumMedia            string `json:"num_media"`
+	Status              string `json:"status"`
+	Direction           string `json:"direction"`
+	NumSegments         string `json:"num_segments"`
+	Price               string `json:"price"`
+	PriceUnit           string `json:"price_unit"`
+	ErrorCode           any    `json:"error_code"`
+	ErrorMessage        any    `json:"error_message"`
+	DateCreated         string `json:"date_created"`
+	DateUpdated         string `json:"date_updated"`
+	DateSent            any    `json:"date_sent,omitempty"`
+	APIVersion          string `json:"api_version"`
+	URI                 string `json:"uri"`
 }
 
 // CreateMessage handles POST /2010-04-01/Accounts/{AccountSid}/Messages.json
@@ -89,16 +91,29 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	from := strings.TrimSpace(r.FormValue("From"))
+	messagingServiceSID := strings.TrimSpace(r.FormValue("MessagingServiceSid"))
 	to := strings.TrimSpace(r.FormValue("To"))
 	body := r.FormValue("Body")
 	mediaURLs := r.PostForm["MediaUrl"]
 
+	for _, field := range []string{"ScheduleType", "SendAt", "ContentSid", "ContentVariables"} {
+		for _, value := range r.Form[field] {
+			if strings.TrimSpace(value) != "" {
+				httpError(w, http.StatusBadRequest, field+" is not supported")
+				return
+			}
+		}
+	}
 	if err := storage.ValidateSMSMediaURLs(mediaURLs); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if from == "" || to == "" || (strings.TrimSpace(body) == "" && len(mediaURLs) == 0) {
-		httpError(w, http.StatusBadRequest, "From, To and either Body or MediaUrl are required")
+	if messagingServiceSID != "" && !validMessagingServiceSID(messagingServiceSID) {
+		httpError(w, http.StatusBadRequest, "invalid MessagingServiceSid")
+		return
+	}
+	if (from == "" && messagingServiceSID == "") || to == "" || (strings.TrimSpace(body) == "" && len(mediaURLs) == 0) {
+		httpError(w, http.StatusBadRequest, "From or MessagingServiceSid, To, and either Body or MediaUrl are required")
 		return
 	}
 
@@ -132,19 +147,17 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var id string
-	var err error
-	if environmentID != "" {
-		if !config.OpenWorkspace {
-			id, err = storage.StoreServiceSMS(r.Context(), captureToken, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), reservation != nil, mediaURLs...)
-		} else if reservation != nil {
-			id, err = storage.StoreSMSWithCallbackInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), mediaURLs...)
-		} else {
-			id, err = storage.StoreSMSInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), mediaURLs...)
-		}
-	} else {
-		id, err = storage.StoreSMS(from, to, body, accountSID, mediaURLs...)
+	var token *storage.ServiceToken
+	if environmentID != "" && !config.OpenWorkspace {
+		token = &captureToken
 	}
+	ctx, correlationID := r.Context(), r.Header.Get(storage.CorrelationHeader)
+	if environmentID == "" {
+		ctx, correlationID = context.Background(), ""
+	}
+	id, err := storage.StoreTwilioSMS(ctx, environmentID, token, correlationID, reservation != nil, storage.SMSMessage{
+		From: from, To: to, Body: body, AccountSID: accountSID, MessagingServiceSID: messagingServiceSID, MediaURLs: mediaURLs,
+	})
 	if err != nil {
 		if errors.Is(err, storage.ErrInvalidToken) {
 			status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
@@ -176,29 +189,46 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := time.Now().UTC().Format(time.RFC1123Z)
+	status := "queued"
+	if from == "" && messagingServiceSID != "" {
+		status = "accepted"
+	}
 	resp := twilioMessageResponse{
-		SID:          id,
-		AccountSID:   accountSID,
-		From:         from,
-		To:           to,
-		Body:         body,
-		NumMedia:     strconv.Itoa(len(mediaURLs)),
-		Status:       "queued",
-		Direction:    "outbound-api",
-		NumSegments:  "1",
-		Price:        "0",
-		PriceUnit:    "USD",
-		ErrorCode:    nil,
-		ErrorMessage: nil,
-		DateCreated:  now,
-		DateUpdated:  now,
-		APIVersion:   apiVersion,
-		URI:          fmt.Sprintf("/2010-04-01/Accounts/%s/Messages/%s.json", accountSID, id),
+		SID:                 id,
+		AccountSID:          accountSID,
+		From:                from,
+		MessagingServiceSID: messagingServiceSID,
+		To:                  to,
+		Body:                body,
+		NumMedia:            strconv.Itoa(len(mediaURLs)),
+		Status:              status,
+		Direction:           "outbound-api",
+		NumSegments:         "1",
+		Price:               "0",
+		PriceUnit:           "USD",
+		ErrorCode:           nil,
+		ErrorMessage:        nil,
+		DateCreated:         now,
+		DateUpdated:         now,
+		APIVersion:          apiVersion,
+		URI:                 fmt.Sprintf("/2010-04-01/Accounts/%s/Messages/%s.json", accountSID, id),
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func validMessagingServiceSID(sid string) bool {
+	if len(sid) != 34 || !strings.HasPrefix(sid, "MG") {
+		return false
+	}
+	for _, digit := range sid[2:] {
+		if !('0' <= digit && digit <= '9') && !('a' <= digit && digit <= 'f') && !('A' <= digit && digit <= 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 // apiError is a Twilio API-level rejection, returned before the message is

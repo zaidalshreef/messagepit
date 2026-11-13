@@ -22,7 +22,7 @@ const normalizedMessages = computed(() =>
 		ID: msg.ID,
 		Read: msg.Read,
 		Created: msg.Created,
-		From: { Name: "", Address: msg.From },
+		From: { Name: "", Address: msg.From || (msg.MessagingServiceSID ? t("Sender not selected") : "") },
 		To: [{ Address: msg.To, Name: "" }],
 		Subject: msg.Body || (msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "[ no message ]"),
 		Snippet: msg.Body && msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "",

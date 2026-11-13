@@ -145,7 +145,7 @@ func TestCorrelationObservationSerializesWithUncommittedCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := insertSMS(ctx, tx, "concurrent-sms", "a", "b", "Synthetic", "", time.Now().UnixMilli()); err != nil {
+	if err := insertSMS(ctx, tx, "concurrent-sms", "a", "b", "Synthetic", "", "", time.Now().UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	if err := addOwnership(ctx, tx, "sms", "concurrent-sms", env, "concurrent-flow"); err != nil {

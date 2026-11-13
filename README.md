@@ -59,11 +59,13 @@ The SMS server implements the Twilio Messages API endpoint:
 POST /2010-04-01/Accounts/{AccountSid}/Messages.json
 ```
 
-Required form fields: `From`, `To`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
+Required form fields: `To`, either `From` or `MessagingServiceSid`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
 
 The submitted body is captured unchanged after form decoding, including leading and trailing whitespace and line breaks; a message with no media must have a non-whitespace body. Up to ten HTTP(S) media URLs, each at most 8192 bytes, are stored in order with the message. The response reports their count as `num_media`; message lists show a count and authorized message details show the original URLs. URLs, including signed query parameters, are sensitive message data. They are displayed as text and are not fetched by the server or browser. The simulator does not validate media availability, type or size, expose Twilio media subresources, or deliver files.
 
-This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation or support Messaging Service senders. See the [media capture verification](docs/sprints/twilio-media-verification.md) for the tested client and limits.
+A `MessagingServiceSid` must have the documented `MG` and 32 hexadecimal character format. It is retained with the message. When no `From` is supplied, the response has an empty `from` and an initial `accepted` status; the inbox says the sender was not selected. With an explicit sender, the initial status is `queued`. The simulator does not choose a sender or verify the service, its sender pool, or membership of an explicit sender. Scheduled sends and Content Templates are not implemented: nonempty `ScheduleType`, `SendAt`, `ContentSid`, or `ContentVariables` fields return HTTP 400. Other Twilio operations and optional fields require separate verification.
+
+This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation. See the [media capture verification](docs/sprints/twilio-media-verification.md) and [Messaging Service checks](docs/sprints/twilio-messaging-service-verification.md) for tested clients and limits.
 
 ### Senaei-style SMS capture
 
@@ -83,7 +85,7 @@ In standalone mode, when `MP_TWILIO_WEBHOOK_URL` is set (or a per-request `Statu
 queued → sent → delivered
 ```
 
-The `POST /Messages.json` response still reports `"status": "queued"`, matching real Twilio: the terminal state only ever arrives via callback.
+The `POST /Messages.json` response reports `"status": "queued"` when a sender is provided and `"accepted"` for a Messaging Service request without one. Callback statuses are simulated; they do not confirm delivery or choose a sender, and a callback for a request without `From` keeps that field empty.
 
 Each callback body is `application/x-www-form-urlencoded`:
 

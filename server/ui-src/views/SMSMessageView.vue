@@ -239,7 +239,9 @@ onUnmounted(() => {
 						>
 							<div class="col overflow-x-hidden">
 								<div class="text-truncate privacy small">
-									<strong>{{ msg.From }}</strong>
+									<strong>{{
+										msg.From || (msg.MessagingServiceSID ? t("Sender not selected") : "")
+									}}</strong>
 								</div>
 							</div>
 							<div class="col-auto small">
@@ -266,12 +268,19 @@ onUnmounted(() => {
 				</template>
 				<template v-else-if="message">
 					<div class="p-3 p-md-4">
-						<table class="table table-sm table-borderless small mb-3">
+						<table class="table table-sm table-borderless small mb-3 devlab-sms-metadata">
 							<tbody>
 								<tr>
 									<th class="text-muted fw-normal" style="width: 4rem">From</th>
 									<td class="privacy">
-										<bdi dir="ltr">{{ message.From }}</bdi>
+										<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>
+										<span v-else>{{ t("Sender not selected") }}</span>
+									</td>
+								</tr>
+								<tr v-if="message.MessagingServiceSID">
+									<th class="text-muted fw-normal">{{ t("Messaging Service ID") }}</th>
+									<td>
+										<bdi dir="ltr">{{ message.MessagingServiceSID }}</bdi>
 									</td>
 								</tr>
 								<tr>
@@ -309,3 +318,10 @@ onUnmounted(() => {
 
 	<AjaxLoader :loading="loading" />
 </template>
+
+<style scoped>
+.devlab-sms-metadata {
+	table-layout: fixed;
+	overflow-wrap: anywhere;
+}
+</style>

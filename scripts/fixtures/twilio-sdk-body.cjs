@@ -122,6 +122,72 @@ async function main() {
 		[media[0]],
 		"Media-only capture lost its URL",
 	);
+	const messagingServiceSid = "MG0123456789abcdef0123456789abcdef";
+	const serviceOnly = await writerClient.messages.create({
+		messagingServiceSid,
+		to: destination,
+		body: "Synthetic service sender",
+	});
+	assert.equal(serviceOnly.status, "accepted", "Service-selected sender returned the wrong initial state");
+	assert.equal(serviceOnly.from, "", "Simulator invented a sender");
+	assert.equal(serviceOnly.messagingServiceSid, messagingServiceSid, "SDK response lost the service ID");
+	const storedService = await api("GET", `/api/v1/environments/${env}/sms/${serviceOnly.sid}`);
+	assert.equal(storedService.From, "", "Stored capture invented a sender");
+	assert.equal(storedService.MessagingServiceSID, messagingServiceSid, "Stored capture lost the service ID");
+	const serviceAsViewer = await fetch(origin + `/api/v1/environments/${env}/sms/${serviceOnly.sid}`, {
+		headers: viewerHeaders,
+	});
+	assert.equal(serviceAsViewer.status, 200, "Viewer could not inspect the service capture");
+	assert.equal(
+		(await serviceAsViewer.json()).MessagingServiceSID,
+		messagingServiceSid,
+		"Viewer saw a different service ID",
+	);
+	const hiddenService = await fetch(origin + `/api/v1/environments/${other}/sms/${serviceOnly.sid}`, {
+		headers: viewerHeaders,
+	});
+	assert.equal(hiddenService.status, 404, "Viewer reached a service capture in another environment");
+	const serviceMedia = await writerClient.messages.create({
+		messagingServiceSid,
+		to: destination,
+		mediaUrl: [media[0]],
+	});
+	assert.equal(serviceMedia.status, "accepted", "Service media request returned the wrong initial state");
+	assert.equal(serviceMedia.numMedia, "1", "Service media request lost its media count");
+	const storedServiceMedia = await api("GET", `/api/v1/environments/${env}/sms/${serviceMedia.sid}`);
+	assert.equal(
+		storedServiceMedia.MessagingServiceSID,
+		messagingServiceSid,
+		"Service media capture lost its service ID",
+	);
+	assert.deepEqual(storedServiceMedia.MediaURLs, [media[0]], "Service media capture lost its URL");
+	const serviceAndSender = await writerClient.messages.create({
+		messagingServiceSid,
+		from: sender,
+		to: destination,
+		body: "Synthetic explicit sender",
+	});
+	assert.equal(serviceAndSender.status, "queued", "Explicit sender returned the wrong initial state");
+	assert.equal(serviceAndSender.from, sender, "SDK response lost the explicit sender");
+	assert.equal(serviceAndSender.messagingServiceSid, messagingServiceSid, "SDK response lost the service ID");
+	for (const options of [
+		{ messagingServiceSid: "MGinvalid" },
+		{ messagingServiceSid, contentSid: "HX0123456789abcdef0123456789abcdef" },
+		{ messagingServiceSid, scheduleType: "fixed", sendAt: new Date("2030-01-01T00:00:00Z") },
+	]) {
+		let status;
+		try {
+			await writerClient.messages.create({
+				...options,
+				from: sender,
+				to: destination,
+				body: "Synthetic rejected",
+			});
+		} catch (error) {
+			status = error.status;
+		}
+		assert.equal(status, 400, "Unsupported or invalid service request was not rejected");
+	}
 	async function rejected(sdkClient, body, expected) {
 		let status;
 		try {
@@ -137,9 +203,11 @@ async function main() {
 	await rejected(writerClient, "Synthetic revoked message", 401);
 	const visible = await api("GET", `/api/v1/environments/${env}/sms`);
 	const hidden = await api("GET", `/api/v1/environments/${other}/sms`);
-	assert.equal(visible.messages.length, 5, "Rejected sends changed the capture count");
+	assert.equal(visible.messages.length, 8, "Rejected sends changed the capture count");
 	assert.equal(hidden.messages.length, 0, "A request escaped its token's environment");
-	console.log("PASS: Twilio Node SDK body and media fidelity, rejection, revocation and environment isolation");
+	console.log(
+		"PASS: Twilio Node SDK body, media and service sender capture, rejection, revocation and environment isolation",
+	);
 }
 
 main().catch((error) => {

@@ -135,6 +135,8 @@ type SMSMessage struct {
 	MediaURLs []string `json:",omitempty"`
 	// Twilio AccountSID used to send the message
 	AccountSID string
+	// Twilio Messaging Service, if supplied; an empty From was not selected locally.
+	MessagingServiceSID string `json:",omitempty"`
 	// Read status
 	Read bool
 	// Received date & time
@@ -155,6 +157,8 @@ type SMSMessageSummary struct {
 	Body string
 	// Number of captured media URLs.
 	MediaCount int `json:",omitempty"`
+	// Twilio Messaging Service, if supplied.
+	MessagingServiceSID string `json:",omitempty"`
 	// Read status
 	Read bool
 	// Received date & time

@@ -701,7 +701,10 @@ onBeforeUnmount(() => {
 									? `${item.Method} ${item.Path}`
 									: typeof item.From === "object"
 										? item.From?.Address
-										: item.From)
+										: item.From ||
+											((item._kind || kind) === "sms" && item.MessagingServiceSID
+												? t("Sender not selected")
+												: ""))
 							}}</strong>
 							<span
 								v-if="
@@ -940,8 +943,13 @@ onBeforeUnmount(() => {
 						</template>
 						<template v-else-if="detailKind === 'sms'">
 							<h3 class="h6">
-								<bdi dir="ltr">{{ detail.From }} → {{ detail.To }}</bdi>
+								<bdi v-if="detail.From" dir="ltr">{{ detail.From }}</bdi>
+								<span v-else>{{ t("Sender not selected") }}</span>
+								<span aria-hidden="true"> → </span><bdi dir="ltr">{{ detail.To }}</bdi>
 							</h3>
+							<p v-if="detail.MessagingServiceSID" class="small text-muted mb-2">
+								{{ t("Messaging Service ID") }}: <bdi dir="ltr">{{ detail.MessagingServiceSID }}</bdi>
+							</p>
 							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
 							<SMSMediaLinks :urls="detail.MediaURLs || []" />
 						</template>

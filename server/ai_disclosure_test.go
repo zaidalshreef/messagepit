@@ -73,7 +73,11 @@ func TestAISummarySendsOnlyDisclosedFieldsFromSelectedRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	smsID, err := storage.StoreSMSInEnvironment(ctx, environments[0], "sms-sender-marker", "sms-recipient-marker", "sms-body-allowed", "sms-account-marker", "sms-correlation-marker", "https://media.example.test/sms-media-marker?signature=sms-media-secret")
+	const serviceID = "MG0123456789abcdef0123456789abcdef"
+	smsID, err := storage.StoreTwilioSMS(ctx, environments[0], nil, "sms-correlation-marker", false, storage.SMSMessage{
+		From: "sms-sender-marker", To: "sms-recipient-marker", Body: "sms-body-allowed", AccountSID: "sms-account-marker", MessagingServiceSID: serviceID,
+		MediaURLs: []string{"https://media.example.test/sms-media-marker?signature=sms-media-secret"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +123,7 @@ func TestAISummarySendsOnlyDisclosedFieldsFromSelectedRecord(t *testing.T) {
 		router.ServeHTTP(w, r)
 		return w
 	}
-	excluded := []string{"sender-marker", "recipient-marker", "email-header-marker", "text-attachment-marker", "sms-sender-marker", "sms-recipient-marker", "sms-account-marker", "sms-correlation-marker", "sms-media-marker", "sms-media-secret", "query-marker", "webhook-header-marker", "other-project-marker"}
+	excluded := []string{"sender-marker", "recipient-marker", "email-header-marker", "text-attachment-marker", "sms-sender-marker", "sms-recipient-marker", "sms-account-marker", "sms-correlation-marker", "sms-media-marker", "sms-media-secret", serviceID, "query-marker", "webhook-header-marker", "other-project-marker"}
 	for _, fixture := range []struct {
 		name, kind, id string
 		included       []string

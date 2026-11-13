@@ -13,7 +13,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 ## Features
 
 - **Email**: SMTP server, SendGrid v3 API stub, web UI, REST API, WebSocket live updates, search, tagging, POP3 server
-- **SMS**: Twilio-compatible HTTP ingest, a scoped adapter for Senaei's observed SMS request shape, SMS inbox and live updates
+- **SMS**: Twilio-compatible HTTP ingest, scoped adapters for observed Senaei and MIM application request shapes, SMS inbox and live updates
 - **Webhook capture**: Dedicated HTTP server that captures any incoming request on any path/method and displays it in the UI — useful for inspecting outbound webhook calls from your app in development
 - **Delivery callbacks**: Signed SMS status progressions (`queued` → `sent` → `delivered`) and full SendGrid event lifecycles, with magic numbers and scenario triggers for the failure branches
 - **Shared**: Multi-arch Docker image, optional HTTP basic auth, Prometheus metrics
@@ -27,7 +27,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 | 8025 | HTTP | Web UI and management API |
 | 8100 | HTTP | SendGrid v3 Mail Send stub — `POST /v3/mail/send` |
 | 8200 | HTTP | SMS ingest — Twilio-compatible |
-| 8201 | HTTP | OurSMS-shaped SMS adapter for project workspaces, loopback by default |
+| 8201 | HTTP | Observed-client SMS adapters for project workspaces, loopback by default |
 | 8300 | HTTP | Webhook capture — accepts any request on any path/method |
 
 ## Quick Start
@@ -81,6 +81,14 @@ In local-account mode, set `SMS_TOKEN` to an environment-scoped **developer** se
 The request contains `src`, `dests` (an array), `body`, and optional integer `priority`. The adapter captures one SMS per destination in one atomic batch and returns HTTP 202 with an accepted count. The priority is accepted but does not simulate delivery. Requests are limited to 1 MiB and 100 destinations, with source and destination values up to 128 UTF-8 bytes. Repeated accepted requests produce new captures: a retry after an ambiguous network failure can create duplicates because the observed client sends no idempotency key. The adapter does not forward SMS or issue delivery callbacks, and this is not a claim of full OurSMS API compatibility.
 
 The listener binds to loopback by default. In local-account mode, remote credentials require a trusted TLS-terminating proxy unless insecure HTTP was explicitly enabled. The proxy must connect to the adapter over loopback; in a container deployment this can be a sidecar sharing the DevLab network namespace. Forwarded headers alone do not make a plaintext remote request trusted. Configure `MP_OURSMS_BIND_ADDR` only when the deployment needs a different bind address. The [local-account verification](docs/sprints/senaei-sms-verification.md) and [open-workspace verification](docs/sprints/senaei-open-sms-verification.md) use the observed service source with nonmatching local dependencies; the actual Senaei runtime integration remains to be verified separately.
+
+### MIM application SMS capture
+
+The inspected IP Platform and MIM website clients use a different request: JSON fields `msg`, comma-separated `numbers`, and `username`, with `X-API-Key` authentication. In an open or local-account project workspace, point their runtime `SMS_DRIVER=mim` and `SMS_BASE_URL` to the same SMS listener followed by `/msgs/mim`. For example, use `http://127.0.0.1:8201/msgs/mim` when the application can reach that loopback listener. Reload configuration caches and restart workers as needed.
+
+In local-account mode, set `SMS_TOKEN` to an environment-scoped developer service credential. In open mode, the token is not checked; use an empty or synthetic value if the client requires one. These clients do not select an environment header. Set `MP_OPEN_CAPTURE_ENVIRONMENT` and restart DevLab to change their default environment in open mode; the same default also affects SMTP and other HTTP captures without an environment header. The listener and TLS guidance above also applies here.
+
+DevLab ignores `username`, records no sender because the observed client supplies none, and captures one message per destination atomically. It returns HTTP 202 with an accepted count, accepts up to 100 destinations and a 1 MiB request, and does not send SMS or issue callbacks. Repeated requests create new captures, so retries after an ambiguous response can produce duplicates. This is the observed client subset, not full MIM gateway compatibility. [Local client checks](docs/sprints/mim-sms-client-verification.md) used synthetic data and nonmatching Laravel dependencies; a deployed application remains unverified.
 
 ### SMS status callbacks
 
@@ -352,7 +360,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--sendgrid` | `MP_SENDGRID_BIND_ADDR` | `127.0.0.1:8100` | SendGrid v3 Mail Send API bind address (`--sendgrid ""` to disable) |
 | `--sendgrid-api-key` | `MP_SENDGRID_API_KEY` | | Expected Bearer token for `/v3/mail/send` (skipped when empty) |
 | `--twilio` | `MP_TWILIO_BIND_ADDR` | `[::]:8200` | Twilio SMS ingest bind address |
-| `--oursms` | `MP_OURSMS_BIND_ADDR` | `127.0.0.1:8201` | Scoped OurSMS-shaped adapter bind address; empty flag disables it |
+| `--oursms` | `MP_OURSMS_BIND_ADDR` | `127.0.0.1:8201` | Scoped observed-client SMS adapters' bind address; empty flag disables them |
 | `--twilio-auth-token` | `MP_TWILIO_AUTH_TOKEN` | | Twilio auth token — validates Basic Auth on inbound SMS; signs outgoing delivery callbacks |
 | `--twilio-webhook-url` | `MP_TWILIO_WEBHOOK_URL` | | URL to POST SMS status callbacks to (fallback when no per-request `StatusCallback`) |
 | `--scoped-callback-policy-file` | `MP_SCOPED_CALLBACK_POLICY_FILE` | | Administrator-approved environment destinations for scoped Twilio callbacks |

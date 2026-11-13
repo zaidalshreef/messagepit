@@ -1,6 +1,6 @@
 # MIM DevLab: existing application integration review
 
-Inventory snapshot: 2026-11-11; local SMS drill updated 2026-11-12. This is a source inventory and bounded compatibility review, not deployment acceptance. MIM DevLab was formerly presented as MessagePit; existing protocol names and configuration identifiers remain unchanged until a compatibility-safe migration is implemented.
+Inventory snapshot: 2026-11-11; local SMS drills updated 2026-11-13. This is a source inventory and bounded compatibility review, not deployment acceptance. MIM DevLab was formerly presented as MessagePit; existing protocol names and configuration identifiers remain unchanged until a compatibility-safe migration is implemented.
 
 ## Scope and evidence
 
@@ -27,7 +27,7 @@ The DevLab Twilio-compatible endpoint uses a different request shape. The separa
 
 | Local source inspected | Observation | Next proof |
 | --- | --- | --- |
-| `Digital-Transformation/ip-platform/backend` (`c34910c5a207`) and `Digital-Transformation/mim-website/backend` (`2acada9f65dd`) | Laravel mail configuration and SMS-related source exist. | Inspect each selected branch and HTTP contract separately; names alone do not establish adapter compatibility. |
+| `Digital-Transformation/ip-platform/backend` (`c34910c5a207`) and `Digital-Transformation/mim-website/backend` (`2acada9f65dd`) | Both selected `MimSmsService` files submit `msg`, comma-separated `numbers`, and `username` with `X-API-Key`; URL and token use runtime settings. | The [local client drill](mim-sms-client-verification.md) covers their selected source with synthetic inputs, a replaced username and nonmatching dependencies. Verify the chosen deployment, lockfiles, runtime settings and TLS separately. |
 | `Digital-Transformation/senaei/shared-services` (`7c1989aaba50`) and `MIM21/appointments` (`26fdf2aab18d`) | Laravel mail configuration exists; messaging code needs targeted review. | Confirm runtime overrides, selected drivers and scoped test routes. |
 | `MIM21/tohemmona/notificationservice` (`1737c0adbc85`) | .NET source has email settings and an SMS provider that formats a request URL from settings, including credential fields. | Determine where settings are stored and whether a safe test override is supported. Avoid URL credential logging and test with synthetic credentials only. |
 | `MIM21/adaa-worker` (`943c3a41438c`) | Java SMS source uses a constant base URL and configurable credentials. | A simple endpoint environment override is not established. Assess a controlled test-only routing/proxy option and TLS trust before proposing one; do not modify the application branch or intercept real traffic. |

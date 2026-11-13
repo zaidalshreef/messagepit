@@ -221,6 +221,61 @@ async function copy(value, label) {
 			</div>
 		</details>
 
+		<h3 class="h6 mt-4">{{ t("SMS (MIM applications)") }}</h3>
+		<details>
+			<summary>{{ t("MIM SMS setup") }}</summary>
+			<div class="mt-2">
+				<p>
+					{{
+						t(
+							"For the inspected MIM SMS clients, set these runtime values, rebuild the Laravel configuration cache if used, and restart workers.",
+						)
+					}}
+				</p>
+				<ul class="list-unstyled">
+					<li>
+						<bdi dir="ltr"><code>SMS_DRIVER=mim</code></bdi>
+					</li>
+					<li>
+						<bdi dir="ltr"><code>SMS_BASE_URL=&lt;listener-url&gt;/msgs/mim</code></bdi>
+					</li>
+					<li v-if="openWorkspace">
+						<bdi dir="ltr"><code>SMS_TOKEN=&lt;optional test value&gt;</code></bdi>
+					</li>
+					<li v-else>
+						<bdi dir="ltr"><code>SMS_TOKEN=&lt;developer credential&gt;</code></bdi>
+					</li>
+				</ul>
+				<p v-if="openWorkspace">
+					{{
+						t(
+							"Open workspace does not check the SMS token. Use a test value if the application requires one.",
+						)
+					}}
+				</p>
+				<p v-else>
+					{{
+						t(
+							"Use an environment-scoped developer credential as the SMS token. The client sends it in X-API-Key.",
+						)
+					}}
+				</p>
+				<p v-if="openWorkspace">
+					{{ t("If the application cannot send an environment header, set") }}
+					<bdi dir="ltr"><code>MP_OPEN_CAPTURE_ENVIRONMENT</code></bdi>
+					{{ t("to this environment ID on DevLab and restart it.") }}
+					{{ t("This default also applies to SMTP and HTTP captures that do not select an environment.") }}
+				</p>
+				<p>
+					{{
+						t(
+							"The client supplies no sender. DevLab ignores its username and captures messages without sending SMS.",
+						)
+					}}
+				</p>
+			</div>
+		</details>
+
 		<h3 class="h6 mt-4">{{ t("Read captures in CI") }}</h3>
 		<p v-if="openWorkspace" class="mb-0">
 			{{ t("Append") }} <bdi dir="ltr"><code>/messages</code></bdi

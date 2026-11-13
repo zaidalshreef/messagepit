@@ -705,8 +705,12 @@ onBeforeUnmount(() => {
 									: typeof item.From === "object"
 										? item.From?.Address
 										: item.From ||
-											((item._kind || kind) === "sms" && item.MessagingServiceSID
-												? t("Sender not selected")
+											((item._kind || kind) === "sms"
+												? t(
+														item.MessagingServiceSID
+															? "Sender not selected"
+															: "Sender not supplied",
+													)
 												: ""))
 							}}</strong>
 							<span
@@ -947,7 +951,9 @@ onBeforeUnmount(() => {
 						<template v-else-if="detailKind === 'sms'">
 							<h3 class="h6">
 								<bdi v-if="detail.From" dir="ltr">{{ detail.From }}</bdi>
-								<span v-else>{{ t("Sender not selected") }}</span>
+								<span v-else>{{
+									t(detail.MessagingServiceSID ? "Sender not selected" : "Sender not supplied")
+								}}</span>
 								<span aria-hidden="true"> → </span><bdi dir="ltr">{{ detail.To }}</bdi>
 							</h3>
 							<p class="small text-muted text-break mb-2">

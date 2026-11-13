@@ -94,6 +94,10 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 			items, err := storage.ListEnvironmentSMS(env, 0, 100)
 			return len(items), err
 		}},
+		{"mim-sms", "/msgs/mim", `{"msg":"synthetic body","numbers":"+15550000001,+15550000002","username":"synthetic"}`, "application/json", oursms.CreateMIMMessage, false, http.StatusAccepted, 2, func(env string) (int, error) {
+			items, err := storage.ListEnvironmentSMS(env, 0, 100)
+			return len(items), err
+		}},
 		{"webhook", "/capture", "synthetic body", "text/plain", webhookd.CaptureHandler, false, http.StatusOK, 1, func(env string) (int, error) {
 			items, err := storage.ListEnvironmentWebhooks(env, 0, 100)
 			return len(items), err
@@ -117,6 +121,8 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 				if adapter.basic {
 					request.SetBasicAuth("ACtest", secret)
 					request = mux.SetURLVars(request, map[string]string{"AccountSid": "ACtest"})
+				} else if adapter.name == "mim-sms" {
+					request.Header.Set("X-API-Key", secret)
 				} else {
 					request.Header.Set("Authorization", "Bearer "+secret)
 				}

@@ -91,6 +91,14 @@ const arabic = {
 		"تستخدم SendGrid وOurSMS وإشعارات الويب بيانات اعتماد Bearer؛ يستخدم Twilio معرّف الحساب من مسار الطلب اسمًا للمستخدم وبيانات الاعتماد كلمة مرور للمصادقة الأساسية.",
 	"SMS (Senaei)": "الرسائل النصية (صناعي)",
 	"Senaei SMS setup": "إعداد الرسائل النصية لصناعي",
+	"SMS (MIM applications)": "الرسائل النصية (تطبيقات الوزارة)",
+	"MIM SMS setup": "إعداد الرسائل النصية لتطبيقات الوزارة",
+	"For the inspected MIM SMS clients, set these runtime values, rebuild the Laravel configuration cache if used, and restart workers.":
+		"لعملاء الرسائل في تطبيقات الوزارة التي فُحصت، اضبط قيم التشغيل التالية وأعد إنشاء ذاكرة إعدادات Laravel إن كانت مستخدمة، ثم أعد تشغيل العمّال.",
+	"Use an environment-scoped developer credential as the SMS token. The client sends it in X-API-Key.":
+		"استخدم بيانات اعتماد مطور مخصصة للبيئة رمزًا للرسائل؛ يرسلها العميل في الترويسة X-API-Key.",
+	"The client supplies no sender. DevLab ignores its username and captures messages without sending SMS.":
+		"لا يحدد العميل مرسلًا. يتجاهل DevLab اسم المستخدم ويلتقط الرسائل دون إرسالها.",
 	"For the inspected Senaei QA service, set these application runtime values and restart its workers.":
 		"لخدمة الرسائل في صناعي QA التي فُحصت، اضبط قيم تشغيل التطبيق التالية وأعد تشغيل العمّال.",
 	"Open workspace does not check the SMS token. Use a test value if the application requires one.":
@@ -483,6 +491,7 @@ const arabic = {
 	"Base URL": "الرابط الأساسي",
 	"Media links": "روابط الوسائط",
 	"Sender not selected": "لم يتم اختيار المرسل",
+	"Sender not supplied": "لم يُقدَّم المرسل",
 	"Messaging Service ID": "معرّف خدمة الرسائل",
 	"Message ID": "معرّف الرسالة",
 	"Links are captured for inspection; files are not downloaded.": "تم التقاط الروابط للفحص؛ لا يتم تنزيل الملفات.",

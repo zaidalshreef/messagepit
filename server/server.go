@@ -277,7 +277,7 @@ func ListenTwilio() {
 	}
 }
 
-// ListenOurSMS starts the observed-client SMS adapter in a project workspace.
+// ListenOurSMS starts the observed-client SMS adapters in a project workspace.
 func ListenOurSMS() {
 	if config.OurSMSListen == "" || !config.WorkspaceEnabled() {
 		return
@@ -285,6 +285,7 @@ func ListenOurSMS() {
 
 	r := mux.NewRouter()
 	r.HandleFunc("/msgs/sms", oursms.CreateMessage).Methods("POST")
+	r.HandleFunc("/msgs/mim", oursms.CreateMIMMessage).Methods("POST")
 	server := &http.Server{
 		Addr:         config.OurSMSListen,
 		ReadTimeout:  30 * time.Second,

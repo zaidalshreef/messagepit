@@ -240,7 +240,8 @@ onUnmounted(() => {
 							<div class="col overflow-x-hidden">
 								<div class="text-truncate privacy small">
 									<strong>{{
-										msg.From || (msg.MessagingServiceSID ? t("Sender not selected") : "")
+										msg.From ||
+										t(msg.MessagingServiceSID ? "Sender not selected" : "Sender not supplied")
 									}}</strong>
 								</div>
 							</div>
@@ -280,7 +281,13 @@ onUnmounted(() => {
 									<th class="text-muted fw-normal" style="width: 4rem">From</th>
 									<td class="privacy">
 										<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>
-										<span v-else>{{ t("Sender not selected") }}</span>
+										<span v-else>{{
+											t(
+												message.MessagingServiceSID
+													? "Sender not selected"
+													: "Sender not supplied",
+											)
+										}}</span>
 									</td>
 								</tr>
 								<tr v-if="message.MessagingServiceSID">

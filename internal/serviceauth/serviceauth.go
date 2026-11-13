@@ -87,6 +87,18 @@ func Bearer(r *http.Request) (storage.ServiceToken, error) {
 	return Authenticate(r.Context(), value)
 }
 
+// APIKey authenticates a capture using the X-API-Key header.
+func APIKey(r *http.Request) (storage.ServiceToken, error) {
+	if config.OpenWorkspace {
+		return openCapture(r)
+	}
+	values := r.Header.Values("X-API-Key")
+	if len(values) != 1 || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
+		return storage.ServiceToken{}, ErrUnauthorized
+	}
+	return Authenticate(r.Context(), values[0])
+}
+
 // Basic authenticates a Twilio-compatible request using its account and token.
 func Basic(r *http.Request, account string) (storage.ServiceToken, error) {
 	return basic(r, account, access.WriteMessages)

@@ -2,18 +2,14 @@
 package mailgun
 
 import (
-	"bytes"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"net/http"
 	"net/mail"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -33,19 +29,13 @@ const (
 	maxAddressBytes = 512 << 10
 )
 
-type attachment struct {
-	filename, contentType string
-	inline                bool
-	data                  []byte
-}
-
 type message struct {
 	from        *mail.Address
 	to, cc, bcc []*mail.Address
 	replyTo     []*mail.Address
 	subject     string
 	text, html  string
-	files       []attachment
+	files       []mailadapter.MIMEFile
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -66,7 +56,13 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		for i, address := range msg.bcc {
 			blind[i] = *address
 		}
-		return storage.EmailCapture{Body: buildMIME(msg, messageID, correlation), BlindCopies: blind}, messageID, nil
+		var headers []mailadapter.MIMEHeader
+		if correlation != "" {
+			headers = append(headers, mailadapter.MIMEHeader{Name: storage.CorrelationHeader, Value: correlation})
+		}
+		body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
+			MessageID: messageID, Subject: msg.subject, Text: msg.text, HTML: msg.html, Headers: headers, Files: msg.files})
+		return storage.EmailCapture{Body: body, BlindCopies: blind}, messageID, nil
 	})
 }
 
@@ -164,7 +160,7 @@ func readMessage(r *http.Request) (*message, error) {
 		return nil, err
 	}
 	fields := make(map[string][]string)
-	var files []attachment
+	var files []mailadapter.MIMEFile
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -197,7 +193,11 @@ func readMessage(r *http.Request) (*message, error) {
 			if err != nil || !strings.Contains(mediaType, "/") || !validHeader(contentType) {
 				return nil, errors.New("invalid attachment type")
 			}
-			files = append(files, attachment{filename: filename, contentType: mime.FormatMediaType(mediaType, params), inline: name == "inline", data: data})
+			file := mailadapter.MIMEFile{Filename: filename, ContentType: mime.FormatMediaType(mediaType, params), Inline: name == "inline", Data: data}
+			if file.Inline {
+				file.ContentID = filename
+			}
+			files = append(files, file)
 			continue
 		}
 		if part.FileName() != "" || !utf8.Valid(data) {
@@ -282,85 +282,4 @@ func readMessage(r *http.Request) (*message, error) {
 
 func validHeader(value string) bool {
 	return utf8.ValidString(value) && httpguts.ValidHeaderFieldValue(value) && !strings.ContainsFunc(value, unicode.IsControl)
-}
-
-func buildMIME(msg *message, messageID, correlation string) []byte {
-	var body bytes.Buffer
-	fmt.Fprintf(&body, "Date: %s\r\nMessage-ID: <%s>\r\n", time.Now().UTC().Format(time.RFC1123Z), messageID)
-	fmt.Fprintf(&body, "From: %s\r\nTo: %s\r\n", msg.from.String(), formatAddresses(msg.to))
-	if len(msg.cc) > 0 {
-		fmt.Fprintf(&body, "Cc: %s\r\n", formatAddresses(msg.cc))
-	}
-	if len(msg.replyTo) > 0 {
-		fmt.Fprintf(&body, "Reply-To: %s\r\n", formatAddresses(msg.replyTo))
-	}
-	fmt.Fprintf(&body, "Subject: %s\r\nMIME-Version: 1.0\r\n", mime.QEncoding.Encode("utf-8", msg.subject))
-	if correlation != "" {
-		fmt.Fprintf(&body, "%s: %s\r\n", storage.CorrelationHeader, correlation)
-	}
-	var parts [][]byte
-	if msg.text != "" {
-		parts = append(parts, mimePart("text/plain; charset=utf-8", "", "", []byte(msg.text)))
-	}
-	if msg.html != "" {
-		parts = append(parts, mimePart("text/html; charset=utf-8", "", "", []byte(msg.html)))
-	}
-	content := parts[0]
-	if len(parts) == 2 {
-		content = multipartBody("alternative", parts)
-	}
-	if len(msg.files) > 0 {
-		parts = [][]byte{content}
-		for _, file := range msg.files {
-			disposition := "attachment"
-			contentID := ""
-			if file.inline {
-				disposition = "inline"
-				contentID = file.filename
-			}
-			parts = append(parts, mimePart(file.contentType, mime.FormatMediaType(disposition, map[string]string{"filename": file.filename}), contentID, file.data))
-		}
-		content = multipartBody("mixed", parts)
-	}
-	body.Write(content)
-	return body.Bytes()
-}
-
-func formatAddresses(addresses []*mail.Address) string {
-	formatted := make([]string, len(addresses))
-	for i, address := range addresses {
-		formatted[i] = address.String()
-	}
-	return strings.Join(formatted, ", ")
-}
-
-func mimePart(contentType, disposition, contentID string, data []byte) []byte {
-	var body bytes.Buffer
-	fmt.Fprintf(&body, "Content-Type: %s\r\n", contentType)
-	if disposition != "" {
-		fmt.Fprintf(&body, "Content-Disposition: %s\r\n", disposition)
-	}
-	if contentID != "" {
-		fmt.Fprintf(&body, "Content-ID: <%s>\r\n", contentID)
-	}
-	body.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
-	encoded := base64.StdEncoding.EncodeToString(data)
-	for len(encoded) > 76 {
-		body.WriteString(encoded[:76] + "\r\n")
-		encoded = encoded[76:]
-	}
-	body.WriteString(encoded + "\r\n")
-	return body.Bytes()
-}
-
-func multipartBody(kind string, parts [][]byte) []byte {
-	boundary := "MP" + shortuuid.New()
-	var body bytes.Buffer
-	fmt.Fprintf(&body, "Content-Type: multipart/%s; boundary=%q\r\n\r\n", kind, boundary)
-	for _, part := range parts {
-		fmt.Fprintf(&body, "--%s\r\n", boundary)
-		body.Write(part)
-	}
-	fmt.Fprintf(&body, "--%s--\r\n", boundary)
-	return body.Bytes()
 }

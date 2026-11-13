@@ -20,6 +20,7 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
+	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/google/uuid"
@@ -114,7 +115,7 @@ func capture(w http.ResponseWriter, r *http.Request, batch bool) {
 		}
 		return
 	}
-	if !utf8.Valid(data) || !json.Valid(data) {
+	if !utf8.Valid(data) || !json.Valid(data) || !qa.ValidJSONSurrogates(data) {
 		reject(w, http.StatusUnprocessableEntity, 402, "Invalid JSON")
 		return
 	}

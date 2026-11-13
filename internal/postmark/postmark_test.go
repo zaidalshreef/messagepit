@@ -117,7 +117,7 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 				}
 				return items
 			}
-			valid := `{"From":"QA Sender <sender@example.test>","To":"one@example.test,two@example.test","Cc":"copy@example.test","Bcc":"blind@example.test","ReplyTo":"reply@example.test","Subject":"اختبار Postmark","TextBody":"Hello مرحبا","HtmlBody":"<p>Hello</p>","Headers":[{"Name":"X-Synthetic","Value":"fixture"}],"Attachments":[{"Name":"report.bin","Content":"AAEC/v8=","ContentType":"application/octet-stream"}],"MessageStream":"outbound"}`
+			valid := `{"From":"QA Sender <sender@example.test>","To":"one@example.test,two@example.test","Cc":"copy@example.test","Bcc":"blind@example.test","ReplyTo":"reply@example.test","Subject":"اختبار Postmark","TextBody":"Hello مرحبا \ud83d\ude00","HtmlBody":"<p>Hello</p>","Headers":[{"Name":"X-Synthetic","Value":"fixture"}],"Attachments":[{"Name":"report.bin","Content":"AAEC/v8=","ContentType":"application/octet-stream"}],"MessageStream":"outbound"}`
 			if mode != "open" {
 				for _, secret := range []string{"", "wrong", viewer, revoked, "POSTMARK_API_TEST"} {
 					if w := request(false, []byte(valid), secret, env, "127.0.0.1:1234", false, false); w.Code != http.StatusUnauthorized {
@@ -138,6 +138,7 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 			}
 			invalid := []string{
 				`{`, `{}`, `{"From":"sender@example.test","To":"not-an-address","TextBody":"body"}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"\ud800"}`,
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Headers":[{"Name":"Bcc","Value":"hidden@example.test"}]}`,
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Headers":[{"Name":"Resent-Bcc","Value":"hidden@example.test"}]}`,
 				`{"From":"sender@example.test","from":"other@example.test","To":"one@example.test","TextBody":"body"}`,
@@ -150,6 +151,10 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 				if w := request(false, []byte(body), writer, env, "127.0.0.1:1234", false, false); w.Code != http.StatusUnprocessableEntity {
 					t.Errorf("invalid request returned %d", w.Code)
 				}
+			}
+			invalidBatch := `[` + valid + `,{"From":"sender@example.test","To":"one@example.test","TextBody":"\udfff"}]`
+			if w := request(true, []byte(invalidBatch), writer, env, "127.0.0.1:1234", false, false); w.Code != http.StatusUnprocessableEntity {
+				t.Errorf("invalid Unicode batch returned %d", w.Code)
 			}
 			if len(list(env)) != 0 {
 				t.Fatal("rejected request created a capture")
@@ -167,7 +172,7 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 				t.Fatalf("captured %d messages", len(items))
 			}
 			message, err := storage.ReadMessage(items[0].ID)
-			if err != nil || message.Subject != "اختبار Postmark" || len(message.To) != 2 || len(message.Cc) != 1 || len(message.Bcc) != 1 || len(message.ReplyTo) != 1 || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا") {
+			if err != nil || message.Subject != "اختبار Postmark" || len(message.To) != 2 || len(message.Cc) != 1 || len(message.Bcc) != 1 || len(message.ReplyTo) != 1 || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا 😀") {
 				t.Fatal("captured message fields differ")
 			}
 			part, err := storage.GetAttachmentPart(items[0].ID, message.Attachments[0].PartID)

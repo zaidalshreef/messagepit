@@ -107,7 +107,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 // StoreSMS saves an inbound SMS message to the database.
 // Returns the database ID of the saved message.
 func StoreSMS(from, to, body, accountSID string) (string, error) {
-	return storeSMS(context.Background(), "", "", from, to, body, accountSID)
+	return storeSMS(context.Background(), "", "", from, to, body, accountSID, false)
 }
 
 // StoreSMSInEnvironment atomically saves an SMS and its environment ownership.
@@ -115,15 +115,29 @@ func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, a
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, correlationID, from, to, body, accountSID)
+	return storeSMS(ctx, environmentID, correlationID, from, to, body, accountSID, false)
 }
 
-func storeSMS(ctx context.Context, environmentID, correlationID, from, to, body, accountSID string) (string, error) {
+// StoreSMSWithCallbackInEnvironment atomically saves a capture and its pending callback report.
+func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from, to, body, accountSID, correlationID string) (string, error) {
+	if environmentID == "" {
+		return "", ErrEnvironmentNotFound
+	}
+	return storeSMS(ctx, environmentID, correlationID, from, to, body, accountSID, true)
+}
+
+func storeSMS(ctx context.Context, environmentID, correlationID, from, to, body, accountSID string, callback bool) (string, error) {
 	id := shortuuid.New()
 	created := time.Now()
 
 	err := saveRecord(ctx, environmentID, "sms", id, correlationID, func(execer recordExecer) error {
-		return insertSMS(ctx, execer, id, from, to, body, accountSID, created.UnixMilli())
+		if err := insertSMS(ctx, execer, id, from, to, body, accountSID, created.UnixMilli()); err != nil {
+			return err
+		}
+		if callback {
+			return insertSMSCallbackReport(ctx, execer, environmentID, id, created)
+		}
+		return nil
 	})
 	if err != nil {
 		return "", err

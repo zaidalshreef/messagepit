@@ -7,6 +7,7 @@ import OTPNotifications from "./OTPNotifications.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
 import ScopedEmailInspection from "./ScopedEmailInspection.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
+import ScopedSMSCallbackReport from "./ScopedSMSCallbackReport.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import { locale, t } from "../stores/locale";
 
@@ -786,6 +787,11 @@ onBeforeUnmount(() => {
 								{{ t(simulationError) }}
 							</p>
 						</div>
+						<ScopedSMSCallbackReport
+							v-if="detailKind === 'sms'"
+							:key="detail.ID"
+							:url="path(`/${encodeURIComponent(detail.ID)}/callback`, 'sms')"
+						/>
 						<div v-if="aiEnabled" class="mt-3 border-top pt-3">
 							<label class="form-label small" for="ai-provider">{{ t("AI provider") }}</label>
 							<select

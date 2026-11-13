@@ -128,7 +128,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	var id string
 	var err error
 	if environmentID != "" {
-		id, err = storage.StoreSMSInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader))
+		if reservation != nil {
+			id, err = storage.StoreSMSWithCallbackInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader))
+		} else {
+			id, err = storage.StoreSMSInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader))
+		}
 	} else {
 		id, err = storage.StoreSMS(from, to, body, accountSID)
 	}

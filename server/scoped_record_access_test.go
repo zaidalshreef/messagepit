@@ -121,7 +121,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	if err != nil || len(message.Attachments) != 1 || len(message.Inline) != 1 {
 		t.Fatal("synthetic email attachment was not stored")
 	}
-	smsID, err := storage.StoreSMSInEnvironment(ctx, env, "sender", "recipient", "synthetic-marker", "", "")
+	smsID, err := storage.StoreSMSWithCallbackInEnvironment(ctx, env, "sender", "recipient", "synthetic-marker", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,9 +139,10 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	}
 	// Test-only views pause the content read after the initial authorization.
 	views := map[string]string{
-		"mailbox_data":     `ID, ` + function + `(Email) AS Email, Compressed`,
-		"sms_mailbox":      `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created`,
-		"webhook_requests": `Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
+		"mailbox_data":         `ID, ` + function + `(Email) AS Email, Compressed`,
+		"sms_mailbox":          `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created`,
+		"sms_callback_reports": `RecordID, EnvironmentID, State, ` + function + `(Attempts) AS Attempts, Updated`,
+		"webhook_requests":     `Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
 	}
 	for table, columns := range views {
 		if _, err := database.Exec(`ALTER TABLE ` + table + ` RENAME TO ` + table + `_backing`); err != nil {
@@ -163,6 +164,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		{"email simulation", "email", emailID, "/messages/" + emailID + "/simulation"},
 		{"SMS detail", "sms", smsID, "/sms/" + smsID},
 		{"SMS simulation", "sms", smsID, "/sms/" + smsID + "/simulation"},
+		{"SMS callback report", "sms", smsID, "/sms/" + smsID + "/callback"},
 		{"webhook detail", "webhook", hookID, "/webhooks/" + hookID},
 		{"webhook body", "webhook", hookID, "/webhooks/" + hookID + "/body"},
 	}

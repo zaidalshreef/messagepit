@@ -84,7 +84,7 @@ func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
 	for _, path := range []string{
 		"/messages/" + emailID, "/messages/" + emailID + "/raw", "/messages/" + emailID + "/headers", "/messages/" + emailID + "/html-check", "/messages/" + emailID + "/simulation",
 		"/messages/" + emailID + "/part/" + message.Attachments[0].PartID,
-		"/sms/" + smsID, "/sms/" + smsID + "/simulation", "/webhooks/" + hookID,
+		"/sms/" + smsID, "/sms/" + smsID + "/simulation", "/sms/" + smsID + "/callback", "/webhooks/" + hookID,
 	} {
 		if w := request(base+path, alice); w.Code != http.StatusOK {
 			t.Errorf("authorized %s returned %d: %s", path, w.Code, w.Body.String())
@@ -105,6 +105,24 @@ func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
 	other := "/api/v1/environments/" + environments[0].ID + "/messages/" + emailID
 	if w := request(other, alice); w.Code != http.StatusNotFound {
 		t.Fatalf("legacy message exposed in another authorized environment: %d", w.Code)
+	}
+	callbackPath := base + "/sms/" + smsID + "/callback"
+	if w := request(callbackPath, alice); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Body.String() != "{\"state\":\"not_recorded\",\"attempts\":[]}\n" {
+		t.Fatalf("missing callback report: %d %s", w.Code, w.Body.String())
+	}
+	if w := request("/api/v1/environments/"+environments[0].ID+"/sms/"+smsID+"/callback", alice); w.Code != http.StatusNotFound {
+		t.Fatalf("callback report exposed in another environment: %d", w.Code)
+	}
+	reportedID, err := storage.StoreSMSWithCallbackInEnvironment(ctx, storage.LegacyEnvironmentID, "private-sender", "private-recipient", "private-body", "private-account", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempts := []storage.SMSCallbackAttempt{{Status: "queued", Attempt: 1, Outcome: storage.CallbackAccepted, HTTPStatus: 204}}
+	if err := storage.UpdateSMSCallbackReport(ctx, storage.LegacyEnvironmentID, reportedID, storage.CallbackCompleted, attempts); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(base+"/sms/"+reportedID+"/callback", alice); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"state":"completed"`) || !strings.Contains(w.Body.String(), `"http_status":204`) || strings.Contains(w.Body.String(), "private-") {
+		t.Fatalf("callback report leaked content or omitted outcome: %d %s", w.Code, w.Body.String())
 	}
 	otpPath := base + "/sms/" + smsID + "/otp"
 	if w := request(otpPath, alice); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Body.String() != "{\"code\":\"135790\"}\n" {

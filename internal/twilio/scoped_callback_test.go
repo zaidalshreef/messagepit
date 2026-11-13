@@ -121,6 +121,23 @@ func TestScopedCallbackDeliversSignedOrderedStatusAndRetries(t *testing.T) {
 	if want := []string{"queued", "queued", "sent", "delivered"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("callbacks %v, want %v", got, want)
 	}
+	waitForScopedCallbacks(t)
+	var message struct {
+		SID string `json:"sid"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &message); err != nil {
+		t.Fatal(err)
+	}
+	report, err := storage.ReadSMSCallbackReport(context.Background(), storage.LegacyEnvironmentID, message.SID)
+	wantAttempts := []storage.SMSCallbackAttempt{
+		{Status: "queued", Attempt: 1, Outcome: storage.CallbackHTTPError, HTTPStatus: 503},
+		{Status: "queued", Attempt: 2, Outcome: storage.CallbackAccepted, HTTPStatus: 204},
+		{Status: "sent", Attempt: 1, Outcome: storage.CallbackAccepted, HTTPStatus: 204},
+		{Status: "delivered", Attempt: 1, Outcome: storage.CallbackAccepted, HTTPStatus: 204},
+	}
+	if err != nil || report == nil || report.State != storage.CallbackCompleted || !reflect.DeepEqual(report.Attempts, wantAttempts) {
+		t.Fatalf("callback report: %+v, %v", report, err)
+	}
 }
 
 func TestScopedCallbackRejectsUnapprovedTargetBeforeCapture(t *testing.T) {
@@ -233,6 +250,16 @@ func TestScopedCallbackTimeoutHasBoundedAttempts(t *testing.T) {
 	waitForScopedCallbacks(t)
 	if got := attempts.Load(); got != 2 {
 		t.Fatalf("got %d timed-out attempts, want 2", got)
+	}
+	var message struct {
+		SID string `json:"sid"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &message); err != nil {
+		t.Fatal(err)
+	}
+	report, err := storage.ReadSMSCallbackReport(context.Background(), storage.LegacyEnvironmentID, message.SID)
+	if err != nil || report == nil || report.State != storage.CallbackFailed || len(report.Attempts) != 2 || report.Attempts[0].Outcome != storage.CallbackTimeout || report.Attempts[1].Outcome != storage.CallbackTimeout {
+		t.Fatalf("timeout report: %+v, %v", report, err)
 	}
 }
 
@@ -415,6 +442,20 @@ func TestScopedCallbackStopsAfterTokenPolicyOrRecordRevocation(t *testing.T) {
 			case status := <-entered:
 				t.Fatalf("callback continued after revocation: %s", status)
 			default:
+			}
+			var message struct {
+				SID string `json:"sid"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &message); err != nil {
+				t.Fatal(err)
+			}
+			report, err := storage.ReadSMSCallbackReport(context.Background(), storage.LegacyEnvironmentID, message.SID)
+			if revoke == "record" {
+				if err != nil || report != nil {
+					t.Fatalf("deleted capture retained a report: %+v, %v", report, err)
+				}
+			} else if err != nil || report == nil || report.State != storage.CallbackStopped || len(report.Attempts) != 2 || report.Attempts[1].Outcome != storage.CallbackBlocked {
+				t.Fatalf("revocation report: %+v, %v", report, err)
 			}
 		})
 	}

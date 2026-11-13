@@ -183,7 +183,10 @@ func (d Destination) dialContext(
 		}
 		if recheck != nil {
 			current, err := recheck(ctx)
-			if err != nil || current.rawURL != d.rawURL || current.host != d.host || current.port != d.port {
+			if err != nil {
+				return nil, err
+			}
+			if current.rawURL != d.rawURL || current.host != d.host || current.port != d.port {
 				return nil, errors.New("callback destination authorization changed")
 			}
 			for _, ip := range ips {

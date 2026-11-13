@@ -1,0 +1,15 @@
+# Scoped SMS callback activity
+
+Date: 13 November 2026. Starting candidate: `8016956` plus this change. All messages, accounts, destinations and certificates used for verification were synthetic.
+
+The SMS inbox can show a persisted, environment-scoped report of callback attempts. The report stores only fixed state and outcome labels, attempt numbers, HTTP response codes and an update time. It does not contain the destination, message body, phone number or credential. A successful HTTP response is receiver acceptance, not proof of SMS delivery or later processing.
+
+- **FAIL, then PASS:** The initial storage tests could not compile because reports did not exist, and the new scoped API returned 405. Focused reruns passed report creation, access, updates and the API's `no-store` behavior.
+- **PASS:** Storage tests covered atomic rollback if report creation fails, tenant and environment isolation, corrupt and invalid reports, single and bulk SMS deletion, concurrent update/delete races, migration of an existing capture, migration rollback/retry and preservation of unfinished activity after restart.
+- **PASS:** Callback tests covered accepted events, a 503 retry, timeout, and token or policy revocation. A deleted capture did not retain or recreate its report. The scoped API rechecked access after a gated report read, including project-grant removal, disabled account, session change, service-token revocation or expiry and ownership changes.
+- **PASS:** A disposable local-account Docker runtime sent real HTTP and trusted HTTPS callbacks to a synthetic receiver. Browser tests checked completed and unrecorded reports, a server-error state, unexpected response data, cancellation when switching messages, authorized viewer access and cross-environment denial. English desktop and 320-pixel Arabic/RTL dark views were inspected.
+- **PASS:** Completed reports remained available after restarting the disposable application; an SMS without a report remained `not_recorded`. The full Go suite, focused race tests, Go vet, frontend build and lint passed locally. No application image was rebuilt.
+
+The report records activity only from this feature onward. Pending or running reports can remain unfinished after a crash or restart because the callback queue is still in memory and is not resumed. A report-write failure can leave the last persisted state incomplete; the sender stops further attempts and writes a generic server warning. Email events, other SMS providers, durable callback delivery, real-device testing and complete accessibility coverage remain open.
+
+To repeat the browser check, start the disposable callback runtime described in [scoped Twilio verification](scoped-twilio-callback-verification.md), run `scripts/fixtures/scoped-twilio-callback.browser.js`, then run `scripts/fixtures/scoped-sms-callback-report.browser.js` in the same signed-in browser session. The second fixture creates synthetic messages and a viewer; do not run either against an existing workspace.

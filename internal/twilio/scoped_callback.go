@@ -110,44 +110,75 @@ func (job scopedCallbackJob) authorize(ctx context.Context) (callbackpolicy.Dest
 }
 
 func (job scopedCallbackJob) deliver() {
-	for index, step := range progressionFor(job.to) {
+	attempts := []storage.SMSCallbackAttempt{}
+	if !job.saveReport(storage.CallbackRunning, attempts) {
+		return
+	}
+	steps := progressionFor(job.to)
+	for index, step := range steps {
 		if index > 0 && job.delay > 0 {
 			time.Sleep(job.delay)
 		}
-		delivered := false
-		for attempt := 0; attempt < 2; attempt++ {
-			if attempt > 0 {
+		for attempt := 1; attempt <= 2; attempt++ {
+			if attempt > 1 {
 				time.Sleep(150 * time.Millisecond)
 			}
-			ok, retry := job.post(step)
-			if ok {
-				delivered = true
+			result := job.post(step)
+			attempts = append(attempts, storage.SMSCallbackAttempt{
+				Status: step.Status, Attempt: attempt, Outcome: result.outcome, HTTPStatus: result.httpStatus,
+			})
+			state := storage.CallbackRunning
+			switch {
+			case result.outcome == storage.CallbackBlocked:
+				state = storage.CallbackStopped
+			case result.outcome == storage.CallbackAccepted && index == len(steps)-1:
+				state = storage.CallbackCompleted
+			case result.outcome != storage.CallbackAccepted && (!result.retry || attempt == 2):
+				state = storage.CallbackFailed
+			}
+			if !job.saveReport(state, attempts) {
+				return
+			}
+			if state == storage.CallbackStopped || state == storage.CallbackFailed {
+				logger.Log().Warnf("[twilio-callback] scoped %s delivery did not complete", step.Status)
+				return
+			}
+			if result.outcome == storage.CallbackAccepted {
 				break
 			}
-			if !retry {
-				break
-			}
-		}
-		if !delivered {
-			logger.Log().Warnf("[twilio-callback] scoped %s delivery did not complete", step.Status)
-			return
 		}
 	}
 }
 
-func (job scopedCallbackJob) post(step statusStep) (delivered, retry bool) {
+func (job scopedCallbackJob) saveReport(state storage.CallbackState, attempts []storage.SMSCallbackAttempt) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := storage.UpdateSMSCallbackReport(ctx, job.environmentID, job.recordID, state, attempts); err != nil {
+		logger.Log().Warn("[twilio-callback] unable to record scoped callback progress")
+		return false
+	}
+	return true
+}
+
+type callbackResult struct {
+	outcome    storage.CallbackOutcome
+	httpStatus int
+	retry      bool
+}
+
+func (job scopedCallbackJob) post(step statusStep) callbackResult {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := scopedCallbackRate.Wait(ctx); err != nil {
-		return false, true
+		return callbackResult{outcome: storage.CallbackTimeout, retry: true}
 	}
 	if _, err := job.authorize(ctx); err != nil {
-		return false, false
+		return callbackResult{outcome: storage.CallbackBlocked}
 	}
 	params := smsCallbackParams(job.recordID, job.accountSID, job.to, job.from, step)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, job.callbackURL, strings.NewReader(params.Encode()))
 	if err != nil {
-		return false, false
+		return callbackResult{outcome: storage.CallbackNetworkError}
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "TwilioProxy/1.1")
@@ -172,11 +203,23 @@ func (job scopedCallbackJob) post(step statusStep) (delivered, retry bool) {
 	}
 	response, err := client.Do(req)
 	if err != nil {
-		return false, !errors.Is(err, errCallbackDenied)
+		if errors.Is(err, errCallbackDenied) {
+			return callbackResult{outcome: storage.CallbackBlocked}
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return callbackResult{outcome: storage.CallbackTimeout, retry: true}
+		}
+		return callbackResult{outcome: storage.CallbackNetworkError, retry: true}
 	}
 	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
-		return true, false
+		return callbackResult{outcome: storage.CallbackAccepted, httpStatus: response.StatusCode}
 	}
-	return false, response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500
+	if response.StatusCode < 100 || response.StatusCode > 599 {
+		return callbackResult{outcome: storage.CallbackNetworkError}
+	}
+	return callbackResult{
+		outcome: storage.CallbackHTTPError, httpStatus: response.StatusCode,
+		retry: response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500,
+	}
 }

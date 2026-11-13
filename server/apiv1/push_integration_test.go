@@ -78,7 +78,7 @@ func TestOTPPushFromScopedCapturesAndPermissionRevocation(t *testing.T) {
 	}
 	project, environment := makeEnvironment("Allowed", true)
 	_, other := makeEnvironment("Other", false)
-	delivered := make(chan string, 4)
+	delivered := make(chan string, 8)
 	otpPush = newOTPPushManager()
 	makeOTPSender = func(push.Config) func(context.Context, webpush.Subscription, string, string, string) error {
 		return func(_ context.Context, _ webpush.Subscription, env, activation, code string) error {
@@ -169,6 +169,11 @@ func TestOTPPushFromScopedCapturesAndPermissionRevocation(t *testing.T) {
 	}
 	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "Hotpot order 123456", "", ""); err != nil {
 		t.Fatal(err)
+	}
+	for _, body := range []string{"OTP: 1234-5678", "رمز التحقق: ١٢٣٤\u200f٥٦٧٨", "OTP: ABC1234"} {
+		if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", body, "", ""); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "رمز التحقق: ٠٤٥٦٧٨", "", ""); err != nil {
 		t.Fatal(err)

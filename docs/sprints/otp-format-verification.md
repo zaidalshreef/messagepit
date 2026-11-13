@@ -1,0 +1,19 @@
+# Verification-code format follow-up
+
+## Result
+
+The extractor still returns uniquely labeled, contiguous 4–10 digit codes in the three supported digit ranges. It now rejects selected fragmented and alphanumeric-looking candidates rather than returning part of one. Direct and correlated lookups return HTTP 422 for detected unsupported formats; the existing unsupported-digit response remains distinct. A notification is suppressed when extraction returns either error. A labeled alphanumeric-looking candidate that previously returned 404 can now return 422. The inbox presents a localized explanation and asks the user to check the message.
+
+The same-line fragmentation guard recognizes whitespace, the documented punctuation and Unicode format or combining marks between digit groups. Unicode describes right-to-left and left-to-right marks as invisible zero-width characters in its [bidirectional ordering controls](https://www.unicode.org/versions/Unicode16.0.0/core-spec/chapter-23/). The guard does not join groups or claim to recognize every possible message layout.
+
+## Local evidence
+
+- **Initial extractor — FAIL:** hyphenated, spaced and direction-marked examples returned a partial value or no useful format error. Numeric parts of selected alphanumeric examples were also returned. A second focused check found that hyphens and invisible marks around alphanumeric fragments needed handling too. The original synthetic test output is retained in `../otp-format-evidence/unit-before.log` and `../otp-format-evidence/alphanumeric-before.log` relative to the repository.
+- **Initial API and notification — FAIL:** one authorized direct lookup returned HTTP 200 with the first fragment, and the injected push sink received a notification for a fragmented capture. A correlated lookup with two captures returned a misleading conflict. The initial outputs are in `direct-before.log`, `api-before.log` and `push-before.log` in the same evidence directory.
+- **Focused reruns — PASS:** extraction, direct and correlated email/SMS lookups, and the injected notification sink rejected the selected fragments; contiguous values, leading zeroes, supported digit scripts, permissions and valid notifications continued to work. A focused `go test -race -count=1` covered the extractor, scoped API and push integration packages. A separate correlated case checks that an alphanumeric capture cannot be ignored in favor of a different valid capture.
+- **Local browser and account workflows — PASS:** a source-mounted, disposable instance captured synthetic SMTP and Twilio-shaped messages. A mobile browser checked the new English and Arabic feedback, the unchanged unsupported-digit message and recovery to a valid code. A second source-mounted instance used local account sign-in and scoped SMS credentials; direct and correlated lookups, a second project's denial and denial after role revocation passed. Its first startup attempt failed because the fixture supplied an empty SMTP bind; a loopback SMTP bind corrected the fixture and the same workflow then passed.
+- **Repository checks — PASS:** `go test -count=1 ./...`, `go vet ./...`, `npm run build`, `npm run lint`, and the focused race run passed. The first lint run identified formatting in the modified component; formatting and the rerun passed.
+
+## Boundaries
+
+This remains a text heuristic. It may reject adjacent numbers that are not part of a code, and it does not recognize every separator, code split across lines, all labels or all alphanumeric formats. Review the original message when an unsupported format is reported. Notification coverage used an injected local sink, not a live push provider or a physical Android/iOS device. The broader SMS state, segmented transport, production deployment and actual mobile delivery checks remain open.

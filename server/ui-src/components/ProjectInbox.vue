@@ -476,7 +476,11 @@ async function findCode() {
 					codeError.value = "More than one verification code was found.";
 					break;
 				case 422:
-					codeError.value = "This verification code uses unsupported digits.";
+					codeError.value =
+						typeof err.response.data === "string" &&
+						err.response.data.trim() === "Unsupported verification code format"
+							? "This verification code uses an unsupported format. Check the message for the full code."
+							: "This verification code uses unsupported digits.";
 					break;
 				case 404:
 					codeError.value = "No labeled verification code was found.";

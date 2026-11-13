@@ -360,6 +360,8 @@ const arabic = {
 	"Unable to delete this record.": "تعذر حذف هذا السجل.",
 	"More than one verification code was found.": "عُثر على أكثر من رمز تحقق.",
 	"This verification code uses unsupported digits.": "يستخدم رمز التحقق أرقامًا غير مدعومة.",
+	"This verification code uses an unsupported format. Check the message for the full code.":
+		"صيغة رمز التحقق غير مدعومة. راجع الرسالة للاطلاع على الرمز الكامل.",
 	"No labeled verification code was found.": "لم يُعثر على رمز تحقق ذي تسمية واضحة.",
 	"Unable to retrieve the verification code. Try again.": "تعذر استرداد رمز التحقق. حاول مرة أخرى.",
 };

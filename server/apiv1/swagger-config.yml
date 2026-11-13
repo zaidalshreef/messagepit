@@ -480,7 +480,7 @@ paths:
           schema:
             type: string
         '422':
-          description: Unsupported decimal digits prevent verification.
+          description: Unsupported decimal digits or a detected unsupported code format prevent verification.
           schema:
             type: string
       parameters:
@@ -553,7 +553,7 @@ paths:
           schema:
             type: string
         '422':
-          description: Unsupported decimal digits prevent verification.
+          description: Unsupported decimal digits or a detected unsupported code format prevent verification.
           schema:
             type: string
         '503':

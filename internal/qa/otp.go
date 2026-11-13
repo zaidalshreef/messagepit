@@ -16,12 +16,13 @@ const (
 )
 
 var (
-	ErrNoCode          = errors.New("no verification code found")
-	ErrAmbiguousCode   = errors.New("more than one verification code found")
-	ErrUnsupportedCode = errors.New("unsupported verification code digits")
-	codePattern        = regexp.MustCompile(`(?i)(` + verificationLabels + `)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
-	emailCodePattern   = regexp.MustCompile(`(?i)(` + verificationLabels + `|following code)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
-	subjectPattern     = regexp.MustCompile(`(?i)(` + verificationSubjects + `)`)
+	ErrNoCode            = errors.New("no verification code found")
+	ErrAmbiguousCode     = errors.New("more than one verification code found")
+	ErrUnsupportedCode   = errors.New("unsupported verification code digits")
+	ErrUnsupportedFormat = errors.New("unsupported verification code format")
+	codePattern          = regexp.MustCompile(`(?i)(` + verificationLabels + `)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
+	emailCodePattern     = regexp.MustCompile(`(?i)(` + verificationLabels + `|following code)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
+	subjectPattern       = regexp.MustCompile(`(?i)(` + verificationSubjects + `)`)
 )
 
 // VerificationCode extracts a uniquely identified numeric verification code.
@@ -53,6 +54,7 @@ func EmailVerificationCode(subject, body string) (string, error) {
 func verificationCode(text string, pattern *regexp.Regexp) (string, error) {
 	var code string
 	unsupported := false
+	unsupportedFormat := false
 	for offset := 0; offset < len(text); {
 		match := pattern.FindStringSubmatchIndex(text[offset:])
 		if match == nil {
@@ -65,18 +67,21 @@ func verificationCode(text string, pattern *regexp.Regexp) (string, error) {
 			offset = labelStart + size
 			continue
 		}
-		found := text[offset+match[4] : offset+match[5]]
+		start := offset + match[4]
 		end := offset + match[5]
+		found := text[start:end]
 		offset += match[1]
+		if separatedDigitFollows(text[end:]) {
+			unsupportedFormat = true
+			continue
+		}
+		if wordBeforeDigits(text[labelEnd:start]) || wordAfterDigits(text[end:]) {
+			unsupportedFormat = true
+			continue
+		}
 		length := utf8.RuneCountInString(found)
 		if length < 4 || length > 10 {
 			continue
-		}
-		if end < len(text) {
-			next, _ := utf8.DecodeRuneInString(text[end:])
-			if unicode.IsLetter(next) || unicode.IsMark(next) || next == '_' {
-				continue
-			}
 		}
 		found, ok := normalizeCode(found)
 		if !ok {
@@ -91,10 +96,57 @@ func verificationCode(text string, pattern *regexp.Regexp) (string, error) {
 	if unsupported {
 		return "", ErrUnsupportedCode
 	}
+	if unsupportedFormat {
+		return "", ErrUnsupportedFormat
+	}
 	if code == "" {
 		return "", ErrNoCode
 	}
 	return code, nil
+}
+
+func wordBeforeDigits(text string) bool {
+	for len(text) > 0 {
+		r, size := utf8.DecodeLastRuneInString(text)
+		if !isCodeJoiner(r) {
+			return isLabelWordRune(r)
+		}
+		text = text[:len(text)-size]
+	}
+	return false
+}
+
+func wordAfterDigits(text string) bool {
+	for _, r := range text {
+		if !isCodeJoiner(r) {
+			return isLabelWordRune(r)
+		}
+	}
+	return false
+}
+
+func isCodeJoiner(r rune) bool {
+	return unicode.Is(unicode.Cf, r) || strings.ContainsRune("-‐‑‒–−", r)
+}
+
+// Treat nearby digit groups as ambiguous rather than returning the first group.
+func separatedDigitFollows(text string) bool {
+	separated := false
+	for _, r := range text {
+		if unicode.Is(unicode.Nd, r) {
+			return separated
+		}
+		switch r {
+		case '\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029':
+			return false
+		}
+		if unicode.IsSpace(r) || unicode.IsMark(r) || isCodeJoiner(r) || strings.ContainsRune("/.,:", r) {
+			separated = true
+			continue
+		}
+		return false
+	}
+	return false
 }
 
 func validLabelBoundary(text string, start, end int) bool {

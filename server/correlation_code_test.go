@@ -124,6 +124,36 @@ func TestCorrelatedVerificationCodesAreScopedAndUnambiguous(t *testing.T) {
 	storeSMS(env.ID, "unsupported-run", "OTP: 123456")
 	storeSMS(env.ID, "unsupported-run", "OTP: १२३४५६")
 	check(request(env.ID, "unsupported-run", "sms", nil, &viewer), http.StatusUnprocessableEntity, "")
+	splitSMS := storeSMS(env.ID, "split-sms-run", "OTP: 1234-5678")
+	storeSMS(env.ID, "split-sms-run", "OTP: 654321")
+	splitEmail := storeEmailWithSubject(env.ID, "split-email-run", "text/plain", "Senaei One-time Password", "Please use the following code: ١٢٣٤\u200f٥٦٧٨")
+	alphaSMS := storeSMS(env.ID, "alpha-sms-run", "OTP: ABC-1234")
+	storeSMS(env.ID, "alpha-sms-run", "OTP: 654321")
+	for _, record := range []struct{ kind, id string }{{"sms", splitSMS}, {"messages", splitEmail}, {"sms", alphaSMS}} {
+		for _, tc := range []struct {
+			environment string
+			principal   websession.Principal
+			status      int
+		}{
+			{env.ID, alice, http.StatusUnprocessableEntity},
+			{env.ID, bob, http.StatusNotFound},
+			{other.ID, alice, http.StatusNotFound},
+		} {
+			r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+tc.environment+"/"+record.kind+"/"+record.id+"/otp", nil)
+			r = r.WithContext(websession.WithPrincipal(r.Context(), tc.principal))
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, r)
+			body := ""
+			if tc.status == http.StatusUnprocessableEntity {
+				body = "Unsupported verification code format\n"
+			}
+			check(w, tc.status, body)
+		}
+	}
+	check(request(env.ID, "split-sms-run", "sms", nil, &viewer), http.StatusUnprocessableEntity, "Unsupported verification code format\n")
+	check(request(env.ID, "split-sms-run", "sms", &bob, nil), http.StatusNotFound, "")
+	check(request(env.ID, "split-email-run", "messages", &alice, nil), http.StatusUnprocessableEntity, "Unsupported verification code format\n")
+	check(request(env.ID, "alpha-sms-run", "sms", nil, &viewer), http.StatusUnprocessableEntity, "Unsupported verification code format\n")
 	storeEmail(env.ID, "arabic-email-run", "text/html", "<p>رمز التحقق: <strong>٠٠٥٨١٢</strong></p>")
 	check(request(env.ID, "arabic-email-run", "messages", &alice, nil), http.StatusOK, "{\"code\":\"005812\"}\n")
 	senaeiText := "Senaei One-time Password\n\nPlease use the following code to complete your request: 004201\n\nThanks,\nSenaei"

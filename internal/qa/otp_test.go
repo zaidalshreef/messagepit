@@ -39,8 +39,8 @@ func TestVerificationCodeWithArabicDigits(t *testing.T) {
 		{"eleven Arabic digits", "OTP: ١٢٣٤٥٦٧٨٩٠١", "", ErrNoCode},
 		{"eleven mixed digits", "OTP: 1234567890١", "", ErrNoCode},
 		{"three Arabic digits", "OTP: ١٢٣", "", ErrNoCode},
-		{"Arabic digits followed by a letter", "OTP: ١٢٣٤x", "", ErrNoCode},
-		{"ASCII digits followed by an Arabic letter", "OTP: 1234س", "", ErrNoCode},
+		{"Arabic digits followed by a letter", "OTP: ١٢٣٤x", "", ErrUnsupportedFormat},
+		{"ASCII digits followed by an Arabic letter", "OTP: 1234س", "", ErrUnsupportedFormat},
 		{"unlabelled Arabic digits", "Order ١٢٣٤٥٦ shipped", "", ErrNoCode},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,6 +63,64 @@ func TestVerificationCodeRejectsUnsupportedDecimalDigits(t *testing.T) {
 		code, err := VerificationCode(text)
 		if code != "" || err == nil || errors.Is(err, ErrNoCode) {
 			t.Errorf("unsupported decimal digits returned %q, %v", code, err)
+		}
+	}
+}
+
+func TestVerificationCodeRejectsFragmentedCandidates(t *testing.T) {
+	for _, tc := range []struct{ name, text string }{
+		{"hyphen", "OTP: 1234-5678"},
+		{"short first group", "OTP: 12-3456"},
+		{"space", "OTP: 123 456"},
+		{"punctuation", "OTP: 1234,5678"},
+		{"spaces after punctuation", "OTP: 1234. 5678"},
+		{"right-to-left mark", "رمز التحقق: ١٢٣٤\u200f٥٦٧٨"},
+		{"zero-width joiner", "OTP: 1234\u200d5678"},
+		{"combining mark", "OTP: 1234\u034f5678"},
+		{"fragment before valid", "OTP: 1234-5678; OTP: 654321"},
+		{"valid before fragment", "OTP: 654321; OTP: 1234-5678"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, err := VerificationCode(tc.text)
+			if code != "" || !errors.Is(err, ErrUnsupportedFormat) {
+				t.Errorf("fragmented candidate returned %q, %v", code, err)
+			}
+		})
+	}
+}
+
+func TestVerificationCodeDoesNotReturnPartOfAnAlphanumericCandidate(t *testing.T) {
+	for _, text := range []string{
+		"OTP: ABC1234", "OTP: 1234ABC", "OTP: ABC-1234", "OTP: 1234-ABC",
+		"OTP: ABC\u200f1234", "OTP: 1234\u200fABC",
+	} {
+		code, err := VerificationCode(text)
+		if code != "" || !errors.Is(err, ErrUnsupportedFormat) {
+			t.Errorf("alphanumeric candidate returned %q, %v", code, err)
+		}
+	}
+	for _, text := range []string{
+		"OTP: ABC1234; OTP: 654321", "OTP: 1234ABC; OTP: 654321", "OTP: 654321; OTP: 1234ABC",
+		"OTP: ABC-1234; OTP: 654321", "OTP: 1234-ABC; OTP: 654321",
+	} {
+		code, err := VerificationCode(text)
+		if code != "" || !errors.Is(err, ErrUnsupportedFormat) {
+			t.Errorf("an alphanumeric candidate was ignored: %q, %v", code, err)
+		}
+	}
+}
+
+func TestVerificationCodeRetainsOrdinaryBoundaries(t *testing.T) {
+	for _, tc := range []struct{ text, want string }{
+		{"OTP: 004201 expires in 5 minutes", "004201"},
+		{"OTP: \u200f٠٠٤٢٠١", "004201"},
+		{"OTP: 004201\n2026", "004201"},
+		{"OTP: 004201; 5 minutes", "004201"},
+		{"OTP: 004201.", "004201"},
+	} {
+		code, err := VerificationCode(tc.text)
+		if code != tc.want || err != nil {
+			t.Errorf("%q: got %q, %v; want %q", tc.text, code, err, tc.want)
 		}
 	}
 }
@@ -109,6 +167,8 @@ func TestEmailVerificationCodeUsesSubjectContext(t *testing.T) {
 		{"unrelated number", "Senaei One-time Password", "Order number: 004201", "", ErrNoCode},
 		{"different codes", "Senaei One-time Password", "Please use the following code: 004201. OTP: 987654", "", ErrAmbiguousCode},
 		{"unsupported digits", "Senaei One-time Password", "Please use the following code: ००४२०१. OTP: 004201", "", ErrUnsupportedCode},
+		{"fragmented following code", "Senaei One-time Password", "Please use the following code: 004-201", "", ErrUnsupportedFormat},
+		{"fragmented Arabic following code", "رمز التحقق", "Please use the following code: ٠٠٤\u200f٢٠١", "", ErrUnsupportedFormat},
 		{"normal code without context", "Order update", "OTP: 004201", "004201", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

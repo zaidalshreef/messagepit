@@ -412,6 +412,8 @@ make build   # compile the binary only (requires ui assets)
 
 The server, storage and POP3 test helpers use temporary databases by default and do not use the application's `MP_DATABASE` setting. To exercise those helpers against a specific test database, set `MP_TEST_DATABASE` explicitly. **These tests delete captured messages in that database:** use only a disposable, isolated database containing synthetic data, and run packages serially with `go test -p 1` when sharing it. The [rqlite storage verifier](scripts/verify-rqlite-storage.py) creates its own isolated node.
 
+The [populated-workspace verifier](scripts/verify-populated-workspace.py) creates its own disposable local-account instance and seeds synthetic users, groups, projects, environments, captures and API mocks. It checks access, search, pagination and account lifecycle, then removes its container and database. Supply `--browser-cli` to include the interface checks; otherwise they are explicitly skipped. See the [verification record](docs/sprints/populated-workspace-verification.md) for prerequisites, scale and limits.
+
 ## Configuration
 
 All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_BIND_ADDR`, `--twilio` → `MP_TWILIO_BIND_ADDR`).

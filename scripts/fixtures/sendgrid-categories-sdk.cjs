@@ -1,0 +1,186 @@
+// Run only with the disposable application on an isolated container network.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+
+const sdkPrefix = process.env.SENDGRID_SDK_DIR;
+if (!sdkPrefix || !path.isAbsolute(sdkPrefix)) throw new Error("Set SENDGRID_SDK_DIR to the isolated SDK prefix.");
+const mode = process.argv[2];
+if (!["local", "open"].includes(mode)) throw new Error("Select local or open mode.");
+const origin = "http://127.0.0.1:8025";
+const captureOrigin = "http://127.0.0.1:8100";
+const mail = require(path.join(sdkPrefix, "node_modules", "@sendgrid", "mail"));
+const { Client } = require(path.join(sdkPrefix, "node_modules", "@sendgrid", "client"));
+const version = require(path.join(sdkPrefix, "node_modules", "@sendgrid", "mail", "package.json")).version;
+
+async function main() {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			if ((await fetch(origin + "/readyz")).ok) break;
+		} catch {
+			/* The isolated application is starting. */
+		}
+		if (attempt >= 90) throw new Error("Disposable workspace did not become ready.");
+		await new Promise((resolve) => setTimeout(resolve, 500));
+	}
+	let cookie = "";
+	if (mode === "local") {
+		const login = await fetch(origin + "/auth/login", {
+			method: "POST",
+			redirect: "manual",
+			headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				username: "admin",
+				password: "synthetic-email-admin-password",
+				return_to: "/workspace",
+			}),
+		});
+		assert.equal(login.status, 303, "Synthetic login failed.");
+		cookie = login.headers.get("set-cookie")?.split(";", 1)[0] || "";
+		assert.ok(cookie.startsWith("messagepit_session="), "Synthetic session was not issued.");
+	}
+	async function api(method, target, payload, expected = 200) {
+		const headers = { Origin: origin };
+		if (cookie) headers.Cookie = cookie;
+		if (payload !== undefined) headers["Content-Type"] = "application/json";
+		const response = await fetch(origin + target, {
+			method,
+			headers,
+			body: payload === undefined ? undefined : JSON.stringify(payload),
+		});
+		assert.equal(response.status, expected, `Synthetic API returned ${response.status}.`);
+		const text = await response.text();
+		return text ? JSON.parse(text) : null;
+	}
+	const group = await api("POST", "/api/v1/groups", { name: "Synthetic SDK categories" }, 201);
+	const environments = [];
+	for (const name of ["Allowed", "Other"]) {
+		const project = await api("POST", `/api/v1/groups/${group.id}/projects`, { name }, 201);
+		environments.push((await api("GET", `/api/v1/projects/${project.id}/environments`)).environments[0].id);
+	}
+	const [env, other] = environments;
+	let writer, viewer;
+	if (mode === "local") {
+		writer = await api(
+			"POST",
+			`/api/v1/environments/${env}/tokens`,
+			{ name: "SDK writer", role: "developer", ttl_seconds: 3600 },
+			201,
+		);
+		viewer = await api(
+			"POST",
+			`/api/v1/environments/${env}/tokens`,
+			{ name: "SDK viewer", role: "viewer", ttl_seconds: 3600 },
+			201,
+		);
+	}
+	function sdk(secret) {
+		const client = new Client();
+		client.setApiKey(secret || "SG.synthetic-test-key");
+		client.setDefaultRequest("baseUrl", captureOrigin + "/");
+		client.setDefaultHeader("X-DevLab-Environment", mode === "open" ? env : other);
+		const request = client.request.bind(client);
+		client.request = (options, ...args) => {
+			const target = new URL(options.url, client.defaultRequest.baseUrl);
+			assert.equal(target.origin, captureOrigin, "SDK attempted a non-local host.");
+			assert.equal(target.pathname, "/v3/mail/send", "SDK attempted an unexpected endpoint.");
+			assert.equal(options.method, "POST", "SDK attempted an unexpected method.");
+			return request(options, ...args);
+		};
+		mail.setClient(client);
+		return mail;
+	}
+	const categories = ["sdk-alpha", "sdk-beta", "SDK-Alpha"];
+	const message = {
+		from: "sender@example.test",
+		to: ["one@example.test", "two@example.test"],
+		subject: "Synthetic SDK categories",
+		text: "Synthetic body",
+		categories,
+	};
+	const [response] = await sdk(writer?.secret).send(message);
+	assert.equal(response.statusCode, 202, "SDK category send was not accepted.");
+	const visible = await api("GET", `/api/v1/environments/${env}/messages`);
+	assert.equal(visible.messages.length, 2, "Expected two scoped captures.");
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${other}/messages`)).messages.length,
+		0,
+		"Capture escaped its environment.",
+	);
+	for (const item of visible.messages) {
+		assert.deepEqual([...item.Tags].sort(), [...categories].sort(), "SDK categories were not saved as tags.");
+		const raw = await fetch(origin + `/api/v1/environments/${env}/messages/${item.ID}/raw`, {
+			headers: cookie ? { Cookie: cookie } : {},
+		});
+		assert.equal(raw.status, 200, "Raw capture was unavailable.");
+		assert.match(await raw.text(), /X-SMTPAPI:.*"category"/i, "Compatibility header was lost.");
+	}
+	const exact = await api(
+		"GET",
+		`/api/v1/environments/${env}/messages-by-tag?tag=${encodeURIComponent(categories[0])}`,
+	);
+	assert.equal(exact.messages.length, 2, "Exact tag filter lost an SDK capture.");
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${other}/messages-by-tag?tag=${encodeURIComponent(categories[0])}`))
+			.messages.length,
+		0,
+		"Tag filter crossed environments.",
+	);
+	const duplicate = {
+		...message,
+		to: "three@example.test",
+		subject: "Synthetic unavailable categories",
+		categories: ["duplicate", "duplicate"],
+	};
+	assert.equal(
+		(await sdk(writer?.secret).send(duplicate))[0].statusCode,
+		202,
+		"Previously accepted categories were rejected.",
+	);
+	const items = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	const invalid = items.find((item) => item.Subject === duplicate.subject);
+	const detail = await api("GET", `/api/v1/environments/${env}/messages/${invalid.ID}`);
+	assert.equal(detail.CaptureTagsUnavailable, true, "Unavailable tag status was not exposed.");
+	assert.deepEqual(detail.Tags, [], "Unavailable categories were partially indexed.");
+	if (mode === "local") {
+		let denied;
+		try {
+			await sdk(viewer.secret).send(message);
+		} catch (error) {
+			denied = error.code;
+		}
+		assert.equal(denied, 401, "Viewer credential sent a capture.");
+		await api("DELETE", `/api/v1/environments/${env}/tokens/${writer.token.id}`, undefined, 204);
+		denied = undefined;
+		try {
+			await sdk(writer.secret).send(message);
+		} catch (error) {
+			denied = error.code;
+		}
+		assert.equal(denied, 401, "Revoked credential sent a capture.");
+		assert.equal(
+			(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+			3,
+			"Denied sends changed captures.",
+		);
+	}
+	console.log(
+		JSON.stringify({
+			result: "PASS",
+			mode,
+			sdkVersion: version,
+			checks: [
+				"real SDK",
+				"tags and raw header",
+				"exact filter",
+				"scope",
+				"unavailable fallback",
+				"credential denial",
+			],
+		}),
+	);
+}
+
+main().catch((error) => {
+	console.error("SDK category verification failed:", error.message);
+	process.exitCode = 1;
+});

@@ -493,6 +493,15 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	username := "sendgrid"
 	var scopedCaptures []storage.EmailCapture
 	scopedBytes := 0
+	var tags []string
+	tagsUnavailable := false
+	if len(msg.Categories) > 0 {
+		if storage.ValidEmailCaptureTags(msg.Categories) {
+			tags = msg.Categories
+		} else {
+			tagsUnavailable = true
+		}
+	}
 
 	for _, p := range msg.Personalizations {
 		// Merge custom_args: message-level first, personalization overrides.
@@ -506,7 +515,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		metadataValid := len(merged) == 0 || storage.ValidCaptureMetadata(merged)
 		for _, to := range p.To {
 			mimeBytes := buildMIME(&msg, &p, to, merged, replies)
-			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies}
+			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
 			if len(merged) > 0 {
 				if metadataValid {
 					capture.CaptureMetadata = merged
@@ -537,9 +546,8 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if environmentID != "" {
-		// Preserve the existing batch acceptance limit. Metadata is already
-		// retained in X-SMTPAPI, so omit its extra index copy if it would make
-		// an otherwise acceptable batch exceed that limit.
+		// Preserve the existing batch acceptance limit. The original fields are
+		// retained in X-SMTPAPI, so omit index copies that exceed the limit.
 		if blindCopyBytes > storage.MaxEmailBatchBytes-scopedBytes {
 			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 			return
@@ -551,6 +559,17 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			if extra > remaining {
 				capture.CaptureMetadata = nil
 				capture.CaptureMetadataUnavailable = true
+			} else {
+				remaining -= extra
+			}
+		}
+		// Reserve the existing metadata index before adding optional tag copies.
+		for i := range scopedCaptures {
+			capture := &scopedCaptures[i]
+			extra := storage.EmailCaptureWeight(storage.EmailCapture{Tags: capture.Tags})
+			if extra > remaining {
+				capture.Tags = nil
+				capture.CaptureTagsUnavailable = true
 			} else {
 				remaining -= extra
 			}

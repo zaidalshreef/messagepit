@@ -23,6 +23,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/internal/smtpd/chaos"
 )
@@ -372,6 +374,13 @@ func (s *session) serve() {
 	var to []string
 	var hasRejectedRecipients bool
 	var buffer bytes.Buffer
+	resetTransaction := func() {
+		from = ""
+		gotFROM = false
+		to = nil
+		hasRejectedRecipients = false
+		buffer.Reset()
+	}
 
 	// RFC 5321 specifies support for minimum of 100 recipients is required.
 	if s.srv.MaxRecipients == 0 {
@@ -407,22 +416,14 @@ loop:
 
 			// RFC 2821 section 4.1.4 specifies that EHLO has the same effect as RSET, so reset for HELO too.
 			gotEHLO = true
-			from = ""
-			gotFROM = false
-			to = nil
-			hasRejectedRecipients = false
-			buffer.Reset()
+			resetTransaction()
 		case "EHLO":
 			s.remoteName = args
 			s.writef("%s", s.makeEHLOResponse())
 
 			// RFC 2821 section 4.1.4 specifies that EHLO has the same effect as RSET.
 			gotEHLO = true
-			from = ""
-			gotFROM = false
-			to = nil
-			hasRejectedRecipients = false
-			buffer.Reset()
+			resetTransaction()
 		case "MAIL":
 			if s.srv.TLSConfig != nil && s.srv.TLSRequired && !s.tls {
 				s.writef("530 5.7.0 Must issue a STARTTLS command first")
@@ -553,7 +554,7 @@ loop:
 			// Attempt to read message body from the socket.
 			// On timeout, send a timeout message and return from serve().
 			// On net.Error, assume the client has gone away i.e. return from serve().
-			// On other errors, allow the client to try again.
+			// Only an oversized message has been drained through the DATA terminator.
 			data, err := s.readData()
 			if err != nil {
 				switch err := err.(type) {
@@ -563,11 +564,12 @@ loop:
 					}
 					break loop
 				case maxSizeExceededError:
+					resetTransaction()
 					s.writef("%s", err.Error())
 					continue
 				default:
 					s.writef("451 4.3.0 Requested action aborted: local error in processing")
-					continue
+					break loop
 				}
 			}
 
@@ -579,35 +581,12 @@ loop:
 			buffer.Write(data)
 
 			// Pass mail on to handler only if there are valid recipients.
+			var handlerErr error
+			var msgID string
 			if len(to) > 0 && s.srv.Handler != nil {
-				err := s.srv.Handler(s.conn.RemoteAddr(), from, to, buffer.Bytes())
-				if err != nil {
-					checkErrFormat := regexp.MustCompile(`^([2-5][0-9]{2})[\s\-](.+)$`)
-					if checkErrFormat.MatchString(err.Error()) {
-						s.writef("%s", err.Error())
-					} else {
-						s.writef("451 4.3.5 Unable to process mail")
-					}
-					break
-				}
-				s.writef("250 2.0.0 Ok: queued")
+				handlerErr = s.srv.Handler(s.conn.RemoteAddr(), from, to, buffer.Bytes())
 			} else if len(to) > 0 && s.srv.MsgIDHandler != nil {
-				msgID, err := s.srv.MsgIDHandler(s.conn.RemoteAddr(), from, to, buffer.Bytes(), s.username)
-				if err != nil {
-					checkErrFormat := regexp.MustCompile(`^([2-5][0-9]{2})[\s\-](.+)$`)
-					if checkErrFormat.MatchString(err.Error()) {
-						s.writef("%s", err.Error())
-					} else {
-						s.writef("451 4.3.5 Unable to process mail")
-					}
-					break
-				}
-
-				if msgID != "" {
-					s.writef("250 2.0.0 Ok: queued as %s", msgID)
-				} else {
-					s.writef("250 2.0.0 Ok: queued")
-				}
+				msgID, handlerErr = s.srv.MsgIDHandler(s.conn.RemoteAddr(), from, to, buffer.Bytes(), s.username)
 			} else {
 				if hasRejectedRecipients && Debug {
 					if s.srv.LogWrite != nil {
@@ -616,15 +595,21 @@ loop:
 						log.Printf("%s DEBUG Message from sender silently dropped (rejected recipients)", s.remoteIP)
 					}
 				}
-				s.writef("250 2.0.0 Ok: queued")
 			}
 
-			// Reset for next mail.
-			from = ""
-			gotFROM = false
-			to = nil
-			hasRejectedRecipients = false
-			buffer.Reset()
+			// DATA is complete even when processing fails; keep only connection state.
+			resetTransaction()
+			if handlerErr != nil {
+				reply := dataHandlerErrorReply(handlerErr)
+				s.writef("%s", reply)
+				if strings.HasPrefix(reply, "421 ") {
+					break loop
+				}
+			} else if msgID != "" {
+				s.writef("250 2.0.0 Ok: queued as %s", msgID)
+			} else {
+				s.writef("250 2.0.0 Ok: queued")
+			}
 		case "QUIT":
 			s.writef("221 2.0.0 %s %s ESMTP Service closing transmission channel", s.srv.Hostname, s.srv.AppName)
 			break loop
@@ -634,11 +619,7 @@ loop:
 				break
 			}
 			s.writef("250 2.0.0 Ok")
-			from = ""
-			gotFROM = false
-			to = nil
-			hasRejectedRecipients = false
-			buffer.Reset()
+			resetTransaction()
 		case "NOOP":
 			s.writef("250 2.0.0 Ok")
 		case "XCLIENT":
@@ -711,11 +692,7 @@ loop:
 
 			// RFC 3207 specifies that the server must discard any prior knowledge obtained from the client.
 			s.remoteName = ""
-			from = ""
-			gotFROM = false
-			to = nil
-			hasRejectedRecipients = false
-			buffer.Reset()
+			resetTransaction()
 		case "AUTH":
 			if s.srv.TLSConfig != nil && s.srv.TLSRequired && !s.tls {
 				s.writef("530 5.7.0 Must issue a STARTTLS command first")
@@ -797,6 +774,19 @@ loop:
 			s.writef("500 5.5.2 Syntax error, command unrecognized")
 		}
 	}
+}
+
+// Handler errors may provide a single negative SMTP reply, but never a success
+// code, a continuation line, or control characters that could forge a reply.
+func dataHandlerErrorReply(err error) string {
+	const fallback = "451 4.3.5 Unable to process mail"
+	reply := err.Error()
+	if len(reply) < 5 || len(reply) > 510 || (reply[0] != '4' && reply[0] != '5') ||
+		reply[1] < '0' || reply[1] > '9' || reply[2] < '0' || reply[2] > '9' || reply[3] != ' ' ||
+		!utf8.ValidString(reply) || strings.IndexFunc(reply, unicode.IsControl) >= 0 || strings.TrimSpace(reply[4:]) == "" {
+		return fallback
+	}
+	return reply
 }
 
 // Wrapper function for writing a complete line to the socket.

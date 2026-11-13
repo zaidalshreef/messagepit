@@ -125,7 +125,19 @@ func TestScopedSMTPAuthenticationAndRevocation(t *testing.T) {
 		LogRead:      func(_, _, line string) { mu.Lock(); lines = append(lines, line); mu.Unlock() },
 	}
 	clientConn, serverConn := net.Pipe()
-	go server.newSession(serverConn).serve()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		server.newSession(serverConn).serve()
+	}()
+	defer func() {
+		_ = clientConn.Close()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("SMTP test session did not stop")
+		}
+	}()
 	client, err := smtp.NewClient(clientConn, "localhost")
 	if err != nil {
 		t.Fatal(err)

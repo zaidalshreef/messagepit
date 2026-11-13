@@ -45,7 +45,15 @@ func StoreInEnvironment(ctx context.Context, environmentID string, body *[]byte,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeMessage(ctx, environmentID, "", EmailCapture{Body: *body}, username)
+	return StoreEmailCaptureInEnvironment(ctx, environmentID, EmailCapture{Body: *body}, username)
+}
+
+// StoreEmailCaptureInEnvironment atomically saves an email and its capture metadata.
+func StoreEmailCaptureInEnvironment(ctx context.Context, environmentID string, capture EmailCapture, username *string) (string, error) {
+	if environmentID == "" {
+		return "", ErrEnvironmentNotFound
+	}
+	return storeMessage(ctx, environmentID, "", capture, username)
 }
 
 // StoreServiceEmail saves using a previously authenticated service identity.
@@ -54,7 +62,15 @@ func StoreServiceEmail(ctx context.Context, token ServiceToken, body *[]byte, us
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeMessage(ctx, token.EnvironmentID, token.ID, EmailCapture{Body: *body}, username)
+	return StoreServiceEmailCapture(ctx, token, EmailCapture{Body: *body}, username)
+}
+
+// StoreServiceEmailCapture saves an email and rechecks its scoped credential.
+func StoreServiceEmailCapture(ctx context.Context, token ServiceToken, capture EmailCapture, username *string) (string, error) {
+	if token.ID == "" || token.EnvironmentID == "" {
+		return "", ErrInvalidToken
+	}
+	return storeMessage(ctx, token.EnvironmentID, token.ID, capture, username)
 }
 
 type preparedEmail struct {

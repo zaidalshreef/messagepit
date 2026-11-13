@@ -48,12 +48,12 @@ async (page) => {
 	await metadata.getByText("<img src=x onerror=alert(1)>", { exact: true }).waitFor();
 	check(await metadata.locator("img").count() === 0, "Metadata was interpreted as markup.");
 	await page.getByRole("button", { name: /Synthetic unavailable metadata/ }).click();
-	await metadata.getByText("Some application metadata cannot be shown here. Check the X-SMTPAPI header in the original email.").waitFor();
+	await metadata.getByText("Some application metadata cannot be shown here. Check the headers in the original email.").waitFor();
 	check(await metadata.locator("dl").count() === 0, "The warning presented incomplete metadata as complete.");
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
-	await metadata.getByText("تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع ترويسة X-SMTPAPI في الرسالة الأصلية.").waitFor();
+	await metadata.getByText("تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع الترويسات في الرسالة الأصلية.").waitFor();
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Arabic metadata warning overflows or uses the wrong theme.");
 	await metadata.scrollIntoViewIfNeeded();

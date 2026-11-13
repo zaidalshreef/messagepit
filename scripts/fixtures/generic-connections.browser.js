@@ -44,6 +44,8 @@ async (page) => {
 	check(await guide.getByText("Email and SMS are captured for testing; they are not delivered.").isVisible(), "Capture-only behavior is not explained.");
 	check((await guide.getByLabel("Environment ID", { exact: true }).inputValue()) === environment.id, "The selected environment was lost.");
 	const email = guide.getByRole("region", { name: "Email", exact: true });
+	await email.getByText("X-PM-Metadata-scenario: test-run", { exact: true }).waitFor();
+	check(await email.getByText("These headers remain in the captured raw email.").isVisible(), "SMTP metadata guidance did not explain raw headers.");
 	const emailAPI = email.locator("details").filter({ has: page.getByText("HTTP API", { exact: true }) });
 	await emailAPI.locator("summary").focus();
 	await page.keyboard.press("Enter");
@@ -81,6 +83,7 @@ async (page) => {
 	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
 	await guide.getByRole("heading", { name: "البريد الإلكتروني", exact: true }).waitFor();
+	await guide.getByText("تبقى هذه الترويسات في البريد الخام المستقبَل.").waitFor();
 	check(!forbidden.test(await guide.innerText()), "The Arabic guide contains an application or provider name.");
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "The Arabic connection guide overflows or has the wrong theme.");

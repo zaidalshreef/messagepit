@@ -17,7 +17,7 @@ const entries = computed(() => Object.entries(props.metadata || {}).sort(([a], [
 	>
 		<h4 class="h6">{{ t("Application metadata") }}</h4>
 		<p v-if="unavailable" class="small text-muted">
-			{{ t("Some application metadata cannot be shown here. Check the X-SMTPAPI header in the original email.") }}
+			{{ t("Some application metadata cannot be shown here. Check the headers in the original email.") }}
 		</p>
 		<dl v-if="entries.length" class="devlab-email-metadata mb-0">
 			<div v-for="[name, value] in entries" :key="name">

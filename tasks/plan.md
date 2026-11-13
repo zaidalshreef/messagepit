@@ -8,7 +8,7 @@ The product is being renamed MIM DevLab. Historical candidate names and existing
 
 ## Current status snapshot — 13 November 2026
 
-The tracker has 19 checked tasks and 56 open tasks. Open tasks include partly implemented features; these counts do not measure a percentage of product completion. The platform is in active development and is not release-ready.
+The tracker has 20 checked tasks and 56 open tasks. Open tasks include partly implemented features; these counts do not measure a percentage of product completion. The platform is in active development and is not release-ready.
 
 - **Implemented with bounded local checks:** local accounts and scoped project roles; email, SMS and webhook capture and inspection; exact method/path [API mocks](../docs/sprints/http-mock-workflow.md); search and selected OTP workflows; administrator-approved AI providers and user-selected models; a MIM-referenced workspace with light/dark and partial Arabic support; and an installable-app foundation with opt-in notification controls. Standalone and optional open-workspace modes remain available.
 - **Partly complete:** broader provider and MIME contracts, connection guidance, Senaei runtime-only integration, accessibility and localization, security/content boundaries, backup/retention recovery, and local CI-style assertions and reports. Existing evidence is linked below and in the tracker; it does not prove complete provider or deployed-application compatibility.
@@ -42,6 +42,7 @@ The following is evidence for specific candidates, not proof that the whole plat
 - [Integration settings checks](../docs/sprints/integration-settings-navigation.md) cover the single connection guide under Settings, scoped shortcuts, viewer access and selected desktop/mobile flows.
 - [SendGrid metadata checks](../docs/sprints/sendgrid-metadata-verification.md) cover personalized custom arguments in the shared email view and their bounded fallback.
 - [Mailgun variable checks](../docs/sprints/mailgun-variable-verification.md) cover bounded application variables in the shared view, search and original email header.
+- [SMTP metadata checks](../docs/sprints/smtp-application-metadata-verification.md) cover sender-supplied application metadata in the same email view and search, including bounded fallback and local transport checks.
 - [Populated workspace checks](../docs/sprints/populated-workspace-verification.md) exercise local users, groups, projects, environments, captures and mock rules at a larger synthetic scale in a disposable instance.
 - The [Twilio fixture lock investigation](../docs/sprints/twilio-fixture-lock-verification.md) records a controlled reproduction and bounded recovery; the writer responsible for the original intermittent failure was not recorded.
 - The [SMTP and MIME comparison](../docs/sprints/mailpit-compatibility-baseline.md) records Bcc and encoded-filename failures followed by focused standalone and scoped reruns; broader protocol, MIME and compatibility coverage remains open.

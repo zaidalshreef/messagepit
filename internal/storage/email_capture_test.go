@@ -14,6 +14,15 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 )
 
+func TestEmailCaptureWrappersRejectInvalidScopeBeforeReadingBody(t *testing.T) {
+	if _, err := StoreInEnvironment(context.Background(), "", nil, nil); !errors.Is(err, ErrEnvironmentNotFound) {
+		t.Fatalf("missing environment returned %v", err)
+	}
+	if _, err := StoreServiceEmail(context.Background(), ServiceToken{}, nil, nil); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("missing service token returned %v", err)
+	}
+}
+
 func TestBlindRecipientMetadataFailureDoesNotEraseCapture(t *testing.T) {
 	oldDB, oldTenant, oldLocal, oldOpen, oldMax := config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages
 	t.Cleanup(func() {

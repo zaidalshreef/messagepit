@@ -69,8 +69,8 @@ const arabic = {
 	"Connection details": "تفاصيل الاتصال",
 	"API mocks": "محاكاة واجهات البرمجة",
 	"Application metadata": "بيانات التطبيق الوصفية",
-	"Some application metadata cannot be shown here. Check the X-SMTPAPI header in the original email.":
-		"تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع ترويسة X-SMTPAPI في الرسالة الأصلية.",
+	"Some application metadata cannot be shown here. Check the headers in the original email.":
+		"تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع الترويسات في الرسالة الأصلية.",
 	"Application metadata is shown with the capture and is not included in the raw email.":
 		"تظهر بيانات التطبيق الوصفية مع الرسالة المستقبلة ولا تُدرج في البريد الخام.",
 	"Example:": "مثال:",
@@ -152,6 +152,9 @@ const arabic = {
 	"Use the SMTP listener address and port in your application.": "استخدم عنوان استقبال SMTP ومنفذه في تطبيقك.",
 	"Choose the listener's configured connection mode: plain, STARTTLS or TLS.":
 		"اختر وضع الاتصال المُعد للاستقبال: اتصال عادي أو STARTTLS أو TLS.",
+	"Add up to 10 application metadata headers, with names up to 20 characters and values up to 80. For example:":
+		"أضف حتى ١٠ ترويسات لبيانات التطبيق الوصفية؛ يمكن أن تتكون الأسماء من ٢٠ محرفًا والقيم من ٨٠ محرفًا. مثلًا:",
+	"These headers remain in the captured raw email.": "تبقى هذه الترويسات في البريد الخام المستقبَل.",
 	"SMTP captures use the server's configured default environment. Ask an administrator to select it.":
 		"تستخدم رسائل SMTP البيئة الافتراضية المُعدّة في الخادم. اطلب من المدير اختيارها.",
 	"Send JSON to the email listener:": "أرسل JSON إلى منفذ استقبال البريد الإلكتروني:",

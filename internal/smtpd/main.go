@@ -199,15 +199,17 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		}
 	}
 
+	metadata, unavailable := smtpApplicationMetadata(msg.Header)
+	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable}
 	var id string
 	if environmentID != "" {
 		if captureToken != nil {
-			id, err = storage.StoreServiceEmail(context.Background(), *captureToken, &data, smtpUser)
+			id, err = storage.StoreServiceEmailCapture(context.Background(), *captureToken, capture, smtpUser)
 		} else {
-			id, err = storage.StoreInEnvironment(context.Background(), environmentID, &data, smtpUser)
+			id, err = storage.StoreEmailCaptureInEnvironment(context.Background(), environmentID, capture, smtpUser)
 		}
 	} else {
-		id, err = storage.Store(&data, smtpUser)
+		id, err = storage.StoreStandaloneEmailCapture(capture, smtpUser)
 	}
 	if err != nil {
 		if limitErr := mimePartLimitRejection(err); limitErr != nil {

@@ -137,6 +137,17 @@ async function copy(value, label) {
 					<summary>{{ t("SMTP") }}</summary>
 					<p>{{ t("Use the SMTP listener address and port in your application.") }}</p>
 					<p>{{ t("Choose the listener's configured connection mode: plain, STARTTLS or TLS.") }}</p>
+					<p>
+						{{
+							t(
+								"Add up to 10 application metadata headers, with names up to 20 characters and values up to 80. For example:",
+							)
+						}}
+						<bdi dir="ltr" class="devlab-connection-value"
+							><code>X-PM-Metadata-scenario: test-run</code></bdi
+						>
+						{{ t("These headers remain in the captured raw email.") }}
+					</p>
 					<p v-if="openWorkspace">
 						{{
 							t(

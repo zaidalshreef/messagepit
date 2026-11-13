@@ -276,7 +276,7 @@ func ListenTwilio() {
 	}
 }
 
-// ListenOurSMS starts the observed-client SMS adapter in shared local-account mode.
+// ListenOurSMS starts the observed-client SMS adapter in a project workspace.
 func ListenOurSMS() {
 	if config.OurSMSListen == "" || !config.WorkspaceEnabled() {
 		return

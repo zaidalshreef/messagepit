@@ -2,7 +2,7 @@
 import { nextTick, ref } from "vue";
 import EnvironmentIntegration from "./EnvironmentIntegration.vue";
 import ProjectInbox from "./ProjectInbox.vue";
-import { locale, t } from "../stores/locale";
+import { t } from "../stores/locale";
 
 defineProps({
 	environment: { type: Object, required: true },
@@ -66,7 +66,6 @@ async function showIntegration() {
 				<p class="small text-muted mb-0">
 					{{ t("Connection instructions for") }} <bdi dir="auto">{{ environment.name }}</bdi
 					>.
-					<span v-if="locale === 'ar'">{{ t("Available in English") }}.</span>
 				</p>
 				<EnvironmentIntegration
 					:environment="environment"

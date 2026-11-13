@@ -49,6 +49,64 @@ const arabic = {
 	"Local accounts are not enabled in this workspace.": "الحسابات المحلية غير مفعّلة في مساحة العمل هذه.",
 	"Manage project access, environments and connections.": "أدر صلاحيات المشروع وبيئاته واتصالاته.",
 	"Inspect captured activity in your selected environment.": "استعرض البيانات المستقبلة في البيئة المحددة.",
+	"This workspace accepts captures and API requests without credentials.":
+		"تستقبل مساحة العمل هذه البيانات وطلبات واجهة البرمجة دون بيانات اعتماد.",
+	"Use an environment-scoped developer credential to send captures. A viewer credential can read captures but cannot send them.":
+		"استخدم بيانات اعتماد مطور مخصصة للبيئة لإرسال البيانات. يمكن لبيانات اعتماد المشاهد قراءة البيانات فقط.",
+	"Manage service credentials": "إدارة بيانات اعتماد الخدمة",
+	"Ask a project administrator to issue a service credential.": "اطلب من مدير المشروع إصدار بيانات اعتماد للخدمة.",
+	"Connection details": "تفاصيل الاتصال",
+	"Environment ID": "معرّف البيئة",
+	"Copy environment ID": "نسخ معرّف البيئة",
+	"Environment API base": "عنوان واجهة برمجة البيئة",
+	"Copy environment API base": "نسخ عنوان واجهة برمجة البيئة",
+	Copy: "نسخ",
+	"{field} copied.": "تم نسخ {field}.",
+	"Could not copy. Select the value and copy it manually.": "تعذر النسخ. حدّد القيمة وانسخها يدويًا.",
+	"Copy controls require HTTPS or localhost. Select the value to copy it manually.":
+		"تتطلب أزرار النسخ اتصال HTTPS أو المضيف المحلي. حدّد القيمة لنسخها يدويًا.",
+	"Capture listeners may use different addresses and ports from the API. Ask your administrator for the listener address and TLS settings.":
+		"قد تستخدم منافذ الاستقبال عناوين ومنافذ تختلف عن واجهة البرمجة. اطلب من المدير عنوان الاستقبال وإعدادات TLS.",
+	"Email (SMTP)": "البريد الإلكتروني (SMTP)",
+	"For SMTP, configure": "لالتقاط البريد عبر SMTP، اضبط",
+	"on the server and restart it. Without a configured ID, captures go to the default environment.":
+		"على الخادم ثم أعد تشغيله. بدون معرّف محدد، تُحفظ البيانات في البيئة الافتراضية.",
+	Use: "استخدم",
+	"as the username and the issued credential as the password.":
+		"اسمًا للمستخدم، وبيانات الاعتماد المُصدرة كلمة مرور.",
+	"Laravel 11 and Senaei SMTP": "إعداد SMTP للارافل 11 وصناعي",
+	Set: "اضبط",
+	"When using separate settings, leave": "عند استخدام إعدادات منفصلة، اترك",
+	"unset; a URL overrides them and an empty value can fail.":
+		"غير محدد؛ يتجاوز الرابط تلك الإعدادات وقد تفشل القيمة الفارغة.",
+	"In the tested Laravel 11/Symfony 7.3 client,": "في عميل Laravel 11/Symfony 7.3 الذي اختُبر،",
+	"alone does not require TLS. To require STARTTLS, trust the listener's certificate and use a URL with":
+		"لا يفرض TLS وحده. لفرض STARTTLS، اجعل شهادة المستقبِل موثوقة واستخدم رابطًا يتضمن",
+	"After changing settings, rebuild Laravel's configuration cache if used and restart queue workers. Protect the URL and cached configuration when they contain credentials.":
+		"بعد تغيير الإعدادات، أعد إنشاء ذاكرة إعدادات Laravel إن كانت مستخدمة وأعد تشغيل عمّال الطابور. احمِ الرابط والإعدادات المخزنة إذا احتوت على بيانات اعتماد.",
+	"HTTP captures": "استقبال HTTP",
+	"For HTTP captures, set": "لاستقبال HTTP، اضبط",
+	"to this environment ID.": "على معرّف هذه البيئة.",
+	"SendGrid, OurSMS and webhooks use a bearer credential; Twilio uses the account SID from the request path as the Basic Auth username and the credential as the password.":
+		"تستخدم SendGrid وOurSMS وإشعارات الويب بيانات اعتماد Bearer؛ يستخدم Twilio معرّف الحساب من مسار الطلب اسمًا للمستخدم وبيانات الاعتماد كلمة مرور للمصادقة الأساسية.",
+	"SMS (Senaei)": "الرسائل النصية (صناعي)",
+	"Senaei SMS setup": "إعداد الرسائل النصية لصناعي",
+	"For the inspected Senaei QA service, set these application runtime values and restart its workers.":
+		"لخدمة الرسائل في صناعي QA التي فُحصت، اضبط قيم تشغيل التطبيق التالية وأعد تشغيل العمّال.",
+	"Open workspace does not check the SMS token. Use a test value if the application requires one.":
+		"لا تتحقق مساحة العمل المفتوحة من رمز الرسائل. استخدم قيمة اختبار إذا تطلبها التطبيق.",
+	"Use an environment-scoped developer credential as the SMS token.":
+		"استخدم بيانات اعتماد مطور مخصصة للبيئة رمزًا للرسائل.",
+	"If the application cannot send an environment header, set": "إذا تعذّر على التطبيق إرسال ترويسة البيئة، فاضبط",
+	"to this environment ID on DevLab and restart it.": "على معرّف هذه البيئة في DevLab ثم أعد تشغيله.",
+	"This default also applies to SMTP and HTTP captures that do not select an environment.":
+		"ينطبق هذا الإعداد الافتراضي أيضًا على رسائل SMTP وطلبات HTTP التي لا تحدد بيئة.",
+	"Read captures in CI": "قراءة البيانات في CI",
+	Append: "أضف",
+	or: "أو",
+	"to the API base.": "إلى عنوان واجهة البرمجة.",
+	"to the API base and use a bearer credential. Credentials expire within 24 hours.":
+		"إلى عنوان واجهة البرمجة واستخدم بيانات اعتماد Bearer. تنتهي صلاحيتها خلال 24 ساعة.",
 	"No environments available": "لا توجد بيئات متاحة",
 	"Select an environment": "اختر بيئة",
 	"Manage projects": "إدارة المشاريع",

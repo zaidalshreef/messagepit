@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { useCommon } from "../composables/useCommon";
-import { locale } from "../stores/locale";
+import { t } from "../stores/locale";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
@@ -20,46 +20,51 @@ const connectionFields = computed(() => [
 	{ label: "Environment API base", copyLabel: "Copy environment API base", value: environmentAPI.value },
 ]);
 const canCopy = typeof navigator.clipboard?.writeText === "function";
-const copyFeedback = ref("");
+const copyFeedback = ref(null);
+const copyFeedbackText = computed(() => {
+	if (!copyFeedback.value) return "";
+	return copyFeedback.value.failed
+		? t("Could not copy. Select the value and copy it manually.")
+		: t("{field} copied.", { field: t(copyFeedback.value.label) });
+});
 let copyVersion = 0;
 
 watch(
 	() => props.environment.id,
 	() => {
 		copyVersion++;
-		copyFeedback.value = "";
+		copyFeedback.value = null;
 	},
 );
 
 async function copy(value, label) {
 	const version = ++copyVersion;
-	copyFeedback.value = "";
+	copyFeedback.value = null;
 	try {
 		await navigator.clipboard.writeText(value);
-		if (version === copyVersion) copyFeedback.value = `${label} copied.`;
+		if (version === copyVersion) copyFeedback.value = { label, failed: false };
 	} catch {
-		if (version === copyVersion) copyFeedback.value = "Could not copy. Select the value and copy it manually.";
+		if (version === copyVersion) copyFeedback.value = { failed: true };
 	}
 }
 </script>
 
 <template>
-	<div
-		class="devlab-connection-guide small mt-3"
-		:lang="locale === 'ar' ? 'en' : undefined"
-		:dir="locale === 'ar' ? 'ltr' : undefined"
-	>
-		<p v-if="openWorkspace">This workspace accepts captures and API requests without credentials.</p>
+	<div class="devlab-connection-guide small mt-3">
+		<p v-if="openWorkspace">{{ t("This workspace accepts captures and API requests without credentials.") }}</p>
 		<p v-else>
-			Use an environment-scoped developer credential to send captures. A viewer credential can read captures but
-			cannot send them.
+			{{
+				t(
+					"Use an environment-scoped developer credential to send captures. A viewer credential can read captures but cannot send them.",
+				)
+			}}
 		</p>
 		<RouterLink
 			v-if="!openWorkspace && canManage && credentialsRoute"
 			:to="credentialsRoute"
 			class="btn btn-sm btn-outline-primary"
 		>
-			Manage service credentials
+			{{ t("Manage service credentials") }}
 		</RouterLink>
 		<button
 			v-else-if="!openWorkspace && canManage"
@@ -67,17 +72,17 @@ async function copy(value, label) {
 			class="btn btn-sm btn-outline-primary"
 			@click="$emit('manage-credentials')"
 		>
-			Manage service credentials
+			{{ t("Manage service credentials") }}
 		</button>
-		<p v-else-if="!openWorkspace">Ask a project administrator to issue a service credential.</p>
+		<p v-else-if="!openWorkspace">{{ t("Ask a project administrator to issue a service credential.") }}</p>
 
-		<h3 class="h6 mt-4">Connection details</h3>
+		<h3 class="h6 mt-4">{{ t("Connection details") }}</h3>
 		<div v-for="field in connectionFields" :key="field.label" class="devlab-connection-row">
 			<label>
-				<span>{{ field.label }}</span>
+				<span>{{ t(field.label) }}</span>
 				<input
 					:value="field.value"
-					:aria-label="field.label"
+					:aria-label="t(field.label)"
 					class="form-control form-control-sm"
 					dir="ltr"
 					readonly
@@ -90,68 +95,142 @@ async function copy(value, label) {
 				v-if="canCopy"
 				type="button"
 				class="btn btn-sm btn-outline-secondary"
-				:aria-label="field.copyLabel"
+				:aria-label="t(field.copyLabel)"
 				@click="copy(field.value, field.label)"
 			>
-				Copy
+				{{ t("Copy") }}
 			</button>
 		</div>
-		<span class="devlab-copy-feedback text-muted" role="status">{{ copyFeedback }}</span>
+		<span class="devlab-copy-feedback text-muted" role="status">{{ copyFeedbackText }}</span>
 		<p v-if="!canCopy" class="text-muted">
-			Copy controls require HTTPS or localhost. Select the value to copy it manually.
+			{{ t("Copy controls require HTTPS or localhost. Select the value to copy it manually.") }}
 		</p>
 		<p>
-			Capture listeners may use different addresses and ports from the API. Ask your administrator for the
-			listener address and TLS settings.
+			{{
+				t(
+					"Capture listeners may use different addresses and ports from the API. Ask your administrator for the listener address and TLS settings.",
+				)
+			}}
 		</p>
-		<h3 class="h6 mt-4">Email (SMTP)</h3>
+
+		<h3 class="h6 mt-4">{{ t("Email (SMTP)") }}</h3>
 		<p v-if="openWorkspace">
-			For SMTP, configure <code>MP_OPEN_CAPTURE_ENVIRONMENT</code> on the server and restart it. Without a
-			configured ID, captures go to the default environment.
+			{{ t("For SMTP, configure") }} <bdi dir="ltr"><code>MP_OPEN_CAPTURE_ENVIRONMENT</code></bdi>
+			{{ t("on the server and restart it. Without a configured ID, captures go to the default environment.") }}
 		</p>
 		<p v-else>
-			Use <code>mpt_&lt;credential-id&gt;</code> as the username and the issued credential as the password.
+			{{ t("Use") }} <bdi dir="ltr"><code>mpt_&lt;credential-id&gt;</code></bdi>
+			{{ t("as the username and the issued credential as the password.") }}
 		</p>
 		<details>
-			<summary>Laravel 11 and Senaei SMTP</summary>
+			<summary>{{ t("Laravel 11 and Senaei SMTP") }}</summary>
 			<div class="mt-2">
 				<p>
-					Set <code>MAIL_MAILER=smtp</code>, <code>MAIL_HOST</code> and <code>MAIL_PORT</code>. When using
-					separate settings, leave <code>MAIL_URL</code> unset; a URL overrides them and an empty value can
-					fail.
+					{{ t("Set") }} <bdi dir="ltr"><code>MAIL_MAILER=smtp</code></bdi
+					>, <bdi dir="ltr"><code>MAIL_HOST</code></bdi> {{ t("and") }}
+					<bdi dir="ltr"><code>MAIL_PORT</code></bdi
+					>. {{ t("When using separate settings, leave") }} <bdi dir="ltr"><code>MAIL_URL</code></bdi>
+					{{ t("unset; a URL overrides them and an empty value can fail.") }}
 				</p>
 				<p>
-					In the tested Laravel 11/Symfony 7.3 client,
-					<code>MAIL_ENCRYPTION=tls</code> alone does not require TLS. To require STARTTLS, trust the
-					listener's certificate and use a URL with <code>require_tls=1</code>:
+					{{ t("In the tested Laravel 11/Symfony 7.3 client,") }}
+					<bdi dir="ltr"><code>MAIL_ENCRYPTION=tls</code></bdi>
+					{{
+						t(
+							"alone does not require TLS. To require STARTTLS, trust the listener's certificate and use a URL with",
+						)
+					}}
+					<bdi dir="ltr"><code>require_tls=1</code></bdi
+					>:
 				</p>
 				<p v-if="openWorkspace" class="text-break">
-					<code>smtp://&lt;host&gt;:&lt;port&gt;?require_tls=1</code>
+					<bdi dir="ltr"><code>smtp://&lt;host&gt;:&lt;port&gt;?require_tls=1</code></bdi>
 				</p>
 				<p v-else class="text-break">
-					<code
-						>smtp://mpt_&lt;credential-id&gt;:&lt;url-encoded-credential&gt;@&lt;host&gt;:&lt;port&gt;?require_tls=1</code
+					<bdi dir="ltr"
+						><code
+							>smtp://mpt_&lt;credential-id&gt;:&lt;url-encoded-credential&gt;@&lt;host&gt;:&lt;port&gt;?require_tls=1</code
+						></bdi
 					>
 				</p>
 				<p class="mb-2">
-					After changing settings, rebuild Laravel's configuration cache if used and restart queue workers.
-					Protect the URL and cached configuration when they contain credentials.
+					{{
+						t(
+							"After changing settings, rebuild Laravel's configuration cache if used and restart queue workers. Protect the URL and cached configuration when they contain credentials.",
+						)
+					}}
 				</p>
 			</div>
 		</details>
-		<h3 class="h6 mt-4">HTTP captures</h3>
-		<p v-if="openWorkspace">For HTTP captures, set <code>X-DevLab-Environment</code> to this environment ID.</p>
-		<p v-else>
-			SendGrid, OurSMS and webhooks use a bearer credential; Twilio uses the account SID from the request path as
-			the Basic Auth username and the credential as the password.
+
+		<h3 class="h6 mt-4">{{ t("HTTP captures") }}</h3>
+		<p v-if="openWorkspace">
+			{{ t("For HTTP captures, set") }} <bdi dir="ltr"><code>X-DevLab-Environment</code></bdi>
+			{{ t("to this environment ID.") }}
 		</p>
-		<h3 class="h6 mt-4">Read captures in CI</h3>
+		<p v-else>
+			{{
+				t(
+					"SendGrid, OurSMS and webhooks use a bearer credential; Twilio uses the account SID from the request path as the Basic Auth username and the credential as the password.",
+				)
+			}}
+		</p>
+
+		<h3 class="h6 mt-4">{{ t("SMS (Senaei)") }}</h3>
+		<details>
+			<summary>{{ t("Senaei SMS setup") }}</summary>
+			<div class="mt-2">
+				<p>
+					{{
+						t(
+							"For the inspected Senaei QA service, set these application runtime values and restart its workers.",
+						)
+					}}
+				</p>
+				<ul class="list-unstyled">
+					<li>
+						<bdi dir="ltr"><code>SMS_DRIVER=oursms</code></bdi>
+					</li>
+					<li>
+						<bdi dir="ltr"><code>SMS_BASE_URL=&lt;listener-url&gt;/msgs/sms</code></bdi>
+					</li>
+					<li>
+						<bdi dir="ltr"><code>SMS_SRC=&lt;test-sender&gt;</code></bdi>
+					</li>
+					<li v-if="openWorkspace">
+						<bdi dir="ltr"><code>SMS_TOKEN=&lt;optional test value&gt;</code></bdi>
+					</li>
+					<li v-else>
+						<bdi dir="ltr"><code>SMS_TOKEN=&lt;developer credential&gt;</code></bdi>
+					</li>
+				</ul>
+				<p v-if="openWorkspace">
+					{{
+						t(
+							"Open workspace does not check the SMS token. Use a test value if the application requires one.",
+						)
+					}}
+				</p>
+				<p v-else>{{ t("Use an environment-scoped developer credential as the SMS token.") }}</p>
+				<p v-if="openWorkspace">
+					{{ t("If the application cannot send an environment header, set") }}
+					<bdi dir="ltr"><code>MP_OPEN_CAPTURE_ENVIRONMENT</code></bdi>
+					{{ t("to this environment ID on DevLab and restart it.") }}
+					{{ t("This default also applies to SMTP and HTTP captures that do not select an environment.") }}
+				</p>
+			</div>
+		</details>
+
+		<h3 class="h6 mt-4">{{ t("Read captures in CI") }}</h3>
 		<p v-if="openWorkspace" class="mb-0">
-			Append <code>/messages</code>, <code>/sms</code> or <code>/webhooks</code> to the API base.
+			{{ t("Append") }} <bdi dir="ltr"><code>/messages</code></bdi
+			>, <bdi dir="ltr"><code>/sms</code></bdi> {{ t("or") }} <bdi dir="ltr"><code>/webhooks</code></bdi>
+			{{ t("to the API base.") }}
 		</p>
 		<p v-else class="mb-0">
-			Append <code>/messages</code>, <code>/sms</code> or <code>/webhooks</code> to the API base and use a bearer
-			credential. Credentials expire within 24 hours.
+			{{ t("Append") }} <bdi dir="ltr"><code>/messages</code></bdi
+			>, <bdi dir="ltr"><code>/sms</code></bdi> {{ t("or") }} <bdi dir="ltr"><code>/webhooks</code></bdi>
+			{{ t("to the API base and use a bearer credential. Credentials expire within 24 hours.") }}
 		</p>
 	</div>
 </template>

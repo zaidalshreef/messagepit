@@ -587,9 +587,6 @@ onMounted(async () => {
 								<details v-if="environment" class="devlab-project-access">
 									<summary>
 										{{ t("Connect an application or CI") }}
-										<span v-if="locale === 'ar'" class="text-muted"
-											>({{ t("Available in English") }})</span
-										>
 									</summary>
 									<EnvironmentIntegration
 										:environment="environment"

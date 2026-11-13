@@ -27,7 +27,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 | 8025 | HTTP | Web UI and management API |
 | 8100 | HTTP | SendGrid v3 Mail Send stub — `POST /v3/mail/send` |
 | 8200 | HTTP | SMS ingest — Twilio-compatible |
-| 8201 | HTTP | Scoped OurSMS-shaped SMS adapter, loopback by default and shared mode only |
+| 8201 | HTTP | OurSMS-shaped SMS adapter for project workspaces, loopback by default |
 | 8300 | HTTP | Webhook capture — accepts any request on any path/method |
 
 ## Quick Start
@@ -65,11 +65,13 @@ The submitted body is captured unchanged after form decoding, including leading 
 
 ### Senaei-style SMS capture
 
-With local shared accounts enabled, the adapter accepts the JSON request shape observed in Senaei's QA SMS service. Create an environment-scoped **developer** service token, then configure the application's test runtime with `SMS_BASE_URL=http://127.0.0.1:8201/msgs/sms`, `SMS_TOKEN` set to that token, and the test sender value in `SMS_SRC`. Confirm the application is using its HTTP SMS driver and reload its configuration/workers as needed. No application source changes are required to supply these settings.
+The adapter accepts the JSON request shape observed in Senaei's QA SMS service in both open and local-account project workspaces. For the inspected Senaei service, set its runtime `SMS_DRIVER=oursms`, `SMS_BASE_URL` to the DevLab SMS listener followed by `/msgs/sms`, and `SMS_SRC` to a test sender. For example, use `SMS_BASE_URL=http://127.0.0.1:8201/msgs/sms` when the application can reach the listener on its own loopback interface. Reload the application's configuration and workers as needed; no application source change is needed for these settings.
+
+In local-account mode, set `SMS_TOKEN` to an environment-scoped **developer** service credential. In an open workspace, the adapter does not check a token; use an empty or synthetic test value if the application requires one. An HTTP client can select an environment with `X-DevLab-Environment`. The inspected Senaei service does not send that header, so set `MP_OPEN_CAPTURE_ENVIRONMENT` on DevLab to the intended environment ID and restart DevLab; without it, captures go to the default environment. This setting also changes the default for SMTP and HTTP captures that do not select an environment.
 
 The request contains `src`, `dests` (an array), `body`, and optional integer `priority`. The adapter captures one SMS per destination in one atomic batch and returns HTTP 202 with an accepted count. The priority is accepted but does not simulate delivery. Requests are limited to 1 MiB and 100 destinations, with source and destination values up to 128 UTF-8 bytes. Repeated accepted requests produce new captures: a retry after an ambiguous network failure can create duplicates because the observed client sends no idempotency key. The adapter does not forward SMS or issue delivery callbacks, and this is not a claim of full OurSMS API compatibility.
 
-The listener starts only in shared local-account mode and binds to loopback by default. For an application in another container or host, put an authorized TLS-terminating proxy in front of the listener and set `SMS_BASE_URL` to the proxy's verified HTTPS URL. The proxy must connect to the adapter over loopback; in a container deployment this can be a sidecar sharing the DevLab network namespace. Forwarded headers alone do not make a plaintext remote request trusted. Configure `MP_OURSMS_BIND_ADDR` only when the deployment needs a different bind address. The [local verification](docs/sprints/senaei-sms-verification.md) uses the observed service source with nonmatching local dependencies; the actual Senaei runtime integration remains to be verified separately.
+The listener binds to loopback by default. In local-account mode, remote credentials require a trusted TLS-terminating proxy unless insecure HTTP was explicitly enabled. The proxy must connect to the adapter over loopback; in a container deployment this can be a sidecar sharing the DevLab network namespace. Forwarded headers alone do not make a plaintext remote request trusted. Configure `MP_OURSMS_BIND_ADDR` only when the deployment needs a different bind address. The [local-account verification](docs/sprints/senaei-sms-verification.md) and [open-workspace verification](docs/sprints/senaei-open-sms-verification.md) use the observed service source with nonmatching local dependencies; the actual Senaei runtime integration remains to be verified separately.
 
 ### SMS status callbacks
 

@@ -250,7 +250,9 @@ func TestSendGridCategoryCaptureFailureAndRecovery(t *testing.T) {
 			}
 			payload := validPayload(t, map[string]any{
 				"categories": []string{"synthetic-category"},
-				"personalizations": []map[string]any{{"to": []map[string]string{
+				"subject":    "Synthetic -name-",
+				"content":    []map[string]string{{"type": "text/plain", "value": "Hello -name-"}},
+				"personalizations": []map[string]any{{"substitutions": map[string]string{"-name-": "value"}, "to": []map[string]string{
 					{"email": "first@example.test"}, {"email": "second@example.test"},
 				}}},
 			})

@@ -330,15 +330,6 @@ async function main() {
 		["template", { templateId: "d-0123456789abcdef0123456789abcdef" }],
 		["global schedule", { sendAt: 1893456000 }],
 		[
-			"substitutions",
-			{
-				personalizations: [
-					{ to: "first@example.test" },
-					{ to: "second@example.test", substitutions: { "-name-": "synthetic" } },
-				],
-			},
-		],
-		[
 			"dynamic data",
 			{
 				templateId: "d-0123456789abcdef0123456789abcdef",

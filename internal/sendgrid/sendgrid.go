@@ -197,19 +197,23 @@ func replyAddresses(msg *mailSendRequest) ([]address, error) {
 	if len(replies) > maxRecipients {
 		return nil, errors.New("too many reply-to addresses")
 	}
+	return replies, nil
+}
+
+func validateReplyAddresses(replies []address) error {
 	seen := make(map[string]struct{}, len(replies))
 	for _, reply := range replies {
 		parsed, err := mail.ParseAddress(reply.Email)
 		if err != nil || !httpguts.ValidHeaderFieldValue(reply.Name) {
-			return nil, errors.New("invalid reply-to address")
+			return errors.New("invalid reply-to address")
 		}
 		key := strings.ToLower(parsed.Address)
 		if _, exists := seen[key]; exists {
-			return nil, errors.New("duplicate reply-to address")
+			return errors.New("duplicate reply-to address")
 		}
 		seen[key] = struct{}{}
 	}
-	return replies, nil
+	return nil
 }
 
 // jsonError writes an error response in SendGrid's {"errors":[{"message":"..."}]} shape.
@@ -384,7 +388,6 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		if field := unsupportedSendGridField([]unsupportedJSONField{
 			{"template_id", p.TemplateID},
 			{"send_at", p.SendAt},
-			{"substitutions", p.Substitutions},
 			{"dynamic_template_data", p.DynamicTemplateData},
 		}); field != "" {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s is not supported", i, field))
@@ -490,6 +493,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	prepared, err := preparePersonalizations(&msg, replies)
+	if err != nil {
+		if errors.Is(err, errExpandedPersonalization) {
+			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
+		} else {
+			jsonError(w, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+
 	username := "sendgrid"
 	var scopedCaptures []storage.EmailCapture
 	scopedBytes := 0
@@ -503,7 +516,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	for _, p := range msg.Personalizations {
+	for i, p := range msg.Personalizations {
 		// Merge custom_args: message-level first, personalization overrides.
 		merged := make(map[string]string, len(msg.CustomArgs)+len(p.CustomArgs))
 		for k, v := range msg.CustomArgs {
@@ -514,7 +527,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		metadataValid := len(merged) == 0 || storage.ValidCaptureMetadata(merged)
 		for _, to := range p.To {
-			mimeBytes := buildMIME(&msg, &p, to, merged, replies)
+			mimeBytes := buildMIME(&msg, &p, to, merged, prepared[i])
 			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
 			if len(merged) > 0 {
 				if metadataValid {
@@ -608,7 +621,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 // Categories and custom_args are serialised into X-SMTPAPI so the storage layer
 // can attach them to the event webhook; X-Notification-Id is still emitted for
 // backwards compatibility with existing integrations.
-func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs map[string]string, replies []address) []byte {
+func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs map[string]string, rendered preparedPersonalization) []byte {
 	var buf bytes.Buffer
 
 	from := msg.From
@@ -621,9 +634,9 @@ func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs 
 	fmt.Fprintf(&buf, "Date: %s\r\n", time.Now().UTC().Format("Mon, 02 Jan 2006 15:04:05 +0000"))
 	fmt.Fprintf(&buf, "From: %s\r\n", fromStr)
 	fmt.Fprintf(&buf, "To: %s\r\n", toStr)
-	if len(replies) > 0 {
-		addresses := make([]string, len(replies))
-		for i, reply := range replies {
+	if len(rendered.replies) > 0 {
+		addresses := make([]string, len(rendered.replies))
+		for i, reply := range rendered.replies {
 			addresses[i], _ = mailadapter.FormatAddress(reply.Email, reply.Name)
 		}
 		fmt.Fprintf(&buf, "Reply-To: %s\r\n", strings.Join(addresses, ", "))
@@ -637,11 +650,7 @@ func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs 
 		fmt.Fprintf(&buf, "Cc: %s\r\n", strings.Join(addrs, ", "))
 	}
 
-	subject := msg.Subject.value
-	if p.Subject.present {
-		subject = p.Subject.value
-	}
-	fmt.Fprintf(&buf, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
+	fmt.Fprintf(&buf, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", rendered.subject))
 	fmt.Fprintf(&buf, "MIME-Version: 1.0\r\n")
 
 	type header struct{ name, value string }
@@ -669,14 +678,14 @@ func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs 
 	}
 
 	if len(msg.Attachments) == 0 {
-		writeContent(&buf, msg.Content)
+		writeContent(&buf, rendered.content)
 		return buf.Bytes()
 	}
 
 	boundary := "MP" + shortuuid.New()
 	fmt.Fprintf(&buf, "Content-Type: multipart/mixed; boundary=%q\r\n\r\n", boundary)
 	fmt.Fprintf(&buf, "--%s\r\n", boundary)
-	writeContent(&buf, msg.Content)
+	writeContent(&buf, rendered.content)
 	for _, a := range msg.Attachments {
 		fmt.Fprintf(&buf, "--%s\r\n", boundary)
 		fmt.Fprintf(&buf, "Content-Type: %s\r\n", a.mediaType)

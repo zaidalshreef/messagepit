@@ -36,7 +36,10 @@ func TestStandaloneStorageFailureReturnsErrorAndStopsBatch(t *testing.T) {
 			if _, err := db.Exec(tc.trigger); err != nil {
 				t.Fatal(err)
 			}
-			payload := validPayload(t, map[string]any{"personalizations": []map[string]any{{"to": []map[string]string{{"email": "one@example.test"}, {"email": "two@example.test"}, {"email": "three@example.test"}}}}})
+			payload := validPayload(t, map[string]any{
+				"subject":          "Synthetic -name-",
+				"personalizations": []map[string]any{{"substitutions": map[string]string{"-name-": "value"}, "to": []map[string]string{{"email": "one@example.test"}, {"email": "two@example.test"}, {"email": "three@example.test"}}}},
+			})
 			response := makeRequest(t, payload, "")
 			if response.Code != http.StatusInternalServerError {
 				t.Errorf("storage failure returned %d, want 500", response.Code)

@@ -125,6 +125,40 @@ async function main() {
 		0,
 		"Tag filter crossed environments.",
 	);
+	const personalized = {
+		from: "sender@example.test",
+		subject: "Hello {{name}}",
+		text: "Text for {{name}}",
+		html: "<p>مرحبا {{name}}</p>",
+		replyTo: { email: "reply@example.test", name: "Support {{name}}" },
+		personalizations: [
+			{ to: "alice@example.test", substitutions: { name: "Alice" } },
+			{ to: "badr@example.test", substitutions: { name: "بدر" } },
+		],
+	};
+	assert.equal((await sdk(writer?.secret).send(personalized))[0].statusCode, 202, "Personalized SDK send failed.");
+	const personalizedMessages = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	for (const [email, name] of [["alice@example.test", "Alice"], ["badr@example.test", "بدر"]]) {
+		const item = personalizedMessages.find((capture) => capture.To?.[0]?.Address === email);
+		assert.ok(item, "Personalized capture is missing.");
+		const detail = await api("GET", `/api/v1/environments/${env}/messages/${item.ID}`);
+		assert.equal(detail.Subject, `Hello ${name}`);
+		assert.match(detail.Text, new RegExp(`Text for ${name}`));
+		assert.match(detail.HTML, new RegExp(`مرحبا ${name}`));
+		assert.equal(detail.ReplyTo[0].Name, `Support ${name}`);
+	}
+	let invalidPersonalization;
+	try {
+		await sdk(writer?.secret).send({
+			...personalized,
+			personalizations: [personalized.personalizations[0], { to: "invalid@example.test", substitutions: { name: "bad\r\nBcc: hidden@example.test" } }],
+		});
+	} catch (error) {
+		invalidPersonalization = error.code;
+	}
+	assert.equal(invalidPersonalization, 400, "Invalid personalized subject was not rejected.");
+	assert.equal((await api("GET", `/api/v1/environments/${env}/messages`)).messages.length, 4, "Invalid request partially captured.");
+	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0, "Personalized capture escaped its environment.");
 	const duplicate = {
 		...message,
 		to: "three@example.test",
@@ -159,7 +193,7 @@ async function main() {
 		assert.equal(denied, 401, "Revoked credential sent a capture.");
 		assert.equal(
 			(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
-			3,
+			5,
 			"Denied sends changed captures.",
 		);
 	}
@@ -171,6 +205,8 @@ async function main() {
 			checks: [
 				"real SDK",
 				"tags and raw header",
+				"personalized subject, text, HTML and reply name",
+				"invalid personalization rollback",
 				"exact filter",
 				"scope",
 				"unavailable fallback",

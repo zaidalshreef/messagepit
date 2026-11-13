@@ -95,7 +95,7 @@ func TestRejectsUnsupportedTemplateAndSchedulingBeforeCapture(t *testing.T) {
 				name  string
 				value any
 			}{
-				{"template_id", "d-0123456789abcdef0123456789abcdef"}, {"send_at", 1893456000}, {"substitutions", map[string]string{"-name-": "synthetic"}},
+				{"template_id", "d-0123456789abcdef0123456789abcdef"}, {"send_at", 1893456000},
 				{"dynamic_template_data", map[string]any{"name": "synthetic"}}, {"send_at", nil},
 			} {
 				p := base()

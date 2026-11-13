@@ -157,6 +157,8 @@ Shared workspaces use Projects for searchable project cards, Inbox for captured 
 
 The selected environment offers Captured data and Integration views together. The integration view reuses the connection guide from project settings; credential administration remains in settings and the selected capture stays open when switching views.
 
+Email details group preview, plain text, HTML source, headers, web addresses and HTML checks into one labeled view selector. The selected view occupies the same space, and a slow inspection can be left without waiting for it to finish. Raw email remains available beside the subject.
+
 Selected SMS records offer callback activity on demand. The activity view distinguishes receiver responses from SMS delivery and labels unfinished activity as potentially interrupted.
 
 The sign-in screen uses a two-column introductory panel and form within a `1100px` maximum width; it stacks at `700px` and below. In Arabic mode, the implemented shell uses logical spacing, reversed directional chevrons and isolated bidirectional names. Some settings, errors, sign-in and legacy surfaces remain English and are identified as such; do not infer full Arabic translation or RTL coverage.

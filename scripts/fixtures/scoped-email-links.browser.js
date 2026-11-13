@@ -12,7 +12,7 @@ async (page) => {
 	await page.getByRole("button", { name: /Synthetic address inspection/ }).click();
 	const detail = page.locator("#project-capture-detail");
 	await detail.getByRole("heading", { name: "Synthetic address inspection" }).waitFor();
-	await detail.getByRole("button", { name: "View addresses", exact: true }).click();
+	await detail.getByRole("button", { name: "Web addresses", exact: true }).click();
 	const addresses = detail.getByRole("region", { name: "Web addresses" });
 	await addresses.getByRole("heading", { name: "Web addresses" }).waitFor();
 	for (const value of ["https://example.test/welcome?token=synthetic", "https://example.test/style.css", "http://127.0.0.1:18997/synthetic-tracker", "https://example.test/text?token=synthetic", "https://مثال.إختبار/تأكيد"]) {
@@ -25,21 +25,21 @@ async (page) => {
 	check((await addresses.getByText("https://example.test/style.css", { exact: true }).count()) === 0, "Filter did not narrow the addresses.");
 	await filter.fill("no-such-address");
 	check(await addresses.getByText("No matching addresses.").isVisible(), "Filter empty state is missing.");
-	await detail.getByRole("button", { name: "Hide addresses", exact: true }).click();
+	await detail.getByRole("button", { name: "Preview", exact: true }).click();
 	await page.getByRole("button", { name: /Synthetic message without addresses/ }).click();
 	await detail.getByRole("heading", { name: "Synthetic message without addresses" }).waitFor();
-	await detail.getByRole("button", { name: "View addresses", exact: true }).click();
+	await detail.getByRole("button", { name: "Web addresses", exact: true }).click();
 	await addresses.getByText("No web addresses found in the scanned content.").waitFor();
-	await detail.getByRole("button", { name: "Hide addresses", exact: true }).click();
+	await detail.getByRole("button", { name: "Plain text", exact: true }).click();
 	await page.route("**/links", (route) => route.fulfill({ json: { links: ["<img src=x onerror=window.syntheticAddressExecuted=true>"], truncated: true } }));
-	await detail.getByRole("button", { name: "View addresses", exact: true }).click();
+	await detail.getByRole("button", { name: "Web addresses", exact: true }).click();
 	await addresses.getByText("Some sources were skipped or the address limit was reached. Download the raw email for the complete content.").waitFor();
 	check((await addresses.locator("img, script, a").count()) === 0 && !(await page.evaluate(() => window.syntheticAddressExecuted)), "Hostile address output became executable.");
-	await detail.getByRole("button", { name: "Hide addresses", exact: true }).click();
+	await detail.getByRole("button", { name: "Plain text", exact: true }).click();
 	await page.unroute("**/links");
 	await page.getByRole("button", { name: /Synthetic address inspection/ }).click();
 	await detail.getByRole("heading", { name: "Synthetic address inspection" }).waitFor();
-	await detail.getByRole("button", { name: "View addresses", exact: true }).click();
+	await detail.getByRole("button", { name: "Web addresses", exact: true }).click();
 	await addresses.getByRole("heading", { name: "Web addresses" }).waitFor();
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark" });

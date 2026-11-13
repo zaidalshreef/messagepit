@@ -53,7 +53,7 @@ async (page) => {
 		await target.getByRole("button", { name: /Visible synthetic email/ }).click();
 		const detail = target.locator("#project-capture-detail");
 		await detail.getByRole("heading", { name: "Visible synthetic email" }).waitFor();
-		await detail.getByRole("button", { name: "View addresses" }).click();
+		await detail.getByRole("button", { name: "Web addresses" }).click();
 		await detail.getByRole("region", { name: "Web addresses" }).getByText("https://visible.example.test/verify", { exact: true }).waitFor();
 		check((await target.getByText("https://hidden.example.test/private").count()) === 0, "Another project's address appeared in the UI.");
 	} finally {

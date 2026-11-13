@@ -5,6 +5,7 @@ import { contentIDForSource, loadCIDImages } from "../composables/cidImages";
 import { t } from "../stores/locale";
 
 const props = defineProps({
+	view: { type: String, required: true },
 	html: { type: String, default: "" },
 	text: { type: String, default: "" },
 	textGenerated: { type: Boolean, default: false },
@@ -12,7 +13,7 @@ const props = defineProps({
 	partPrefix: { type: String, default: "" },
 });
 
-const view = ref(props.html ? "preview" : "text");
+const view = computed(() => props.view);
 const previewWidth = ref("fit");
 // Keep the scoped preview independent of hooks installed by the legacy mailbox.
 const purifier = createDOMPurify(window);
@@ -128,36 +129,6 @@ const preview = computed(() => {
 
 <template>
 	<div class="devlab-email-body">
-		<div v-if="html" class="nav nav-pills devlab-email-tabs gap-1 mb-3" role="group" :aria-label="t('Email view')">
-			<button
-				type="button"
-				class="nav-link"
-				:class="{ active: view === 'preview' }"
-				:aria-pressed="view === 'preview'"
-				@click="view = 'preview'"
-			>
-				{{ t("Preview") }}
-			</button>
-			<button
-				v-if="text"
-				type="button"
-				class="nav-link"
-				:class="{ active: view === 'text' }"
-				:aria-pressed="view === 'text'"
-				@click="view = 'text'"
-			>
-				{{ t("Plain text") }}
-			</button>
-			<button
-				type="button"
-				class="nav-link"
-				:class="{ active: view === 'source' }"
-				:aria-pressed="view === 'source'"
-				@click="view = 'source'"
-			>
-				{{ t("HTML source") }}
-			</button>
-		</div>
 		<template v-if="view === 'preview' && html">
 			<p class="small text-muted">
 				{{ t("External images, links and forms are disabled in this preview.") }}
@@ -208,7 +179,7 @@ const preview = computed(() => {
 				</div>
 			</template>
 		</template>
-		<template v-else>
+		<template v-else-if="view === 'text' || view === 'source'">
 			<p v-if="view === 'text' && textGenerated" class="small text-muted">
 				{{ t("This text was generated from HTML because no non-empty text version was available.") }}
 			</p>

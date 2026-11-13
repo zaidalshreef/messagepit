@@ -46,6 +46,8 @@ const aiPending = ref(false);
 const inspection = ref(null);
 const inspectionType = ref("");
 const inspectionError = ref("");
+const inspectionLoading = ref(false);
+const emailView = ref("");
 const simulation = ref(null);
 const simulationError = ref("");
 const total = ref(null);
@@ -61,6 +63,7 @@ let reconnectTimer = null;
 let liveGeneration = 0;
 let pendingRefresh = false;
 let aiRequestVersion = 0;
+let inspectionController = null;
 
 function path(suffix = "", category = kind.value) {
 	return resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/${category}${suffix}`);
@@ -68,6 +71,7 @@ function path(suffix = "", category = kind.value) {
 
 async function load() {
 	const version = ++requestVersion;
+	cancelInspection();
 	newActivity.value = false;
 	expandedSearch.value = false;
 	searchPages.value = {};
@@ -80,6 +84,7 @@ async function load() {
 	inspection.value = null;
 	inspectionType.value = "";
 	inspectionError.value = "";
+	emailView.value = "";
 	simulation.value = null;
 	simulationError.value = "";
 	if ((kind.value === "all" || kind.value === "runs") && !submittedQuery.value) {
@@ -237,6 +242,7 @@ function connectLive(environmentID) {
 
 async function show(item) {
 	const version = ++requestVersion;
+	cancelInspection();
 	detailKind.value = item._kind || kind.value;
 	detail.value = null;
 	busy.value = true;
@@ -247,12 +253,14 @@ async function show(item) {
 	inspection.value = null;
 	inspectionType.value = "";
 	inspectionError.value = "";
+	emailView.value = "";
 	simulation.value = null;
 	simulationError.value = "";
 	try {
 		const response = await axios.get(path(`/${encodeURIComponent(item.ID)}`, detailKind.value));
 		if (version === requestVersion) {
 			detail.value = response.data;
+			emailView.value = response.data.HTML ? "preview" : "text";
 			await nextTick();
 			if (version === requestVersion && window.matchMedia("(max-width: 991px)").matches) {
 				detailRegion.value?.focus({ preventScroll: true });
@@ -278,26 +286,45 @@ function returnToList() {
 
 async function inspect(operation) {
 	if (!detail.value || busy.value) return;
-	if (inspection.value && inspectionType.value === operation) {
-		inspection.value = null;
-		inspectionType.value = "";
-		return;
-	}
+	if (inspectionType.value === operation && (inspection.value || inspectionLoading.value)) return;
+	cancelInspection();
+	const controller = new AbortController();
+	inspectionController = controller;
 	const version = requestVersion;
-	busy.value = true;
+	inspectionLoading.value = true;
+	emailView.value = "";
 	inspection.value = null;
 	inspectionType.value = operation;
 	inspectionError.value = "";
 	try {
 		const response = await axios.get(
 			path(`/${encodeURIComponent(detail.value.ID)}/${operation}`, detailKind.value),
+			{ signal: controller.signal },
 		);
-		if (version === requestVersion) inspection.value = response.data;
+		if (version === requestVersion && !controller.signal.aborted) inspection.value = response.data;
 	} catch {
-		if (version === requestVersion) inspectionError.value = "Unable to inspect this email.";
+		if (version === requestVersion && !controller.signal.aborted)
+			inspectionError.value = "Unable to inspect this email.";
 	} finally {
-		if (version === requestVersion) busy.value = false;
+		if (inspectionController === controller) {
+			inspectionController = null;
+			inspectionLoading.value = false;
+		}
 	}
+}
+
+function cancelInspection() {
+	inspectionController?.abort();
+	inspectionController = null;
+	inspectionLoading.value = false;
+}
+
+function selectEmailView(view) {
+	cancelInspection();
+	emailView.value = view;
+	inspection.value = null;
+	inspectionType.value = "";
+	inspectionError.value = "";
 }
 
 async function requestAI(action) {
@@ -447,6 +474,7 @@ watch(
 onBeforeUnmount(() => {
 	requestVersion++;
 	aiRequestVersion++;
+	cancelInspection();
 	stopLive();
 });
 </script>
@@ -633,7 +661,14 @@ onBeforeUnmount(() => {
 							{{ t("Back to captures") }}
 						</button>
 						<template v-if="detailKind === 'messages'">
-							<h3 class="h6 text-break" dir="auto">{{ detail.Subject || t("(No subject)") }}</h3>
+							<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-2">
+								<h3 class="h6 text-break mb-0" dir="auto">{{ detail.Subject || t("(No subject)") }}</h3>
+								<a
+									:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"
+									class="btn btn-sm btn-outline-secondary"
+									>{{ t("Download raw email") }}</a
+								>
+							</div>
 							<ScopedEmailMetadata :message="detail" />
 							<section v-for="group in emailFiles" :key="group.label" class="devlab-email-files mb-3">
 								<h4 class="h6">
@@ -664,57 +699,46 @@ onBeforeUnmount(() => {
 									</li>
 								</ul>
 							</section>
-							<div class="devlab-inspection-actions d-flex flex-wrap gap-2 mb-3">
-								<a
-									:href="path(`/${encodeURIComponent(detail.ID)}/raw?dl=1`, detailKind)"
-									class="btn btn-sm btn-outline-primary"
-									>{{ t("Download raw email") }}</a
-								>
+							<div
+								class="nav nav-pills devlab-email-tabs devlab-inspection-actions gap-1 mb-3"
+								role="group"
+								:aria-label="t('Email view')"
+							>
 								<button
-									class="btn btn-sm btn-outline-secondary"
-									:class="{ active: inspection && inspectionType === 'headers' }"
+									v-for="view in [
+										...(detail.HTML ? [{ id: 'preview', label: 'Preview' }] : []),
+										...(detail.Text || !detail.HTML ? [{ id: 'text', label: 'Plain text' }] : []),
+										...(detail.HTML ? [{ id: 'source', label: 'HTML source' }] : []),
+									]"
+									:key="view.id"
+									type="button"
+									class="nav-link"
+									:class="{ active: emailView === view.id }"
 									:disabled="busy"
-									:aria-pressed="inspection !== null && inspectionType === 'headers'"
-									@click="inspect('headers')"
+									:aria-pressed="emailView === view.id"
+									@click="selectEmailView(view.id)"
 								>
-									{{
-										t(inspection && inspectionType === "headers" ? "Hide headers" : "View headers")
-									}}
+									{{ t(view.label) }}
 								</button>
 								<button
-									class="btn btn-sm btn-outline-secondary"
-									:class="{ active: inspection && inspectionType === 'links' }"
+									v-for="tool in [
+										{ id: 'headers', label: 'Headers' },
+										{ id: 'links', label: 'Web addresses' },
+										...(detail.HTML ? [{ id: 'html-check', label: 'HTML check' }] : []),
+									]"
+									:key="tool.id"
+									type="button"
+									class="nav-link"
+									:class="{ active: inspectionType === tool.id }"
 									:disabled="busy"
-									:aria-pressed="inspection !== null && inspectionType === 'links'"
-									@click="inspect('links')"
+									:aria-pressed="inspectionType === tool.id"
+									@click="inspect(tool.id)"
 								>
-									{{
-										t(
-											inspection && inspectionType === "links"
-												? "Hide addresses"
-												: "View addresses",
-										)
-									}}
-								</button>
-								<button
-									v-if="detail.HTML"
-									class="btn btn-sm btn-outline-secondary"
-									:class="{ active: inspection && inspectionType === 'html-check' }"
-									:disabled="busy"
-									:aria-pressed="inspection !== null && inspectionType === 'html-check'"
-									@click="inspect('html-check')"
-								>
-									{{
-										t(
-											inspection && inspectionType === "html-check"
-												? "Hide HTML check"
-												: "Check HTML",
-										)
-									}}
+									{{ t(tool.label) }}
 								</button>
 							</div>
 							<p
-								v-if="busy && inspectionType && !inspection && !inspectionError"
+								v-if="inspectionLoading && inspectionType && !inspection && !inspectionError"
 								class="small text-muted mt-2"
 								role="status"
 							>
@@ -734,12 +758,20 @@ onBeforeUnmount(() => {
 								:type="inspectionType"
 								:result="inspection"
 							/>
-							<p v-if="inspectionError" class="small text-danger mt-2" role="status">
-								{{ t(inspectionError) }}
-							</p>
+							<div v-if="inspectionError" class="mt-2">
+								<p class="small text-danger mb-2" role="status">{{ t(inspectionError) }}</p>
+								<button
+									type="button"
+									class="btn btn-sm btn-outline-secondary"
+									@click="inspect(inspectionType)"
+								>
+									{{ t("Try again") }}
+								</button>
+							</div>
 							<ScopedEmailBody
+								v-show="emailView"
 								:key="detail.ID"
-								class="mt-3"
+								:view="emailView"
 								:html="detail.HTML"
 								:text="detail.Text"
 								:text-generated="detail.TextIsGenerated === true"

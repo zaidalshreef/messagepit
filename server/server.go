@@ -19,6 +19,7 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/oursms"
 	"github.com/coreydaley/messagepit/internal/pop3"
 	"github.com/coreydaley/messagepit/internal/prometheus"
@@ -299,7 +300,7 @@ func ListenOurSMS() {
 	}
 }
 
-// ListenSendGrid starts the SendGrid v3 Mail Send API stub on config.SendGridListen.
+// ListenSendGrid starts the email API capture listener on config.SendGridListen.
 func ListenSendGrid() {
 	if config.SendGridListen == "" {
 		return
@@ -307,6 +308,7 @@ func ListenSendGrid() {
 
 	r := mux.NewRouter()
 	r.HandleFunc("/v3/mail/send", sendgrid.CreateMessage).Methods("POST")
+	r.HandleFunc("/v3/{domain}/messages", mailgun.CreateMessage).Methods("POST")
 
 	server := &http.Server{
 		Addr:         config.SendGridListen,

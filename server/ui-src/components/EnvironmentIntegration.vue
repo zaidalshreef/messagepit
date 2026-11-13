@@ -176,6 +176,71 @@ async function copy(value, label) {
 			}}
 		</p>
 
+		<h3 class="h6 mt-4">{{ t("Email (Mailgun)") }}</h3>
+		<details>
+			<summary>{{ t("Mailgun API setup") }}</summary>
+			<div class="mt-2">
+				<p>
+					{{ t("Send a multipart request to the email API listener at") }}
+					<bdi dir="ltr"><code>/v3/&lt;test-domain&gt;/messages</code></bdi
+					>.
+				</p>
+				<p v-if="openWorkspace">
+					{{
+						t(
+							"Open workspace does not check the Mailgun key. Use a test value if your client requires one.",
+						)
+					}}
+				</p>
+				<p v-else>
+					{{
+						t(
+							"Use HTTP Basic authentication with username api and an environment-scoped developer credential as the password.",
+						)
+					}}
+				</p>
+				<p>
+					{{
+						t(
+							"Messages are captured without delivery. Templates, scheduling and tracking are not supported.",
+						)
+					}}
+				</p>
+				<h4 class="h6 mt-3">{{ t("Compass CMS") }}</h4>
+				<p>{{ t("For the inspected Compass mailer, set these application runtime values:") }}</p>
+				<ul class="list-unstyled">
+					<li>
+						<bdi dir="ltr"><code>EMAIL_TRANSPORT=mailgun</code></bdi>
+					</li>
+					<li>
+						<bdi dir="ltr"><code>EMAIL_MAILGUN_HOST=&lt;listener-host&gt;</code></bdi>
+					</li>
+					<li>
+						<bdi dir="ltr"><code>EMAIL_MAILGUN_DOMAIN=&lt;test-domain&gt;</code></bdi>
+					</li>
+					<li v-if="openWorkspace">
+						<bdi dir="ltr"><code>EMAIL_MAILGUN_API_KEY=&lt;test-value&gt;</code></bdi>
+					</li>
+					<li v-else>
+						<bdi dir="ltr"><code>EMAIL_MAILGUN_API_KEY=&lt;developer-credential&gt;</code></bdi>
+					</li>
+				</ul>
+				<p>
+					{{
+						t(
+							"This Compass client uses HTTPS on port 443. Route that host to the email API listener and trust its certificate.",
+						)
+					}}
+				</p>
+				<p v-if="openWorkspace">
+					{{ t("If the application cannot send an environment header, set") }}
+					<bdi dir="ltr"><code>MP_OPEN_CAPTURE_ENVIRONMENT</code></bdi>
+					{{ t("to this environment ID on DevLab and restart it.") }}
+					{{ t("This default also applies to SMTP and HTTP captures that do not select an environment.") }}
+				</p>
+			</div>
+		</details>
+
 		<h3 class="h6 mt-4">{{ t("SMS (Senaei)") }}</h3>
 		<details>
 			<summary>{{ t("Senaei SMS setup") }}</summary>

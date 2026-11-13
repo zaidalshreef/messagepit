@@ -165,9 +165,9 @@ func init() {
 	rootCmd.Flags().StringVar(&config.ScopedCallbackPolicyFile, "scoped-callback-policy-file", config.ScopedCallbackPolicyFile, "Administrator-managed destinations for scoped callbacks")
 	rootCmd.Flags().DurationVar(&config.TwilioCallbackDelay, "twilio-callback-delay", config.TwilioCallbackDelay, "Delay between SMS status callbacks in the queued/sent/delivered progression")
 
-	// SendGrid Email Sending API stub
-	rootCmd.Flags().StringVar(&config.SendGridListen, "sendgrid", config.SendGridListen, "SendGrid v3 Mail Send API bind interface and port (empty to disable)")
-	rootCmd.Flags().StringVar(&config.SendGridAPIKey, "sendgrid-api-key", config.SendGridAPIKey, "Bearer token expected on POST /v3/mail/send (SendGrid API stub)")
+	// Email API capture listener
+	rootCmd.Flags().StringVar(&config.SendGridListen, "sendgrid", config.SendGridListen, "SendGrid and Mailgun email API bind interface and port (empty to disable)")
+	rootCmd.Flags().StringVar(&config.SendGridAPIKey, "sendgrid-api-key", config.SendGridAPIKey, "Standalone email API key: SendGrid Bearer token and Mailgun Basic Auth password")
 
 	// Webhook capture server
 	rootCmd.Flags().StringVar(&config.WebhookCaptureListen, "webhook", config.WebhookCaptureListen, "HTTP webhook capture bind interface and port (empty to disable)")

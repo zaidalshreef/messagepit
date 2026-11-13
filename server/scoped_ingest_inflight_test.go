@@ -15,6 +15,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
+	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/oursms"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -86,6 +87,10 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
 			return len(items), err
 		}},
+		{"mailgun", "/v3/example.test/messages", "--test\r\nContent-Disposition: form-data; name=\"from\"\r\n\r\nsender@example.test\r\n--test\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\nqa@example.test\r\n--test\r\nContent-Disposition: form-data; name=\"subject\"\r\n\r\nSynthetic\r\n--test\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nSynthetic body\r\n--test--\r\n", "multipart/form-data; boundary=test", mailgun.CreateMessage, true, http.StatusOK, 1, func(env string) (int, error) {
+			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
+			return len(items), err
+		}},
 		{"twilio", "/2010-04-01/Accounts/ACtest/Messages.json", url.Values{"From": {"+15550000001"}, "To": {"+15550000002"}, "Body": {"synthetic body"}}.Encode(), "application/x-www-form-urlencoded", twilio.CreateMessage, true, http.StatusCreated, 1, func(env string) (int, error) {
 			items, err := storage.ListEnvironmentSMS(env, 0, 100)
 			return len(items), err
@@ -119,8 +124,13 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 				request.RemoteAddr = "127.0.0.1:1234"
 				request.Header.Set("Content-Type", adapter.contentType)
 				if adapter.basic {
-					request.SetBasicAuth("ACtest", secret)
-					request = mux.SetURLVars(request, map[string]string{"AccountSid": "ACtest"})
+					account := "ACtest"
+					if adapter.name == "mailgun" {
+						account = "api"
+					} else {
+						request = mux.SetURLVars(request, map[string]string{"AccountSid": account})
+					}
+					request.SetBasicAuth(account, secret)
 				} else if adapter.name == "mim-sms" {
 					request.Header.Set("X-API-Key", secret)
 				} else {

@@ -252,11 +252,11 @@ var (
 	// POP3TLSKey TLS certificate key
 	POP3TLSKey string
 
-	// SendGridListen is the bind address for the SendGrid v3 Mail Send API stub.
-	// When empty, the SendGrid server is disabled.
+	// SendGridListen is the bind address for the SendGrid and Mailgun email APIs.
+	// When empty, the email API server is disabled.
 	SendGridListen = "127.0.0.1:8100"
 
-	// SendGridAPIKey is the expected Bearer token for the SendGrid v3 /v3/mail/send endpoint.
+	// SendGridAPIKey is the standalone SendGrid bearer token and Mailgun Basic password.
 	// When empty, authentication is skipped (suitable for local development without auth).
 	SendGridAPIKey string
 

@@ -89,6 +89,21 @@ const arabic = {
 	"to this environment ID.": "على معرّف هذه البيئة.",
 	"SendGrid, OurSMS and webhooks use a bearer credential; Twilio uses the account SID from the request path as the Basic Auth username and the credential as the password.":
 		"تستخدم SendGrid وOurSMS وإشعارات الويب بيانات اعتماد Bearer؛ يستخدم Twilio معرّف الحساب من مسار الطلب اسمًا للمستخدم وبيانات الاعتماد كلمة مرور للمصادقة الأساسية.",
+	"Email (Mailgun)": "البريد الإلكتروني (Mailgun)",
+	"Mailgun API setup": "إعداد واجهة Mailgun",
+	"Send a multipart request to the email API listener at":
+		"أرسل طلبًا متعدد الأجزاء إلى منفذ واجهة البريد عبر المسار",
+	"Open workspace does not check the Mailgun key. Use a test value if your client requires one.":
+		"لا تتحقق مساحة العمل المفتوحة من مفتاح Mailgun. استخدم قيمة اختبار إذا تطلبها العميل.",
+	"Use HTTP Basic authentication with username api and an environment-scoped developer credential as the password.":
+		"استخدم مصادقة HTTP الأساسية باسم المستخدم api وبيانات اعتماد مطور مخصصة للبيئة كلمة مرور.",
+	"Messages are captured without delivery. Templates, scheduling and tracking are not supported.":
+		"تُلتقط الرسائل دون إرسالها. القوالب والجدولة والتتبع غير مدعومة.",
+	"Compass CMS": "نظام Compass لإدارة المحتوى",
+	"For the inspected Compass mailer, set these application runtime values:":
+		"لخدمة البريد في Compass التي فُحصت، اضبط قيم تشغيل التطبيق التالية:",
+	"This Compass client uses HTTPS on port 443. Route that host to the email API listener and trust its certificate.":
+		"يستخدم عميل Compass اتصال HTTPS عبر المنفذ 443. وجّه المضيف إلى منفذ واجهة البريد واجعل شهادته موثوقة.",
 	"SMS (Senaei)": "الرسائل النصية (صناعي)",
 	"Senaei SMS setup": "إعداد الرسائل النصية لصناعي",
 	"SMS (MIM applications)": "الرسائل النصية (تطبيقات الوزارة)",

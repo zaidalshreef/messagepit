@@ -946,6 +946,9 @@ onBeforeUnmount(() => {
 								:message="detail"
 								:body-url="path(`/${encodeURIComponent(detail.ID)}/body`, 'webhooks')"
 								:assertion-url="path(`/${encodeURIComponent(detail.ID)}/assert-json`, 'webhooks')"
+								:header-assertion-url="
+									path(`/${encodeURIComponent(detail.ID)}/assert-header`, 'webhooks')
+								"
 							/>
 						</template>
 						<div v-if="detailKind !== 'webhooks'" class="mt-3">

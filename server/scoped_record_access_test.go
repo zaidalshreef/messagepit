@@ -142,7 +142,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		"mailbox_data":         `ID, ` + function + `(Email) AS Email, Compressed`,
 		"sms_mailbox":          `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created`,
 		"sms_callback_reports": `RecordID, EnvironmentID, State, ` + function + `(Attempts) AS Attempts, Updated`,
-		"webhook_requests":     `Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
+		"webhook_requests":     `Sort, ID, Method, Path, Query, ` + function + `(Headers) AS Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
 	}
 	for table, columns := range views {
 		if _, err := database.Exec(`ALTER TABLE ` + table + ` RENAME TO ` + table + `_backing`); err != nil {
@@ -168,6 +168,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		{"webhook detail", "webhook", hookID, "/webhooks/" + hookID},
 		{"webhook body", "webhook", hookID, "/webhooks/" + hookID + "/body"},
 		{"webhook JSON assertion", "webhook", hookID, "/webhooks/" + hookID + "/assert-json"},
+		{"webhook header assertion", "webhook", hookID, "/webhooks/" + hookID + "/assert-header"},
 	}
 	router := apiRoutes()
 	assertionBody := `{"pointer":"/marker","expected_json":"\"synthetic-marker\""}`
@@ -175,6 +176,8 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		method, body := http.MethodGet, ""
 		if route.name == "webhook JSON assertion" {
 			method, body = http.MethodPost, assertionBody
+		} else if route.name == "webhook header assertion" {
+			method, body = http.MethodPost, `{"name":"X-Trace"}`
 		}
 		return httptest.NewRequest(method, "/api/v1/environments/"+env+route.suffix, strings.NewReader(body)).WithContext(requestCtx)
 	}
@@ -390,6 +393,8 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 				method, requestBody := http.MethodGet, ""
 				if route.name == "webhook JSON assertion" {
 					method, requestBody = http.MethodPost, assertionBody
+				} else if route.name == "webhook header assertion" {
+					method, requestBody = http.MethodPost, `{"name":"X-Trace"}`
 				}
 				request, err := http.NewRequest(method, app.URL+route.path, strings.NewReader(requestBody))
 				if err != nil {

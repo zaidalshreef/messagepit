@@ -11,8 +11,40 @@ import (
 	"github.com/coreydaley/messagepit/internal/websession"
 )
 
-// Bound JSON checks that may each read and parse a captured webhook body.
-var webhookJSONAssertionSlots = make(chan struct{}, 4)
+// Bound webhook checks that read and parse captured body or header data.
+var webhookAssertionSlots = make(chan struct{}, 4)
+
+func webhookAssertionContext(w http.ResponseWriter, r *http.Request) (context.Context, context.CancelFunc, string, bool) {
+	id, ok := scopedRecord(w, r)
+	if !ok {
+		return nil, nil, "", false
+	}
+	ctx := r.Context()
+	if lifetime := websession.Lifetime(ctx); lifetime != nil {
+		if lifetime.Err() != nil {
+			http.NotFound(w, r)
+			return nil, nil, "", false
+		}
+		ctx, cancel := context.WithCancel(ctx)
+		stop := context.AfterFunc(lifetime, cancel)
+		return ctx, func() { stop(); cancel() }, id, true
+	}
+	return ctx, func() {}, id, true
+}
+
+func acquireWebhookAssertion(w http.ResponseWriter, r *http.Request, message string) bool {
+	select {
+	case webhookAssertionSlots <- struct{}{}:
+		return true
+	default:
+		if !recheckScopedRecord(w, r) {
+			return false
+		}
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, message, http.StatusServiceUnavailable)
+		return false
+	}
+}
 
 // EnvironmentWebhookJSONAssertion compares a JSON value in one authorized capture.
 func EnvironmentWebhookJSONAssertion(w http.ResponseWriter, r *http.Request) {
@@ -21,21 +53,11 @@ func EnvironmentWebhookJSONAssertion(w http.ResponseWriter, r *http.Request) {
 
 func environmentWebhookJSONAssertion(w http.ResponseWriter, r *http.Request, check func(context.Context, []byte, string, []byte) (string, error)) {
 	w.Header().Set("Cache-Control", "no-store")
-	id, ok := scopedRecord(w, r)
+	ctx, cancel, id, ok := webhookAssertionContext(w, r)
 	if !ok {
 		return
 	}
-	ctx := r.Context()
-	if lifetime := websession.Lifetime(ctx); lifetime != nil {
-		if lifetime.Err() != nil {
-			http.NotFound(w, r)
-			return
-		}
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(ctx)
-		stop := context.AfterFunc(lifetime, cancel)
-		defer func() { stop(); cancel() }()
-	}
+	defer cancel()
 	request, err := io.ReadAll(io.LimitReader(r.Body, qa.MaxJSONAssertionRequestBytes+1))
 	if err != nil {
 		http.Error(w, "Invalid assertion request", http.StatusBadRequest)
@@ -50,17 +72,10 @@ func environmentWebhookJSONAssertion(w http.ResponseWriter, r *http.Request, che
 		http.Error(w, "Invalid assertion request", http.StatusBadRequest)
 		return
 	}
-	select {
-	case webhookJSONAssertionSlots <- struct{}{}:
-		defer func() { <-webhookJSONAssertionSlots }()
-	default:
-		if !recheckScopedRecord(w, r) {
-			return
-		}
-		w.Header().Set("Retry-After", "1")
-		http.Error(w, "JSON check is busy; retry the request", http.StatusServiceUnavailable)
+	if !acquireWebhookAssertion(w, r, "JSON check is busy; retry the request") {
 		return
 	}
+	defer func() { <-webhookAssertionSlots }()
 	message, readErr := storage.GetWebhookContext(ctx, id)
 	result := ""
 	if readErr == nil {

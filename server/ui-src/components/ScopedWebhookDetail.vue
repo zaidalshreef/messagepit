@@ -2,12 +2,14 @@
 import { computed } from "vue";
 import { canDisplayWebhookText } from "../composables/webhookText";
 import { locale, t } from "../stores/locale";
+import ScopedWebhookHeaderCheck from "./ScopedWebhookHeaderCheck.vue";
 import ScopedWebhookJSONCheck from "./ScopedWebhookJSONCheck.vue";
 
 const props = defineProps({
 	message: { type: Object, required: true },
 	bodyUrl: { type: String, required: true },
 	assertionUrl: { type: String, required: true },
+	headerAssertionUrl: { type: String, required: true },
 });
 const headers = computed(() => Object.entries(props.message.Headers || {}).sort(([a], [b]) => a.localeCompare(b)));
 const bodyDisplayable = computed(() => canDisplayWebhookText(props.message.Body, props.message.BodyIsUTF8));
@@ -78,6 +80,7 @@ const bodySize = computed(() =>
 				</div>
 			</dl>
 			<p v-else class="small text-muted mb-0">{{ t("No request headers.") }}</p>
+			<ScopedWebhookHeaderCheck :url="headerAssertionUrl" />
 		</section>
 	</div>
 </template>

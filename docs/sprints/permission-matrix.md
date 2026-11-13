@@ -28,7 +28,7 @@ A policy entry assumes that the request targets the group/project/environment ac
 
 ## Management API declarations
 
-Every method registered by the 69 explicit `server.apiRoutes` declarations is listed separately. The Swagger document is available to active local users; the instance-wide WebSocket remains restricted to S in shared mode. `R` and `W` require a matching environment, and a specific record operation also checks record ownership.
+The original inventory covered 69 explicit `server.apiRoutes` declarations; selected later additions are recorded below. Consult the current router for the complete set of routes. The Swagger document is available to active local users; the instance-wide WebSocket remains restricted to S in shared mode. `R` and `W` require a matching environment, and a specific record operation also checks record ownership.
 
 | Method | Path | Handler | Policy |
 | --- | --- | --- | --- |
@@ -55,6 +55,9 @@ Every method registered by the 69 explicit `server.apiRoutes` declarations is li
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms&#124;webhooks}` | `EnvironmentMessages` | `R` |
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms&#124;webhooks}/{record}` | `EnvironmentMessage` | `R` |
 | DELETE | `/api/v1/environments/{env}/{kind:messages&#124;sms&#124;webhooks}/{record}` | `DeleteEnvironmentMessage` | `W` |
+| GET | `/api/v1/environments/{env}/webhooks/{record}/body` | `EnvironmentWebhookBody` | `R` |
+| POST | `/api/v1/environments/{env}/webhooks/{record}/assert-json` | `EnvironmentWebhookJSONAssertion` | `R` |
+| POST | `/api/v1/environments/{env}/webhooks/{record}/assert-header` | `EnvironmentWebhookHeaderAssertion` | `R` |
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms}/{record}/otp` | `EnvironmentVerificationCode` | `R` |
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms}/{record}/simulation` | `EnvironmentSimulation` | `R` |
 | GET | `/api/v1/environments/{env}/tokens` | `EnvironmentTokens` | `M` |

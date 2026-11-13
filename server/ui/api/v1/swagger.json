@@ -223,6 +223,111 @@
         ]
       }
     },
+    "/api/v1/environments/{env}/webhooks/{record}/assert-header": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Check a captured webhook header",
+        "operationId": "DevLabAssertWebhookHeader",
+        "description": "Requires read access to the selected environment. Header names are case-insensitive; if value is supplied, any one captured value must match exactly. Authorization, Cookie and Proxy-Authorization cannot be checked. A 200 response can report a mismatch or missing header; inspect matched and reason. No header content is returned.",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Presence or exact-value comparison result.",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "matched": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "match",
+                    "mismatch",
+                    "missing"
+                  ]
+                }
+              },
+              "required": [
+                "matched",
+                "reason"
+              ]
+            }
+          },
+          "400": {
+            "description": "Invalid request, value or restricted header name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "422": {
+            "description": "Captured headers are malformed or exceed a check limit.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "The process is at webhook-check capacity.",
+            "headers": {
+              "Retry-After": {
+                "type": "string",
+                "description": "Suggested delay in seconds before retrying."
+              }
+            },
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "assertion",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "HTTP header name, up to 256 UTF-8 bytes."
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Optional exact value, up to 2048 UTF-8 bytes. An empty string checks for an empty value."
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/webhook/{id}/body": {
       "get": {
         "tags": [

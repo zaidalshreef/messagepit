@@ -69,6 +69,15 @@ func TestWebhookJSONAssertionLimitsConcurrentChecks(t *testing.T) {
 	if busy.Code != http.StatusServiceUnavailable || busy.Header().Get("Retry-After") != "1" || strings.Contains(busy.Body.String(), "sent") {
 		t.Fatalf("excess check returned %d", busy.Code)
 	}
+	headerRequest := func(requestCtx context.Context) *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"name":"X-Trace"}`)).WithContext(requestCtx)
+		return mux.SetURLVars(r, map[string]string{"env": f.environment, "kind": "webhooks", "record": id})
+	}
+	headerBusy := httptest.NewRecorder()
+	EnvironmentWebhookHeaderAssertion(headerBusy, headerRequest(principalContext))
+	if headerBusy.Code != http.StatusServiceUnavailable || headerBusy.Header().Get("Retry-After") != "1" {
+		t.Fatalf("header check did not share the resource limit: %d", headerBusy.Code)
+	}
 	token, _, err := storage.IssueServiceToken(ctx, f.environment, "Synthetic viewer", access.Viewer, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +104,11 @@ func TestWebhookJSONAssertionLimitsConcurrentChecks(t *testing.T) {
 	EnvironmentWebhookJSONAssertion(retryWhileHeld, request(principalContext))
 	if retryWhileHeld.Code != http.StatusOK {
 		t.Fatalf("canceled check did not release capacity: %d", retryWhileHeld.Code)
+	}
+	headerRetry := httptest.NewRecorder()
+	EnvironmentWebhookHeaderAssertion(headerRetry, headerRequest(principalContext))
+	if headerRetry.Code != http.StatusOK || !strings.Contains(headerRetry.Body.String(), `"reason":"missing"`) {
+		t.Fatalf("header check did not recover capacity: %d", headerRetry.Code)
 	}
 	unblock()
 	for range 3 {

@@ -1,19 +1,53 @@
 package storage
 
-import "strings"
+import (
+	"context"
+	"errors"
+	"strings"
+)
 
 var webhookCredentialHeaders = []string{"authorization", "cookie", "proxy-authorization"}
+
+var ErrWebhookHeadersTooLarge = errors.New("captured webhook headers exceed the check limit")
+
+// IsWebhookCredentialHeader reports a header excluded from scoped access.
+func IsWebhookCredentialHeader(name string) bool {
+	for _, credential := range webhookCredentialHeaders {
+		if strings.EqualFold(name, credential) {
+			return true
+		}
+	}
+	return false
+}
 
 // RedactWebhookCredentialHeaders removes credential-bearing fields in place.
 func RedactWebhookCredentialHeaders(headers map[string][]string) {
 	for name := range headers {
-		for _, credential := range webhookCredentialHeaders {
-			if strings.EqualFold(name, credential) {
-				delete(headers, name)
-				break
-			}
+		if IsWebhookCredentialHeader(name) {
+			delete(headers, name)
 		}
 	}
+}
+
+// ReadWebhookHeadersJSONContext reads only bounded stored header metadata.
+// The caller must validate and restrict this data before exposing any result.
+func ReadWebhookHeadersJSONContext(ctx context.Context, id string, maxBytes int) ([]byte, error) {
+	if maxBytes < 1 {
+		return nil, ErrWebhookHeadersTooLarge
+	}
+	var size int64
+	var value string
+	err := db.QueryRowContext(ctx, `SELECT length(CAST(Headers AS BLOB)), CASE WHEN length(CAST(Headers AS BLOB)) <= ? THEN Headers ELSE '' END FROM `+tenant("webhook_requests")+` WHERE ID = ?`, maxBytes, id).Scan(&size, &value)
+	if err != nil {
+		return nil, preferContextError(ctx, err)
+	}
+	if size > int64(maxBytes) {
+		return nil, ErrWebhookHeadersTooLarge
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return []byte(value), nil
 }
 
 // scopedWebhookHeaderSearch searches only permitted header names and values.

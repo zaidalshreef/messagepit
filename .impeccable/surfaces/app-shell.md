@@ -22,7 +22,7 @@ MIM DevLab is a workbench for finding and testing captured messages. Its visual 
 
 ## First viewport
 
-A compact product lockup anchors the plum navigation rail. Projects offers searchable project cards; Inbox keeps group, project and environment context close to captured records, with channel controls and search above a scannable list; Settings contains administration and permitted instance-wide mailboxes. At narrow widths the main destinations remain visible and the workspace stacks without horizontal page overflow.
+A compact product lockup anchors the plum navigation rail. Projects offers searchable project cards; Inbox keeps group, project and environment context close to captured records, with channel controls and search above a scannable list; Settings contains administration and permitted instance-wide mailboxes. At narrow widths the main destinations remain visible, and the inbox switches between the capture list and selected detail without horizontal page overflow.
 
 ## Behavior and quality
 

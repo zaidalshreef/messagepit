@@ -62,6 +62,7 @@ async (page) => {
 	await detail.getByRole("region", { name: "Email headers" }).waitFor();
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark" });
+	await detail.getByRole("button", { name: "Back to captures" }).click();
 	await page.getByRole("button", { name: /HTML-only message/ }).click();
 	await detail.getByRole("heading", { name: "HTML-only message" }).waitFor();
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();

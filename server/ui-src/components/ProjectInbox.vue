@@ -34,6 +34,7 @@ const emailParts = computed(() => emailFiles.value.flatMap((group) => group.part
 const detailRegion = ref(null);
 const listRegion = ref(null);
 const errorRegion = ref(null);
+const detailOpen = ref(false);
 const code = ref("");
 const codeError = ref("");
 const aiEnabled = ref(false);
@@ -93,6 +94,7 @@ async function load() {
 	error.value = "";
 	rawRecovery.value = "";
 	detail.value = null;
+	detailOpen.value = false;
 	code.value = "";
 	codeError.value = "";
 	resetAIResult();
@@ -262,6 +264,7 @@ async function show(item) {
 	stopAIRequest();
 	detailKind.value = item._kind || kind.value;
 	detail.value = null;
+	detailOpen.value = false;
 	busy.value = true;
 	error.value = "";
 	rawRecovery.value = "";
@@ -278,6 +281,7 @@ async function show(item) {
 		const response = await axios.get(path(`/${encodeURIComponent(item.ID)}`, detailKind.value));
 		if (version === requestVersion) {
 			detail.value = response.data;
+			detailOpen.value = true;
 			emailView.value = response.data.HTML ? "preview" : "text";
 			await nextTick();
 			if (version === requestVersion && window.matchMedia("(max-width: 991px)").matches) {
@@ -304,8 +308,10 @@ async function show(item) {
 	}
 }
 
-function returnToList() {
+async function returnToList() {
 	const selected = listRegion.value?.querySelector('[aria-pressed="true"]');
+	detailOpen.value = false;
+	await nextTick();
 	if (selected) {
 		selected.focus({ preventScroll: true });
 		selected.scrollIntoView({ block: "center", behavior: "instant" });
@@ -606,7 +612,7 @@ onBeforeUnmount(() => {
 					>{{ t("Download raw email") }}</a
 				>
 			</div>
-			<div class="row g-3">
+			<div class="row g-3 devlab-capture-split" :class="{ 'is-detail-open': detailOpen }">
 				<div id="project-capture-list" ref="listRegion" class="col-lg-5">
 					<p v-if="!busy && !error && !items.length" class="text-muted">
 						{{

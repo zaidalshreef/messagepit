@@ -7,7 +7,10 @@ async (page) => {
 	};
 	const current = new URL(page.url());
 	check(current.hostname === "127.0.0.1", "This test requires a loopback application.");
+	await page.setViewportSize({ width: 1440, height: 1000 });
 	await page.goto(current.origin + "/projects");
+	const english = page.getByRole("button", { name: "Switch to English" });
+	if (await english.isVisible()) await english.click();
 	await page.getByRole("button", { name: /Synthetic security preview/ }).click();
 	let frame = page.frameLocator('iframe[title="Email preview"]');
 	await frame.getByRole("heading", { name: "Visual preview marker" }).waitFor();
@@ -92,6 +95,7 @@ async (page) => {
 	);
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark" });
+	await page.getByRole("button", { name: "Back to captures" }).click();
 	await page.getByRole("button", { name: /HTML-only message/ }).click();
 	await page.waitForFunction(() => {
 		const top = document.querySelector("#project-capture-detail").getBoundingClientRect().top;

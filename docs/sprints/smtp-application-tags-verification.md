@@ -1,6 +1,6 @@
 # Application tags from SMTP messages
 
-Status: one supported SMTP tag-header workflow is implemented and locally verified on 13 November 2026. It uses MIM DevLab's existing email tags and filters in standalone, open and local-account workspaces. The [reference SMTP documentation](https://postmarkapp.com/developer/user-guide/send-email-with-smtp) describes the source header and its single-tag limit; these checks do not establish real delivery or complete provider parity.
+Status: one supported SMTP tag-header workflow is implemented and locally verified on 13 November 2026. It uses MIM DevLab's existing email tags and filters in standalone, open and local-account workspaces. The later [SMTP category follow-up](smtp-category-tags-verification.md) covers an additional header and its coexistence with this tag. The [reference SMTP documentation](https://postmarkapp.com/developer/user-guide/send-email-with-smtp) describes the source header and its single-tag limit; these checks do not establish real delivery or complete provider parity.
 
 ## Contract
 

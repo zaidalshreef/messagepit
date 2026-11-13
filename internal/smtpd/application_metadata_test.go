@@ -267,6 +267,32 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 				return result
 			}
 			beforeTagFailure := counts()
+			categoryHeaders := "X-PM-Tag: category-primary\r\nX-SMTPAPI: {\"category\":[\"category-primary\",\"category-secondary\"]}\r\n"
+			if _, err := db.Exec(`CREATE TRIGGER fail_second_smtp_category BEFORE INSERT ON message_tags WHEN EXISTS (SELECT 1 FROM message_tags WHERE ID = NEW.ID) BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := send(categoryHeaders); err == nil || !reflect.DeepEqual(counts(), beforeTagFailure) {
+				t.Fatal("failed second SMTP category left partial capture data")
+			}
+			if _, err := db.Exec(`DROP TRIGGER fail_second_smtp_category`); err != nil {
+				t.Fatal(err)
+			}
+			if mode == "local" {
+				if _, err := db.Exec(`CREATE TRIGGER revoke_smtp_category AFTER INSERT ON message_tags BEGIN UPDATE service_tokens SET Revoked = 1; END`); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := send(categoryHeaders); err == nil || !reflect.DeepEqual(counts(), beforeTagFailure) {
+					t.Fatal("in-flight credential revocation left category capture data")
+				}
+				if _, err := db.Exec(`DROP TRIGGER revoke_smtp_category`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			categoryID, err := send(categoryHeaders)
+			if err != nil {
+				t.Fatalf("SMTP category capture did not recover: %v", err)
+			}
+			beforeTagFailure = counts()
 			if _, err := db.Exec(`CREATE TRIGGER fail_smtp_tag BEFORE INSERT ON message_tags BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
 				t.Fatal(err)
 			}
@@ -318,6 +344,10 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 			if err != nil || !reflect.DeepEqual(restored.CaptureMetadata, want) || !slices.Contains(restored.Tags, "release-v1") {
 				t.Fatal("metadata or application tag did not survive database restart")
 			}
+			restoredCategory, err := storage.ReadMessage(categoryID)
+			if err != nil || restoredCategory.CaptureTagsUnavailable || !slices.Contains(restoredCategory.Tags, "category-primary") || !slices.Contains(restoredCategory.Tags, "category-secondary") {
+				t.Fatal("SMTP categories did not survive database restart")
+			}
 			invalidAfterRestart, err := storage.ReadMessage(invalidTagID)
 			if err != nil || !invalidAfterRestart.CaptureTagsUnavailable {
 				t.Fatal("unavailable tag status did not survive database restart")
@@ -349,7 +379,7 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			if err := storage.DeleteAllMessages(); err != nil {
 				t.Fatal(err)
 			}
-			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: smtp-rqlite-tag\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\n\r\nSynthetic body\r\n")
+			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: smtp-rqlite-tag\r\nX-SMTPAPI: {\"category\":[\"smtp-rqlite-tag\",\"smtp-rqlite-category\"]}\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\n\r\nSynthetic body\r\n")
 			send := func() (string, error) {
 				return saveToDatabase(&net.TCPAddr{}, "sender@example.test", []string{"recipient@example.test"}, body, nil, "", nil)
 			}
@@ -360,8 +390,8 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			verify := func() {
 				t.Helper()
 				message, err := storage.ReadMessage(id)
-				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" || !slices.Contains(message.Tags, "smtp-rqlite-tag") {
-					t.Fatalf("rqlite lost SMTP metadata or tag: %v", err)
+				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" || !slices.Contains(message.Tags, "smtp-rqlite-tag") || !slices.Contains(message.Tags, "smtp-rqlite-category") {
+					t.Fatalf("rqlite lost SMTP metadata or tags: %v", err)
 				}
 				items, _, err := storage.Search("smtp-rqlite-metadata", "UTC", 0, 0, 10)
 				if err != nil || len(items) != 1 || items[0].ID != id {

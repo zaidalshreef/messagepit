@@ -73,6 +73,8 @@ type Message struct {
 
 	// Categories are the SendGrid categories attached to the message.
 	Categories []string
+	// CategoryIsScalar retains the single-string SMTP category event shape.
+	CategoryIsScalar bool
 
 	// UniqueArgs are the SendGrid custom_args. Real SendGrid flattens these
 	// onto every event as top-level keys, so MessagePit does too.
@@ -157,7 +159,11 @@ func buildEvent(m Message, scenario, name, sgMessageID string) map[string]any {
 	}
 
 	if len(m.Categories) > 0 {
-		e["category"] = m.Categories
+		if m.CategoryIsScalar && len(m.Categories) == 1 {
+			e["category"] = m.Categories[0]
+		} else {
+			e["category"] = m.Categories
+		}
 	}
 
 	// custom_args ride along as top-level keys, matching real SendGrid.

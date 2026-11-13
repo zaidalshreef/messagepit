@@ -1,6 +1,7 @@
 package mailevents
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 )
@@ -41,15 +42,38 @@ func BuildSMTPAPI(categories []string, uniqueArgs map[string]string) string {
 // A malformed value yields empty results rather than an error — the header is
 // advisory metadata, not something worth failing a capture over.
 func ParseSMTPAPI(value string) ([]string, map[string]string) {
+	categories, uniqueArgs, _ := ParseSMTPAPIForEvent(value)
+	return categories, uniqueArgs
+}
+
+// ParseSMTPAPIForEvent also reports whether a single category was a string.
+func ParseSMTPAPIForEvent(value string) ([]string, map[string]string, bool) {
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return nil, nil
+		return nil, nil, false
 	}
 
-	var parsed smtpAPI
+	var parsed struct {
+		Category   json.RawMessage   `json:"category"`
+		UniqueArgs map[string]string `json:"unique_args"`
+	}
 	if err := json.Unmarshal([]byte(value), &parsed); err != nil {
-		return nil, nil
+		return nil, nil, false
 	}
-
-	return parsed.Category, parsed.UniqueArgs
+	category := bytes.TrimSpace(parsed.Category)
+	if len(category) == 0 || bytes.Equal(category, []byte("null")) {
+		return nil, parsed.UniqueArgs, false
+	}
+	if category[0] == '"' {
+		var name string
+		if err := json.Unmarshal(category, &name); err != nil {
+			return nil, nil, false
+		}
+		return []string{name}, parsed.UniqueArgs, true
+	}
+	var categories []string
+	if err := json.Unmarshal(category, &categories); err != nil {
+		return nil, nil, false
+	}
+	return categories, parsed.UniqueArgs, false
 }

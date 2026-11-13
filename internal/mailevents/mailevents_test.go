@@ -363,6 +363,29 @@ func TestSMTPAPIEmptyAndMalformed(t *testing.T) {
 	}
 }
 
+func TestSMTPAPIEventCategoryShapes(t *testing.T) {
+	for _, tc := range []struct {
+		name, input string
+		categories  []string
+		args        map[string]string
+		scalar      bool
+	}{
+		{"single", `{"category":"one","unique_args":{"id":"synthetic"}}`, []string{"one"}, map[string]string{"id": "synthetic"}, true},
+		{"array", `{"category":["one"],"unique_args":{"id":"synthetic"}}`, []string{"one"}, map[string]string{"id": "synthetic"}, false},
+		{"absent", `{"unique_args":{"id":"synthetic"}}`, nil, map[string]string{"id": "synthetic"}, false},
+		{"null", `{"category":null,"unique_args":{"id":"synthetic"}}`, nil, map[string]string{"id": "synthetic"}, false},
+		{"invalid category", `{"category":42,"unique_args":{"id":"synthetic"}}`, nil, nil, false},
+		{"invalid arguments", `{"category":"one","unique_args":{"id":42}}`, nil, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			categories, args, scalar := ParseSMTPAPIForEvent(tc.input)
+			if !reflect.DeepEqual(categories, tc.categories) || !reflect.DeepEqual(args, tc.args) || scalar != tc.scalar {
+				t.Fatalf("unexpected SMTP API event fields: %v %v %v", categories, args, scalar)
+			}
+		})
+	}
+}
+
 func TestSMTPAPIStaysOnOneLine(t *testing.T) {
 	// A header value spanning lines would let a caller inject headers.
 	value := BuildSMTPAPI([]string{"a\r\nX-Injected: yes"}, map[string]string{"k\nX-Also": "v"})

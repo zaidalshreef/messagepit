@@ -10,7 +10,7 @@ The shared tag representation accepts up to 20 unique, case-sensitive names, eac
 
 The actual [Mail Send API](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send) describes at most ten unique categories per message, each no longer than 255 characters, and its [error reference](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/errors#categories-errors) specifies ASCII-only categories. DevLab deliberately retains its previously tolerant local contract and its shared tag limits; a locally accepted category list is not proof that a real provider will accept it. Malformed category JSON types still receive the existing 400 response.
 
-Earlier captured messages are not backfilled. A direct SMTP `X-SMTPAPI` header is still used by the legacy event path but is not converted into inbox tags by this change. Real provider delivery, provider-side category analytics, other email formats and broader compatibility remain open.
+Earlier captured messages are not backfilled. This change did not convert direct SMTP `X-SMTPAPI` headers into inbox tags; the later [SMTP follow-up](smtp-category-tags-verification.md) covers that separate path. Real provider delivery, provider-side category analytics, other email formats and broader compatibility remain open.
 
 ## Local verification
 

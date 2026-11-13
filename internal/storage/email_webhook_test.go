@@ -170,6 +170,24 @@ func TestStore_CarriesSMTPAPIMetadata(t *testing.T) {
 	}
 }
 
+func TestStore_CarriesSingleSMTPAPICategory(t *testing.T) {
+	setup("")
+	defer Close()
+	events, cleanup := eventCollector(t)
+	defer cleanup()
+	body := []byte("From: s@example.com\r\nTo: r@example.com\r\nSubject: Synthetic\r\n" +
+		`X-SMTPAPI: {"category":"single-category","unique_args":{"flow":"synthetic"}}` + "\r\n\r\nBody\r\n")
+	username := ""
+	if _, err := Store(&body, &username); err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range collectEvents(t, events, 2) {
+		if event["category"] != "single-category" || event["flow"] != "synthetic" {
+			t.Fatalf("single category or its metadata was lost in the event: %v", event)
+		}
+	}
+}
+
 func TestStore_LegacyNotificationIDHeaderStillHonoured(t *testing.T) {
 	setup("")
 	defer Close()

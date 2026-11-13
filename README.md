@@ -293,7 +293,7 @@ Point your application's SendGrid SDK at the stub by setting the API base URL to
 
 New SendGrid captures show and search representable `custom_args` in the shared **Application metadata** section. Personalization values override matching global keys. Unlike Postmark metadata, the arguments also remain in the existing `X-SMTPAPI` raw email header. Arguments containing control characters or empty names, those exceeding the shared 10 KiB JSON limit, and arguments whose extra copy would exceed the scoped batch limit remain capturable; the detail view reports that they are unavailable there and points to the raw header. They are not indexed as application metadata. Older captures keep their original headers but are not backfilled into this view. Do not put secrets in custom arguments unless their presence in raw email, the search index and backups is acceptable.
 
-Top-level `categories` on new personalized email requests appear as ordinary DevLab email tags on every resulting capture and can use the same exact tag filter. The shared representation accepts up to 20 distinct, case-sensitive tags, each at most 1,000 Unicode characters and 4,000 UTF-8 bytes, with at most 16,000 bytes in total. Blank values and control characters are not representable. These are DevLab's limits; the actual provider has different category constraints. To preserve the existing local request contract, an unrepresentable category list or a tag copy that exceeds the scoped batch budget does not reject an otherwise valid email. Its detail view reports that some tags could not be added, and the decoded categories remain in the `X-SMTPAPI` header. Existing application metadata has priority within the batch budget. Earlier captures are not backfilled, and direct SMTP `X-SMTPAPI` categories are not yet mapped to tags.
+Top-level `categories` on new personalized email requests appear as ordinary DevLab email tags on every resulting capture and can use the same exact tag filter. The shared representation accepts up to 20 distinct, case-sensitive tags, each at most 1,000 Unicode characters and 4,000 UTF-8 bytes, with at most 16,000 bytes in total. Blank values and control characters are not representable. These are DevLab's limits; the actual provider has different category constraints. To preserve the existing local request contract, an unrepresentable category list or a tag copy that exceeds the scoped batch budget does not reject an otherwise valid email. Its detail view reports that some tags could not be added, and the decoded categories remain in the `X-SMTPAPI` header. Existing application metadata has priority within the batch budget. Earlier captures are not backfilled.
 
 Templates, substitutions and scheduling are not implemented. Requests containing `template_id`, `dynamic_template_data`, `substitutions` or `send_at` at the message or personalization level return HTTP 400 before capture, including when the supplied value is empty or null. This is a subset, not the complete SendGrid API: other unsupported fields can still be ignored. Do not treat a captured message as proof of SendGrid delivery or unlisted behavior.
 
@@ -313,13 +313,13 @@ The SendGrid server defaults to `127.0.0.1:8100` (loopback only). Set `MP_SENDGR
 
 ### Email event webhooks
 
-When `MP_EMAIL_WEBHOOK_URL` is set, MIM DevLab replays the **full SendGrid event lifecycle** for every captured email — one `POST` per event, in order:
+In standalone mode, when `MP_EMAIL_WEBHOOK_URL` is set, MIM DevLab simulates selected email event sequences for captured messages — one `POST` per event, in order:
 
 ```
 processed → delivered
 ```
 
-Real SendGrid fires its event webhook for everything it accepts, over both the v3 API and its SMTP relay, so MIM DevLab does the same. No `custom_args` are required.
+The simulation applies to standalone captures through both the email API and SMTP. Project-scoped captures do not invoke this global callback. No `custom_args` are required, and a simulated event does not establish real delivery.
 
 Each request body is a JSON array holding a single event (SendGrid batches events that land in the same window; MIM DevLab sends them individually so the ordering stays visible in development):
 
@@ -407,7 +407,7 @@ If `MP_EMAIL_WEBHOOK_SIGNING_KEY` is empty and `MP_EMAIL_WEBHOOK_URL` is set, MI
 
 #### SMTP vs. SendGrid v3
 
-Events fire for **both** paths, mirroring SendGrid's own SMTP relay. Messages sent over SMTP simply have no `custom_args` to flatten onto the events unless you set them yourself: MIM DevLab reads SendGrid's `X-SMTPAPI` header (`{"category":[...],"unique_args":{...}}`), which the v3 handler also uses internally to carry that metadata through storage. Scenario selection by recipient address works over SMTP too, or set `X-MessagePit-Scenario` directly.
+In standalone mode, both capture paths use the simulated event callback. Messages sent over SMTP have no `custom_args` in events unless supplied in `X-SMTPAPI` as `unique_args`. A single string `category` remains a string in the event, while an array remains an array; the email API uses an array. The event decoder retains its existing permissive handling of malformed or ambiguous headers and can therefore differ from the stricter tag indexing below. Scenario selection by recipient address works over SMTP too, or set `X-MessagePit-Scenario` directly.
 
 ## Building
 
@@ -511,7 +511,9 @@ In shared mode, SMTP and webhook capture reject bodies over 10 MiB; SendGrid use
 
 After a fully received SMTP message is rejected, the listener clears its sender, recipients and message data. A client can begin a new transaction on the same connection without reauthenticating. If an upload is interrupted before its ending marker, the listener closes the connection instead of interpreting remaining message bytes as commands. This describes listener state; it cannot undo a standalone relay or forward that has already occurred.
 
-An SMTP message can supply one application tag in the `X-PM-Tag` header. New captures show the tag in the existing inbox controls and support exact filtering. DevLab accepts up to 1,000 Unicode code points and 4,000 UTF-8 bytes; an encoded header is limited to 32 KiB before decoding. An empty header means no tag. If the message contains multiple tag headers or a value cannot be represented, the message is still captured, no application tag is selected, and its detail shows a warning. The original headers remain in the raw email. See [SMTP tag checks](docs/sprints/smtp-application-tags-verification.md) for behavior and limits.
+An SMTP message can supply one application tag in the `X-PM-Tag` header. New captures show the tag in the existing inbox controls and support exact filtering. DevLab accepts up to 1,000 Unicode code points and 4,000 UTF-8 bytes; an encoded header is limited to 32 KiB before decoding. An empty header means no tag. If the message contains multiple tag headers or a value cannot be represented, the message is still captured, no `X-PM-Tag` value is selected, and its detail shows a warning. Independently valid categories can still be added. The original headers remain in the raw email. See [SMTP tag checks](docs/sprints/smtp-application-tags-verification.md) for behavior and limits.
+
+New SMTP captures also recognize one UTF-8 `X-SMTPAPI` JSON header with either `{"category":"example"}` or `{"category":["example","another"]}`. Categories use the same case-sensitive tag controls, with up to 20 distinct tags and 16,000 UTF-8 bytes in total. Exact duplicates across `X-PM-Tag` and the category list are merged. If the JSON, Unicode or category value is malformed, the header is repeated or exceeds 32 KiB, category keys are ambiguous, or the categories exceed the shared limits, the message is still captured and its detail shows a warning. A separately valid `X-PM-Tag` remains available; if the combined tags exceed the shared limit, it is kept and the categories are omitted. Categories from a valid header can likewise be kept when `X-PM-Tag` is invalid. Original headers remain available in the raw email, and older captures are not backfilled. See [SMTP category checks](docs/sprints/smtp-category-tags-verification.md).
 
 Email parsing accepts at most 1,000 MIME parts in total, including nested multipart containers but excluding the root, in both standalone and workspace modes. SMTP rejects a message over that limit with a permanent `554` response; the SendGrid-compatible endpoint returns HTTP 400. An older stored email over the limit cannot be previewed, inspected for attachments, or reindexed; its original source remains available through the authorized raw-email download, including the scoped inbox's recovery link. The limit bounds part count, not all memory or CPU use across concurrent messages. When standalone SMTP relay or forwarding is enabled, the message is checked before forwarding and parsed again when stored.
 

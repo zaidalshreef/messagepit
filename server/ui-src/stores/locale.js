@@ -217,6 +217,18 @@ const arabic = {
 		"أُوقفت تنبيهات الخادم. تحقّق من إعدادات الجهاز لإزالة أي تنبيهات متبقية.",
 	"Could not turn off server alerts. Check your connection and try again.":
 		"تعذر إيقاف تنبيهات الخادم. تحقّق من الاتصال وحاول مرة أخرى.",
+	"Notifications are being updated in another tab. Try again.":
+		"تجري معالجة الإشعارات في علامة تبويب أخرى. حاول مرة أخرى.",
+	"Notification settings changed in another tab. Check the selected environment.":
+		"تغيّرت إعدادات الإشعارات في علامة تبويب أخرى. تحقّق من البيئة المحددة.",
+	"Unable to check current notification settings. Check your connection and try again.":
+		"تعذر التحقق من إعدادات الإشعارات الحالية. تحقّق من الاتصال وحاول مرة أخرى.",
+	"Could not confirm whether alerts were enabled. Check your connection and try again.":
+		"تعذر تأكيد تفعيل التنبيهات. تحقّق من الاتصال وحاول مرة أخرى.",
+	"Device notification settings may be out of sync. Disable alerts here, then enable them again.":
+		"قد لا تتطابق إعدادات إشعارات الجهاز. أوقف التنبيهات هنا ثم فعّلها مرة أخرى.",
+	"This browser cannot coordinate notification changes between tabs. Use one tab at a time.":
+		"يتعذر على هذا المتصفح تنسيق تغييرات الإشعارات بين علامات التبويب. استخدم علامة واحدة في كل مرة.",
 	"MIM DevLab UI settings": "إعدادات واجهة MIM DevLab",
 	Close: "إغلاق",
 	"Some settings, errors and legacy pages are available in English only.":

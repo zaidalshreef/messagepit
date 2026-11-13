@@ -2,7 +2,7 @@
 import axios from "axios";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useCommon } from "../composables/useCommon";
-import { setOTPNotificationPreference } from "../pwa";
+import { setOTPNotificationPreference, withOTPNotificationLock } from "../pwa";
 import { t } from "../stores/locale";
 
 const props = defineProps({ environment: { type: Object, required: true } });
@@ -16,10 +16,12 @@ const pending = ref(false);
 const message = ref("");
 const supported =
 	window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const lockAvailable = typeof navigator.locks?.request === "function";
 let requestVersion = 0;
 let disposed = false;
 let refreshPending = false;
 let statusChannel = null;
+const repairEnvironments = new Set();
 
 function path(id) {
 	return resolve(`/api/v1/environments/${encodeURIComponent(id)}/otp-notifications`);
@@ -84,7 +86,11 @@ async function load() {
 		enabled.value = response.data.enabled;
 		publicKey.value = response.data.public_key || "";
 		statusKnown.value = true;
-		if (enabled.value && supported) {
+		if (!enabled.value) repairEnvironments.delete(props.environment.id);
+		if (enabled.value && repairEnvironments.has(props.environment.id)) {
+			message.value =
+				"Device notification settings may be out of sync. Disable alerts here, then enable them again.";
+		} else if (enabled.value && supported) {
 			try {
 				const worker = await registration();
 				const subscription = await worker.pushManager.getSubscription();
@@ -108,54 +114,94 @@ async function enable() {
 	if (!supported || pending.value) return;
 	const environment = props.environment.id;
 	const version = requestVersion;
+	const key = publicKey.value;
 	pending.value = true;
 	message.value = "";
-	let worker;
 	try {
 		// Permission is requested directly from the user's button press.
 		if ((await Notification.requestPermission()) !== "granted") {
 			throw new Error("Allow notifications in your browser or device settings to continue.");
 		}
-		worker = await registration();
-		const desiredKey = keyBytes(publicKey.value);
-		let subscription = await worker.pushManager.getSubscription();
-		if (subscription) {
-			const currentKey = subscription.options?.applicationServerKey;
-			const current = currentKey ? new Uint8Array(currentKey) : [];
-			if (current.length !== desiredKey.length || current.some((value, index) => value !== desiredKey[index])) {
-				await subscription.unsubscribe();
-				subscription = null;
+		const acquired = await withOTPNotificationLock(async () => {
+			let worker;
+			let preferenceAttempted = false;
+			let serverMayBeEnabled = false;
+			try {
+				if (version !== requestVersion || props.environment.id !== environment)
+					throw new Error("Environment changed. Select it again to enable alerts.");
+				worker = await registration();
+				if (version !== requestVersion || props.environment.id !== environment)
+					throw new Error("Environment changed. Select it again to enable alerts.");
+				const desiredKey = keyBytes(key);
+				let subscription = await worker.pushManager.getSubscription();
+				if (version !== requestVersion || props.environment.id !== environment)
+					throw new Error("Environment changed. Select it again to enable alerts.");
+				if (subscription) {
+					const currentKey = subscription.options?.applicationServerKey;
+					const current = currentKey ? new Uint8Array(currentKey) : [];
+					if (
+						current.length !== desiredKey.length ||
+						current.some((value, index) => value !== desiredKey[index])
+					) {
+						await subscription.unsubscribe();
+						subscription = null;
+					}
+				}
+				if (!subscription) {
+					subscription = await worker.pushManager.subscribe({
+						userVisibleOnly: true,
+						applicationServerKey: desiredKey,
+					});
+				}
+				if (version !== requestVersion || props.environment.id !== environment)
+					throw new Error("Environment changed. Select it again to enable alerts.");
+				const activation = Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) =>
+					value.toString(16).padStart(2, "0"),
+				).join("");
+				preferenceAttempted = true;
+				await setOTPNotificationPreference(worker, true, environment, activation);
+				if (version !== requestVersion || props.environment.id !== environment)
+					throw new Error("Environment changed. Select it again to enable alerts.");
+				const data = subscription.toJSON();
+				serverMayBeEnabled = true;
+				await axios.post(
+					path(environment),
+					{ subscription: { endpoint: data.endpoint, keys: data.keys }, activation },
+					{ timeout: 10000 },
+				);
+				announceStatusChange();
+				if (version !== requestVersion || props.environment.id !== environment) {
+					await axios.delete(path(environment), { timeout: 10000 });
+					serverMayBeEnabled = false;
+					announceStatusChange();
+					throw new Error("Environment changed. Select it again to enable alerts.");
+				}
+				enabled.value = true;
+				repairEnvironments.delete(environment);
+				message.value = "OTP notifications are enabled for this environment and session.";
+			} catch (error) {
+				if (worker && preferenceAttempted) await setOTPNotificationPreference(worker, false).catch(() => {});
+				if (serverMayBeEnabled) {
+					repairEnvironments.add(environment);
+					await axios.delete(path(environment), { timeout: 10000 }).catch(() => {});
+					announceStatusChange();
+				}
+				throw error;
 			}
-		}
-		if (!subscription) {
-			subscription = await worker.pushManager.subscribe({
-				userVisibleOnly: true,
-				applicationServerKey: desiredKey,
-			});
-		}
-		if (version !== requestVersion || props.environment.id !== environment)
-			throw new Error("Environment changed. Select it again to enable alerts.");
-		const activation = Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) =>
-			value.toString(16).padStart(2, "0"),
-		).join("");
-		await setOTPNotificationPreference(worker, true, environment, activation);
-		const data = subscription.toJSON();
-		await axios.post(path(environment), { subscription: { endpoint: data.endpoint, keys: data.keys }, activation });
-		announceStatusChange();
-		if (version !== requestVersion || props.environment.id !== environment) {
-			await axios.delete(path(environment));
-			announceStatusChange();
-			throw new Error("Environment changed. Select it again to enable alerts.");
-		}
-		enabled.value = true;
-		message.value = "OTP notifications are enabled for this environment and session.";
+		});
+		if (!acquired && version === requestVersion && props.environment.id === environment)
+			message.value = "Notifications are being updated in another tab. Try again.";
 	} catch (error) {
-		if (worker) await setOTPNotificationPreference(worker, false).catch(() => {});
 		if (version === requestVersion && props.environment.id === environment) {
-			message.value =
-				error.message?.startsWith("Allow notifications") || error.message?.startsWith("Environment changed")
-					? error.message
-					: "Unable to enable notifications. Check device permission and try again.";
+			if (repairEnvironments.has(environment)) {
+				statusKnown.value = false;
+				message.value = "Could not confirm whether alerts were enabled. Check your connection and try again.";
+			} else {
+				message.value =
+					error.message?.startsWith("Allow notifications") || error.message?.startsWith("Environment changed")
+						? error.message
+						: "Unable to enable notifications. Check device permission and try again.";
+			}
 		}
 	} finally {
 		finishOperation(version);
@@ -192,23 +238,39 @@ async function disable() {
 	pending.value = true;
 	message.value = "";
 	try {
-		const [server, device] = await Promise.allSettled([
-			axios.delete(path(environment), { timeout: 10000 }).then((response) => {
-				announceStatusChange();
-				return response;
-			}),
-			clearDeviceAlerts(),
-		]);
-		if (version !== requestVersion || props.environment.id !== environment) return;
-		if (server.status === "fulfilled") {
-			enabled.value = false;
-			message.value =
-				device.status === "fulfilled" && device.value
-					? "OTP notifications are off on this device."
-					: "Server alerts are off. Check device settings for any remaining alerts.";
-		} else {
-			message.value = "Could not turn off server alerts. Check your connection and try again.";
-		}
+		const acquired = await withOTPNotificationLock(async () => {
+			if (version !== requestVersion || props.environment.id !== environment) return;
+			const current = await axios.get(path(environment), { timeout: 10000 });
+			if (version !== requestVersion || props.environment.id !== environment) return;
+			if (!current.data.enabled) {
+				enabled.value = false;
+				message.value = "Notification settings changed in another tab. Check the selected environment.";
+				return;
+			}
+			const [server, device] = await Promise.allSettled([
+				axios.delete(path(environment), { timeout: 10000 }).then((response) => {
+					announceStatusChange();
+					return response;
+				}),
+				clearDeviceAlerts(),
+			]);
+			if (version !== requestVersion || props.environment.id !== environment) return;
+			if (server.status === "fulfilled") {
+				enabled.value = false;
+				repairEnvironments.delete(environment);
+				message.value =
+					device.status === "fulfilled" && device.value
+						? "OTP notifications are off on this device."
+						: "Server alerts are off. Check device settings for any remaining alerts.";
+			} else {
+				message.value = "Could not turn off server alerts. Check your connection and try again.";
+			}
+		});
+		if (!acquired && version === requestVersion && props.environment.id === environment)
+			message.value = "Notifications are being updated in another tab. Try again.";
+	} catch {
+		if (version === requestVersion && props.environment.id === environment)
+			message.value = "Unable to check current notification settings. Check your connection and try again.";
 	} finally {
 		finishOperation(version);
 	}
@@ -260,6 +322,9 @@ onBeforeUnmount(() => {
 						"Notifications require a secure connection and a supported browser. On iPhone or iPad, add the app to your Home Screen first.",
 					)
 				}}
+			</p>
+			<p v-if="supported && !lockAvailable" class="small text-muted mb-2">
+				{{ t("This browser cannot coordinate notification changes between tabs. Use one tab at a time.") }}
 			</p>
 			<p v-if="!loading && statusKnown && !configured && !enabled" class="small text-muted mb-2">
 				{{ t("Background notifications are not configured. Contact your administrator.") }}

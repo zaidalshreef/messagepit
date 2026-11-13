@@ -6,6 +6,20 @@ export function registerPWA() {
 	});
 }
 
+// Tabs share one device subscription, so only one may change it at a time.
+export async function withOTPNotificationLock(action) {
+	if (typeof navigator.locks?.request !== "function") {
+		await action();
+		return true;
+	}
+	const webroot = document.getElementById("app")?.dataset.webroot || "/";
+	return navigator.locks.request(`mim-devlab-otp:${webroot}`, { ifAvailable: true }, async (lock) => {
+		if (!lock) return false;
+		await action();
+		return true;
+	});
+}
+
 // Store the chosen environment and enabled flag, never the captured OTP.
 export function setOTPNotificationPreference(registration, enabled, environment = "", activation = "") {
 	return new Promise((resolve, reject) => {

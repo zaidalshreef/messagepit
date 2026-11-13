@@ -1,5 +1,6 @@
 <script setup>
 import { nextTick, ref } from "vue";
+import EnvironmentHTTPMocks from "./EnvironmentHTTPMocks.vue";
 import EnvironmentIntegration from "./EnvironmentIntegration.vue";
 import ProjectInbox from "./ProjectInbox.vue";
 import { t } from "../stores/locale";
@@ -37,6 +38,15 @@ async function showIntegration() {
 			</button>
 			<button
 				type="button"
+				:class="{ active: view === 'mocks' }"
+				:aria-pressed="view === 'mocks'"
+				aria-controls="environment-mocks"
+				@click="$emit('update:view', 'mocks')"
+			>
+				{{ t("API mocks") }}
+			</button>
+			<button
+				type="button"
 				:class="{ active: view === 'integration' }"
 				:aria-pressed="view === 'integration'"
 				aria-controls="environment-integration"
@@ -53,6 +63,15 @@ async function showIntegration() {
 			:can-manage-ai="canManageAi"
 			@show-integration="showIntegration"
 		/>
+		<div v-show="view === 'mocks'" id="environment-mocks">
+			<EnvironmentHTTPMocks
+				v-if="view === 'mocks'"
+				:key="environment.id"
+				:environment="environment"
+				:can-write="canDelete"
+				@show-integration="showIntegration"
+			/>
+		</div>
 		<section
 			v-show="view === 'integration'"
 			id="environment-integration"

@@ -146,7 +146,7 @@ type strictJSONReader struct {
 }
 
 func parseStrictJSON(ctx context.Context, data []byte, limit int) (any, error) {
-	if len(data) > limit || !utf8.Valid(data) || !validJSONSurrogates(data) {
+	if len(data) > limit || !utf8.Valid(data) || !ValidJSONSurrogates(data) {
 		return nil, errors.New("invalid or oversized JSON")
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
@@ -254,7 +254,9 @@ func normalizeJSONNumber(number string) (jsonNumber, error) {
 }
 
 // encoding/json replaces unmatched UTF-16 surrogates. Reject them to avoid false matches.
-func validJSONSurrogates(data []byte) bool {
+// ValidJSONSurrogates rejects unpaired Unicode escapes in JSON strings.
+// Callers must also validate the JSON syntax and UTF-8 bytes.
+func ValidJSONSurrogates(data []byte) bool {
 	inString := false
 	for i := 0; i < len(data); i++ {
 		if !inString {

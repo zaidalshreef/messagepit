@@ -60,6 +60,14 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Invalid page", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrInvalidCorrelationKind):
 		http.Error(w, "Invalid correlation kind", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrInvalidHTTPMock):
+		http.Error(w, "Invalid HTTP mock rule", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrHTTPMockConflict):
+		http.Error(w, "A rule already matches this method and path, or the rule limit was reached", http.StatusConflict)
+	case errors.Is(err, storage.ErrHTTPMockNotFound):
+		http.Error(w, "HTTP mock not found", http.StatusNotFound)
+	case errors.Is(err, storage.ErrUnreadableHTTPMock):
+		http.Error(w, "Unable to read stored HTTP mock", http.StatusInternalServerError)
 	case errors.Is(err, storage.ErrTokenNotFound):
 		http.Error(w, "Service token not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrRecordNotFound):

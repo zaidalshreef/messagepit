@@ -1,0 +1,278 @@
+<script setup>
+import { onBeforeUnmount, ref } from "vue";
+import axios from "axios";
+import { useCommon } from "../composables/useCommon";
+import { t } from "../stores/locale";
+
+const props = defineProps({
+	environment: { type: Object, required: true },
+	canWrite: { type: Boolean, default: false },
+});
+defineEmits(["show-integration"]);
+const { resolve } = useCommon();
+const endpoint = resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/mock-rules`);
+const controller = new AbortController();
+const rules = ref([]);
+const loading = ref(true);
+const saving = ref(false);
+const deleting = ref("");
+const editing = ref(false);
+const error = ref("");
+const notice = ref("");
+const form = ref({
+	method: "GET",
+	path: "/api/example",
+	status: 200,
+	content_type: "application/json",
+	body: '{"message":"Hello from MIM DevLab"}',
+});
+
+function messageFor(error) {
+	if (error?.response?.status === 409)
+		return "A mock already uses this method and path, or this environment has reached its limit of 100 rules.";
+	if (error?.response?.status === 400)
+		return "Check the method, path, response status and content type, then try again.";
+	if (error?.response?.status === 404) return "This environment is no longer available or your access has changed.";
+	return "Unable to update API mocks. Try again.";
+}
+
+async function load() {
+	loading.value = true;
+	error.value = "";
+	try {
+		const response = await axios.get(endpoint, { signal: controller.signal });
+		rules.value = response.data.rules;
+	} catch {
+		if (!controller.signal.aborted) error.value = "Unable to load API mocks. Try again.";
+	} finally {
+		if (!controller.signal.aborted) loading.value = false;
+	}
+}
+
+async function create() {
+	error.value = "";
+	notice.value = "";
+	if (new TextEncoder().encode(form.value.body).length > 4096) {
+		error.value = "The response body must be 4,096 bytes or less.";
+		return;
+	}
+	if ([204, 205, 304].includes(Number(form.value.status)) && form.value.body) {
+		error.value = "This response status requires an empty body.";
+		return;
+	}
+	saving.value = true;
+	try {
+		const response = await axios.post(
+			endpoint,
+			{ ...form.value, status: Number(form.value.status) },
+			{ signal: controller.signal },
+		);
+		rules.value.push(response.data.rule);
+		rules.value.sort((a, b) => a.method.localeCompare(b.method) || a.path.localeCompare(b.path));
+		editing.value = false;
+		notice.value = "Mock created. Requests matching its method and path will receive this response.";
+	} catch (failure) {
+		if (!controller.signal.aborted) error.value = messageFor(failure);
+	} finally {
+		if (!controller.signal.aborted) saving.value = false;
+	}
+}
+
+async function remove(rule) {
+	error.value = "";
+	notice.value = "";
+	deleting.value = rule.id;
+	try {
+		await axios.delete(`${endpoint}/${encodeURIComponent(rule.id)}`, { signal: controller.signal });
+		rules.value = rules.value.filter((item) => item.id !== rule.id);
+		notice.value = "Mock deleted. Matching requests now receive the default response.";
+	} catch (failure) {
+		if (!controller.signal.aborted) error.value = messageFor(failure);
+	} finally {
+		if (!controller.signal.aborted) deleting.value = "";
+	}
+}
+
+onBeforeUnmount(() => controller.abort());
+load();
+</script>
+
+<template>
+	<section class="card devlab-inbox mt-3" aria-labelledby="mocks-title">
+		<div class="card-body">
+			<div class="devlab-inbox-toolbar">
+				<div>
+					<h2 id="mocks-title" class="h5 mb-1">{{ t("API mocks") }}</h2>
+					<p class="small text-muted mb-0">
+						{{ t("Return a response for a request while keeping its capture in this environment.") }}
+					</p>
+				</div>
+				<button
+					v-if="canWrite && !editing"
+					type="button"
+					class="btn btn-primary btn-sm"
+					:disabled="loading || !!deleting"
+					@click="
+						editing = true;
+						error = '';
+						notice = '';
+					"
+				>
+					<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("Create mock") }}
+				</button>
+			</div>
+			<p class="small text-muted">
+				{{
+					t(
+						"Rules match the exact method and path; query parameters are ignored. Other requests receive the default response.",
+					)
+				}}
+				<button type="button" class="btn btn-link btn-sm p-0 align-baseline" @click="$emit('show-integration')">
+					{{ t("Connection details") }}
+				</button>
+			</p>
+			<div v-if="error" class="alert alert-danger" role="alert">
+				{{ t(error) }}
+				<button v-if="!editing && rules.length === 0" type="button" class="btn btn-link btn-sm" @click="load">
+					{{ t("Retry") }}
+				</button>
+			</div>
+			<p v-if="notice" class="small text-success" role="status">{{ t(notice) }}</p>
+			<form v-if="editing && canWrite" class="devlab-mock-form mb-4" @submit.prevent="create">
+				<h3 class="h6">{{ t("New mock response") }}</h3>
+				<div class="row g-3">
+					<div class="col-sm-4 col-lg-3">
+						<label for="mock-method" class="form-label">{{ t("Method") }}</label>
+						<select id="mock-method" v-model="form.method" class="form-select" dir="ltr">
+							<option
+								v-for="method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']"
+								:key="method"
+								:value="method"
+							>
+								{{ method }}
+							</option>
+						</select>
+					</div>
+					<div class="col-sm-8 col-lg-9">
+						<label for="mock-path" class="form-label">{{ t("Request path") }}</label>
+						<input
+							id="mock-path"
+							v-model="form.path"
+							class="form-control"
+							dir="ltr"
+							type="text"
+							maxlength="2048"
+							required
+							spellcheck="false"
+							placeholder="/api/example"
+						/>
+					</div>
+					<div class="col-sm-4 col-lg-3">
+						<label for="mock-status" class="form-label">{{ t("Response status") }}</label>
+						<input
+							id="mock-status"
+							v-model="form.status"
+							class="form-control"
+							dir="ltr"
+							type="number"
+							min="200"
+							max="599"
+							required
+						/>
+					</div>
+					<div class="col-sm-8 col-lg-9">
+						<label for="mock-content-type" class="form-label">{{ t("Content type") }}</label>
+						<input
+							id="mock-content-type"
+							v-model="form.content_type"
+							class="form-control"
+							dir="ltr"
+							type="text"
+							maxlength="256"
+							required
+							spellcheck="false"
+						/>
+					</div>
+					<div class="col-12">
+						<label for="mock-body" class="form-label">{{ t("Response body") }}</label>
+						<textarea
+							id="mock-body"
+							v-model="form.body"
+							class="form-control font-monospace"
+							dir="ltr"
+							rows="4"
+							spellcheck="false"
+							aria-describedby="mock-body-help"
+						></textarea>
+						<div id="mock-body-help" class="form-text">
+							{{ t("Text up to 4,096 bytes. Leave empty for status 204, 205 or 304.") }}
+						</div>
+					</div>
+				</div>
+				<div class="d-flex gap-2 mt-3">
+					<button type="submit" class="btn btn-primary btn-sm" :disabled="saving">
+						{{ t(saving ? "Saving…" : "Save mock") }}
+					</button>
+					<button
+						type="button"
+						class="btn btn-outline-secondary btn-sm"
+						:disabled="saving"
+						@click="
+							editing = false;
+							error = '';
+						"
+					>
+						{{ t("Cancel") }}
+					</button>
+				</div>
+			</form>
+			<p v-if="loading" class="small text-muted" role="status">{{ t("Loading…") }}</p>
+			<div v-else-if="rules.length" class="devlab-mock-list">
+				<article v-for="rule in rules" :key="rule.id" class="devlab-mock-row">
+					<div class="devlab-mock-heading">
+						<div class="devlab-mock-match" dir="ltr">
+							<span class="devlab-mock-method">{{ rule.method }}</span>
+							<code>{{ rule.path }}</code>
+						</div>
+						<div class="devlab-mock-actions">
+							<span class="small text-muted"
+								>{{ t("Status") }} <bdi dir="ltr">{{ rule.status }}</bdi></span
+							>
+							<button
+								v-if="canWrite"
+								type="button"
+								class="btn btn-sm btn-outline-secondary"
+								:disabled="!!deleting || saving"
+								:aria-label="t('Delete mock {method} {path}', { method: rule.method, path: rule.path })"
+								@click="remove(rule)"
+							>
+								{{ t("Delete") }}
+							</button>
+						</div>
+					</div>
+					<details class="small mt-2">
+						<summary>{{ t("View response") }}</summary>
+						<p class="text-muted mt-2 mb-1">
+							{{ t("Content type") }}: <bdi dir="ltr">{{ rule.content_type }}</bdi>
+						</p>
+						<pre class="devlab-mock-body mb-0" dir="ltr">{{ rule.body || t("Empty response body") }}</pre>
+					</details>
+				</article>
+			</div>
+			<div v-else-if="!error" class="devlab-record-empty">
+				<i class="bi bi-braces" aria-hidden="true"></i>
+				<h3 class="h6">{{ t("No API mocks yet") }}</h3>
+				<p>
+					{{
+						t(
+							"Create a mock to test how your application handles a response without calling another service.",
+						)
+					}}
+				</p>
+			</div>
+			<p v-if="!canWrite" class="small text-muted mt-3 mb-0">
+				{{ t("Ask a project developer to manage mocks.") }}
+			</p>
+		</div>
+	</section>
+</template>

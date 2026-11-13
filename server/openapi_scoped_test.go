@@ -150,6 +150,8 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				t.Error("document does not explain the supported authentication modes")
 			}
 			want := map[string]map[string]string{
+				"/api/v1/environments/{env}/mock-rules":        {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/mock-rules/{rule}": {"delete": "204"},
 				"/api/v1/groups":                                             {"get": "200", "post": "201"},
 				"/api/v1/groups/{id}/projects":                               {"get": "200", "post": "201"},
 				"/api/v1/projects/{id}/environments":                         {"get": "200", "post": "201"},

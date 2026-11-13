@@ -25,6 +25,92 @@ produces:
 tags:
 - name: Scoped workspace
 paths:
+  /api/v1/environments/{env}/mock-rules:
+    get:
+      tags: [Scoped workspace]
+      summary: List HTTP mock rules
+      operationId: DevLabListHTTPMocks
+      description: Requires environment read access. Rules match an exact method and decoded path; query strings do not affect matching. Responses contain the configured test data.
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: Rules in the selected environment.
+          schema:
+            type: object
+            required: [rules]
+            properties:
+              rules:
+                type: array
+                items:
+                  $ref: '#/definitions/DevLabHTTPMock'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+    post:
+      tags: [Scoped workspace]
+      summary: Create an HTTP mock rule
+      operationId: DevLabCreateHTTPMock
+      description: Requires environment write access. A method and path can occur once per environment; at most 100 rules are allowed. Requests are captured before the mock response is returned. No request is forwarded to another service.
+      consumes: [application/json]
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: mock
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/DevLabHTTPMockInput'
+      responses:
+        '201':
+          description: The created rule.
+          schema:
+            type: object
+            required: [rule]
+            properties:
+              rule:
+                $ref: '#/definitions/DevLabHTTPMock'
+        '400':
+          description: Invalid rule or request body.
+          schema:
+            type: string
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '409':
+          description: The method and path already exist, or the environment has 100 rules.
+          schema:
+            type: string
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/mock-rules/{rule}:
+    delete:
+      tags: [Scoped workspace]
+      summary: Delete an HTTP mock rule
+      operationId: DevLabDeleteHTTPMock
+      description: Requires write access to the rule's environment. Later unmatched requests receive the normal capture response.
+      produces: [text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: rule
+        in: path
+        required: true
+        type: string
+        description: ID of a rule in this environment.
+      responses:
+        '204':
+          description: Rule deleted.
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
   /api/v1/groups:
     get:
       tags:
@@ -1029,6 +1115,46 @@ parameters:
     type: string
     description: Environment service-token ID, not its secret.
 definitions:
+  DevLabHTTPMockInput:
+    type: object
+    additionalProperties: false
+    required: [method, path, status, content_type]
+    properties:
+      method:
+        type: string
+        enum: [GET, POST, PUT, PATCH, DELETE, HEAD]
+      path:
+        type: string
+        description: Exact decoded path starting with /, up to 2048 UTF-8 bytes, without query or fragment.
+      status:
+        type: integer
+        minimum: 200
+        maximum: 599
+      content_type:
+        type: string
+        description: Valid media type, up to 256 bytes.
+      body:
+        type: string
+        description: UTF-8 text, up to 4096 bytes. Must be empty for status 204, 205 or 304.
+  DevLabHTTPMock:
+    type: object
+    required: [id, method, path, status, content_type, body, created_at]
+    properties:
+      id:
+        type: string
+      method:
+        type: string
+      path:
+        type: string
+      status:
+        type: integer
+      content_type:
+        type: string
+      body:
+        type: string
+      created_at:
+        type: string
+        format: date-time
   DevLabNameInput:
     type: object
     properties:

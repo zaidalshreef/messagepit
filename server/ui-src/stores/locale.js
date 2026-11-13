@@ -56,6 +56,46 @@ const arabic = {
 	"Manage service credentials": "إدارة بيانات اعتماد الخدمة",
 	"Ask a project administrator to issue a service credential.": "اطلب من مدير المشروع إصدار بيانات اعتماد للخدمة.",
 	"Connection details": "تفاصيل الاتصال",
+	"API mocks": "محاكاة واجهات البرمجة",
+	Method: "الطريقة",
+	Status: "الحالة",
+	Retry: "إعادة المحاولة",
+	Delete: "حذف",
+	Cancel: "إلغاء",
+	"Loading…": "جارٍ التحميل…",
+	"Return a response for a request while keeping its capture in this environment.":
+		"أعد استجابة لطلب مع حفظ الطلب في هذه البيئة.",
+	"Rules match the exact method and path; query parameters are ignored. Other requests receive the default response.":
+		"تطابق القواعد طريقة الطلب ومساره بالكامل وتتجاهل معلمات الاستعلام. تتلقى الطلبات الأخرى الاستجابة الافتراضية.",
+	"Create mock": "إنشاء محاكاة",
+	"New mock response": "استجابة محاكاة جديدة",
+	"Request path": "مسار الطلب",
+	"Response status": "رمز الاستجابة",
+	"Response body": "محتوى الاستجابة",
+	"Text up to 4,096 bytes. Leave empty for status 204, 205 or 304.":
+		"نص حتى ٤٬٠٩٦ بايت. اتركه فارغًا للرموز 204 و205 و304.",
+	"Save mock": "حفظ المحاكاة",
+	"No API mocks yet": "لا توجد محاكاة لواجهات البرمجة بعد",
+	"Create a mock to test how your application handles a response without calling another service.":
+		"أنشئ محاكاة لاختبار تعامل تطبيقك مع الاستجابة دون الاتصال بخدمة أخرى.",
+	"Ask a project developer to manage mocks.": "اطلب من مطور المشروع إدارة المحاكاة.",
+	"View response": "عرض الاستجابة",
+	"Empty response body": "محتوى الاستجابة فارغ",
+	"Delete mock {method} {path}": "حذف محاكاة {method} {path}",
+	"A mock already uses this method and path, or this environment has reached its limit of 100 rules.":
+		"توجد محاكاة لهذه الطريقة والمسار، أو بلغت البيئة الحد الأقصى وهو ١٠٠ قاعدة.",
+	"Check the method, path, response status and content type, then try again.":
+		"تحقق من الطريقة والمسار ورمز الاستجابة ونوع المحتوى ثم حاول مرة أخرى.",
+	"This environment is no longer available or your access has changed.":
+		"لم تعد هذه البيئة متاحة أو تغيرت صلاحية وصولك إليها.",
+	"Unable to update API mocks. Try again.": "تعذر تحديث محاكاة واجهات البرمجة. حاول مرة أخرى.",
+	"Unable to load API mocks. Try again.": "تعذر تحميل محاكاة واجهات البرمجة. حاول مرة أخرى.",
+	"The response body must be 4,096 bytes or less.": "يجب ألا يتجاوز محتوى الاستجابة ٤٬٠٩٦ بايت.",
+	"This response status requires an empty body.": "يتطلب رمز الاستجابة هذا محتوى فارغًا.",
+	"Mock created. Requests matching its method and path will receive this response.":
+		"تم إنشاء المحاكاة. ستتلقى الطلبات المطابقة للطريقة والمسار هذه الاستجابة.",
+	"Mock deleted. Matching requests now receive the default response.":
+		"تم حذف المحاكاة. تتلقى الطلبات المطابقة الآن الاستجابة الافتراضية.",
 	"Environment ID": "معرّف البيئة",
 	"Copy environment ID": "نسخ معرّف البيئة",
 	"Environment API base": "عنوان واجهة برمجة البيئة",

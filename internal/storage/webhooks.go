@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -32,7 +33,7 @@ func webhookSnippetIsUTF8(snippet string, bodySize int64) bool {
 // StoreWebhook saves an inbound HTTP request to the database.
 // Returns the database ID of the saved request.
 func StoreWebhook(method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, error) {
-	return storeWebhook(context.Background(), "", "", method, path, query, headers, body, contentType, sourceIP)
+	return storeWebhook(context.Background(), "", "", method, path, query, headers, body, contentType, sourceIP, nil)
 }
 
 // StoreWebhookInEnvironment atomically saves a request and its environment ownership.
@@ -40,7 +41,7 @@ func StoreWebhookInEnvironment(ctx context.Context, environmentID, method, path,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP)
+	return storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP, nil)
 }
 
 // StoreServiceWebhook saves using a previously authenticated service identity.
@@ -49,10 +50,43 @@ func StoreServiceWebhook(ctx context.Context, token ServiceToken, method, path, 
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP)
+	return storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP, nil)
 }
 
-func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, error) {
+// HTTPMockResponse is the response selected alongside a scoped HTTP capture.
+type HTTPMockResponse struct {
+	Status      int
+	ContentType string
+	Body        string
+}
+
+// StoreWebhookWithMock atomically captures an open-workspace request and selects its response.
+func StoreWebhookWithMock(ctx context.Context, environmentID, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, *HTTPMockResponse, error) {
+	if environmentID == "" {
+		return "", nil, ErrEnvironmentNotFound
+	}
+	var response *HTTPMockResponse
+	id, err := storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP, &response)
+	if err != nil {
+		return "", nil, err
+	}
+	return id, response, nil
+}
+
+// StoreServiceWebhookWithMock also rechecks its token before committing.
+func StoreServiceWebhookWithMock(ctx context.Context, token ServiceToken, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, *HTTPMockResponse, error) {
+	if token.ID == "" || token.EnvironmentID == "" {
+		return "", nil, ErrInvalidToken
+	}
+	var response *HTTPMockResponse
+	id, err := storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP, &response)
+	if err != nil {
+		return "", nil, err
+	}
+	return id, response, nil
+}
+
+func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string, mock **HTTPMockResponse) (string, error) {
 	id := shortuuid.New()
 	created := time.Now()
 
@@ -79,6 +113,23 @@ func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, que
 			`INSERT INTO %s (ID, Method, Path, Query, Headers, Body, BodySize, ContentType, SourceIP, Read, Created, Snippet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			tenant("webhook_requests"),
 		), id, method, path, query, string(headersJSON), body, int64(len(body)), contentType, sourceIP, created.UnixMilli(), snippet)
+		if err != nil || mock == nil {
+			return err
+		}
+		var response HTTPMockResponse
+		match := fmt.Sprintf(`SELECT Status, ContentType, Body FROM %s WHERE EnvironmentID = ? AND Method = ? AND Path = ?`, tenant("http_mock_rules"))
+		err = execer.QueryRowContext(ctx, match, environmentID, method, path).Scan(&response.Status, &response.ContentType, &response.Body)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err == nil {
+			rule := HTTPMockRule{Method: method, Path: path, Status: response.Status, ContentType: response.ContentType, Body: response.Body}
+			if validateHTTPMock(&rule) != nil {
+				return ErrUnreadableHTTPMock
+			}
+			response.ContentType = rule.ContentType
+			*mock = &response
+		}
 		return err
 	})
 	if err != nil {

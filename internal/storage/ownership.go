@@ -51,6 +51,7 @@ func addOwnership(ctx context.Context, tx *sql.Tx, kind, id, environmentID, corr
 
 type recordExecer interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
 }
 
 // saveRecord atomically saves a scoped record and its ownership, or saves a

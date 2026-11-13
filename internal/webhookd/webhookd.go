@@ -75,11 +75,12 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var err error
+	var mock *storage.HTTPMockResponse
 	if environmentID != "" {
 		if config.OpenWorkspace {
-			_, err = storage.StoreWebhookInEnvironment(r.Context(), environmentID, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
+			_, mock, err = storage.StoreWebhookWithMock(r.Context(), environmentID, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
 		} else {
-			_, err = storage.StoreServiceWebhook(r.Context(), captureToken, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
+			_, mock, err = storage.StoreServiceWebhookWithMock(r.Context(), captureToken, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
 		}
 	} else {
 		_, err = storage.StoreWebhook(r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
@@ -95,5 +96,14 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if mock != nil {
+		w.Header().Set("X-MIM-DevLab-Mock", "matched")
+		w.Header().Set("Content-Type", mock.ContentType)
+		w.WriteHeader(mock.Status)
+		if r.Method != http.MethodHead {
+			_, _ = io.WriteString(w, mock.Body)
+		}
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }

@@ -2,7 +2,7 @@
 
 MIM DevLab is the product name. Existing `messagepit` commands, `MP_` settings, and `X-MessagePit-*` headers remain available for compatibility.
 
-An email **and SMS** testing tool for developers. Send test emails and SMS messages from your application and inspect them in a clean web UI — nothing reaches real inboxes or real phones.
+A developer and QA workspace growing from local email, SMS and webhook capture to API mocks, testing workflows and AI assistance. Capture listeners store test traffic locally for inspection.
 
 MIM DevLab is a fork of [Mailpit](https://github.com/axllent/mailpit) extended with a Twilio-compatible SMS ingest endpoint, SendGrid, Mailgun and Postmark email API capture subsets, SMS/email delivery status callbacks, an SMS inbox UI, and a dedicated SMS ingest server.
 
@@ -15,6 +15,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 - **Email**: SMTP server, SendGrid, Mailgun and Postmark API capture subsets, web UI, REST API, WebSocket live updates, search, tagging, POP3 server
 - **SMS**: Twilio-compatible HTTP ingest, scoped adapters for observed Senaei and MIM application request shapes, SMS inbox and live updates
 - **Webhook capture**: Dedicated HTTP server that captures any incoming request on any path/method and displays it in the UI — useful for inspecting outbound webhook calls from your app in development
+- **API mocks**: Project environments can return a configured response for an exact method and path while recording the request in the same webhook inbox
 - **Delivery callbacks**: Signed SMS status progressions (`queued` → `sent` → `delivered`) and full SendGrid event lifecycles, with magic numbers and scenario triggers for the failure branches
 - **Shared**: Multi-arch Docker image, optional HTTP basic auth, Prometheus metrics
 
@@ -199,6 +200,23 @@ JSON checks accept a UTF-8 body of at most 1 MiB, an expected JSON value of at m
 To check request headers, choose **Check a header** beneath the captured headers or send `POST /api/v1/environments/{environment}/webhooks/{record}/assert-header` with `{"name":"X-Trace-Id"}`. Add `"value":"example"` for an exact, case-sensitive value comparison; an empty string checks for an empty value. Header names ignore case and any one repeated value may match. `Authorization`, `Cookie` and `Proxy-Authorization` are excluded from scoped checks. The result and access rules are the same as the JSON check. Malformed or unsupported captured headers return 422; request envelopes are limited to 8 KiB, names to 256 bytes, expected values to 2048 bytes and stored header JSON to 8 MiB.
 
 The capture server is enabled by default. Pass `--webhook ""` to disable it. (Setting `MP_WEBHOOK_BIND_ADDR=""` does not disable it — an empty environment variable is ignored and the default is used.)
+
+### Project API mocks
+
+In an open or local-account workspace, select a project environment and open **API mocks** beside **Captured data**. Create a rule with a method, request path, status, content type and response text. Point the application at the HTTP capture listener; a matching request is recorded as a webhook and receives the mock response with `X-MIM-DevLab-Mock: matched`. No request is forwarded to another service. Other requests receive the existing HTTP 200 capture response, and CORS preflights remain uncaptured HTTP 204 responses.
+
+For example, in an open workspace replace `<environment-id>` with the ID shown under **Integration**:
+
+```sh
+curl -X POST 'http://localhost:8025/api/v1/environments/<environment-id>/mock-rules' \
+  -H 'Content-Type: application/json' \
+  -d '{"method":"GET","path":"/api/inventory","status":503,"content_type":"application/json","body":"{\"error\":\"temporarily unavailable\"}"}'
+curl -i -H 'X-DevLab-Environment: <environment-id>' 'http://localhost:8300/api/inventory?test=1'
+```
+
+In local-account mode, use a project developer session or environment-scoped developer bearer credential for management and the developer credential for the capture request. Viewers can list rules but cannot change or invoke captures. The management API supports `GET` and `POST` on `/api/v1/environments/{env}/mock-rules` and `DELETE` on `/api/v1/environments/{env}/mock-rules/{rule}`. The [API reference](server/apiv1/swagger-config.yml) describes the request and response fields.
+
+This first workflow matches the exact decoded path and method (GET, POST, PUT, PATCH, DELETE or HEAD); query parameters do not affect matching. Rules are unique by method and path within their environment, with up to 100 rules per environment. Status must be 200–599, response text must be UTF-8 and at most 4,096 bytes, and statuses 204, 205 and 304 require an empty body. HEAD never sends a response body. Create and delete rules as needed; editing, custom response headers, dynamic bodies, delays, request-body matching and stateful scenarios are not yet implemented. Standalone legacy capture has no project mock rules. See the [workflow and verification](docs/sprints/http-mock-workflow.md) for the bounded local evidence.
 
 ### Webhook capture API
 

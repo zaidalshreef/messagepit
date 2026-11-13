@@ -667,6 +667,15 @@ body {
 .devlab-workspace-tabs button { margin-bottom: -1px; padding: 0.35rem 0 0.75rem; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--devlab-muted); font-size: 0.875rem; font-weight: 600; }
 .devlab-workspace-tabs button.active { border-bottom-color: var(--devlab-purple); color: var(--devlab-purple); }
 .devlab-workspace-tabs button:focus-visible { outline: 3px solid #0b8390; outline-offset: 3px; }
+.devlab-mock-form { padding: 1.25rem; border: 1px solid var(--devlab-border); border-radius: 0.75rem; }
+.devlab-mock-list { display: grid; gap: 0.75rem; }
+.devlab-mock-row { min-width: 0; padding: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.75rem; }
+.devlab-mock-heading, .devlab-mock-actions, .devlab-mock-match { display: flex; align-items: center; gap: 0.75rem; }
+.devlab-mock-heading { flex-wrap: wrap; justify-content: space-between; }
+.devlab-mock-match { min-width: 0; }
+.devlab-mock-match code { overflow-wrap: anywhere; }
+.devlab-mock-method { padding: 0.2rem 0.5rem; border-radius: 0.35rem; background: var(--devlab-purple-soft); color: var(--devlab-purple); font-size: 0.75rem; font-weight: 700; }
+.devlab-mock-body { max-height: 15rem; padding: 0.75rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--devlab-border); border-radius: 0.5rem; }
 .devlab-connection-guide { max-width: 74ch; }
 .devlab-live-state::before { content: ""; display: inline-block; width: 0.45rem; height: 0.45rem; margin-inline-end: 0.3rem; border-radius: 50%; background: #757575; vertical-align: 0.1em; }
 .devlab-live-state.connected::before { background: #13867b; }

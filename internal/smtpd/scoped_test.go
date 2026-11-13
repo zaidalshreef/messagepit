@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net"
 	"net/smtp"
@@ -16,8 +17,61 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
+
+func TestScopedSMTPRechecksCredentialAtStore(t *testing.T) {
+	previousDB, previousTenant, previousLocal, previousOpen, previousLogging := config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, logger.NoLogging
+	config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, logger.NoLogging = filepath.Join(t.TempDir(), "smtp-inflight.db"), "", true, false, true
+	t.Cleanup(func() {
+		config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, logger.NoLogging = previousDB, previousTenant, previousLocal, previousOpen, previousLogging
+	})
+	if err := storage.InitDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer storage.Close()
+	ctx := context.Background()
+	group, err := storage.CreateGroup(ctx, "SMTP in-flight")
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := storage.CreateProject(ctx, group.ID, "Project")
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs, err := storage.ListProjectEnvironments(ctx, project.ID)
+	if err != nil || len(envs) != 1 {
+		t.Fatalf("environment: %v", err)
+	}
+	issued, secret, err := storage.IssueServiceToken(ctx, envs[0].ID, "SMTP", access.Developer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified, err := serviceauth.Authenticate(ctx, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := []byte("From: a@example.test\r\nTo: b@example.test\r\nSubject: Synthetic\r\n\r\nBody")
+	username := "smtp"
+	save := func() error {
+		_, err := saveToDatabase(&net.TCPAddr{}, "a@example.test", []string{"b@example.test"}, message, &username, envs[0].ID, &verified)
+		return err
+	}
+	if err := save(); err != nil {
+		t.Fatalf("active SMTP credential was rejected: %v", err)
+	}
+	if err := storage.RevokeServiceToken(ctx, envs[0].ID, issued.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(); !errors.Is(err, serviceauth.ErrUnauthorized) {
+		t.Fatalf("revoked SMTP credential reached storage: %v", err)
+	}
+	items, err := storage.ListEnvironmentMessages(envs[0].ID, 0, 0, 10)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("SMTP capture count after revocation: %d, %v", len(items), err)
+	}
+}
 
 func TestScopedSMTPAuthenticationAndRevocation(t *testing.T) {
 	previousLocal, previousDB, previousLogging, previousDebug := config.LocalAuth, config.Database, logger.NoLogging, Debug

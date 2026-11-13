@@ -107,6 +107,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	mailadapter.LimitBody(w, r)
 
 	environmentID := ""
+	var captureToken storage.ServiceToken
 	if config.WorkspaceEnabled() {
 		token, err := serviceauth.Bearer(r)
 		if err != nil {
@@ -114,6 +115,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, status, message)
 			return
 		}
+		captureToken = token
 		environmentID = token.EnvironmentID
 	} else if !mailadapter.BearerAuth(w, r, config.SendGridAPIKey, "[sendgrid]") {
 		return
@@ -243,12 +245,21 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			var id string
 			var err error
 			if environmentID != "" {
-				id, err = storage.StoreInEnvironment(r.Context(), environmentID, &mimeBytes, &username)
+				if config.OpenWorkspace {
+					id, err = storage.StoreInEnvironment(r.Context(), environmentID, &mimeBytes, &username)
+				} else {
+					id, err = storage.StoreServiceEmail(r.Context(), captureToken, &mimeBytes, &username)
+				}
 			} else {
 				id, err = storage.Store(&mimeBytes, &username)
 			}
 			if err != nil {
 				if environmentID != "" {
+					if errors.Is(err, storage.ErrInvalidToken) {
+						status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+						jsonError(w, status, message)
+						return
+					}
 					logger.Log().Error("[sendgrid] failed to store scoped email")
 					jsonError(w, http.StatusInternalServerError, "failed to store email")
 					return

@@ -53,7 +53,7 @@ func TestCapturePreservesExistingAndEnvelopeOnlyBlindRecipients(t *testing.T) {
 				if tc.lf {
 					message = bytes.ReplaceAll(message, []byte("\r\n"), []byte("\n"))
 				}
-				id, err := saveToDatabase(&net.TCPAddr{}, "sender@example.test", tc.recipients, message, nil, environment.id)
+				id, err := saveToDatabase(&net.TCPAddr{}, "sender@example.test", tc.recipients, message, nil, environment.id, nil)
 				if err != nil || id == "" {
 					t.Fatalf("capture failed: id=%q err=%v", id, err)
 				}

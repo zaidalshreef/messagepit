@@ -79,8 +79,18 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		mailadapter.JSONError(w, http.StatusBadRequest, "invalid correlation ID")
 		return
 	}
-	ids, err := storage.StoreSMSBatchInEnvironment(r.Context(), token.EnvironmentID, source, message.Destinations, message.Body, correlationID)
+	var ids []string
+	if config.OpenWorkspace {
+		ids, err = storage.StoreSMSBatchInEnvironment(r.Context(), token.EnvironmentID, source, message.Destinations, message.Body, correlationID)
+	} else {
+		ids, err = storage.StoreServiceSMSBatch(r.Context(), token, source, message.Destinations, message.Body, correlationID)
+	}
 	if err != nil {
+		if errors.Is(err, storage.ErrInvalidToken) {
+			status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+			mailadapter.JSONError(w, status, message)
+			return
+		}
 		mailadapter.JSONError(w, http.StatusInternalServerError, "unable to capture SMS")
 		return
 	}

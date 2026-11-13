@@ -37,7 +37,7 @@ func mailHandler(origin net.Addr, from string, to []string, data []byte, smtpUse
 		if err != nil {
 			return "", err
 		}
-		return saveToDatabase(origin, from, to, data, nil, environmentID)
+		return saveToDatabase(origin, from, to, data, nil, environmentID, nil)
 	}
 	if config.SharedAuthEnabled() {
 		if smtpUser == nil || !strings.HasPrefix(*smtpUser, "mpt_") {
@@ -48,17 +48,17 @@ func mailHandler(origin net.Addr, from string, to []string, data []byte, smtpUse
 			return "", serviceauth.ErrUnauthorized
 		}
 		username := "smtp"
-		return saveToDatabase(origin, from, to, data, &username, token.EnvironmentID)
+		return saveToDatabase(origin, from, to, data, &username, token.EnvironmentID, &token)
 	}
 	return SaveToDatabase(origin, from, to, data, smtpUser)
 }
 
 // SaveToDatabase will attempt to save a message to the database
 func SaveToDatabase(origin net.Addr, from string, to []string, data []byte, smtpUser *string) (string, error) {
-	return saveToDatabase(origin, from, to, data, smtpUser, "")
+	return saveToDatabase(origin, from, to, data, smtpUser, "", nil)
 }
 
-func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtpUser *string, environmentID string) (string, error) {
+func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtpUser *string, environmentID string, captureToken *storage.ServiceToken) (string, error) {
 	if !config.SMTPStrictRFCHeaders && bytes.Contains(data, []byte("\r\r\n")) {
 		// replace all <CR><CR><LF> (\r\r\n) with <CR><LF> (\r\n)
 		// @see https://github.com/coreydaley/messagepit/issues/87 & https://github.com/coreydaley/messagepit/issues/153
@@ -183,11 +183,18 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 
 	var id string
 	if environmentID != "" {
-		id, err = storage.StoreInEnvironment(context.Background(), environmentID, &data, smtpUser)
+		if captureToken != nil {
+			id, err = storage.StoreServiceEmail(context.Background(), *captureToken, &data, smtpUser)
+		} else {
+			id, err = storage.StoreInEnvironment(context.Background(), environmentID, &data, smtpUser)
+		}
 	} else {
 		id, err = storage.Store(&data, smtpUser)
 	}
 	if err != nil {
+		if errors.Is(err, storage.ErrInvalidToken) {
+			return "", serviceauth.ErrUnauthorized
+		}
 		if errors.Is(err, storage.ErrInvalidCorrelationID) {
 			return "", errors.New("550 5.5.0 invalid correlation ID")
 		}

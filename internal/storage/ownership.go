@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 )
 
@@ -54,7 +55,7 @@ type recordExecer interface {
 
 // saveRecord atomically saves a scoped record and its ownership, or saves a
 // standalone record without changing the existing standalone workflow.
-func saveRecord(ctx context.Context, environmentID, kind, id, correlationID string, save func(recordExecer) error) error {
+func saveRecord(ctx context.Context, environmentID, tokenID, kind, id, correlationID string, save func(recordExecer) error) error {
 	if environmentID == "" {
 		return save(db)
 	}
@@ -69,6 +70,9 @@ func saveRecord(ctx context.Context, environmentID, kind, id, correlationID stri
 	if err := addOwnership(ctx, tx, kind, id, environmentID, correlationID); err != nil {
 		return err
 	}
+	if err := checkCaptureToken(ctx, tx, environmentID, tokenID); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -76,6 +80,24 @@ func saveRecord(ctx context.Context, environmentID, kind, id, correlationID stri
 		scopedevents.NotifyCapture(environmentID, kind, id)
 	} else {
 		scopedevents.Notify(environmentID)
+	}
+	return nil
+}
+
+// checkCaptureToken rechecks a previously authenticated service identity after
+// the transaction has acquired its write lock. An empty ID denotes a trusted
+// in-process or open-workspace capture, not an unauthenticated service request.
+func checkCaptureToken(ctx context.Context, tx *sql.Tx, environmentID, tokenID string) error {
+	if tokenID == "" {
+		return nil
+	}
+	query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE ID = ? AND EnvironmentID = ? AND Role = ? AND Revoked = 0 AND Expires > ?)`, tenant("service_tokens"))
+	var allowed bool
+	if err := tx.QueryRowContext(ctx, query, tokenID, environmentID, string(access.Developer), time.Now().UnixMilli()).Scan(&allowed); err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrInvalidToken
 	}
 	return nil
 }

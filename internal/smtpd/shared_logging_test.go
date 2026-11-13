@@ -50,11 +50,11 @@ func TestScopedSMTPLogsOmitMessageDetails(t *testing.T) {
 
 	origin := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345}
 	message := []byte("From: private-sender@example.test\r\nTo: private-recipient@example.test\r\nSubject: private-subject\r\n\r\nSynthetic body\r\n")
-	if _, err := saveToDatabase(origin, "private-sender@example.test", []string{"private-bcc@example.test"}, message, nil, envs[0].ID); err != nil {
+	if _, err := saveToDatabase(origin, "private-sender@example.test", []string{"private-bcc@example.test"}, message, nil, envs[0].ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	badMessage := []byte("private-malformed-header\r\n\r\nbody")
-	if _, err := saveToDatabase(origin, "private-sender@example.test", nil, badMessage, nil, envs[0].ID); err == nil {
+	if _, err := saveToDatabase(origin, "private-sender@example.test", nil, badMessage, nil, envs[0].ID, nil); err == nil {
 		t.Fatal("malformed message was accepted")
 	}
 	if handlerRcpt(origin, "private-sender@example.test", "private-rejected@example.test") {

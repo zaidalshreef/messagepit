@@ -107,7 +107,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 // StoreSMS saves an inbound SMS message to the database.
 // Returns the database ID of the saved message.
 func StoreSMS(from, to, body, accountSID string) (string, error) {
-	return storeSMS(context.Background(), "", "", from, to, body, accountSID, false)
+	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, false)
 }
 
 // StoreSMSInEnvironment atomically saves an SMS and its environment ownership.
@@ -115,7 +115,7 @@ func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, a
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, correlationID, from, to, body, accountSID, false)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, false)
 }
 
 // StoreSMSWithCallbackInEnvironment atomically saves a capture and its pending callback report.
@@ -123,14 +123,23 @@ func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, correlationID, from, to, body, accountSID, true)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, true)
 }
 
-func storeSMS(ctx context.Context, environmentID, correlationID, from, to, body, accountSID string, callback bool) (string, error) {
+// StoreServiceSMS saves using a previously authenticated service identity.
+// The token and any pending callback report share the capture transaction.
+func StoreServiceSMS(ctx context.Context, token ServiceToken, from, to, body, accountSID, correlationID string, callback bool) (string, error) {
+	if token.ID == "" || token.EnvironmentID == "" {
+		return "", ErrInvalidToken
+	}
+	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, callback)
+}
+
+func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID string, callback bool) (string, error) {
 	id := shortuuid.New()
 	created := time.Now()
 
-	err := saveRecord(ctx, environmentID, "sms", id, correlationID, func(execer recordExecer) error {
+	err := saveRecord(ctx, environmentID, tokenID, "sms", id, correlationID, func(execer recordExecer) error {
 		if err := insertSMS(ctx, execer, id, from, to, body, accountSID, created.UnixMilli()); err != nil {
 			return err
 		}
@@ -321,6 +330,19 @@ func StoreSMSBatchInEnvironment(ctx context.Context, environmentID, from string,
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
+	return storeSMSBatch(ctx, environmentID, "", from, recipients, body, correlationID)
+}
+
+// StoreServiceSMSBatch saves a batch for a previously authenticated service
+// identity, rechecking its token in the transaction before the batch commits.
+func StoreServiceSMSBatch(ctx context.Context, token ServiceToken, from string, recipients []string, body, correlationID string) ([]string, error) {
+	if token.ID == "" || token.EnvironmentID == "" {
+		return nil, ErrInvalidToken
+	}
+	return storeSMSBatch(ctx, token.EnvironmentID, token.ID, from, recipients, body, correlationID)
+}
+
+func storeSMSBatch(ctx context.Context, environmentID, tokenID, from string, recipients []string, body, correlationID string) ([]string, error) {
 	if len(recipients) == 0 {
 		return nil, errors.New("at least one recipient is required")
 	}
@@ -343,6 +365,9 @@ func StoreSMSBatchInEnvironment(ctx context.Context, environmentID, from string,
 			return nil, err
 		}
 		ids = append(ids, id)
+	}
+	if err := checkCaptureToken(ctx, tx, environmentID, tokenID); err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

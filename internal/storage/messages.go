@@ -31,7 +31,7 @@ import (
 // The username is the authentication username of either the SMTP or HTTP client (blank for none).
 // Returns the database ID of the saved message.
 func Store(body *[]byte, username *string) (string, error) {
-	return storeMessage(context.Background(), "", body, username)
+	return storeMessage(context.Background(), "", "", body, username)
 }
 
 // StoreInEnvironment atomically saves an email and its environment ownership.
@@ -39,10 +39,19 @@ func StoreInEnvironment(ctx context.Context, environmentID string, body *[]byte,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeMessage(ctx, environmentID, body, username)
+	return storeMessage(ctx, environmentID, "", body, username)
 }
 
-func storeMessage(ctx context.Context, environmentID string, body *[]byte, username *string) (string, error) {
+// StoreServiceEmail saves using a previously authenticated service identity.
+// The token is rechecked in the same transaction as the capture.
+func StoreServiceEmail(ctx context.Context, token ServiceToken, body *[]byte, username *string) (string, error) {
+	if token.ID == "" || token.EnvironmentID == "" {
+		return "", ErrInvalidToken
+	}
+	return storeMessage(ctx, token.EnvironmentID, token.ID, body, username)
+}
+
+func storeMessage(ctx context.Context, environmentID, tokenID string, body *[]byte, username *string) (string, error) {
 	if sqlDriver == "rqlite" && environmentID != "" {
 		return "", errors.New("scoped capture requires transactional SQLite")
 	}
@@ -142,14 +151,17 @@ func storeMessage(ctx context.Context, environmentID string, body *[]byte, usern
 			return "", err
 		}
 		defer func() { _ = tx.Rollback() }()
-		if _, err := tx.Exec(summarySQL, summaryArgs...); err != nil {
+		if _, err := tx.ExecContext(ctx, summarySQL, summaryArgs...); err != nil {
 			return "", err
 		}
-		if _, err := tx.Exec(dataSQL, dataArgs...); err != nil {
+		if _, err := tx.ExecContext(ctx, dataSQL, dataArgs...); err != nil {
 			return "", err
 		}
 		if environmentID != "" {
 			if err := addOwnership(ctx, tx, "email", id, environmentID, env.GetHeader(CorrelationHeader)); err != nil {
+				return "", err
+			}
+			if err := checkCaptureToken(ctx, tx, environmentID, tokenID); err != nil {
 				return "", err
 			}
 		}

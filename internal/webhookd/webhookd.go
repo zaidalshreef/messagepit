@@ -2,6 +2,7 @@
 package webhookd
 
 import (
+	"errors"
 	"io"
 	"maps"
 	"net"
@@ -29,6 +30,7 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	environmentID := ""
+	var captureToken storage.ServiceToken
 	if config.WorkspaceEnabled() {
 		token, err := serviceauth.Bearer(r)
 		if err != nil {
@@ -36,6 +38,7 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, message, status)
 			return
 		}
+		captureToken = token
 		environmentID = token.EnvironmentID
 		if !storage.ValidCorrelationID(r.Header.Get(storage.CorrelationHeader)) {
 			http.Error(w, "invalid correlation ID", http.StatusBadRequest)
@@ -73,11 +76,20 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	if environmentID != "" {
-		_, err = storage.StoreWebhookInEnvironment(r.Context(), environmentID, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
+		if config.OpenWorkspace {
+			_, err = storage.StoreWebhookInEnvironment(r.Context(), environmentID, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
+		} else {
+			_, err = storage.StoreServiceWebhook(r.Context(), captureToken, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
+		}
 	} else {
 		_, err = storage.StoreWebhook(r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
 	}
 	if err != nil {
+		if errors.Is(err, storage.ErrInvalidToken) {
+			status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+			http.Error(w, message, status)
+			return
+		}
 		logger.Log().Errorf("[webhookd] failed to store webhook: %s", err.Error())
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return

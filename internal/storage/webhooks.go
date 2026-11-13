@@ -32,7 +32,7 @@ func webhookSnippetIsUTF8(snippet string, bodySize int64) bool {
 // StoreWebhook saves an inbound HTTP request to the database.
 // Returns the database ID of the saved request.
 func StoreWebhook(method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, error) {
-	return storeWebhook(context.Background(), "", method, path, query, headers, body, contentType, sourceIP)
+	return storeWebhook(context.Background(), "", "", method, path, query, headers, body, contentType, sourceIP)
 }
 
 // StoreWebhookInEnvironment atomically saves a request and its environment ownership.
@@ -40,10 +40,19 @@ func StoreWebhookInEnvironment(ctx context.Context, environmentID, method, path,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeWebhook(ctx, environmentID, method, path, query, headers, body, contentType, sourceIP)
+	return storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP)
 }
 
-func storeWebhook(ctx context.Context, environmentID, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, error) {
+// StoreServiceWebhook saves using a previously authenticated service identity.
+// The token is rechecked in the same transaction as the capture.
+func StoreServiceWebhook(ctx context.Context, token ServiceToken, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, error) {
+	if token.ID == "" || token.EnvironmentID == "" {
+		return "", ErrInvalidToken
+	}
+	return storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP)
+}
+
+func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, error) {
 	id := shortuuid.New()
 	created := time.Now()
 
@@ -65,7 +74,7 @@ func storeWebhook(ctx context.Context, environmentID, method, path, query string
 			}
 		}
 	}
-	err := saveRecord(ctx, environmentID, "webhook", id, correlationID, func(execer recordExecer) error {
+	err := saveRecord(ctx, environmentID, tokenID, "webhook", id, correlationID, func(execer recordExecer) error {
 		_, err := execer.ExecContext(ctx, fmt.Sprintf( // #nosec
 			`INSERT INTO %s (ID, Method, Path, Query, Headers, Body, BodySize, ContentType, SourceIP, Read, Created, Snippet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			tenant("webhook_requests"),

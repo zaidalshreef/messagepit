@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -128,7 +129,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	var id string
 	var err error
 	if environmentID != "" {
-		if reservation != nil {
+		if !config.OpenWorkspace {
+			id, err = storage.StoreServiceSMS(r.Context(), captureToken, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader), reservation != nil)
+		} else if reservation != nil {
 			id, err = storage.StoreSMSWithCallbackInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader))
 		} else {
 			id, err = storage.StoreSMSInEnvironment(r.Context(), environmentID, from, to, body, accountSID, r.Header.Get(storage.CorrelationHeader))
@@ -137,6 +140,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		id, err = storage.StoreSMS(from, to, body, accountSID)
 	}
 	if err != nil {
+		if errors.Is(err, storage.ErrInvalidToken) {
+			status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+			httpError(w, status, message)
+			return
+		}
 		logger.Log().Errorf("[twilio] failed to store SMS: %s", err.Error())
 		httpError(w, http.StatusInternalServerError, "failed to store message")
 		return

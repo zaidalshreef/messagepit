@@ -4,7 +4,7 @@ MIM DevLab is the product name. Existing `messagepit` commands, `MP_` settings, 
 
 A developer and QA workspace growing from local email, SMS and webhook capture to API mocks, testing workflows and AI assistance. Capture listeners store test traffic locally for inspection.
 
-MIM DevLab is a fork of [Mailpit](https://github.com/axllent/mailpit) extended with a Twilio-compatible SMS ingest endpoint, SendGrid, Mailgun and Postmark email API capture subsets, SMS/email delivery status callbacks, an SMS inbox UI, and a dedicated SMS ingest server.
+The messaging foundation builds on [Mailpit](https://github.com/axllent/mailpit) and adds local email and SMS API capture, simulated delivery callbacks, project workspaces and other developer tools.
 
 The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-platform-plan.md), [application integration review](docs/sprints/external-app-integrations.md), and [tool comparison](docs/sprints/feature-comparison.md) track the wider developer and QA workspace and its current evidence.
 
@@ -12,11 +12,11 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 
 ## Features
 
-- **Email**: SMTP server, SendGrid, Mailgun and Postmark API capture subsets, web UI, REST API, WebSocket live updates, search, tagging, POP3 server
-- **SMS**: Twilio-compatible HTTP ingest, scoped adapters for observed Senaei and MIM application request shapes, SMS inbox and live updates
+- **Email**: SMTP and selected API capture, an inbox, live updates, search, tagging and optional POP3
+- **SMS**: HTTP capture using supported request formats, an inbox and live updates
 - **Webhook capture**: Dedicated HTTP server that captures any incoming request on any path/method and displays it in the UI — useful for inspecting outbound webhook calls from your app in development
 - **API mocks**: Project environments can return a configured response for an exact method and path while recording the request in the same webhook inbox
-- **Delivery callbacks**: Signed SMS status progressions (`queued` → `sent` → `delivered`) and full SendGrid event lifecycles, with magic numbers and scenario triggers for the failure branches
+- **Delivery callbacks**: Simulated SMS status progressions (`queued` → `sent` → `delivered`) and email event lifecycles, with scenario triggers for failure branches
 - **Shared**: Multi-arch Docker image, optional HTTP basic auth, Prometheus metrics
 
 ## Ports
@@ -26,9 +26,9 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 | 1025 | SMTP | Email ingest (mirrors port 25) |
 | 1110 | POP3 | POP3 server (optional) |
 | 8025 | HTTP | Web UI and management API |
-| 8100 | HTTP | SendGrid, Mailgun and Postmark email API capture listener |
-| 8200 | HTTP | SMS ingest — Twilio-compatible |
-| 8201 | HTTP | Observed-client SMS adapters for project workspaces, loopback by default |
+| 8100 | HTTP | Email API capture listener |
+| 8200 | HTTP | SMS API capture listener |
+| 8201 | HTTP | Additional SMS request formats for project workspaces, loopback by default |
 | 8300 | HTTP | Webhook capture — accepts any request on any path/method |
 
 ## Quick Start
@@ -73,23 +73,23 @@ The fetch status is a **time-based simulation**, not a record of delivery or cal
 
 This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation. See the [media capture verification](docs/sprints/twilio-media-verification.md) and [Messaging Service checks](docs/sprints/twilio-messaging-service-verification.md) for tested clients and limits.
 
-### Senaei-style SMS capture
+### SMS capture with destination arrays
 
-The adapter accepts the JSON request shape observed in Senaei's QA SMS service in both open and local-account project workspaces. For the inspected Senaei service, set its runtime `SMS_DRIVER=oursms`, `SMS_BASE_URL` to the DevLab SMS listener followed by `/msgs/sms`, and `SMS_SRC` to a test sender. For example, use `SMS_BASE_URL=http://127.0.0.1:8201/msgs/sms` when the application can reach the listener on its own loopback interface. Reload the application's configuration and workers as needed; no application source change is needed for these settings.
+This endpoint accepts a JSON request in both open and local-account project workspaces. For a compatible client using runtime settings, set `SMS_DRIVER=oursms`, `SMS_BASE_URL` to the DevLab SMS listener followed by `/msgs/sms`, and `SMS_SRC` to a test sender. For example, use `SMS_BASE_URL=http://127.0.0.1:8201/msgs/sms` when the application can reach the listener on its own loopback interface. Reload the application's configuration and workers as needed; the tested client did not require a source change.
 
-In local-account mode, set `SMS_TOKEN` to an environment-scoped **developer** service credential. In an open workspace, the adapter does not check a token; use an empty or synthetic test value if the application requires one. An HTTP client can select an environment with `X-DevLab-Environment`. The inspected Senaei service does not send that header, so set `MP_OPEN_CAPTURE_ENVIRONMENT` on DevLab to the intended environment ID and restart DevLab; without it, captures go to the default environment. This setting also changes the default for SMTP and HTTP captures that do not select an environment.
+In local-account mode, set `SMS_TOKEN` to an environment-scoped **developer** service credential. In an open workspace, the adapter does not check a token; use an empty or synthetic test value if the application requires one. An HTTP client can select an environment with `X-DevLab-Environment`. For a client that does not send that header, set `MP_OPEN_CAPTURE_ENVIRONMENT` on DevLab to the intended environment ID and restart DevLab; without it, captures go to the default environment. This setting also changes the default for SMTP and HTTP captures that do not select an environment.
 
 The request contains `src`, `dests` (an array), `body`, and optional integer `priority`. The adapter captures one SMS per destination in one atomic batch and returns HTTP 202 with an accepted count. The priority is accepted but does not simulate delivery. Requests are limited to 1 MiB and 100 destinations, with source and destination values up to 128 UTF-8 bytes. Repeated accepted requests produce new captures: a retry after an ambiguous network failure can create duplicates because the observed client sends no idempotency key. The adapter does not forward SMS or issue delivery callbacks, and this is not a claim of full OurSMS API compatibility.
 
-The listener binds to loopback by default. In local-account mode, remote credentials require a trusted TLS-terminating proxy unless insecure HTTP was explicitly enabled. The proxy must connect to the adapter over loopback; in a container deployment this can be a sidecar sharing the DevLab network namespace. Forwarded headers alone do not make a plaintext remote request trusted. Configure `MP_OURSMS_BIND_ADDR` only when the deployment needs a different bind address. The [local-account verification](docs/sprints/senaei-sms-verification.md) and [open-workspace verification](docs/sprints/senaei-open-sms-verification.md) use the observed service source with nonmatching local dependencies; the actual Senaei runtime integration remains to be verified separately.
+The listener binds to loopback by default. In local-account mode, remote credentials require a trusted TLS-terminating proxy unless insecure HTTP was explicitly enabled. The proxy must connect to the adapter over loopback; in a container deployment this can be a sidecar sharing the DevLab network namespace. Forwarded headers alone do not make a plaintext remote request trusted. Configure `MP_OURSMS_BIND_ADDR` only when the deployment needs a different bind address. The [local-account verification](docs/sprints/senaei-sms-verification.md) and [open-workspace verification](docs/sprints/senaei-open-sms-verification.md) use an inspected client with nonmatching local dependencies; deployed integration remains to be verified separately.
 
-### MIM application SMS capture
+### SMS capture with comma-separated destinations
 
-The inspected IP Platform and MIM website clients use a different request: JSON fields `msg`, comma-separated `numbers`, and `username`, with `X-API-Key` authentication. In an open or local-account project workspace, point their runtime `SMS_DRIVER=mim` and `SMS_BASE_URL` to the same SMS listener followed by `/msgs/mim`. For example, use `http://127.0.0.1:8201/msgs/mim` when the application can reach that loopback listener. Reload configuration caches and restart workers as needed.
+This request format uses JSON fields `msg`, comma-separated `numbers`, and `username`, with `X-API-Key` authentication. In an open or local-account project workspace, a compatible client can use runtime `SMS_DRIVER=mim` and `SMS_BASE_URL` pointing to the same SMS listener followed by `/msgs/mim`. For example, use `http://127.0.0.1:8201/msgs/mim` when the application can reach that loopback listener. Reload configuration caches and restart workers as needed.
 
 In local-account mode, set `SMS_TOKEN` to an environment-scoped developer service credential. In open mode, the token is not checked; use an empty or synthetic value if the client requires one. These clients do not select an environment header. Set `MP_OPEN_CAPTURE_ENVIRONMENT` and restart DevLab to change their default environment in open mode; the same default also affects SMTP and other HTTP captures without an environment header. The listener and TLS guidance above also applies here.
 
-DevLab ignores `username`, records no sender because the observed client supplies none, and captures one message per destination atomically. It returns HTTP 202 with an accepted count, accepts up to 100 destinations and a 1 MiB request, and does not send SMS or issue callbacks. Repeated requests create new captures, so retries after an ambiguous response can produce duplicates. This is the observed client subset, not full MIM gateway compatibility. [Local client checks](docs/sprints/mim-sms-client-verification.md) used synthetic data and nonmatching Laravel dependencies; a deployed application remains unverified.
+DevLab ignores `username`, records no sender because this format supplies none, and captures one message per destination atomically. It returns HTTP 202 with an accepted count, accepts up to 100 destinations and a 1 MiB request, and does not send SMS or issue callbacks. Repeated requests create new captures, so retries after an ambiguous response can produce duplicates. The [local client checks](docs/sprints/mim-sms-client-verification.md) used synthetic data and nonmatching local dependencies; a deployed application remains unverified.
 
 ### SMS status callbacks
 
@@ -228,7 +228,7 @@ This first workflow matches the exact decoded path and method (GET, POST, PUT, P
 | DELETE | `/api/v1/webhook/{id}` | Delete a single captured request |
 | DELETE | `/api/v1/webhooks` | Delete all captured requests |
 
-## Email integration (Mailgun)
+## Email API with multipart requests
 
 The email API listener captures a supported subset of [Mailgun's multipart send API](https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages) at `POST /v3/<test-domain>/messages`. It stores the message locally and returns a Mailgun-shaped response with `X-MIM-DevLab-Simulation: true`; it does not send email or verify the domain. The domain is a routing placeholder and does not select an environment.
 
@@ -252,7 +252,7 @@ The existing listener settings `MP_SENDGRID_BIND_ADDR`, `--sendgrid`, `MP_CAPTUR
 
 Requests are limited to 10 MiB, 1,000 submitted recipients, 2,100 form parts and 512 KiB of recipient address fields. The `/messages` endpoint permits up to 997 attachment and inline files. Both generated and uploaded MIME are also subject to the existing email storage and 1,000-part MIME limits. A retry after an uncertain response can create a duplicate; no request idempotency is provided. In standalone mode the existing explicitly configured `MP_WEBHOOK_URL` and `MP_EMAIL_WEBHOOK_URL` callbacks also apply to these captures; they can make outbound HTTP requests. Project captures do not invoke those global callbacks.
 
-## Email integration (Postmark)
+## Email API with single and batch requests
 
 The same email API listener accepts a selected subset of [Postmark's Email API](https://postmarkapp.com/developer/api/email-api): `POST /email` captures one message and `POST /email/batch` accepts up to 500. Responses are marked `X-MIM-DevLab-Simulation: true` and do not indicate real delivery or sender/domain verification. The batch response uses HTTP 200 for a valid batch envelope even when individual messages fail validation; check each ordered result's `ErrorCode`.
 
@@ -273,7 +273,7 @@ Local-account workspaces require an environment-scoped developer credential in `
 
 Single requests are limited to 10 MiB, batch requests to 50 MiB, each message to 50 submitted recipients, and the combined expanded capture data to 32 MiB. Scoped accepted messages in a batch commit together; in standalone mode a storage failure can leave earlier messages saved before HTTP 500. Legacy automatic tagging runs after standalone capture, so an automatic-tag failure can also return HTTP 500 after the email and its application tag were saved. Retrying an uncertain or partially stored request may create duplicates. The response `MessageID` is a UUID and the stored MIME uses `<UUID@devlab.invalid>`; search `message-id:<UUID>` to find it. Explicitly configured standalone legacy email callbacks can make outbound HTTP requests. The [reference map](docs/sprints/postmark-simulator-plan.md) records ideas and remaining compatibility work.
 
-## Email Integration (SendGrid v3)
+## Email API with personalized requests
 
 MIM DevLab exposes a SendGrid v3 Mail Send stub on port 8100:
 
@@ -585,13 +585,13 @@ The scoped email detail response includes `TextIsGenerated`, which is true when 
 
 Under **Settings → Integration**, the connection guide shows the selected environment ID and API base, explains the supported authentication methods, and points project administrators to service credentials. Capture listener addresses and TLS settings depend on the deployment and must be supplied by its administrator.
 
-### Laravel 11 and Senaei SMTP
+### Connecting an application over SMTP
 
-The inspected Senaei QA mail configuration accepts runtime `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, and `MAIL_URL` settings. Use `MAIL_MAILER=smtp` and point the application at the DevLab SMTP listener. In open mode, omit the username and password. With local accounts enabled, use an environment-scoped developer credential as described above. Leave `MAIL_URL` unset when using the separate settings: a populated URL takes precedence, and an explicitly empty URL failed in the tested Laravel version.
+Applications with compatible runtime mail settings can use `MAIL_MAILER=smtp` and point `MAIL_HOST` and `MAIL_PORT` at the DevLab SMTP listener. In open mode, omit the username and password. With local accounts enabled, use an environment-scoped developer credential as described above. A populated `MAIL_URL` can take precedence over separate settings; in the tested client, an explicitly empty URL also failed.
 
-The tested Laravel 11.45.1/Symfony Mailer 7.3.1 client used plaintext when its server did not advertise STARTTLS, even with `MAIL_ENCRYPTION=tls`. When STARTTLS is required, configure the DevLab listener to require it, make its certificate trusted by PHP, and use a `MAIL_URL` with `?require_tls=1`. For authenticated SMTP, the URL has the form `smtp://mpt_<credential-id>:<url-encoded-credential>@<smtp-host>:<port>?require_tls=1`. Do not commit that URL: it contains the credential. Other Laravel/Symfony versions need their own verification.
+The tested mail client used plaintext when its server did not advertise STARTTLS, even with `MAIL_ENCRYPTION=tls`. When STARTTLS is required, configure the DevLab listener to require it, make its certificate trusted by the client, and use its supported setting to require TLS. The tested client accepts a `MAIL_URL` with `?require_tls=1`; an authenticated URL has the form `smtp://mpt_<credential-id>:<url-encoded-credential>@<smtp-host>:<port>?require_tls=1`. Do not commit that URL: it contains the credential. Other clients and versions need their own verification.
 
-If the application uses Laravel's configuration cache, rebuild it after changing mail settings and restart long-running queue workers. The cache can contain mail credentials and must be protected. A synthetic test of the selected local Senaei QA snapshot worked with uncached runtime settings; its configuration-cache command failed on an application class declaration. The [Senaei SMTP verification](docs/sprints/senaei-smtp-verification.md) records the tested source, observed failures and remaining deployment limits.
+If the application caches configuration, refresh it after changing mail settings and restart long-running queue workers. The cache can contain mail credentials and must be protected. The [SMTP client verification](docs/sprints/senaei-smtp-verification.md) records the tested source, observed cache failure and remaining deployment limits.
 
 `GET /api/v1/environments/{env}/events` upgrades to a WebSocket that sends `changed` after captures or deletions in the authorized environment. Clients fetch data separately through scoped APIs; the connection closes when access expires or is revoked.
 

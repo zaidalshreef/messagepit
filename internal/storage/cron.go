@@ -4,12 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"math"
-	"strings"
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
-	"github.com/coreydaley/messagepit/internal/tools"
+	"github.com/coreydaley/messagepit/internal/scopedevents"
 	"github.com/leporo/sqlf"
 )
 
@@ -77,8 +76,24 @@ func pruneMessages() {
 	start := time.Now()
 
 	ids := []string{}
-	var prunedSize uint64
-	var size float64 // use float64 for rqlite compatibility
+	seen := make(map[string]bool)
+	collect := func(q *sqlf.Stmt) error {
+		var scanErr error
+		err := q.QueryAndClose(context.Background(), db, func(row *sql.Rows) {
+			if scanErr != nil {
+				return
+			}
+			var id string
+			if scanErr = row.Scan(&id); scanErr == nil && !seen[id] {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		})
+		if err != nil {
+			return err
+		}
+		return scanErr
+	}
 
 	// prune using `--max` if set
 	if config.MaxMessages > 0 && CountTotal() > uint64(config.MaxMessages) {
@@ -86,7 +101,7 @@ func pruneMessages() {
 		if config.DemoMode {
 			offset = 500
 		}
-		q := sqlf.Select("m.ID, m.Size").
+		q := sqlf.Select("m.ID").
 			From(tenant("mailbox") + " m").
 			OrderBy("Created DESC").
 			Limit(5000).
@@ -95,19 +110,7 @@ func pruneMessages() {
 			q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, LegacyEnvironmentID)
 		}
 
-		if err := q.QueryAndClose(
-			context.TODO(), db, func(row *sql.Rows) {
-				var id string
-
-				if err := row.Scan(&id, &size); err != nil {
-					logger.Log().Errorf("[db] %s", err.Error())
-					return
-				}
-				ids = append(ids, id)
-				prunedSize = prunedSize + uint64(size)
-
-			},
-		); err != nil {
+		if err := collect(q); err != nil {
 			logger.Log().Errorf("[db] %s", err.Error())
 			return
 		}
@@ -118,7 +121,7 @@ func pruneMessages() {
 		// now() minus the number of hours
 		ts := time.Now().Add(time.Duration(-config.MaxAgeInHours) * time.Hour).UnixMilli()
 
-		q := sqlf.Select("m.ID, m.Size").
+		q := sqlf.Select("m.ID").
 			From(tenant("mailbox")+" m").
 			Where("Created < ?", ts).
 			Limit(5000)
@@ -126,20 +129,7 @@ func pruneMessages() {
 			q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, LegacyEnvironmentID)
 		}
 
-		if err := q.QueryAndClose(context.TODO(), db, func(row *sql.Rows) {
-			var id string
-
-			if err := row.Scan(&id, &size); err != nil {
-				logger.Log().Errorf("[db] %s", err.Error())
-				return
-			}
-
-			if !tools.InArray(id, ids) {
-				ids = append(ids, id)
-				prunedSize = prunedSize + uint64(size)
-			}
-
-		}); err != nil {
+		if err := collect(q); err != nil {
 			logger.Log().Errorf("[db] %s", err.Error())
 			return
 		}
@@ -149,59 +139,40 @@ func pruneMessages() {
 		return
 	}
 
-	tx, err := db.BeginTx(context.Background(), nil)
+	var deleted []string
+	var prunedSize uint64
+	var err error
+	if sqlDriver == "rqlite" {
+		deleted, prunedSize, err = deleteRqliteMessages(context.Background(), ids)
+	} else if config.WorkspaceEnabled() {
+		deleted, prunedSize, err = deleteSQLiteMessagesInEnvironment(ids, LegacyEnvironmentID)
+	} else {
+		deleted, prunedSize, err = deleteSQLiteMessages(ids)
+	}
 	if err != nil {
 		logger.Log().Errorf("[db] %s", err.Error())
 		return
 	}
-
-	// roll back if it fails
-	defer func() { _ = tx.Rollback() }()
-
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-
-	_, err = tx.Exec(`DELETE FROM `+tenant("mailbox_data")+` WHERE ID IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, args...) // #nosec
-	if err != nil {
-		logger.Log().Errorf("[db] %s", err.Error())
+	if len(deleted) == 0 {
 		return
-	}
-
-	_, err = tx.Exec(`DELETE FROM `+tenant("message_tags")+` WHERE ID IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, args...) // #nosec
-	if err != nil {
-		logger.Log().Errorf("[db] %s", err.Error())
-		return
-	}
-
-	_, err = tx.Exec(`DELETE FROM `+tenant("mailbox")+` WHERE ID IN (?`+strings.Repeat(",?", len(ids)-1)+`)`, args...) // #nosec
-	if err != nil {
-		logger.Log().Errorf("[db] %s", err.Error())
-		return
-	}
-
-	if err = tx.Commit(); err != nil {
-		logger.Log().Errorf("[db] %s", err.Error())
-	}
-
-	if err := pruneUnusedTags(); err != nil {
-		logger.Log().Errorf("[db] %s", err.Error())
 	}
 
 	addDeletedSize(prunedSize)
 	markDatabaseAction()
 
 	elapsed := time.Since(start)
-	logger.Log().Debugf("[db] auto-pruned %d messages in %s", len(ids), elapsed)
+	logger.Log().Debugf("[db] auto-pruned %d messages in %s", len(deleted), elapsed)
 
-	logMessagesDeleted(len(ids))
+	logMessagesDeleted(len(deleted))
 
 	if config.DemoMode {
 		vacuumDb()
 	}
 
 	broadcast("prune", nil)
+	if config.WorkspaceEnabled() {
+		scopedevents.Notify(LegacyEnvironmentID)
+	}
 }
 
 // Vacuum the database to reclaim space from deleted messages

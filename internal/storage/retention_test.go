@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/scopedevents"
 )
 
 func TestEnvironmentRetentionOnlyPrunesExpiredOwnedRecords(t *testing.T) {
@@ -126,7 +127,17 @@ func TestLegacyMailboxLimitDoesNotPruneProjectMail(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	updates, stop, err := scopedevents.Subscribe(LegacyEnvironmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
 	pruneMessages()
+	select {
+	case <-updates:
+	default:
+		t.Fatal("legacy retention did not notify its environment")
+	}
 	projectMail, err := ListEnvironmentMessages(envs[0].ID, 0, 0, 10)
 	if err != nil || len(projectMail) != 2 {
 		t.Fatalf("instance limit pruned project messages: %+v %v", projectMail, err)
@@ -134,6 +145,12 @@ func TestLegacyMailboxLimitDoesNotPruneProjectMail(t *testing.T) {
 	legacy, err := ListEnvironmentMessages(LegacyEnvironmentID, 0, 0, 10)
 	if err != nil || len(legacy) != 1 {
 		t.Fatalf("legacy limit did not apply: %+v %v", legacy, err)
+	}
+	pruneMessages()
+	select {
+	case <-updates:
+		t.Fatal("an empty retention run sent a notification")
+	default:
 	}
 }
 

@@ -885,7 +885,10 @@ func DeleteMessages(ids []string) error {
 }
 
 func deleteSQLiteMessages(ids []string) ([]string, uint64, error) {
+	return deleteSQLiteMessagesInEnvironment(ids, "")
+}
 
+func deleteSQLiteMessagesInEnvironment(ids []string, environmentID string) ([]string, uint64, error) {
 	args := make([]any, len(ids))
 	for i, id := range ids {
 		args[i] = id
@@ -897,7 +900,11 @@ func deleteSQLiteMessages(ids []string) ([]string, uint64, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	sql := fmt.Sprintf(`SELECT ID, Size FROM %s WHERE  ID IN (?%s)`, tenant("mailbox"), strings.Repeat(",?", len(args)-1)) // #nosec
+	sql := fmt.Sprintf(`SELECT m.ID, m.Size FROM %s m WHERE m.ID IN (?%s)`, tenant("mailbox"), strings.Repeat(",?", len(args)-1)) // #nosec
+	if environmentID != "" {
+		sql += ` AND ` + ownershipPredicate("m.ID")
+		args = append(args, "email", LegacyEnvironmentID, environmentID)
+	}
 	rows, err := tx.Query(sql, args...)
 	if err != nil {
 		return nil, 0, err

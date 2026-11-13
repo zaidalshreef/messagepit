@@ -83,6 +83,19 @@ func TestPWAAssetsRespectWebrootAndDoNotExposePrivateRoutes(t *testing.T) {
 			if w := request(http.MethodPost, root+"theme.js"); w.Code != http.StatusUnauthorized {
 				t.Fatalf("unsafe appearance script method returned %d", w.Code)
 			}
+			language := request(http.MethodGet, root+"auth-language.js?dev")
+			if language.Code != http.StatusOK || !strings.HasPrefix(language.Header().Get("Content-Type"), "application/javascript") || !strings.Contains(language.Body.String(), "mim-devlab-locale") {
+				t.Fatalf("public sign-in language script returned %d", language.Code)
+			}
+			for _, name := range []string{"devlab-arabic-regular.woff2", "devlab-arabic-semibold.woff2"} {
+				asset := request(http.MethodGet, root+name)
+				if asset.Code != http.StatusOK || asset.Header().Get("Content-Type") != "font/woff2" || asset.Body.Len() == 0 {
+					t.Fatalf("public Arabic font %s returned %d", name, asset.Code)
+				}
+			}
+			if w := request(http.MethodPost, root+"auth-language.js"); w.Code != http.StatusUnauthorized {
+				t.Fatalf("unsafe language script method returned %d", w.Code)
+			}
 			if w := request(http.MethodGet, root+"api/v1/me"); w.Code != http.StatusUnauthorized {
 				t.Fatalf("private API returned %d without a session", w.Code)
 			}

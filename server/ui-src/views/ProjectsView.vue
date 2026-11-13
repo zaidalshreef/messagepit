@@ -283,7 +283,7 @@ onMounted(async () => {
 						}}
 					</p>
 					<p v-if="locale === 'ar'" class="mt-1">
-						{{ t("Some settings, errors, sign-in and legacy pages are available in English only.") }}
+						{{ t("Some settings, errors and legacy pages are available in English only.") }}
 					</p>
 				</div>
 			</div>

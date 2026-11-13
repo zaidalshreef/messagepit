@@ -123,8 +123,6 @@ func Listen() {
 	r.Path(config.Webroot + "favicon.ico").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot + "favicon.svg").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot+"mim-logo.png").Handler(middleWareFunc(embedController)).Methods("GET", "HEAD")
-	r.Path(config.Webroot+"devlab-font-regular.woff2").Handler(middleWareFunc(embedController)).Methods("GET", "HEAD")
-	r.Path(config.Webroot+"devlab-font-semibold.woff2").Handler(middleWareFunc(embedController)).Methods("GET", "HEAD")
 	r.Path(config.Webroot + "messagepit.svg").Handler(middleWareFunc(embedController))
 	r.Path(config.Webroot + "notification.png").Handler(middleWareFunc(embedController))
 

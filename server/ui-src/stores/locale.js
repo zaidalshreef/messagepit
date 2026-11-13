@@ -129,8 +129,8 @@ const arabic = {
 	"Disable mailbox notifications": "إيقاف إشعارات صندوق الوارد",
 	"MIM DevLab UI settings": "إعدادات واجهة MIM DevLab",
 	Close: "إغلاق",
-	"Some settings, errors, sign-in and legacy pages are available in English only.":
-		"بعض الإعدادات ورسائل الخطأ وصفحة تسجيل الدخول والصفحات القديمة متاحة باللغة الإنجليزية فقط.",
+	"Some settings, errors and legacy pages are available in English only.":
+		"بعض الإعدادات ورسائل الخطأ والصفحات القديمة متاحة باللغة الإنجليزية فقط.",
 	"Choose a project and environment to inspect captured activity.": "اختر مشروعًا وبيئة لاستعراض البيانات المستقبلة.",
 	"No groups available": "لا توجد مجموعات متاحة",
 	"No projects have been shared with you in this group.": "لم تُشارك معك أي مشاريع في هذه المجموعة.",

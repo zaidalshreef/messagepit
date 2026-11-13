@@ -9,9 +9,14 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// registerPWARoutes exposes only the public install assets; no user data is cached.
+// registerPWARoutes exposes public install and sign-in assets, never user data.
 func registerPWARoutes(router *mux.Router) {
-	router.HandleFunc(config.Webroot+"theme.js", embedController).Methods(http.MethodGet, http.MethodHead)
+	for _, name := range []string{"theme.js", "auth-language.js"} {
+		router.HandleFunc(config.Webroot+name, embedController).Methods(http.MethodGet, http.MethodHead)
+	}
+	for _, name := range []string{"devlab-font-regular.woff2", "devlab-font-semibold.woff2", "devlab-arabic-regular.woff2", "devlab-arabic-semibold.woff2"} {
+		router.HandleFunc(config.Webroot+name, middleWareFunc(embedController)).Methods(http.MethodGet, http.MethodHead)
+	}
 	router.HandleFunc(config.Webroot+"manifest.webmanifest", pwaManifest).Methods(http.MethodGet, http.MethodHead)
 	router.HandleFunc(config.Webroot+"service-worker.js", pwaServiceWorker).Methods(http.MethodGet, http.MethodHead)
 	for _, name := range []string{"pwa-icon-192.png", "pwa-icon-512.png"} {

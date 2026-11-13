@@ -53,8 +53,8 @@ func TestLocalSignInUsesProtectedSessions(t *testing.T) {
 		t.Helper()
 		policy := page.Header().Get("Content-Security-Policy")
 		match := regexp.MustCompile(`script-src 'nonce-([A-Za-z0-9_-]+)'`).FindStringSubmatch(policy)
-		if len(match) != 2 || strings.Contains(policy, "script-src 'self'") || !strings.Contains(page.Body.String(), `src="/theme.js?dev" nonce="`+match[1]+`"`) || !strings.Contains(page.Body.String(), `data-devlab-theme-select`) {
-			t.Fatal("appearance script did not use a matching CSP nonce")
+		if len(match) != 2 || strings.Contains(policy, "script-src 'self'") || !strings.Contains(page.Body.String(), `src="/theme.js?dev" nonce="`+match[1]+`"`) || !strings.Contains(page.Body.String(), `data-devlab-theme-select`) || !strings.Contains(page.Body.String(), `src="/auth-language.js?dev" nonce="`+match[1]+`"`) || !strings.Contains(page.Body.String(), `data-auth-language`) {
+			t.Fatal("appearance and language controls must use the matching CSP nonce")
 		}
 		return match[1]
 	}
@@ -104,7 +104,7 @@ func TestPublicBrandAssetDoesNotExposeOtherPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := manager.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/sandbox/mim-logo.png" && r.URL.Path != "/sandbox/favicon.svg" && r.URL.Path != "/sandbox/devlab-font-regular.woff2" && r.URL.Path != "/sandbox/devlab-font-semibold.woff2" {
+		if r.URL.Path != "/sandbox/mim-logo.png" && r.URL.Path != "/sandbox/favicon.svg" && r.URL.Path != "/sandbox/devlab-font-regular.woff2" && r.URL.Path != "/sandbox/devlab-font-semibold.woff2" && r.URL.Path != "/sandbox/devlab-arabic-regular.woff2" && r.URL.Path != "/sandbox/devlab-arabic-semibold.woff2" && r.URL.Path != "/sandbox/auth-language.js" {
 			t.Errorf("unexpected public path: %s", r.URL.Path)
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -118,6 +118,13 @@ func TestPublicBrandAssetDoesNotExposeOtherPaths(t *testing.T) {
 		{http.MethodGet, "/sandbox/favicon.svg", http.StatusNoContent},
 		{http.MethodGet, "/sandbox/devlab-font-regular.woff2", http.StatusNoContent},
 		{http.MethodHead, "/sandbox/devlab-font-semibold.woff2", http.StatusNoContent},
+		{http.MethodGet, "/sandbox/devlab-arabic-regular.woff2", http.StatusNoContent},
+		{http.MethodHead, "/sandbox/devlab-arabic-semibold.woff2", http.StatusNoContent},
+		{http.MethodGet, "/sandbox/auth-language.js", http.StatusNoContent},
+		{http.MethodHead, "/sandbox/auth-language.js", http.StatusNoContent},
+		{http.MethodPost, "/sandbox/auth-language.js", http.StatusUnauthorized},
+		{http.MethodGet, "/sandbox/auth-language.js/other", http.StatusUnauthorized},
+		{http.MethodPost, "/sandbox/devlab-arabic-regular.woff2", http.StatusUnauthorized},
 		{http.MethodPost, "/sandbox/devlab-font-regular.woff2", http.StatusUnauthorized},
 		{http.MethodGet, "/sandbox/devlab-font-regular.woff2/other", http.StatusUnauthorized},
 		{http.MethodPost, "/sandbox/mim-logo.png", http.StatusUnauthorized},

@@ -77,6 +77,9 @@ func prepareEmail(ctx context.Context, environmentID string, body *[]byte, usern
 			return nil, fmt.Errorf("parse message: %w", err)
 		}
 		logger.Log().Warnf("[message] %s", err.Error())
+		if mimeparser.IsPartLimitError(err) {
+			return nil, fmt.Errorf("parse message: %w", err)
+		}
 		return nil, nil
 	}
 

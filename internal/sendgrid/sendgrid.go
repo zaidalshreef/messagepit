@@ -17,6 +17,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mailevents"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/lithammer/shortuuid/v4"
@@ -184,6 +185,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "too many personalizations")
 		return
 	}
+	if len(msg.Content) > mimeparser.MaxParts {
+		jsonError(w, http.StatusBadRequest, "too many content parts")
+		return
+	}
 
 	if _, err := mail.ParseAddress(msg.From.Email); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid from address")
@@ -270,6 +275,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 			id, err := storage.Store(&mimeBytes, &username)
 			if err != nil {
+				if mimeparser.IsPartLimitError(err) {
+					jsonError(w, http.StatusBadRequest, "too many MIME parts")
+					return
+				}
 				logger.Log().Errorf("[sendgrid] failed to store email for %s: %s", to.Email, err)
 			} else {
 				logger.Log().Debugf("[sendgrid] stored email %s for %s", id, to.Email)
@@ -290,6 +299,8 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				jsonError(w, status, message)
 			case errors.Is(err, storage.ErrEmailBatchTooLarge):
 				jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
+			case mimeparser.IsPartLimitError(err):
+				jsonError(w, http.StatusBadRequest, "too many MIME parts")
 			default:
 				logger.Log().Error("[sendgrid] failed to store scoped email batch")
 				jsonError(w, http.StatusInternalServerError, "failed to store email")

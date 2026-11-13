@@ -33,6 +33,7 @@ const emailFiles = computed(() =>
 const emailParts = computed(() => emailFiles.value.flatMap((group) => group.parts));
 const detailRegion = ref(null);
 const listRegion = ref(null);
+const errorRegion = ref(null);
 const code = ref("");
 const codeError = ref("");
 const aiEnabled = ref(false);
@@ -56,6 +57,7 @@ const searchPages = ref({});
 const expandedSearch = ref(false);
 const busy = ref(false);
 const error = ref("");
+const rawRecovery = ref("");
 const live = ref(false);
 const newActivity = ref(false);
 let requestVersion = 0;
@@ -85,6 +87,7 @@ async function load() {
 	searchPages.value = {};
 	busy.value = true;
 	error.value = "";
+	rawRecovery.value = "";
 	detail.value = null;
 	code.value = "";
 	codeError.value = "";
@@ -171,6 +174,7 @@ async function loadMore(category) {
 	busy.value = true;
 	expandedSearch.value = true;
 	error.value = "";
+	rawRecovery.value = "";
 	try {
 		const response = await axios.get(path("", category), {
 			params: { query: submittedQuery.value, start: offset, limit: 20 },
@@ -255,6 +259,7 @@ async function show(item) {
 	detail.value = null;
 	busy.value = true;
 	error.value = "";
+	rawRecovery.value = "";
 	code.value = "";
 	codeError.value = "";
 	resetAIResult();
@@ -275,8 +280,20 @@ async function show(item) {
 				detailRegion.value?.scrollIntoView({ block: "start", behavior: "instant" });
 			}
 		}
-	} catch {
-		if (version === requestVersion) error.value = "Unable to load this record.";
+	} catch (requestError) {
+		if (version === requestVersion) {
+			if (detailKind.value === "messages" && requestError.response?.status === 422) {
+				error.value = "This email has too many parts to preview.";
+				rawRecovery.value = item.ID;
+				await nextTick();
+				if (version === requestVersion) {
+					errorRegion.value?.focus({ preventScroll: true });
+					errorRegion.value?.scrollIntoView({ block: "nearest", behavior: "instant" });
+				}
+			} else {
+				error.value = "Unable to load this record.";
+			}
+		}
 	} finally {
 		if (version === requestVersion) busy.value = false;
 	}
@@ -398,6 +415,7 @@ async function remove() {
 	const version = requestVersion;
 	busy.value = true;
 	error.value = "";
+	rawRecovery.value = "";
 	try {
 		await axios.delete(path(`/${encodeURIComponent(detail.value.ID)}`, detailKind.value));
 		if (version === requestVersion) await load();
@@ -550,7 +568,15 @@ onBeforeUnmount(() => {
 			<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
 				<OTPNotifications :environment="environment" />
 			</div>
-			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
+			<div v-if="error" ref="errorRegion" class="alert alert-danger" role="alert" tabindex="-1">
+				{{ t(error) }}
+				<a
+					v-if="rawRecovery"
+					:href="path(`/${encodeURIComponent(rawRecovery)}/raw?dl=1`, 'messages')"
+					class="alert-link ms-2"
+					>{{ t("Download raw email") }}</a
+				>
+			</div>
 			<div class="row g-3">
 				<div id="project-capture-list" ref="listRegion" class="col-lg-5">
 					<p v-if="!busy && !error && !items.length" class="text-muted">

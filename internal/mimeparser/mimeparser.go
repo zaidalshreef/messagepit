@@ -8,6 +8,7 @@ package mimeparser
 
 import (
 	"bytes"
+	"errors"
 	"net/url"
 	"sort"
 	"strconv"
@@ -19,10 +20,20 @@ import (
 	"golang.org/x/text/encoding/ianaindex"
 )
 
-// New returns an enmime parser with RFC 2231 charset support.
+// MaxParts bounds the total number of nested MIME parts, excluding the root.
+const MaxParts = 1000
+
+// IsPartLimitError reports whether parsing stopped at the MIME part limit.
+func IsPartLimitError(err error) bool {
+	var limit *enmime.TooManyPartsError
+	return errors.As(err, &limit)
+}
+
+// New returns a bounded enmime parser with RFC 2231 charset support.
 func New() *enmime.Parser {
 	return enmime.NewParser(
 		enmime.DisableCharacterDetection(true),
+		enmime.MaxMIMEParts(MaxParts),
 		enmime.SetCustomParseMediaType(ParseMediaType),
 	)
 }

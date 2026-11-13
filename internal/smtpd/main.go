@@ -14,6 +14,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/stats"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -29,6 +30,14 @@ var (
 	warningResponse = regexp.MustCompile(`^4\d\d `)
 	errorResponse   = regexp.MustCompile(`^5\d\d `)
 )
+
+func mimePartLimitRejection(err error) error {
+	if !mimeparser.IsPartLimitError(err) {
+		return nil
+	}
+	stats.LogSMTPRejected()
+	return errors.New("554 5.6.0 message exceeds MIME part limit")
+}
 
 // MailHandler handles the incoming message to store in the database
 func mailHandler(origin net.Addr, from string, to []string, data []byte, smtpUser *string) (string, error) {
@@ -98,6 +107,15 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			logger.Log().Debugf("[smtpd] duplicate message found, ignoring %s", messageID)
 			stats.LogSMTPIgnored()
 			return "", nil
+		}
+	}
+
+	// Standalone relay and forwarding happen before storage, so check the new
+	// part limit before either can send a message that storage would reject.
+	if environmentID == "" && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
+		_, parseErr := mimeparser.New().ReadEnvelope(bytes.NewReader(data))
+		if limitErr := mimePartLimitRejection(parseErr); limitErr != nil {
+			return "", limitErr
 		}
 	}
 
@@ -192,6 +210,9 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		id, err = storage.Store(&data, smtpUser)
 	}
 	if err != nil {
+		if limitErr := mimePartLimitRejection(err); limitErr != nil {
+			return "", limitErr
+		}
 		if errors.Is(err, storage.ErrInvalidToken) {
 			return "", serviceauth.ErrUnauthorized
 		}

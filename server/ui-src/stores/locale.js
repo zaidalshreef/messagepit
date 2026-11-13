@@ -348,6 +348,7 @@ const arabic = {
 	"Unable to load captured data.": "تعذر تحميل البيانات المستقبلة.",
 	"Unable to load more search results.": "تعذر تحميل المزيد من نتائج البحث.",
 	"Unable to load this record.": "تعذر تحميل هذا السجل.",
+	"This email has too many parts to preview.": "تحتوي رسالة البريد على أجزاء كثيرة جدًا ولا يمكن معاينتها.",
 	"Unable to inspect this email.": "تعذر فحص رسالة البريد.",
 	"Unable to get a response from the selected AI service.":
 		"تعذر الحصول على استجابة من خدمة الذكاء الاصطناعي المحددة.",

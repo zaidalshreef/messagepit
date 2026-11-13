@@ -16,6 +16,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/ai"
 	"github.com/coreydaley/messagepit/internal/html2text"
 	"github.com/coreydaley/messagepit/internal/mailevents"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/twilio"
@@ -786,7 +787,9 @@ func EnvironmentMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		if errors.Is(err, storage.ErrUnreadableCapture) {
+		if mimeparser.IsPartLimitError(err) {
+			http.Error(w, "Email has too many MIME parts to inspect", http.StatusUnprocessableEntity)
+		} else if errors.Is(err, storage.ErrUnreadableCapture) {
 			groupError(w, err)
 		} else {
 			http.NotFound(w, r)

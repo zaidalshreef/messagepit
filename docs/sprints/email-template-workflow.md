@@ -8,7 +8,7 @@ Developers can create, edit, preview and delete reusable subject, text and HTML 
 
 A supported local client can submit that environment's template ID and per-personalization JSON data. The same renderer creates each captured subject and body in the existing inbox; preview creates no capture and contacts no external service. HTML values are escaped by default and explicit raw values remain possible. Variables, sections and inverted sections are a bounded Mustache-style subset; helpers, partials and provider-specific syntax are not claimed. The README documents the input, work and output limits, reply-to restrictions, batch behavior and unsupported fields.
 
-Templates and data are local content and may be retained in the database and its backups. The legacy standalone mailbox, including rqlite, remains usable but cannot manage or render these project templates. A later [template-reference workflow](template-reference-workflow.md) adds another client format over the same shared templates. The existing workspace UI was extended; the requested ground-up redesign remains open.
+Templates and data are local content and may be retained in the database and its backups. The legacy standalone mailbox, including rqlite, remains usable but cannot manage or render these project templates. Later [template-reference](template-reference-workflow.md) and [multipart template](multipart-template-workflow.md) workflows add client formats over the same shared templates. The existing workspace UI was extended; the requested ground-up redesign remains open.
 
 ## Verification and retained failures
 

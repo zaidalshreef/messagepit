@@ -1,0 +1,216 @@
+// Run only against the verifier's disposable network-isolated workspace.
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const sdkPrefix = process.env.MAILGUN_SDK_DIR;
+if (!sdkPrefix || !path.isAbsolute(sdkPrefix)) throw new Error("Set MAILGUN_SDK_DIR to the isolated SDK prefix.");
+const mode = process.argv[2];
+if (!["local", "open"].includes(mode)) throw new Error("Select local or open mode.");
+const origin = "http://127.0.0.1:8025";
+const captureOrigin = "http://127.0.0.1:8100";
+const Mailgun = require(path.join(sdkPrefix, "node_modules", "mailgun.js"));
+const FormData = require(path.join(sdkPrefix, "node_modules", "form-data"));
+const version = require(path.join(sdkPrefix, "node_modules", "mailgun.js", "package.json")).version;
+
+async function main() {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			if ((await fetch(origin + "/readyz")).ok) break;
+		} catch {
+			/* Starting. */
+		}
+		if (attempt >= 90) throw new Error("Disposable workspace did not become ready.");
+		await new Promise((resolve) => setTimeout(resolve, 500));
+	}
+	let cookie = "";
+	if (mode === "local") {
+		const login = await fetch(origin + "/auth/login", {
+			method: "POST",
+			redirect: "manual",
+			headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				username: "admin",
+				password: "synthetic-email-admin-password",
+				return_to: "/workspace",
+			}),
+		});
+		assert.equal(login.status, 303, "Synthetic login failed.");
+		cookie = login.headers.get("set-cookie")?.split(";", 1)[0] || "";
+		assert.ok(cookie.startsWith("messagepit_session="), "Synthetic session missing.");
+	}
+	async function api(method, target, payload, expected = 200) {
+		const headers = { Origin: origin };
+		if (cookie) headers.Cookie = cookie;
+		if (payload !== undefined) headers["Content-Type"] = "application/json";
+		const response = await fetch(origin + target, {
+			method,
+			headers,
+			body: payload === undefined ? undefined : JSON.stringify(payload),
+		});
+		assert.equal(response.status, expected, `Synthetic API returned ${response.status}.`);
+		const text = await response.text();
+		return text ? JSON.parse(text) : null;
+	}
+	const group = await api("POST", "/api/v1/groups", { name: "Synthetic multipart templates" }, 201);
+	const environments = [];
+	for (const name of ["Allowed", "Other"]) {
+		const project = await api("POST", `/api/v1/groups/${group.id}/projects`, { name }, 201);
+		environments.push((await api("GET", `/api/v1/projects/${project.id}/environments`)).environments[0].id);
+	}
+	const [env, other] = environments;
+	let writer, viewer, otherWriter;
+	if (mode === "local") {
+		writer = await api(
+			"POST",
+			`/api/v1/environments/${env}/tokens`,
+			{ name: "Writer", role: "developer", ttl_seconds: 3600 },
+			201,
+		);
+		viewer = await api(
+			"POST",
+			`/api/v1/environments/${env}/tokens`,
+			{ name: "Viewer", role: "viewer", ttl_seconds: 3600 },
+			201,
+		);
+		otherWriter = await api(
+			"POST",
+			`/api/v1/environments/${other}/tokens`,
+			{ name: "Other", role: "developer", ttl_seconds: 3600 },
+			201,
+		);
+	}
+	await api(
+		"POST",
+		`/api/v1/environments/${env}/email-templates`,
+		{
+			name: "Welcome template مرحبا",
+			reference: "welcome-v1",
+			subject: "Welcome {{name}}",
+			html: "<p>Hello {{name}} from {{user.city}}</p>",
+		},
+		201,
+	);
+	function client(secret, environment) {
+		const apiClient = new Mailgun(FormData).client({
+			username: "api",
+			key: secret || "synthetic-open-token",
+			url: captureOrigin,
+		});
+		// The SDK exposes request headers internally; open mode needs the local environment selector.
+		apiClient.request.headers["X-DevLab-Environment"] = environment;
+		const request = apiClient.request.request.bind(apiClient.request);
+		apiClient.request.request = (method, target, ...args) => {
+			const url = new URL(target, captureOrigin + "/");
+			assert.equal(url.origin, captureOrigin, "SDK attempted a non-local host.");
+			assert.equal(url.pathname, "/v3/example.test/messages", "SDK attempted an unexpected endpoint.");
+			assert.equal(method.toLowerCase(), "post", "SDK attempted an unexpected method.");
+			return request(method, target, ...args);
+		};
+		return apiClient;
+	}
+	const message = {
+		from: "sender@example.test",
+		to: ["one@example.test", "two@example.test"],
+		bcc: "blind@example.test",
+		template: "welcome-v1",
+		"v:name": "Legacy",
+		"v:scenario": "sdk-template",
+		"o:tag": "sdk-tag",
+		"t:variables": JSON.stringify({ name: "<علي>", user: { city: "Riyadh" }, unused: "private-template-only" }),
+		"t:text": "yes",
+		"h:X-Synthetic": "sdk-header",
+		attachment: { filename: "note.txt", data: Buffer.from("synthetic attachment"), contentType: "text/plain" },
+	};
+	const result = await client(writer?.secret, mode === "open" ? env : other).messages.create("example.test", message);
+	assert.ok(result.id, "SDK template send returned no ID.");
+	const items = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	assert.equal(items.length, 1, "Expected one capture for the submitted recipient group.");
+	const detail = await api("GET", `/api/v1/environments/${env}/messages/${items[0].ID}`);
+	assert.equal(detail.Subject, "Welcome <علي>");
+	assert.match(detail.HTML, /&lt;علي&gt;/);
+	assert.match(detail.Text, /Hello <علي> from Riyadh/);
+	assert.equal(detail.To.length, 2);
+	assert.equal(detail.Bcc.length, 1);
+	assert.equal(detail.CaptureMetadata.name, "Legacy");
+	assert.equal(detail.CaptureMetadata.scenario, "sdk-template");
+	assert.equal(detail.Attachments.length, 1);
+	assert.deepEqual(detail.Tags, ["sdk-tag"]);
+	const raw = await fetch(origin + `/api/v1/environments/${env}/messages/${items[0].ID}/raw`, {
+		headers: cookie ? { Cookie: cookie } : {},
+	});
+	assert.equal(raw.status, 200);
+	const rawText = await raw.text();
+	assert.ok(
+		!rawText.includes("private-template-only") && !rawText.includes("blind@example.test"),
+		"Private model or Bcc leaked into raw MIME.",
+	);
+	assert.match(rawText, /X-Mailgun-Variables:/i);
+	const named = {
+		from: "sender@example.test",
+		to: "name@example.test",
+		subject: "Literal subject",
+		template: "Welcome template مرحبا",
+		"t:variables": JSON.stringify({ name: "Name", user: { city: "Jeddah" } }),
+		"t:text": true,
+	};
+	assert.ok(
+		(await client(writer?.secret, env).messages.create("example.test", named)).id,
+		"SDK template-name send failed.",
+	);
+	const afterName = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	assert.equal(afterName.length, 2);
+	const namedCapture = afterName.find((entry) => entry.Subject === "Literal subject");
+	assert.ok(namedCapture, "SDK subject override missing.");
+	const namedRaw = await fetch(origin + `/api/v1/environments/${env}/messages/${namedCapture.ID}/raw`, {
+		headers: cookie ? { Cookie: cookie } : {},
+	});
+	assert.equal(namedRaw.status, 200);
+	assert.match(
+		await namedRaw.text(),
+		/Content-Type:\s*text\/plain/i,
+		"Boolean text option did not generate a plain-text part.",
+	);
+	async function rejected(action, expected) {
+		let status;
+		try {
+			await action();
+		} catch (error) {
+			status = error.status || error.statusCode;
+		}
+		assert.equal(status, expected, "Invalid SDK request did not fail as expected.");
+	}
+	await rejected(() => client(otherWriter?.secret, other).messages.create("example.test", message), 400);
+	if (mode === "local") {
+		await rejected(() => client(viewer.secret, env).messages.create("example.test", message), 401);
+		await api("DELETE", `/api/v1/environments/${env}/tokens/${writer.token.id}`, undefined, 204);
+		await rejected(() => client(writer.secret, env).messages.create("example.test", message), 401);
+	}
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${other}/messages`)).messages.length,
+		0,
+		"Capture escaped its environment.",
+	);
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		2,
+		"Denied request captured a message.",
+	);
+	console.log(
+		JSON.stringify({
+			result: "PASS",
+			mode,
+			sdkVersion: version,
+			checks: [
+				"template reference and name",
+				"variable precedence",
+				"local text fallback",
+				"attachments and recipients",
+				"scope and credentials",
+				"no external delivery",
+			],
+		}),
+	);
+}
+main().catch((error) => {
+	console.error(error.message);
+	process.exitCode = 1;
+});

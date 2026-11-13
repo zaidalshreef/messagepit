@@ -43,6 +43,9 @@ type message struct {
 	variablesHeader string
 	headers         []mailadapter.MIMEHeader
 	tags            []string
+	template        string
+	templateData    json.RawMessage
+	generateText    bool
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -53,10 +56,15 @@ func jsonError(w http.ResponseWriter, code int, message string) {
 
 // CreateMessage captures the supported multipart Mailgun send fields.
 func CreateMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, func(r *http.Request, correlation string) (storage.EmailCapture, string, error) {
+	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) (storage.EmailCapture, string, error) {
 		msg, err := readMessage(r)
 		if err != nil {
 			return storage.EmailCapture{}, "", err
+		}
+		if msg.template != "" {
+			if err := renderMessageTemplate(r.Context(), environmentID, msg); err != nil {
+				return storage.EmailCapture{}, "", err
+			}
 		}
 		messageID := shortuuid.New() + "@devlab.invalid"
 		blind := make([]mail.Address, len(msg.bcc))
@@ -78,10 +86,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 // CreateMIMEMessage captures a prebuilt MIME message and its envelope recipients.
 func CreateMIMEMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, readMIMEMessage)
+	captureMessage(w, r, func(r *http.Request, correlation, _ string) (storage.EmailCapture, string, error) {
+		return readMIMEMessage(r, correlation)
+	})
 }
 
-func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string) (storage.EmailCapture, string, error)) {
+func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string, string) (storage.EmailCapture, string, error)) {
 	if r.Method != http.MethodPost {
 		jsonError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -115,10 +125,12 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		}
 	}
 	mailadapter.LimitBody(w, r)
-	capture, messageID, err := read(r, correlation)
+	capture, messageID, err := read(r, correlation, token.EnvironmentID)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if errors.Is(err, errTemplateStorage) {
+			jsonError(w, http.StatusInternalServerError, "unable to read template")
+		} else if errors.As(err, &tooLarge) {
 			jsonError(w, http.StatusRequestEntityTooLarge, "request body too large")
 		} else {
 			jsonError(w, http.StatusBadRequest, "invalid or unsupported message")
@@ -216,13 +228,13 @@ func readMessage(r *http.Request) (*message, error) {
 		if part.FileName() != "" || !utf8.Valid(data) {
 			return nil, errors.New("invalid form field")
 		}
-		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || name == "o:tag" {
+		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || strings.HasPrefix(name, "t:") || name == "o:tag" {
 			optionBytes += len(name) + len(data)
 		}
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "template" || name == "t:variables" || name == "t:text":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -245,21 +257,39 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	// Preserve the existing variable-only and Reply-To behavior. Requests using
 	// custom headers or tags must also fit the combined option budget.
-	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0) && optionBytes > maxCustomHeaderBytes {
+	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0) && optionBytes > maxCustomHeaderBytes {
 		return nil, errors.New("custom options too large")
 	}
 	tags, err := formTags(fields["o:tag"])
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To"} {
+	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text"} {
 		if len(fields[name]) > 1 {
 			return nil, errors.New("duplicate field")
 		}
 	}
-	if len(fields["from"]) != 1 || len(fields["subject"]) != 1 || !validHeader(fields["from"][0]) ||
-		!validHeader(fields["subject"][0]) || strings.TrimSpace(fields["subject"][0]) == "" {
+	if len(fields["from"]) != 1 || !validHeader(fields["from"][0]) {
 		return nil, errors.New("missing or invalid sender or subject")
+	}
+	template := ""
+	if len(fields["template"]) == 1 {
+		template = fields["template"][0]
+		if template == "" || len(template) > 256 || !validHeader(template) {
+			return nil, errors.New("invalid template")
+		}
+	}
+	if len(fields["subject"]) == 0 && template == "" || len(fields["subject"]) == 1 && (!validHeader(fields["subject"][0]) || strings.TrimSpace(fields["subject"][0]) == "") {
+		return nil, errors.New("missing or invalid sender or subject")
+	}
+	if template == "" && (len(fields["t:variables"]) != 0 || len(fields["t:text"]) != 0) {
+		return nil, errors.New("template options require a template")
+	}
+	if len(fields["t:variables"]) == 1 && fields["t:variables"][0] == "" {
+		return nil, errors.New("invalid template data")
+	}
+	if len(fields["t:text"]) == 1 && fields["t:text"][0] != "yes" && fields["t:text"][0] != "no" {
+		return nil, errors.New("invalid text option")
 	}
 	from, err := mail.ParseAddress(fields["from"][0])
 	if err != nil {
@@ -269,14 +299,21 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	msg := &message{from: from, subject: fields["subject"][0], files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags}
+	msg := &message{from: from, files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags, template: template}
+	if len(fields["subject"]) == 1 {
+		msg.subject = fields["subject"][0]
+	}
+	if len(fields["t:variables"]) == 1 {
+		msg.templateData = json.RawMessage(fields["t:variables"][0])
+	}
+	msg.generateText = len(fields["t:text"]) == 1 && fields["t:text"][0] == "yes"
 	if len(fields["text"]) == 1 {
 		msg.text = fields["text"][0]
 	}
 	if len(fields["html"]) == 1 {
 		msg.html = fields["html"][0]
 	}
-	if msg.text == "" && msg.html == "" {
+	if msg.text == "" && msg.html == "" && msg.template == "" {
 		return nil, errors.New("message body required")
 	}
 	seen := make(map[string]bool)

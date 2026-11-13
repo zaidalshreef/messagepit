@@ -1,0 +1,117 @@
+package mailgun
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"strings"
+
+	"github.com/coreydaley/messagepit/internal/mailtemplate"
+	"github.com/coreydaley/messagepit/internal/qa"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/inbucket/html2text"
+	"golang.org/x/net/html"
+)
+
+var errTemplateStorage = errors.New("unable to read template")
+
+func renderMessageTemplate(ctx context.Context, environmentID string, msg *message) error {
+	invalid := errors.New("invalid or unavailable template")
+	if environmentID == "" {
+		return invalid
+	}
+	template, err := storage.GetEmailTemplateByReferenceOrName(ctx, environmentID, msg.template)
+	if errors.Is(err, storage.ErrEmailTemplateNotFound) {
+		return invalid
+	}
+	if err != nil {
+		return errTemplateStorage
+	}
+
+	model := make(map[string]any, len(msg.variables))
+	for key, value := range msg.variables {
+		model[key] = value
+	}
+	if len(msg.templateData) != 0 {
+		if qa.ValidateStrictJSON(ctx, msg.templateData, maxCustomHeaderBytes) != nil {
+			return invalid
+		}
+		decoder := json.NewDecoder(bytes.NewReader(msg.templateData))
+		decoder.UseNumber()
+		var variables map[string]any
+		if decoder.Decode(&variables) != nil || variables == nil {
+			return invalid
+		}
+		for key, value := range variables {
+			model[key] = value
+		}
+	}
+	raw, err := json.Marshal(model)
+	if err != nil {
+		return invalid
+	}
+	definition := template.Definition()
+	if msg.subject != "" {
+		if len(msg.subject) > 4096 {
+			return invalid
+		}
+		// A supplied subject is literal and overrides the saved subject.
+		definition.Subject = "Template message"
+	}
+	rendered, err := mailtemplate.Render(definition, raw)
+	if err != nil {
+		return invalid
+	}
+	if msg.subject == "" {
+		msg.subject = rendered.Subject
+	}
+	if len(msg.subject) > 4096 || !validHeader(msg.subject) || strings.TrimSpace(msg.subject) == "" {
+		return invalid
+	}
+	if msg.text == "" {
+		msg.text = rendered.Text
+	}
+	if msg.html == "" {
+		msg.html = rendered.HTML
+	}
+	if msg.generateText && msg.text == "" && msg.html != "" {
+		msg.text, err = templatePlainText(msg.html)
+		if err != nil {
+			return invalid
+		}
+	}
+	if len(msg.subject)+len(msg.text)+len(msg.html) > mailtemplate.MaxOutputBytes {
+		return invalid
+	}
+	return nil
+}
+
+// Bound local HTML-to-text work and never retrieve linked resources.
+func templatePlainText(source string) (string, error) {
+	if len(source) > 256<<10 {
+		return "", errors.New("HTML is too large")
+	}
+	tokenizer := html.NewTokenizer(strings.NewReader(source))
+	elements := 0
+	for {
+		kind := tokenizer.Next()
+		switch kind {
+		case html.ErrorToken:
+			if tokenizer.Err() != io.EOF {
+				return "", tokenizer.Err()
+			}
+			text, err := html2text.FromString(source)
+			if err != nil || len(text) > mailtemplate.MaxOutputBytes {
+				return "", errors.New("unable to create text")
+			}
+			return text, nil
+		case html.StartTagToken, html.SelfClosingTagToken:
+			elements++
+			if elements > 1000 {
+				return "", errors.New("too many HTML elements")
+			}
+		}
+	}
+}

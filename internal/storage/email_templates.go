@@ -141,6 +141,40 @@ func GetEmailTemplateByReference(ctx context.Context, environmentID, reference s
 	return template, err
 }
 
+// GetEmailTemplateByReferenceOrName prefers a reference, then a unique exact name.
+func GetEmailTemplateByReferenceOrName(ctx context.Context, environmentID, identifier string) (EmailTemplate, error) {
+	if environmentID == "" || identifier == "" || len(identifier) > 256 || !utf8.ValidString(identifier) {
+		return EmailTemplate{}, ErrEmailTemplateNotFound
+	}
+	query := fmt.Sprintf(`SELECT %s FROM %s WHERE EnvironmentID = ? AND (Reference = ? OR Name = ?)
+		ORDER BY CASE WHEN Reference = ? THEN 0 ELSE 1 END, ID LIMIT 2`, emailTemplateColumns, tenant("email_templates"))
+	rows, err := db.QueryContext(ctx, query, environmentID, identifier, identifier, identifier)
+	if err != nil {
+		return EmailTemplate{}, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return EmailTemplate{}, err
+		}
+		return EmailTemplate{}, ErrEmailTemplateNotFound
+	}
+	template, err := scanEmailTemplate(rows)
+	if err != nil {
+		return EmailTemplate{}, err
+	}
+	if template.Reference == identifier {
+		return template, nil
+	}
+	if rows.Next() {
+		return EmailTemplate{}, ErrEmailTemplateNotFound
+	}
+	if err := rows.Err(); err != nil {
+		return EmailTemplate{}, err
+	}
+	return template, nil
+}
+
 // CreateEmailTemplate rechecks the writer after acquiring the database lock.
 func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailTemplate) (EmailTemplate, error) {
 	if environmentID == "" || validateEmailTemplate(&input) != nil {

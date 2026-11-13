@@ -7,6 +7,7 @@ import OTPNotifications from "./OTPNotifications.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
 import ScopedEmailInspection from "./ScopedEmailInspection.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
+import ScopedEmailTags from "./ScopedEmailTags.vue";
 import EmailCaptureMetadata from "./EmailCaptureMetadata.vue";
 import ScopedSMSCallbackReport from "./ScopedSMSCallbackReport.vue";
 import SMSMediaLinks from "./SMSMediaLinks.vue";
@@ -24,6 +25,7 @@ const kind = ref("messages");
 const detailKind = ref("messages");
 const query = ref("");
 const submittedQuery = ref("");
+const tagFilter = ref("");
 const start = ref(0);
 const pageCursors = ref([""]);
 const pageIndex = ref(0);
@@ -152,16 +154,20 @@ async function load() {
 				? await axios.get(path(`/${encodeURIComponent(submittedQuery.value)}/timeline`, "correlations"), {
 						params: { start: start.value, limit: 50 },
 					})
-				: await axios.get(path("", kind.value === "all" ? "search" : kind.value), {
-						params:
-							kind.value === "all"
-								? { query: submittedQuery.value }
-								: {
-										query: submittedQuery.value,
-										cursor: pageCursors.value[pageIndex.value],
-										limit: 50,
-									},
-					});
+				: await axios.get(
+						path("", tagFilter.value ? "messages-by-tag" : kind.value === "all" ? "search" : kind.value),
+						{
+							params: tagFilter.value
+								? { tag: tagFilter.value, cursor: pageCursors.value[pageIndex.value], limit: 50 }
+								: kind.value === "all"
+									? { query: submittedQuery.value }
+									: {
+											query: submittedQuery.value,
+											cursor: pageCursors.value[pageIndex.value],
+											limit: 50,
+										},
+						},
+					);
 		if (version !== requestVersion) return;
 		if (kind.value === "runs") {
 			items.value = response.data.records.map((record) => ({
@@ -532,15 +538,45 @@ async function findCode() {
 function selectKind(value) {
 	kind.value = value;
 	detailKind.value = value;
+	tagFilter.value = "";
 	submittedQuery.value = query.value.trim();
 	resetPagination();
 	load();
 }
 
 function search() {
+	tagFilter.value = "";
 	submittedQuery.value = query.value.trim();
 	resetPagination();
 	load();
+}
+
+function filterTag(tag) {
+	kind.value = "messages";
+	query.value = "";
+	submittedQuery.value = "";
+	tagFilter.value = tag;
+	items.value = [];
+	total.value = null;
+	resetPagination();
+	load();
+}
+
+function clearTagFilter() {
+	tagFilter.value = "";
+	items.value = [];
+	total.value = null;
+	resetPagination();
+	load();
+}
+
+function updateTags(tags) {
+	if (!detail.value) return;
+	detail.value.Tags = tags;
+	const item = items.value.find(
+		(entry) => entry.ID === detail.value.ID && (!entry._kind || entry._kind === "messages"),
+	);
+	if (item) item.Tags = tags;
 }
 
 function page(change) {
@@ -580,6 +616,7 @@ watch(
 	() => {
 		query.value = "";
 		submittedQuery.value = "";
+		tagFilter.value = "";
 		resetPagination();
 		items.value = [];
 		aiEnabled.value = false;
@@ -647,6 +684,12 @@ onBeforeUnmount(() => {
 				/>
 				<button class="btn btn-primary" :disabled="busy">{{ t("Search") }}</button>
 			</form>
+			<p v-if="tagFilter" class="small devlab-active-tag-filter">
+				{{ t("Filtered by tag:") }} <bdi dir="auto">{{ tagFilter }}</bdi>
+				<button type="button" class="btn btn-sm btn-link" @click="clearTagFilter">
+					{{ t("Clear filter") }}
+				</button>
+			</p>
 			<p v-if="kind === 'messages'" class="small text-muted">
 				{{ t("Email search supports filters such as") }} <code dir="ltr">from:</code>,
 				<code dir="ltr">subject:</code>, {{ t("and") }} <code dir="ltr">has:attachment</code>.
@@ -675,13 +718,13 @@ onBeforeUnmount(() => {
 										? "Enter a test run ID to see its captures."
 										: kind === "all" && !submittedQuery
 											? "Enter a search term to search all channels."
-											: submittedQuery
+											: submittedQuery || tagFilter
 												? "No matching records."
 												: "No captured records yet.",
 							)
 						}}
 						<RouterLink
-							v-if="!submittedQuery && start === 0 && kind !== 'all' && kind !== 'runs'"
+							v-if="!submittedQuery && !tagFilter && start === 0 && kind !== 'all' && kind !== 'runs'"
 							:to="integrationRoute"
 							class="btn btn-sm btn-outline-primary d-block mt-2"
 						>
@@ -839,6 +882,15 @@ onBeforeUnmount(() => {
 								>
 							</div>
 							<ScopedEmailMetadata :message="detail" />
+							<ScopedEmailTags
+								:key="`${environment.id}:${detail.ID}`"
+								:environment-id="environment.id"
+								:message-id="detail.ID"
+								:tags="detail.Tags || []"
+								:can-write="canDelete"
+								@updated="updateTags"
+								@filter="filterTag"
+							/>
 							<EmailCaptureMetadata
 								:metadata="detail.CaptureMetadata"
 								:unavailable="detail.CaptureMetadataUnavailable"

@@ -27,7 +27,7 @@ func SearchEnvironmentCapturesContext(ctx context.Context, environmentID, query,
 	var result EnvironmentSearchResult
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		result.Email, result.EmailTotal, err = searchMessagesWithReader(ctx, reader, environmentID, query, timezone, 0, 0, limit, nil)
+		result.Email, result.EmailTotal, err = searchMessagesWithReader(ctx, reader, environmentID, query, timezone, 0, 0, limit, nil, "")
 		if err != nil {
 			return err
 		}

@@ -23,6 +23,10 @@ var (
 
 // SetMessageTags will set the tags for a given database ID, removing any not in the array
 func SetMessageTags(id string, tags []string) ([]string, error) {
+	scope, err := tagScopeForMessage(context.Background(), db, id)
+	if err != nil {
+		return nil, err
+	}
 	applyTags := []string{}
 	for _, t := range tags {
 		t = tools.CleanTag(t)
@@ -43,7 +47,7 @@ func SetMessageTags(id string, tags []string) ([]string, error) {
 			continue
 		}
 
-		name, err := addMessageTag(id, t)
+		name, err := addMessageTag(id, t, scope)
 		if err != nil {
 			return []string{}, err
 		}
@@ -77,7 +81,7 @@ func SetMessageTags(id string, tags []string) ([]string, error) {
 }
 
 // AddMessageTag adds a tag to a message
-func addMessageTag(id, name string) (string, error) {
+func addMessageTag(id, name, scope string) (string, error) {
 	// prevent two identical tags being added at the same time
 	addTagMutex.Lock()
 
@@ -87,7 +91,12 @@ func addMessageTag(id, name string) (string, error) {
 	q := sqlf.From(tenant("tags")).
 		Select("ID").To(&tagID).
 		Select("Name").To(&foundName).
-		Where("Name = ?", name)
+		Where("EnvironmentID = ?", scope)
+	if scope == "" {
+		q.Where("Name = ?", name)
+	} else {
+		q.Where("EnvironmentID <> ''").Where("Name = ? COLLATE BINARY", name)
+	}
 
 	// if tag exists - add tag to message
 	if err := q.QueryRowAndClose(context.TODO(), db); err == nil {
@@ -107,7 +116,7 @@ func addMessageTag(id, name string) (string, error) {
 			return foundName.String, nil
 		}
 
-		logger.Log().Debugf("[tags] adding tag \"%s\" to %s", name, id)
+		logger.Log().Debug("[tags] adding a message tag")
 
 		_, err := sqlf.InsertInto(tenant("message_tags")).
 			Set("ID", id).
@@ -120,6 +129,7 @@ func addMessageTag(id, name string) (string, error) {
 	// new tag, add to the database
 	if _, err := sqlf.InsertInto(tenant("tags")).
 		Set("Name", name).
+		Set("EnvironmentID", scope).
 		ExecAndClose(context.TODO(), db); err != nil {
 		addTagMutex.Unlock()
 		return name, err
@@ -128,14 +138,14 @@ func addMessageTag(id, name string) (string, error) {
 	addTagMutex.Unlock()
 
 	// add tag to the message
-	return addMessageTag(id, name)
+	return addMessageTag(id, name, scope)
 }
 
 // DeleteMessageTag deletes a tag from a message
 func deleteMessageTag(id, name string) error {
 	if _, err := sqlf.DeleteFrom(tenant("message_tags")).
 		Where(tenant("message_tags.ID")+" = ?", id).
-		Where(tenant("message_tags.Key")+` IN (SELECT Key FROM `+tenant("message_tags")+` LEFT JOIN `+tenant("tags")+` ON TagID=`+tenant("tags.ID")+` WHERE Name = ?)`, name).
+		Where(tenant("message_tags.Key")+` IN (SELECT Key FROM `+tenant("message_tags")+` LEFT JOIN `+tenant("tags")+` ON TagID=`+tenant("tags.ID")+` WHERE Name = ? COLLATE BINARY)`, name).
 		ExecAndClose(context.TODO(), db); err != nil {
 		return err
 	}
@@ -151,6 +161,7 @@ func GetAllTags() []string {
 	if err := sqlf.
 		Select(`DISTINCT Name`).
 		From(tenant("tags")).To(&name).
+		Where(`EnvironmentID = ''`).
 		OrderBy("Name").
 		QueryAndClose(context.TODO(), db, func(_ *sql.Rows) {
 			tags = append(tags, name)
@@ -172,6 +183,7 @@ func GetAllTagsCount() map[string]int64 {
 		Select(`COUNT(`+tenant("message_tags.TagID")+`) as total`).To(&total).
 		From(tenant("tags")).
 		LeftJoin(tenant("message_tags"), tenant("tags.ID")+" = "+tenant("message_tags.TagID")).
+		Where(tenant("tags.EnvironmentID")+` = ''`).
 		GroupBy(tenant("message_tags.TagID")).
 		OrderBy("Name").
 		QueryAndClose(context.TODO(), db, func(_ *sql.Rows) {
@@ -198,6 +210,7 @@ func RenameTag(from, to string) error {
 
 	q := sqlf.From(tenant("tags")).
 		Select(`ID`).To(&id).
+		Where(`EnvironmentID = ''`).
 		Where(`Name = ?`, from).
 		Limit(1)
 	err := q.QueryRowAndClose(context.Background(), db)
@@ -208,6 +221,7 @@ func RenameTag(from, to string) error {
 	// check if another tag by this name already exists
 	q = sqlf.From(tenant("tags")).
 		Select("ID").To(&existsID).
+		Where(`EnvironmentID = ''`).
 		Where(`Name = ?`, to).
 		Where(`ID != ?`, id).
 		Limit(1)
@@ -230,6 +244,7 @@ func DeleteTag(tag string) error {
 
 	q := sqlf.From(tenant("tags")).
 		Select(`ID`).To(&id).
+		Where(`EnvironmentID = ''`).
 		Where(`Name = ?`, tag).
 		Limit(1)
 	err := q.QueryRowAndClose(context.Background(), db)
@@ -284,7 +299,7 @@ func pruneUnusedTagsWith(executor sqlf.Executor) error {
 		}
 
 		if c == 0 {
-			logger.Log().Debugf("[tags] deleting unused tag \"%s\"", n)
+			logger.Log().Debug("[tags] deleting an unused tag")
 			toDel = append(toDel, id)
 		}
 	}); err != nil {
@@ -356,26 +371,49 @@ func (d Metadata) tagsFromPlusAddresses() []string {
 	return tools.SetTagCasing(tags)
 }
 
-// getMessageTags returns no partial tag list when a lookup fails.
-func getMessageTags(ctx context.Context, reader sqlf.Executor, id string) ([]string, error) {
-	tags := []string{}
-	var name string
+func tagScopeForMessage(ctx context.Context, reader sqlf.Executor, id string) (string, error) {
+	if sqlDriver == "rqlite" {
+		return "", nil
+	}
+	query := fmt.Sprintf(`SELECT COALESCE(NULLIF((SELECT EnvironmentID FROM %s WHERE Kind = 'email' AND RecordID = ?), ?), '')`, tenant("message_ownership"))
+	var scope string
+	if err := reader.QueryRowContext(ctx, query, id, LegacyEnvironmentID).Scan(&scope); err != nil {
+		return "", err
+	}
+	return scope, nil
+}
 
-	if err := sqlf.
-		Select(`Name`).To(&name).
-		From(tenant("message_tags")).
-		LeftJoin(tenant("tags"), tenant("tags.ID")+"="+tenant("message_tags.TagID")).
-		Where(tenant("message_tags.ID")+` = ?`, id).
-		OrderBy("Name").
-		QueryAndClose(ctx, reader, func(_ *sql.Rows) {
-			tags = append(tags, name)
-		}); err != nil {
+// getMessageTags returns no partial tag list when a lookup fails or crosses scope.
+func getMessageTags(ctx context.Context, reader sqlf.Executor, id string) ([]string, error) {
+	expected := `''`
+	args := []any{id}
+	if sqlDriver != "rqlite" {
+		expected = fmt.Sprintf(`COALESCE(NULLIF((SELECT EnvironmentID FROM %s WHERE Kind = 'email' AND RecordID = m.ID), ?), '')`, tenant("message_ownership"))
+		args = []any{LegacyEnvironmentID, id}
+	}
+	query := fmt.Sprintf(`SELECT t.Name, t.EnvironmentID, %s FROM %s AS m LEFT JOIN %s AS t ON t.ID = m.TagID WHERE m.ID = ? ORDER BY t.Name`, expected, tenant("message_tags"), tenant("tags"))
+	rows, err := reader.QueryContext(ctx, query, args...)
+	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, unreadableCapture("email tags")
 	}
-
+	defer rows.Close()
+	tags := []string{}
+	for rows.Next() {
+		var name, scope, owner string
+		if err := rows.Scan(&name, &scope, &owner); err != nil || scope != owner {
+			return nil, unreadableCapture("email tags")
+		}
+		tags = append(tags, name)
+	}
+	if err := rows.Err(); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, unreadableCapture("email tags")
+	}
 	return tags, nil
 }
 

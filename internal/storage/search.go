@@ -21,7 +21,7 @@ import (
 // is:read, is:unread, has:attachment, to:<term>, from:<term> & subject:<term>
 // Negative searches also also included by prefixing the search term with a `-` or `!`
 func Search(search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
-	return searchMessages(context.Background(), "", search, timezone, start, beforeTS, limit, nil)
+	return searchMessages(context.Background(), "", search, timezone, start, beforeTS, limit, nil, "")
 }
 
 // SearchEnvironmentMessages searches email within one environment.
@@ -34,7 +34,7 @@ func SearchEnvironmentMessagesContext(ctx context.Context, environmentID, search
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchMessages(ctx, environmentID, search, timezone, start, beforeTS, limit, nil)
+	return searchMessages(ctx, environmentID, search, timezone, start, beforeTS, limit, nil, "")
 }
 
 // literalSearchPattern builds a substring pattern without SQL wildcard expansion.
@@ -80,12 +80,12 @@ func withSearchReader(ctx context.Context, environmentID string, search func(sql
 	return nil
 }
 
-func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition) ([]MessageSummary, int, error) {
+func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition, tag string) ([]MessageSummary, int, error) {
 	var results []MessageSummary
 	var total int
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		results, total, err = searchMessagesWithReader(ctx, reader, environmentID, search, timezone, start, beforeTS, limit, after)
+		results, total, err = searchMessagesWithReader(ctx, reader, environmentID, search, timezone, start, beforeTS, limit, after, tag)
 		return err
 	})
 	if err != nil {
@@ -95,7 +95,7 @@ func searchMessages(ctx context.Context, environmentID, search, timezone string,
 	return results, total, nil
 }
 
-func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition) ([]MessageSummary, int, error) {
+func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition, tag string) ([]MessageSummary, int, error) {
 	results := []MessageSummary{}
 	allResults := []MessageSummary{}
 	tsStart := time.Now()
@@ -111,6 +111,9 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 	}
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, environmentID)
+		if tag != "" {
+			q = q.Where(`EXISTS (SELECT 1 FROM `+tenant("message_tags")+` AS mt JOIN `+tenant("tags")+` AS t ON t.ID = mt.TagID WHERE mt.ID = m.ID AND t.EnvironmentID = ? AND t.Name = ? COLLATE BINARY)`, emailTagScope(environmentID), tag)
+		}
 		if err := reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
 			return nil, 0, preferContextError(ctx, err)
 		}

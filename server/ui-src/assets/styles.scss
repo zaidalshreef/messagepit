@@ -722,6 +722,15 @@ body {
 .devlab-email-metadata > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: 0.5rem; }
 .devlab-email-metadata dt { color: var(--devlab-muted); font-weight: 500; }
 .devlab-capture-metadata dt { overflow-wrap: anywhere; }
+.devlab-tag-list { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.5rem; }
+.devlab-tag { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--devlab-border); border-radius: 0.45rem; }
+.devlab-tag-filter, .devlab-tag-remove { color: var(--devlab-ink); background: transparent; border: 0; padding: 0.25rem 0.45rem; }
+.devlab-tag-filter { max-width: min(18rem, 70vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devlab-tag-filter:hover, .devlab-tag-remove:hover { color: var(--devlab-purple); }
+.devlab-tag-filter:hover { text-decoration: underline; }
+.devlab-tag-form { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.devlab-tag-form input { flex: 1 1 12rem; max-width: 22rem; }
+.devlab-active-tag-filter { overflow-wrap: anywhere; }
 .devlab-email-metadata dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .devlab-email-files h4 { margin-bottom: 0.5rem; font-size: 0.875rem; }
 .devlab-email-files li { margin-bottom: 0.35rem; font-size: 0.875rem; }

@@ -58,6 +58,10 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Invalid page", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrInvalidCapturePage):
 		http.Error(w, "Invalid page", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrInvalidEmailTag):
+		http.Error(w, "Invalid email tag", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrEmailTagLimit):
+		http.Error(w, "Email tag limit reached", http.StatusConflict)
 	case errors.Is(err, storage.ErrInvalidCorrelationKind):
 		http.Error(w, "Invalid correlation kind", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrInvalidHTTPMock):

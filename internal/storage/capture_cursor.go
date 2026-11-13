@@ -111,7 +111,7 @@ func ListEnvironmentCapturePage(ctx context.Context, environmentID, kind, query,
 		if query == "" {
 			items, err = listMessages(ctx, environmentID, 0, 0, limit+1, after)
 		} else {
-			items, total, err = searchMessages(ctx, environmentID, query, timezone, 0, 0, limit+1, after)
+			items, total, err = searchMessages(ctx, environmentID, query, timezone, 0, 0, limit+1, after, "")
 		}
 		if err != nil {
 			return CapturePage{}, err
@@ -144,6 +144,23 @@ func ListEnvironmentCapturePage(ctx context.Context, environmentID, kind, query,
 	default:
 		return CapturePage{}, ErrInvalidCapturePage
 	}
+}
+
+// ListEnvironmentTaggedEmails uses exact tag matching and tag-bound cursors.
+func ListEnvironmentTaggedEmails(ctx context.Context, environmentID, tag, cursor string, limit int) (CapturePage, error) {
+	if environmentID == "" || !ValidEmailTag(tag) || limit < 1 || limit > 100 {
+		return CapturePage{}, ErrInvalidCapturePage
+	}
+	const kind = "email-tag"
+	after, err := parseCaptureCursor(cursor, environmentID, kind, tag, "")
+	if err != nil {
+		return CapturePage{}, err
+	}
+	items, total, err := searchMessages(ctx, environmentID, "", "", 0, 0, limit+1, after, tag)
+	if err != nil {
+		return CapturePage{}, err
+	}
+	return finishCapturePage(items, total, true, limit, environmentID, kind, tag, "", func(m MessageSummary) (time.Time, string) { return m.Created, m.ID })
 }
 
 func finishCapturePage[T any](items []T, total int, filtered bool, limit int, environmentID, kind, query, timezone string, position func(T) (time.Time, string)) (CapturePage, error) {

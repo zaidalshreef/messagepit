@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/server/websockets"
 	"github.com/gorilla/mux"
@@ -62,6 +63,21 @@ func SetMessageTags(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ids := data.IDs
+	if config.LocalAuth || config.OpenWorkspace {
+		// The legacy bulk API has no environment boundary. Keep it limited to
+		// the legacy mailbox in shared workspaces; scoped records have their own API.
+		for _, id := range ids {
+			owned, err := storage.RecordInEnvironment(r.Context(), "email", id, storage.LegacyEnvironmentID)
+			if err != nil {
+				groupError(w, err)
+				return
+			}
+			if !owned {
+				http.NotFound(w, r)
+				return
+			}
+		}
+	}
 
 	if len(ids) > 0 {
 		for _, id := range ids {

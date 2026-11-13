@@ -372,6 +372,8 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}", middleWareFunc(apiv1.EnvironmentMessages)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}", middleWareFunc(apiv1.EnvironmentMessage)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}", middleWareFunc(auditMutation("environment.record", apiv1.DeleteEnvironmentMessage))).Methods("DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/messages/{record}/tags", middleWareFunc(auditMutation("environment.email_tags", apiv1.EnvironmentEmailTag))).Methods("POST", "DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/messages-by-tag", middleWareFunc(apiv1.EnvironmentTaggedEmails)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms}/{record}/otp", middleWareFunc(apiv1.EnvironmentVerificationCode)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms}/{record}/simulation", middleWareFunc(apiv1.EnvironmentSimulation)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:sms}/{record}/callback", middleWareFunc(apiv1.EnvironmentSMSCallbackReport)).Methods("GET")

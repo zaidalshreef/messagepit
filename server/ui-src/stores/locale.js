@@ -69,6 +69,20 @@ const arabic = {
 	"Connection details": "تفاصيل الاتصال",
 	"API mocks": "محاكاة واجهات البرمجة",
 	"Application metadata": "بيانات التطبيق الوصفية",
+	"Email tags": "وسوم البريد",
+	Tags: "الوسوم",
+	"No tags on this email.": "لا توجد وسوم لهذه الرسالة.",
+	"New email tag": "وسم جديد للرسالة",
+	"Add tag": "إضافة وسم",
+	"Remove tag {tag}": "إزالة الوسم {tag}",
+	"Show emails with tag {tag}": "عرض الرسائل ذات الوسم {tag}",
+	"Filtered by tag:": "التصفية حسب الوسم:",
+	"Clear filter": "مسح التصفية",
+	"Enter a tag of up to 1,000 characters without control characters.":
+		"أدخل وسمًا من ١٠٠٠ حرف كحد أقصى دون أحرف تحكم.",
+	"This email has reached its tag limit. Remove a tag and try again.":
+		"بلغت الرسالة الحد الأقصى للوسوم. أزل وسمًا وحاول مرة أخرى.",
+	"Unable to update tags. Refresh and try again.": "تعذر تحديث الوسوم. حدّث الصفحة وحاول مرة أخرى.",
 	"Some application metadata cannot be shown here. Check the headers in the original email.":
 		"تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع الترويسات في الرسالة الأصلية.",
 	"Application metadata is shown with the capture and is not included in the raw email.":

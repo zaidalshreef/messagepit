@@ -136,7 +136,7 @@ func TestScopedEmailListCancelsDuringTagLookup(t *testing.T) {
 	if _, err := db.Exec(`ALTER TABLE ` + tags + ` RENAME TO ` + backing); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`CREATE VIEW ` + tags + ` AS SELECT ID, ` + function + `(Name) AS Name FROM ` + backing); err != nil {
+	if _, err := db.Exec(`CREATE VIEW ` + tags + ` AS SELECT ID, EnvironmentID, ` + function + `(Name) AS Name FROM ` + backing); err != nil {
 		t.Fatal(err)
 	}
 	requestCtx, cancel := context.WithCancel(ctx)

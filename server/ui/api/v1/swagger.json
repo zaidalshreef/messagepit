@@ -25,6 +25,158 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/messages/{record}/tags": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Add a tag to a captured email",
+        "operationId": "DevLabAddEmailTag",
+        "description": "Requires environment write access. Adds one literal tag; adding an existing tag is idempotent. New tags are limited to 20 per email and 16,000 bytes in total. Names may contain up to 1,000 Unicode characters and 4,000 UTF-8 bytes, excluding control characters and whitespace-only names. Existing data is preserved during migration.",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailTagInput"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current tags on this email.",
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailTags"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "409": {
+            "description": "The email has reached its tag count or byte limit.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Remove a tag from a captured email",
+        "operationId": "DevLabRemoveEmailTag",
+        "description": "Requires environment write access. Removes one tag idempotently; existing tags can be removed even when migrated data exceeds current add limits.",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailTagInput"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current tags on this email.",
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailTags"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          }
+        }
+      }
+    },
+    "/api/v1/environments/{env}/messages-by-tag": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Find captured emails with an exact tag",
+        "operationId": "DevLabFindEmailsByTag",
+        "description": "Requires environment read access. Matches the full tag case-sensitively within the selected environment. Each page is a current snapshot; the continuation cursor is bound to the environment and tag.",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": true,
+            "type": "string",
+            "description": "Literal tag name, up to 1,000 Unicode characters and 4,000 UTF-8 bytes."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "type": "string",
+            "description": "Empty for the first page, otherwise use the previous next_cursor."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching email summaries, current total and continuation cursor.",
+            "schema": {
+              "$ref": "#/definitions/DevLabCaptureList"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/mock-rules": {
       "get": {
         "tags": [
@@ -3168,6 +3320,33 @@
     }
   },
   "definitions": {
+    "DevLabEmailTagInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tag"
+      ],
+      "properties": {
+        "tag": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      }
+    },
+    "DevLabEmailTags": {
+      "type": "object",
+      "required": [
+        "tags"
+      ],
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "DevLabHTTPMockUpdate": {
       "type": "object",
       "additionalProperties": false,
@@ -4417,7 +4596,7 @@
         },
         "total": {
           "type": "integer",
-          "description": "Present when a search query is supplied."
+          "description": "Present for filtered searches, including exact tag matches."
         },
         "next_cursor": {
           "type": "string",

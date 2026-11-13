@@ -104,14 +104,14 @@ func TestPWAAssetsRespectWebrootAndDoNotExposePrivateRoutes(t *testing.T) {
 }
 
 func TestAPIDocumentationUsesVersionedAppearanceAssets(t *testing.T) {
-	oldRoot, oldCSP, oldPreviewRoute := config.Webroot, config.ContentSecurityPolicy, htmlPreviewRouteRe
+	oldRoot, oldCSP := config.Webroot, config.ContentSecurityPolicy
 	t.Cleanup(func() {
-		config.Webroot, config.ContentSecurityPolicy, htmlPreviewRouteRe = oldRoot, oldCSP, oldPreviewRoute
+		config.Webroot, config.ContentSecurityPolicy = oldRoot, oldCSP
 	})
 	config.ContentSecurityPolicy = "default-src 'self'; script-src 'self';"
 	for _, root := range []string{"/", "/sandbox/"} {
 		t.Run(root, func(t *testing.T) {
-			config.Webroot, htmlPreviewRouteRe = root, nil
+			config.Webroot = root
 			w := httptest.NewRecorder()
 			middleWareFunc(embedController)(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+root+"api/v1/", nil))
 			if w.Code != http.StatusOK {

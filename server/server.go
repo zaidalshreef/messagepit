@@ -40,8 +40,8 @@ import (
 )
 
 var (
-	// htmlPreviewRouteRe is a regexp to match the HTML preview route
-	htmlPreviewRouteRe *regexp.Regexp
+	// htmlPreviewRouteRe matches the HTML preview path below the configured webroot.
+	htmlPreviewRouteRe = regexp.MustCompile(`^view/[a-zA-Z0-9]+\.html$`)
 	sessionManager     *websession.Manager
 )
 
@@ -529,11 +529,9 @@ func middleWareFunc(fn http.HandlerFunc) http.HandlerFunc {
 
 		w.Header().Set("Content-Security-Policy", cspHeader)
 
-		if htmlPreviewRouteRe == nil {
-			htmlPreviewRouteRe = regexp.MustCompile(`^` + regexp.QuoteMeta(config.Webroot) + `view/[a-zA-Z0-9]+\.html$`)
-		}
-
-		if strings.HasPrefix(r.RequestURI, config.Webroot+"api/") || htmlPreviewRouteRe.MatchString(r.RequestURI) {
+		previewPath := strings.TrimPrefix(r.RequestURI, config.Webroot)
+		if strings.HasPrefix(r.RequestURI, config.Webroot+"api/") ||
+			(strings.HasPrefix(r.RequestURI, config.Webroot) && htmlPreviewRouteRe.MatchString(previewPath)) {
 			if allowed := corsOriginAccessControl(r); !allowed {
 				http.Error(w, "Blocked due to CORS violation", http.StatusForbidden)
 				return

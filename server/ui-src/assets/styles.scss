@@ -643,6 +643,13 @@ body {
 .devlab-project-access { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--devlab-border); }
 .devlab-project-access summary, .devlab-environment-settings > summary, .devlab-otp-notifications summary { width: fit-content; color: var(--devlab-purple); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
 .devlab-connection-guide code { color: var(--devlab-purple); font-size: 1em; }
+.devlab-connection-row { display: flex; align-items: end; gap: 0.5rem; margin-bottom: 0.75rem; }
+.devlab-connection-row label { flex: 1; min-width: 0; font-weight: 600; }
+.devlab-connection-row label span { display: block; margin-bottom: 0.25rem; }
+.devlab-connection-row input { background: var(--devlab-canvas); font-family: var(--bs-font-monospace); font-weight: 400; }
+.devlab-connection-row .btn { min-height: 2.55rem; }
+.devlab-copy-feedback { display: block; }
+.devlab-copy-feedback:not(:empty) { margin-bottom: 0.75rem; }
 .devlab-empty-project .card-body, .devlab-record-empty { display: grid; justify-items: center; align-content: center; min-height: 19rem; padding: 2rem; text-align: center; }
 .devlab-empty-project .bi, .devlab-record-empty .bi { display: grid; place-items: center; width: 3.5rem; height: 3.5rem; margin-bottom: 1rem; border-radius: 1rem; background: var(--devlab-purple-soft); color: var(--devlab-purple); font-size: 1.5rem; }
 .devlab-empty-project h2 { margin-bottom: 0.5rem; font-size: 1.1rem; font-weight: 600; }

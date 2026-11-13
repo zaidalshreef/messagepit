@@ -1,0 +1,14 @@
+# Mailtrap comparison: environment connection guide
+
+Date: 13 November 2026. Browser tests used disposable workspaces and synthetic records.
+
+[Mailtrap's sandbox integration](https://docs.mailtrap.io/email-sandbox/setup/sandbox-smtp-integration) presents connection settings and copyable setup samples in the selected sandbox. Its [email inspector](https://docs.mailtrap.io/email-sandbox/testing/email-template) places preview, source and checks near the captured message. DevLab already has a scoped inbox and inspection views; this change makes its existing connection guide more task-oriented. It does not imply Mailtrap feature parity.
+
+The guide groups the existing SMTP, HTTP and CI instructions and provides selectable, copyable environment ID and API-base fields. It still directs users to the administrator for listener addresses and TLS settings rather than inventing values. Credentials are not included in the copied fields. On browsers without clipboard access, the fields remain selectable and explain manual copying; a rejected clipboard request reports a recoverable error.
+
+- **FAIL, then PASS:** The first synthetic Chromium check found no labeled selectable connection fields. The final check copied the selected environment's ID and API base using a simulated clipboard, activated a copy control by keyboard, handled a simulated rejection, and verified that a pending copy could not leave stale feedback after an environment switch. A separate context verified the unavailable-clipboard path.
+- **PASS:** The existing open-workspace walkthrough preserved the selected email when switching between capture and integration views. A fresh local-account walkthrough covered environment/project switching, credential-management navigation, viewer restrictions and another project's 404 response.
+- **PASS:** Chromium checks covered widths of 1440, 1024, 768 and 320 pixels, including a 320-pixel Arabic/RTL dark view with the English guide isolated in LTR. The design detector reported no findings for the changed component. Frontend lint and build passed.
+- **FAIL, then PASS:** A local build initially could not resolve packages through a symlink whose target was not named `node_modules`. Reusing the existing complete dependency tree under its actual `node_modules` directory resolved the build without changing dependencies or rebuilding an image. A test rerun initially reused a synthetic group name and received 409; the fixture now creates a uniquely named group.
+
+These checks simulate clipboard writes rather than changing the host clipboard. They do not establish cross-browser or screen-reader coverage, full Arabic translation, automatic listener discovery, real email-client rendering, or complete Mailtrap compatibility. The integration guide remains English in Arabic mode.

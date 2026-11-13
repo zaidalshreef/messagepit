@@ -14,7 +14,7 @@ async (page) => {
 	check(await page.getByText("This workspace accepts captures and API requests without credentials.").isVisible(), "Open-workspace setup is missing.");
 	check(await page.getByText("X-DevLab-Environment", { exact: true }).isVisible(), "Environment capture instruction is missing.");
 	const environment = new URL(page.url()).searchParams.get("environment");
-	check((await page.locator(".devlab-connection-guide").innerText()).includes(environment), "The guide does not match the selected environment.");
+	check((await page.locator(".devlab-connection-guide").getByLabel("Environment ID", { exact: true }).inputValue()) === environment, "The guide does not match the selected environment.");
 	await workspace.getByRole("button", { name: "Captured data" }).click();
 	check(await detail.getByRole("heading", { name: "Synthetic address inspection" }).isVisible(), "Returning to captures lost the selected record.");
 	return { result: "PASS", checks: ["environment integration", "open workspace instructions", "selected record preserved"] };

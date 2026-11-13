@@ -355,6 +355,76 @@ paths:
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - $ref: '#/parameters/DevLabRecordID'
+  /api/v1/environments/{env}/webhooks/{record}/assert-json:
+    post:
+      tags:
+      - Scoped workspace
+      summary: Check a captured webhook JSON value
+      operationId: DevLabAssertWebhookJSON
+      description: Compares one JSON Pointer with an expected JSON value. A 200 response can report a mismatch or missing value; inspect matched and reason. The check does not return the captured value.
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Comparison result, including mismatches and missing values.
+          schema:
+            type: object
+            properties:
+              matched:
+                type: boolean
+              reason:
+                type: string
+                enum:
+                - match
+                - mismatch
+                - missing
+            required:
+            - matched
+            - reason
+        '400':
+          description: Invalid request, pointer or expected JSON value.
+          schema:
+            type: string
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '422':
+          description: Captured body is not supported JSON or exceeds a check limit.
+          schema:
+            type: string
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+        '503':
+          description: The process is at JSON-check capacity.
+          headers:
+            Retry-After:
+              type: string
+              description: Suggested delay in seconds before retrying.
+          schema:
+            type: string
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabRecordID'
+      - name: assertion
+        in: body
+        required: true
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            pointer:
+              type: string
+              description: JSON Pointer, up to 512 UTF-8 bytes; an empty string selects the root.
+            expected_json:
+              type: string
+              description: Expected value encoded as JSON text, up to 8192 UTF-8 bytes.
+          required:
+          - pointer
+          - expected_json
   /api/v1/webhook/{id}/body:
     get:
       tags:

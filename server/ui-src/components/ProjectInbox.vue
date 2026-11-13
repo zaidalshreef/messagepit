@@ -794,6 +794,7 @@ onBeforeUnmount(() => {
 							<ScopedWebhookDetail
 								:message="detail"
 								:body-url="path(`/${encodeURIComponent(detail.ID)}/body`, 'webhooks')"
+								:assertion-url="path(`/${encodeURIComponent(detail.ID)}/assert-json`, 'webhooks')"
 							/>
 						</template>
 						<div v-if="detailKind !== 'webhooks'" class="mt-3">

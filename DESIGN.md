@@ -161,6 +161,8 @@ Email details group preview, plain text, HTML source, headers, web addresses and
 
 Selected SMS records offer callback activity on demand. The activity view distinguishes receiver responses from SMS delivery and labels unfinished activity as potentially interrupted.
 
+Webhook details offer a collapsed JSON value check beneath the body. Its labeled pointer and expected-value fields show match, mismatch, missing, loading and error states without displaying the captured value in the result.
+
 The sign-in screen uses a two-column introductory panel and form within a `1100px` maximum width; it stacks at `700px` and below. In Arabic mode, the implemented shell uses logical spacing, reversed directional chevrons and isolated bidirectional names. Some settings, errors, sign-in and legacy surfaces remain English and are identified as such; do not infer full Arabic translation or RTL coverage.
 
 **The Scope Stays Visible Rule.** Keep the selected project and environment adjacent to capture work; preserve their reading order when the columns stack.

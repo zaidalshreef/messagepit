@@ -169,6 +169,12 @@ In the project inbox, a selected webhook shows its method, path, query string, c
 
 The legacy mailbox's browser replay reads the original body for methods that permit a browser request body, including `OPTIONS`. It sends the selected method, body and content type to the entered URL; it does not replay the captured headers or query string automatically. Browsers cannot send a body with `GET` or `HEAD`, so replay is disabled for those captures when they contain a body. The default content security policy restricts browser replay connections to the application origin; scoped server-side webhook replay is not implemented.
 
+In a project inbox, open a webhook and choose **Check a JSON value** to compare a field without contacting another service. Automation can send `POST /api/v1/environments/{environment}/webhooks/{record}/assert-json` with a JSON body such as `{"pointer":"/event/status","expected_json":"\"delivered\""}`. The pointer follows [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901); an empty pointer selects the whole body. The expected value is JSON text, so strings need quotes while numbers, booleans and `null` do not. Objects are compared without regard to member order, arrays retain order, and numbers are compared exactly without floating-point rounding.
+
+The response is `{"matched":true,"reason":"match"}` or a 200 response with `matched:false` and reason `mismatch` or `missing`. Automation must inspect `matched`; HTTP 200 alone does not mean the assertion passed. The response does not echo the captured or expected value, and the result is not stored. Access and ownership are rechecked before the response. A bad request or expectation returns 400; a body that is not supported JSON returns 422. At most four checks run concurrently per process; saturation returns 503 with `Retry-After: 1`.
+
+Checks accept a UTF-8 body of at most 1 MiB, an expected JSON value of at most 8 KiB, a pointer of at most 512 bytes, and a request envelope of at most 16 KiB. JSON is limited to 100,000 values and a nesting depth of 64 from the root. Duplicate object names, unmatched Unicode surrogates, numbers over 128 characters and exponents outside −1,000,000 to 1,000,000 are rejected. This is a value comparison, not JSON Schema validation or header assertion.
+
 The capture server is enabled by default. Pass `--webhook ""` to disable it. (Setting `MP_WEBHOOK_BIND_ADDR=""` does not disable it — an empty environment variable is ignored and the default is used.)
 
 ### Webhook capture API

@@ -125,7 +125,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hookID, err := storage.StoreWebhookInEnvironment(ctx, env, "POST", "/synthetic-marker", "", nil, []byte("synthetic-marker"), "text/plain", "")
+	hookID, err := storage.StoreWebhookInEnvironment(ctx, env, "POST", "/synthetic-marker", "", nil, []byte(`{"marker":"synthetic-marker"}`), "application/json", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,8 +167,17 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		{"SMS callback report", "sms", smsID, "/sms/" + smsID + "/callback"},
 		{"webhook detail", "webhook", hookID, "/webhooks/" + hookID},
 		{"webhook body", "webhook", hookID, "/webhooks/" + hookID + "/body"},
+		{"webhook JSON assertion", "webhook", hookID, "/webhooks/" + hookID + "/assert-json"},
 	}
 	router := apiRoutes()
+	assertionBody := `{"pointer":"/marker","expected_json":"\"synthetic-marker\""}`
+	requestForRoute := func(requestCtx context.Context, route route) *http.Request {
+		method, body := http.MethodGet, ""
+		if route.name == "webhook JSON assertion" {
+			method, body = http.MethodPost, assertionBody
+		}
+		return httptest.NewRequest(method, "/api/v1/environments/"+env+route.suffix, strings.NewReader(body)).WithContext(requestCtx)
+	}
 	for _, route := range routes {
 		cases := []struct {
 			name, mutation, restore string
@@ -190,7 +199,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 					} else {
 						requestCtx = websession.WithPrincipal(requestCtx, principal)
 					}
-					return httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+env+route.suffix, nil).WithContext(requestCtx)
+					return requestForRoute(requestCtx, route)
 				}
 				before := httptest.NewRecorder()
 				router.ServeHTTP(before, request(ctx))
@@ -236,7 +245,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 			requestCtx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			requestCtx = websession.WithPrincipal(requestCtx, principal)
-			r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+env+route.suffix, nil).WithContext(requestCtx)
+			r := requestForRoute(requestCtx, route)
 			arm()
 			defer unblock()
 			w := httptest.NewRecorder()
@@ -378,7 +387,20 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 			defer unblock()
 			done := make(chan result, 1)
 			go func() {
-				response, err := client.Get(app.URL + route.path)
+				method, requestBody := http.MethodGet, ""
+				if route.name == "webhook JSON assertion" {
+					method, requestBody = http.MethodPost, assertionBody
+				}
+				request, err := http.NewRequest(method, app.URL+route.path, strings.NewReader(requestBody))
+				if err != nil {
+					done <- result{err: err}
+					return
+				}
+				if method == http.MethodPost {
+					request.Header.Set("Origin", app.URL)
+					request.Header.Set("Content-Type", "application/json")
+				}
+				response, err := client.Do(request)
 				if err != nil {
 					done <- result{err: err}
 					return

@@ -1,0 +1,26 @@
+# Reusable email templates
+
+Status: **verified local workflow**, 14 November 2026. The feature is implemented in the project workspace and the selected local email API adapter. This is one bounded part of the broader provider and platform plan, not full template or provider compatibility.
+
+## Outcome and contract
+
+Developers can create, edit, preview and delete reusable subject, text and HTML email templates in a project environment. Authorized viewers can read and preview; developers and project administrators can change templates. A revision prevents stale edits from silently overwriting newer ones. A workspace has at most 100 templates per environment; deleting the environment deletes its templates. Open workspaces retain their no-auth behavior.
+
+A supported local client can submit that environment's template ID and per-personalization JSON data. The same renderer creates each captured subject and body in the existing inbox; preview creates no capture and contacts no external service. HTML values are escaped by default and explicit raw values remain possible. Variables, sections and inverted sections are a bounded Mustache-style subset; helpers, partials and provider-specific syntax are not claimed. The README documents the input, work and output limits, reply-to restrictions, batch behavior and unsupported fields.
+
+Templates and data are local content and may be retained in the database and its backups. The legacy standalone mailbox, including rqlite, remains usable but cannot manage or render these project templates. Other client formats require their own thin adapters over the shared workflow. The existing workspace UI was extended; the requested ground-up redesign remains open.
+
+## Verification and retained failures
+
+- **FAIL, then PASS:** a missing template route and unsupported dynamic-template request initially prevented the new workflow. Scoped create/read/update/delete, saved and draft preview, client capture and invalid data were implemented and passed focused API tests.
+- **FAIL, then PASS:** JSON null initially rendered as the Go string `<nil>` rather than an empty value. A focused regression now verifies missing and null values, including a null array item and an inverted section. Rendering tests also cover Unicode, escaping, raw content, malformed syntax, duplicate JSON keys, injected headers and bounded expansion.
+- **PASS:** SQLite tests cover migration rollback and retry for default and prefixed tenants, persistence after restart, the 100-template limit and recovery, concurrent stale edits, environment deletion and credential revocation during a write. Selected server, storage, renderer and client checks passed with Go's race detector. A failed second capture rolls back the scoped batch; removing the fault permits retry.
+- **PASS:** the official SendGrid Node SDK 8.1.6 sent synthetic requests to network-isolated local open and local-account instances. Two personalizations produced their expected local captures; invalid data, environment isolation, viewer and revoked credentials were checked. No external provider was contacted. Synthetic credentials produced the SDK's expected API-key-format warnings.
+- **PASS:** selected existing standalone rqlite regression cases ran three times against `rqlite/rqlite@sha256:f9a1d17e4e0589c9ed9eee88f9cacb8eb45dc645bcd12051d00b1e6111035226`, including database identity and cleanup checks. This does not add standalone template support or establish a complete rqlite matrix.
+- **PASS:** real Chromium flows in disposable open and local-account workspaces covered template creation, draft and saved previews, rejected duplicate JSON keys, safe HTML preview, conflict and network-failure recovery, scope-change and navigation draft protection, viewer read-only access, deletion, English/light desktop and Arabic/dark 320px layout. No page errors occurred. The preview's blocked synthetic tracking image, deliberate conflict and deliberately aborted request produced expected console errors. An early fixture checked an asynchronous reload too soon; waiting for its completion passed. A later shell wrapper initially failed to recognize the browser tool's quoted success output; the corrected result check confirmed both browser flows had passed.
+- **PASS:** full Go tests and vet, focused race checks, OpenAPI source/published consistency, frontend lint and build ran on the final application source. The frontend build emitted an existing dependency export-condition warning. No application image was rebuilt.
+- **PASS:** the existing local preview was restarted after a private, integrity-checked SQLite backup. A second integrity-checked snapshot showed only schema `4.18.0` and its expected template objects; existing contents in the 23 previous tables were unchanged. The served frontend bundle matched the locally built bundle.
+
+## Remaining work
+
+The supported SDK version and payloads are a local subset. Broader provider syntax and lifecycle, additional email adapters, standalone templates, scheduling, provider event behavior, other browsers and physical devices remain unverified or unimplemented. Real delivery is outside this local simulator. Full provider acceptance and the future platform redesign remain open in the [backlog](platform-foundation-tasks.md).

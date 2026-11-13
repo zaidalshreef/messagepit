@@ -1,0 +1,280 @@
+// Package mailtemplate renders bounded, local email templates.
+package mailtemplate
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/cbroglie/mustache"
+	"github.com/coreydaley/messagepit/internal/qa"
+	"golang.org/x/net/http/httpguts"
+)
+
+const (
+	maxBodyBytes    = 64 << 10
+	maxModelBytes   = 32 << 10
+	maxModelNodes   = 1000
+	maxModelDepth   = 16
+	maxArrayItems   = 100
+	maxStringBytes  = 4096
+	maxSectionDepth = 4
+	maxRenderWork   = 10000
+	maxOutputBytes  = 1 << 20
+)
+
+var ErrInvalid = errors.New("invalid or unsupported template or test data")
+
+// Definition is the shared subject and message content of a template.
+type Definition struct {
+	Subject string `json:"subject"`
+	Text    string `json:"text"`
+	HTML    string `json:"html"`
+}
+
+// Validate checks the saved content without executing a template.
+func Validate(definition Definition) error {
+	_, err := compile(definition)
+	return err
+}
+
+func compile(definition Definition) ([]*mustache.Template, error) {
+	if definition.Subject == "" || len(definition.Subject) > 4096 || !httpguts.ValidHeaderFieldValue(definition.Subject) ||
+		(definition.Text == "" && definition.HTML == "") || len(definition.Text) > maxBodyBytes || len(definition.HTML) > maxBodyBytes {
+		return nil, ErrInvalid
+	}
+	compiled := make([]*mustache.Template, 0, 3)
+	for index, source := range []string{definition.Subject, definition.Text, definition.HTML} {
+		if !utf8.ValidString(source) || !safeSyntax(source) {
+			return nil, ErrInvalid
+		}
+		// Never use the library's default file-backed partial provider.
+		template, err := mustache.ParseStringPartialsRaw(source, &mustache.StaticProvider{}, index != 2)
+		if err != nil || !validTags(template.Tags(), 0) {
+			return nil, ErrInvalid
+		}
+		compiled = append(compiled, template)
+	}
+	return compiled, nil
+}
+
+// Disallow custom delimiters and partials, and bound parser recursion before parsing.
+func safeSyntax(source string) bool {
+	depth := 0
+	for len(source) > 0 {
+		start := strings.Index(source, "{{")
+		if start < 0 {
+			break
+		}
+		source = source[start+2:]
+		end := strings.Index(source, "}}")
+		if end < 0 {
+			return false
+		}
+		tag := strings.TrimSpace(source[:end])
+		if tag == "" {
+			return false
+		}
+		switch tag[0] {
+		case '>', '=':
+			return false
+		case '#', '^':
+			depth++
+			if depth > maxSectionDepth {
+				return false
+			}
+		case '/':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		}
+		source = source[end+2:]
+	}
+	return depth == 0
+}
+
+func validTagName(name string) bool {
+	if name == "." {
+		return true
+	}
+	if name == "" || len(name) > 256 || strings.Count(name, ".") > maxModelDepth || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") || strings.Contains(name, "..") {
+		return false
+	}
+	return !strings.ContainsFunc(name, func(r rune) bool {
+		return !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' || r == '.')
+	})
+}
+
+func validTags(tags []mustache.Tag, depth int) bool {
+	for _, tag := range tags {
+		if !validTagName(tag.Name()) {
+			return false
+		}
+		switch tag.Type() {
+		case mustache.Variable:
+		case mustache.Section, mustache.InvertedSection:
+			if depth >= maxSectionDepth || !validTags(tag.Tags(), depth+1) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// Render validates a JSON object and renders each field without external access.
+func Render(definition Definition, raw json.RawMessage) (Definition, error) {
+	compiled, err := compile(definition)
+	if err != nil {
+		return Definition{}, err
+	}
+	if len(raw) == 0 {
+		raw = json.RawMessage(`{}`)
+	}
+	if err := qa.ValidateStrictJSON(context.Background(), raw, maxModelBytes); err != nil {
+		return Definition{}, ErrInvalid
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var model any
+	if decoder.Decode(&model) != nil {
+		return Definition{}, ErrInvalid
+	}
+	if _, ok := model.(map[string]any); !ok {
+		return Definition{}, ErrInvalid
+	}
+	nodes, largestArray := 0, 1
+	if !validModel(model, 0, &nodes, &largestArray) {
+		return Definition{}, ErrInvalid
+	}
+	// The renderer prints Go's <nil> for JSON null; Mustache treats it as empty.
+	model = emptyNulls(model)
+	work := 0
+	for _, template := range compiled {
+		if !boundedWork(template.Tags(), 1, largestArray, &work) {
+			return Definition{}, ErrInvalid
+		}
+	}
+	remaining := maxOutputBytes
+	render := func(template *mustache.Template) (string, error) {
+		out := limitedWriter{remaining: remaining}
+		err := template.FRender(&out, model)
+		if err != nil || out.err != nil {
+			return "", ErrInvalid
+		}
+		remaining -= out.Len()
+		return out.String(), nil
+	}
+	var result Definition
+	if result.Subject, err = render(compiled[0]); err != nil {
+		return Definition{}, err
+	}
+	if result.Text, err = render(compiled[1]); err != nil {
+		return Definition{}, err
+	}
+	if result.HTML, err = render(compiled[2]); err != nil {
+		return Definition{}, err
+	}
+	if result.Subject == "" || len(result.Subject) > 4096 || !httpguts.ValidHeaderFieldValue(result.Subject) {
+		return Definition{}, ErrInvalid
+	}
+	return result, nil
+}
+
+func emptyNulls(value any) any {
+	switch value := value.(type) {
+	case nil:
+		return ""
+	case map[string]any:
+		for key, child := range value {
+			value[key] = emptyNulls(child)
+		}
+	case []any:
+		for index, child := range value {
+			value[index] = emptyNulls(child)
+		}
+	}
+	return value
+}
+
+func validModel(value any, depth int, nodes, largestArray *int) bool {
+	*nodes++
+	if depth > maxModelDepth || *nodes > maxModelNodes {
+		return false
+	}
+	switch value := value.(type) {
+	case string:
+		return len(value) <= maxStringBytes
+	case map[string]any:
+		for key, child := range value {
+			if len(key) > 256 || !validModel(child, depth+1, nodes, largestArray) {
+				return false
+			}
+		}
+	case []any:
+		if len(value) > maxArrayItems {
+			return false
+		}
+		if len(value) > *largestArray {
+			*largestArray = len(value)
+		}
+		for _, child := range value {
+			if !validModel(child, depth+1, nodes, largestArray) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Conservative work estimate prevents nested sections from amplifying small inputs.
+func boundedWork(tags []mustache.Tag, multiplier, largestArray int, work *int) bool {
+	for _, tag := range tags {
+		if multiplier > maxRenderWork-*work {
+			return false
+		}
+		*work += multiplier
+		if tag.Type() == mustache.Section || tag.Type() == mustache.InvertedSection {
+			if multiplier > maxRenderWork/largestArray || !boundedWork(tag.Tags(), multiplier*largestArray, largestArray, work) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// The renderer ignores some writer errors, so retain the first error explicitly.
+type limitedWriter struct {
+	strings.Builder
+	remaining int
+	err       error
+}
+
+func (w *limitedWriter) Write(data []byte) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	if len(data) > w.remaining-w.Len() {
+		w.err = io.ErrShortWrite
+		return 0, w.err
+	}
+	return w.Builder.Write(data)
+}
+
+func (w *limitedWriter) WriteString(value string) (int, error) {
+	if w.err != nil {
+		return 0, w.err
+	}
+	if len(value) > w.remaining-w.Len() {
+		w.err = io.ErrShortWrite
+		return 0, w.err
+	}
+	return w.Builder.WriteString(value)
+}

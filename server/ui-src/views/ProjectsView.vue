@@ -33,6 +33,7 @@ const busy = ref(false);
 const error = ref("");
 const environmentSettings = ref(null);
 const integrationSettings = ref(null);
+const environmentWorkspace = ref(null);
 const scopeReady = ref(false);
 const scopeExpanded = ref(false);
 const workspaceView = ref("captures");
@@ -124,12 +125,24 @@ async function selectProject(item, preferredEnvironment = "", requireEnvironment
 	}
 }
 
-async function changeGroup() {
+async function changeGroup(event) {
+	if (event.target.value !== groupID.value && environmentWorkspace.value?.confirmScopeChange() === false) {
+		event.target.value = groupID.value;
+		return;
+	}
+	groupID.value = event.target.value;
 	await selectGroup();
 	if (projects.value.length === 1) await selectProject(projects.value[0]);
 }
 
 function changeProject(event) {
+	if (
+		event.target.value !== (project.value?.id || "") &&
+		environmentWorkspace.value?.confirmScopeChange() === false
+	) {
+		event.target.value = project.value?.id || "";
+		return;
+	}
 	const selected = projects.value.find((entry) => entry.id === event.target.value);
 	if (selected) selectProject(selected);
 	else {
@@ -137,6 +150,15 @@ function changeProject(event) {
 		environments.value = [];
 		environmentID.value = "";
 	}
+}
+
+function changeEnvironment(event) {
+	if (event.target.value !== environmentID.value && environmentWorkspace.value?.confirmScopeChange() === false) {
+		event.target.value = environmentID.value;
+		return;
+	}
+	environmentID.value = event.target.value;
+	error.value = "";
 }
 
 watch(
@@ -350,7 +372,7 @@ onMounted(async () => {
 							<label for="inbox-group">{{ t("Group") }}</label
 							><select
 								id="inbox-group"
-								v-model="groupID"
+								:value="groupID"
 								class="form-select"
 								:disabled="busy || !groups.length"
 								@change="changeGroup"
@@ -380,10 +402,10 @@ onMounted(async () => {
 							<label for="inbox-environment">{{ t("Environment") }}</label
 							><select
 								id="inbox-environment"
-								v-model="environmentID"
+								:value="environmentID"
 								class="form-select"
 								:disabled="busy || !environments.length"
-								@change="error = ''"
+								@change="changeEnvironment"
 							>
 								<option v-if="!environments.length" value="">
 									{{ t("No environments available") }}
@@ -406,6 +428,7 @@ onMounted(async () => {
 				</div>
 				<EnvironmentWorkspace
 					v-if="environment"
+					ref="environmentWorkspace"
 					v-model:view="workspaceView"
 					:environment="environment"
 					:can-delete="canWrite"
@@ -428,7 +451,7 @@ onMounted(async () => {
 							<label for="project-group" class="form-label fw-semibold">{{ t("Group") }}</label>
 							<select
 								id="project-group"
-								v-model="groupID"
+								:value="groupID"
 								class="form-select mb-3"
 								:disabled="busy || !groups.length"
 								@change="changeGroup"

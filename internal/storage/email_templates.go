@@ -1,0 +1,202 @@
+package storage
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/coreydaley/messagepit/internal/mailtemplate"
+)
+
+const MaxEmailTemplates = 100
+
+var (
+	ErrInvalidEmailTemplate    = errors.New("invalid email template")
+	ErrEmailTemplateNotFound   = errors.New("email template not found")
+	ErrEmailTemplateChanged    = errors.New("email template changed")
+	ErrEmailTemplateLimit      = errors.New("email template limit reached")
+	ErrUnreadableEmailTemplate = errors.New("stored email template is invalid")
+)
+
+// EmailTemplate is one reusable email owned by a project environment.
+type EmailTemplate struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Subject  string    `json:"subject"`
+	Text     string    `json:"text"`
+	HTML     string    `json:"html"`
+	Revision int64     `json:"revision"`
+	Created  time.Time `json:"created_at"`
+	Updated  time.Time `json:"updated_at"`
+}
+
+func (template EmailTemplate) Definition() mailtemplate.Definition {
+	return mailtemplate.Definition{Subject: template.Subject, Text: template.Text, HTML: template.HTML}
+}
+
+func validateEmailTemplate(template *EmailTemplate) error {
+	template.Name = strings.TrimSpace(template.Name)
+	if template.Name == "" || len(template.Name) > 256 || !utf8.ValidString(template.Name) || strings.ContainsFunc(template.Name, unicode.IsControl) || mailtemplate.Validate(template.Definition()) != nil {
+		return ErrInvalidEmailTemplate
+	}
+	return nil
+}
+
+type emailTemplateScanner interface{ Scan(...any) error }
+
+func scanEmailTemplate(row emailTemplateScanner) (EmailTemplate, error) {
+	var template EmailTemplate
+	var created, updated int64
+	if err := row.Scan(&template.ID, &template.Name, &template.Subject, &template.Text, &template.HTML, &template.Revision, &created, &updated); err != nil {
+		return EmailTemplate{}, err
+	}
+	if template.ID == "" || template.Revision < 1 || template.Revision > 1<<52 || validateEmailTemplate(&template) != nil {
+		return EmailTemplate{}, ErrUnreadableEmailTemplate
+	}
+	template.Created, template.Updated = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
+	return template, nil
+}
+
+// ListEmailTemplates returns only templates from the selected environment.
+func ListEmailTemplates(ctx context.Context, environmentID string) ([]EmailTemplate, error) {
+	if environmentID == "" {
+		return nil, ErrEnvironmentNotFound
+	}
+	query := fmt.Sprintf(`SELECT ID, Name, Subject, TextBody, HTMLBody, Revision, Created, Updated FROM %s WHERE EnvironmentID = ? ORDER BY Name, ID LIMIT ?`, tenant("email_templates"))
+	rows, err := db.QueryContext(ctx, query, environmentID, MaxEmailTemplates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EmailTemplate{}
+	for rows.Next() {
+		item, err := scanEmailTemplate(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// GetEmailTemplate returns a scoped template without exposing other environments.
+func GetEmailTemplate(ctx context.Context, environmentID, id string) (EmailTemplate, error) {
+	if environmentID == "" || id == "" {
+		return EmailTemplate{}, ErrEmailTemplateNotFound
+	}
+	query := fmt.Sprintf(`SELECT ID, Name, Subject, TextBody, HTMLBody, Revision, Created, Updated FROM %s WHERE EnvironmentID = ? AND ID = ?`, tenant("email_templates"))
+	template, err := scanEmailTemplate(db.QueryRowContext(ctx, query, environmentID, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return EmailTemplate{}, ErrEmailTemplateNotFound
+	}
+	return template, err
+}
+
+// CreateEmailTemplate rechecks the writer after acquiring the database lock.
+func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailTemplate) (EmailTemplate, error) {
+	if environmentID == "" || validateEmailTemplate(&input) != nil {
+		return EmailTemplate{}, ErrInvalidEmailTemplate
+	}
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return EmailTemplate{}, err
+	}
+	input.ID, input.Revision = "d-"+hex.EncodeToString(random[:]), 1
+	input.Created = time.Now().UTC().Truncate(time.Millisecond)
+	input.Updated = input.Created
+	created := false
+	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Name, Subject, TextBody, HTMLBody, Revision, Created, Updated)
+			SELECT ?, ID, ?, ?, ?, ?, 1, ?, ? FROM %s WHERE ID = ? AND (SELECT COUNT(*) FROM %s WHERE EnvironmentID = ?) < ?`, tenant("email_templates"), tenant("project_environments"), tenant("email_templates"))
+		result, err := tx.ExecContext(ctx, query, input.ID, input.Name, input.Subject, input.Text, input.HTML, input.Created.UnixMilli(), input.Updated.UnixMilli(), environmentID, environmentID, MaxEmailTemplates)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		created = count == 1
+		return err
+	})
+	if err != nil {
+		return EmailTemplate{}, err
+	}
+	if !created {
+		return EmailTemplate{}, ErrEmailTemplateLimit
+	}
+	return input, nil
+}
+
+// UpdateEmailTemplate requires the revision that the editor originally loaded.
+func UpdateEmailTemplate(ctx context.Context, environmentID, id string, revision int64, input EmailTemplate) (EmailTemplate, error) {
+	if environmentID == "" || id == "" {
+		return EmailTemplate{}, ErrEmailTemplateNotFound
+	}
+	if revision < 1 || revision >= 1<<52 || validateEmailTemplate(&input) != nil {
+		return EmailTemplate{}, ErrInvalidEmailTemplate
+	}
+	updated := time.Now().UTC().Truncate(time.Millisecond)
+	var result EmailTemplate
+	var outcome error
+	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		query := fmt.Sprintf(`UPDATE %s SET Name = ?, Subject = ?, TextBody = ?, HTMLBody = ?, Revision = Revision + 1, Updated = ? WHERE EnvironmentID = ? AND ID = ? AND Revision = ?`, tenant("email_templates"))
+		write, err := tx.ExecContext(ctx, query, input.Name, input.Subject, input.Text, input.HTML, updated.UnixMilli(), environmentID, id, revision)
+		if err != nil {
+			return err
+		}
+		count, err := write.RowsAffected()
+		if err != nil {
+			return err
+		}
+		query = fmt.Sprintf(`SELECT ID, Name, Subject, TextBody, HTMLBody, Revision, Created, Updated FROM %s WHERE EnvironmentID = ? AND ID = ?`, tenant("email_templates"))
+		result, err = scanEmailTemplate(tx.QueryRowContext(ctx, query, environmentID, id))
+		if errors.Is(err, sql.ErrNoRows) {
+			outcome = ErrEmailTemplateNotFound
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if count == 0 {
+			outcome = ErrEmailTemplateChanged
+		}
+		return nil
+	})
+	if err != nil {
+		return EmailTemplate{}, err
+	}
+	if outcome != nil {
+		return EmailTemplate{}, outcome
+	}
+	return result, nil
+}
+
+// DeleteEmailTemplate removes only a template owned by this environment.
+func DeleteEmailTemplate(ctx context.Context, environmentID, id string) error {
+	if environmentID == "" || id == "" {
+		return ErrEmailTemplateNotFound
+	}
+	deleted := false
+	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		query := fmt.Sprintf(`DELETE FROM %s WHERE EnvironmentID = ? AND ID = ?`, tenant("email_templates"))
+		result, err := tx.ExecContext(ctx, query, environmentID, id)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		deleted = count == 1
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if !deleted {
+		return ErrEmailTemplateNotFound
+	}
+	return nil
+}

@@ -144,6 +144,9 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["DevLabHTTPMockFixture"].Properties["rules"].Type != "array" {
 				t.Error("mock fixture does not document its rules")
 			}
+			if spec.Definitions["DevLabEmailTemplate"].Properties["revision"].Type != "integer" || spec.Definitions["DevLabEmailTemplateDraftPreview"].Properties["data"].Type != "object" {
+				t.Error("email template documentation omits its revision or preview data")
+			}
 			for _, definition := range []string{"DevLabHTTPMock", "DevLabHTTPMockInput"} {
 				if spec.Definitions[definition].Properties["headers"].Type != "array" {
 					t.Errorf("%s does not document response headers", definition)
@@ -167,11 +170,15 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				t.Error("document does not explain the supported authentication modes")
 			}
 			want := map[string]map[string]string{
-				"/api/v1/environments/{env}/messages/{record}/tags": {"post": "200", "delete": "200"},
-				"/api/v1/environments/{env}/messages-by-tag":        {"get": "200"},
-				"/api/v1/environments/{env}/mock-rules":             {"get": "200", "post": "201"},
-				"/api/v1/environments/{env}/mock-rules/fixture":     {"get": "200", "post": "201"},
-				"/api/v1/environments/{env}/mock-rules/{rule}":      {"put": "200", "delete": "204"},
+				"/api/v1/environments/{env}/email-templates":                    {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/email-templates/preview":            {"post": "200"},
+				"/api/v1/environments/{env}/email-templates/{template}":         {"get": "200", "put": "200", "delete": "204"},
+				"/api/v1/environments/{env}/email-templates/{template}/preview": {"post": "200"},
+				"/api/v1/environments/{env}/messages/{record}/tags":             {"post": "200", "delete": "200"},
+				"/api/v1/environments/{env}/messages-by-tag":                    {"get": "200"},
+				"/api/v1/environments/{env}/mock-rules":                         {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/mock-rules/fixture":                 {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/mock-rules/{rule}":                  {"put": "200", "delete": "204"},
 				"/api/v1/groups":                                             {"get": "200", "post": "201"},
 				"/api/v1/groups/{id}/projects":                               {"get": "200", "post": "201"},
 				"/api/v1/projects/{id}/environments":                         {"get": "200", "post": "201"},

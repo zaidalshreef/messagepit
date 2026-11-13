@@ -304,13 +304,30 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if field := unsupportedSendGridField([]unsupportedJSONField{
-		{"template_id", msg.TemplateID},
 		{"send_at", msg.SendAt},
 		{"substitutions", msg.Substitutions},
 		{"dynamic_template_data", msg.DynamicTemplateData},
 	}); field != "" {
 		jsonError(w, http.StatusBadRequest, field+" is not supported")
 		return
+	}
+	var selectedTemplate *storage.EmailTemplate
+	if len(msg.TemplateID) != 0 {
+		var id string
+		if environmentID == "" || json.Unmarshal(msg.TemplateID, &id) != nil || !validDynamicTemplateID(id) || !uniqueDynamicRequest(b) {
+			jsonError(w, http.StatusBadRequest, "template_id is invalid or unavailable")
+			return
+		}
+		item, err := storage.GetEmailTemplate(r.Context(), environmentID, id)
+		if err != nil {
+			if errors.Is(err, storage.ErrEmailTemplateNotFound) {
+				jsonError(w, http.StatusBadRequest, "template_id is invalid or unavailable")
+			} else {
+				jsonError(w, http.StatusInternalServerError, "unable to read template")
+			}
+			return
+		}
+		selectedTemplate = &item
 	}
 	if err := validateCustomHeaders(msg.Headers); err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -388,9 +405,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		if field := unsupportedSendGridField([]unsupportedJSONField{
 			{"template_id", p.TemplateID},
 			{"send_at", p.SendAt},
-			{"dynamic_template_data", p.DynamicTemplateData},
 		}); field != "" {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s is not supported", i, field))
+			return
+		}
+		if selectedTemplate == nil && len(p.DynamicTemplateData) != 0 {
+			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].dynamic_template_data is not supported without a template", i))
+			return
+		}
+		if selectedTemplate != nil && len(p.Substitutions) != 0 {
+			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].substitutions cannot be combined with a template", i))
 			return
 		}
 		if err := validateCustomHeaders(p.Headers); err != nil {
@@ -420,7 +444,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].subject is invalid", i))
 			return
 		}
-		if !p.Subject.present && !msg.Subject.present {
+		if selectedTemplate == nil && !p.Subject.present && !msg.Subject.present {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].subject is required", i))
 			return
 		}
@@ -493,7 +517,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	prepared, err := preparePersonalizations(&msg, replies)
+	var prepared []preparedPersonalization
+	if selectedTemplate != nil {
+		prepared, err = prepareDynamicPersonalizations(&msg, replies, selectedTemplate)
+	} else {
+		prepared, err = preparePersonalizations(&msg, replies)
+	}
 	if err != nil {
 		if errors.Is(err, errExpandedPersonalization) {
 			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")

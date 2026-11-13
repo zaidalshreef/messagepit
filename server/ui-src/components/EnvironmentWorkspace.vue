@@ -1,16 +1,31 @@
 <script setup>
+import { ref, watch } from "vue";
 import EnvironmentHTTPMocks from "./EnvironmentHTTPMocks.vue";
+import EnvironmentEmailTemplates from "./EnvironmentEmailTemplates.vue";
 import ProjectInbox from "./ProjectInbox.vue";
 import { t } from "../stores/locale";
 
-defineProps({
+const props = defineProps({
 	environment: { type: Object, required: true },
 	canDelete: { type: Boolean, default: false },
 	canManageAi: { type: Boolean, default: false },
 	integrationRoute: { type: Object, required: true },
 	view: { type: String, default: "captures" },
 });
-defineEmits(["update:view"]);
+const emit = defineEmits(["update:view"]);
+const templatesOpened = ref(props.view === "templates");
+const templateEditor = ref(null);
+defineExpose({ confirmScopeChange: () => templateEditor.value?.confirmScopeChange() !== false });
+watch(
+	() => props.view,
+	(view) => {
+		if (view === "templates") templatesOpened.value = true;
+	},
+);
+function selectView(view) {
+	if (view === "templates") templatesOpened.value = true;
+	emit("update:view", view);
+}
 </script>
 
 <template>
@@ -21,7 +36,7 @@ defineEmits(["update:view"]);
 				:class="{ active: view === 'captures' }"
 				:aria-pressed="view === 'captures'"
 				aria-controls="environment-captures"
-				@click="$emit('update:view', 'captures')"
+				@click="selectView('captures')"
 			>
 				{{ t("Captured data") }}
 			</button>
@@ -30,9 +45,18 @@ defineEmits(["update:view"]);
 				:class="{ active: view === 'mocks' }"
 				:aria-pressed="view === 'mocks'"
 				aria-controls="environment-mocks"
-				@click="$emit('update:view', 'mocks')"
+				@click="selectView('mocks')"
 			>
 				{{ t("API mocks") }}
+			</button>
+			<button
+				type="button"
+				:class="{ active: view === 'templates' }"
+				:aria-pressed="view === 'templates'"
+				aria-controls="environment-templates"
+				@click="selectView('templates')"
+			>
+				{{ t("Email templates") }}
 			</button>
 		</div>
 		<ProjectInbox
@@ -50,6 +74,15 @@ defineEmits(["update:view"]);
 				:environment="environment"
 				:can-write="canDelete"
 				:integration-route="integrationRoute"
+			/>
+		</div>
+		<div v-show="view === 'templates'" id="environment-templates">
+			<EnvironmentEmailTemplates
+				v-if="templatesOpened"
+				ref="templateEditor"
+				:key="environment.id"
+				:environment="environment"
+				:can-write="canDelete"
 			/>
 		</div>
 	</div>

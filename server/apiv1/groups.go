@@ -74,6 +74,16 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "HTTP mock not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrUnreadableHTTPMock):
 		http.Error(w, "Unable to read stored HTTP mock", http.StatusInternalServerError)
+	case errors.Is(err, storage.ErrInvalidEmailTemplate):
+		http.Error(w, "Invalid email template", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrEmailTemplateNotFound):
+		http.Error(w, "Email template not found", http.StatusNotFound)
+	case errors.Is(err, storage.ErrEmailTemplateChanged):
+		http.Error(w, "Email template changed since it was loaded", http.StatusConflict)
+	case errors.Is(err, storage.ErrEmailTemplateLimit):
+		http.Error(w, "Email template limit reached", http.StatusConflict)
+	case errors.Is(err, storage.ErrUnreadableEmailTemplate):
+		http.Error(w, "Unable to read stored email template", http.StatusInternalServerError)
 	case errors.Is(err, storage.ErrTokenNotFound):
 		http.Error(w, "Service token not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrRecordNotFound):

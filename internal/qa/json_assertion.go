@@ -162,6 +162,13 @@ func parseStrictJSON(ctx context.Context, data []byte, limit int) (any, error) {
 	return value, nil
 }
 
+// ValidateStrictJSON rejects malformed Unicode, duplicate keys and excessive nesting.
+// It validates without changing the caller's representation of numbers or strings.
+func ValidateStrictJSON(ctx context.Context, data []byte, limit int) error {
+	_, err := parseStrictJSON(ctx, data, limit)
+	return err
+}
+
 func (r *strictJSONReader) value(depth int) (any, error) {
 	if err := r.ctx.Err(); err != nil {
 		return nil, err

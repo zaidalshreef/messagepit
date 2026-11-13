@@ -138,7 +138,10 @@ async function main() {
 	};
 	assert.equal((await sdk(writer?.secret).send(personalized))[0].statusCode, 202, "Personalized SDK send failed.");
 	const personalizedMessages = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
-	for (const [email, name] of [["alice@example.test", "Alice"], ["badr@example.test", "بدر"]]) {
+	for (const [email, name] of [
+		["alice@example.test", "Alice"],
+		["badr@example.test", "بدر"],
+	]) {
 		const item = personalizedMessages.find((capture) => capture.To?.[0]?.Address === email);
 		assert.ok(item, "Personalized capture is missing.");
 		const detail = await api("GET", `/api/v1/environments/${env}/messages/${item.ID}`);
@@ -151,14 +154,76 @@ async function main() {
 	try {
 		await sdk(writer?.secret).send({
 			...personalized,
-			personalizations: [personalized.personalizations[0], { to: "invalid@example.test", substitutions: { name: "bad\r\nBcc: hidden@example.test" } }],
+			personalizations: [
+				personalized.personalizations[0],
+				{ to: "invalid@example.test", substitutions: { name: "bad\r\nBcc: hidden@example.test" } },
+			],
 		});
 	} catch (error) {
 		invalidPersonalization = error.code;
 	}
 	assert.equal(invalidPersonalization, 400, "Invalid personalized subject was not rejected.");
-	assert.equal((await api("GET", `/api/v1/environments/${env}/messages`)).messages.length, 4, "Invalid request partially captured.");
-	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0, "Personalized capture escaped its environment.");
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		4,
+		"Invalid request partially captured.",
+	);
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${other}/messages`)).messages.length,
+		0,
+		"Personalized capture escaped its environment.",
+	);
+	const template = (
+		await api(
+			"POST",
+			`/api/v1/environments/${env}/email-templates`,
+			{
+				name: "Synthetic welcome",
+				subject: "Welcome {{name}}",
+				text: "Hello {{name}}",
+				html: "<p>{{name}}</p>",
+			},
+			201,
+		)
+	).template;
+	const templated = {
+		from: "sender@example.test",
+		templateId: template.id,
+		personalizations: [
+			{ to: "template-one@example.test", dynamicTemplateData: { name: "Alice" } },
+			{ to: "template-two@example.test", dynamicTemplateData: { name: "<بدر>" } },
+		],
+	};
+	assert.equal((await sdk(writer?.secret).send(templated))[0].statusCode, 202, "SDK template send failed.");
+	const templateMessages = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	for (const [email, name, escaped] of [
+		["template-one@example.test", "Alice", "Alice"],
+		["template-two@example.test", "<بدر>", "&lt;بدر&gt;"],
+	]) {
+		const item = templateMessages.find((capture) => capture.To?.[0]?.Address === email);
+		assert.ok(item, "Template capture is missing.");
+		const detail = await api("GET", `/api/v1/environments/${env}/messages/${item.ID}`);
+		assert.equal(detail.Subject, `Welcome ${name}`);
+		assert.match(detail.Text, new RegExp(`Hello ${name}`));
+		assert.equal(detail.HTML.trim(), `<p>${escaped}</p>`);
+	}
+	let missingTemplate;
+	try {
+		await sdk(writer?.secret).send({ ...templated, templateId: "d-00000000000000000000000000000000" });
+	} catch (error) {
+		missingTemplate = error.code;
+	}
+	assert.equal(missingTemplate, 400, "Missing template was not rejected.");
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		6,
+		"Missing template changed captures.",
+	);
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${other}/messages`)).messages.length,
+		0,
+		"Template capture escaped its environment.",
+	);
 	const duplicate = {
 		...message,
 		to: "three@example.test",
@@ -193,7 +258,7 @@ async function main() {
 		assert.equal(denied, 401, "Revoked credential sent a capture.");
 		assert.equal(
 			(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
-			5,
+			7,
 			"Denied sends changed captures.",
 		);
 	}
@@ -206,6 +271,7 @@ async function main() {
 				"real SDK",
 				"tags and raw header",
 				"personalized subject, text, HTML and reply name",
+				"local template capture with per-recipient data",
 				"invalid personalization rollback",
 				"exact filter",
 				"scope",

@@ -25,6 +25,181 @@ produces:
 tags:
 - name: Scoped workspace
 paths:
+  /api/v1/environments/{env}/email-templates:
+    get:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: List reusable email templates
+      operationId: DevLabListEmailTemplates
+      description: Requires environment read access. Returns at most 100 templates belonging to this environment, including their content.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: Templates in the selected environment.
+          schema:
+            type: object
+            required: [templates]
+            properties:
+              templates:
+                type: array
+                items:
+                  $ref: '#/definitions/DevLabEmailTemplate'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+    post:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: Create a reusable email template
+      operationId: DevLabCreateEmailTemplate
+      description: Requires environment write access. Creates a local template; no message is delivered. At most 100 templates are permitted per environment.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: template
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/DevLabEmailTemplateInput'
+      responses:
+        '201':
+          description: Created template and its ID.
+          schema:
+            $ref: '#/definitions/DevLabEmailTemplateResult'
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '409':
+          description: The environment has reached its template limit.
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/email-templates/preview:
+    post:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: Preview an unsaved email template
+      operationId: DevLabPreviewEmailTemplateDraft
+      description: Requires environment read access. Renders a draft with synthetic JSON data without saving or sending it.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: preview
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/DevLabEmailTemplateDraftPreview'
+      responses:
+        '200':
+          description: Rendered subject and bodies.
+          schema:
+            $ref: '#/definitions/DevLabEmailTemplateRendered'
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+  /api/v1/environments/{env}/email-templates/{template}:
+    get:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: Read an email template
+      operationId: DevLabGetEmailTemplate
+      description: Requires environment read access.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailTemplateID'
+      responses:
+        '200':
+          description: Template in the selected environment.
+          schema:
+            $ref: '#/definitions/DevLabEmailTemplateResult'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+    put:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: Update an email template
+      operationId: DevLabUpdateEmailTemplate
+      description: Requires environment write access. The supplied revision must match the saved revision.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailTemplateID'
+      - name: update
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/DevLabEmailTemplateUpdate'
+      responses:
+        '200':
+          description: Updated template.
+          schema:
+            $ref: '#/definitions/DevLabEmailTemplateResult'
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '409':
+          description: The saved template changed since it was read.
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+    delete:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: Delete an email template
+      operationId: DevLabDeleteEmailTemplate
+      description: Requires environment write access. Existing captured messages are not deleted.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailTemplateID'
+      responses:
+        '204':
+          description: Template deleted.
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/email-templates/{template}/preview:
+    post:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: Preview a saved email template
+      operationId: DevLabPreviewEmailTemplate
+      description: Requires environment read access. Renders with synthetic JSON data without saving or sending a message.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailTemplateID'
+      - name: preview
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/DevLabEmailTemplatePreview'
+      responses:
+        '200':
+          description: Rendered subject and bodies.
+          schema:
+            $ref: '#/definitions/DevLabEmailTemplateRendered'
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
   /api/v1/environments/{env}/messages/{record}/tags:
     post:
       tags: [Scoped workspace]
@@ -1265,6 +1440,12 @@ paths:
         schema:
           $ref: '#/definitions/DevLabAISelection'
 parameters:
+  DevLabEmailTemplateID:
+    name: template
+    in: path
+    required: true
+    type: string
+    description: Opaque ID of a template in this environment.
   DevLabEnvironmentID:
     name: env
     in: path
@@ -1315,6 +1496,94 @@ parameters:
     type: string
     description: Environment service-token ID, not its secret.
 definitions:
+  DevLabEmailTemplateInput:
+    type: object
+    additionalProperties: false
+    required: [name, subject]
+    description: A subject and at least one nonempty text or HTML body. Each body is limited to 65536 UTF-8 bytes. Rendering supports bounded Mustache-style variables and sections, with no partials or custom helpers.
+    properties:
+      name:
+        type: string
+        description: Nonempty name, at most 256 UTF-8 bytes.
+      subject:
+        type: string
+        description: Nonempty subject, at most 4096 UTF-8 bytes.
+      text:
+        type: string
+      html:
+        type: string
+  DevLabEmailTemplate:
+    type: object
+    required: [id, name, subject, text, html, revision, created_at, updated_at]
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      subject:
+        type: string
+      text:
+        type: string
+      html:
+        type: string
+      revision:
+        type: integer
+        format: int64
+      created_at:
+        type: string
+        format: date-time
+      updated_at:
+        type: string
+        format: date-time
+  DevLabEmailTemplateResult:
+    type: object
+    required: [template]
+    properties:
+      template:
+        $ref: '#/definitions/DevLabEmailTemplate'
+  DevLabEmailTemplateUpdate:
+    type: object
+    additionalProperties: false
+    required: [revision, template]
+    properties:
+      revision:
+        type: integer
+        format: int64
+        minimum: 1
+      template:
+        $ref: '#/definitions/DevLabEmailTemplateInput'
+  DevLabEmailTemplateDraftPreview:
+    type: object
+    additionalProperties: false
+    required: [template, data]
+    properties:
+      template:
+        $ref: '#/definitions/DevLabEmailTemplateInput'
+      data:
+        type: object
+        description: Synthetic test data, at most 32768 JSON bytes, within the documented nesting and work limits.
+  DevLabEmailTemplatePreview:
+    type: object
+    additionalProperties: false
+    required: [data]
+    properties:
+      data:
+        type: object
+        description: Synthetic test data, at most 32768 JSON bytes, within the documented nesting and work limits.
+  DevLabEmailTemplateRendered:
+    type: object
+    required: [rendered]
+    properties:
+      rendered:
+        type: object
+        required: [subject, text, html]
+        properties:
+          subject:
+            type: string
+          text:
+            type: string
+          html:
+            type: string
   DevLabEmailTagInput:
     type: object
     additionalProperties: false

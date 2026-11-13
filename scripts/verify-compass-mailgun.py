@@ -7,6 +7,8 @@ read-only. Only synthetic data is sent over trusted TLS on an isolated loopback.
 """
 import argparse
 import base64
+import email
+import email.policy
 import hashlib
 import json
 import os
@@ -131,7 +133,7 @@ print(json.dumps(result))
     def client(token, trusted=True, kind='compass'):
         name = app + '-client-' + str(len(client_names))
         client_names.append(name)
-        fixtures = {'compass': 'compass-mailgun-client.cjs', 'mime': 'mailgun-mime-client.cjs', 'postmark': 'postmark-client.cjs'}
+        fixtures = {'compass': 'compass-mailgun-client.cjs', 'mime': 'mailgun-mime-client.cjs', 'variables': 'mailgun-variables-client.cjs', 'postmark': 'postmark-client.cjs'}
         fixture = fixtures[kind]
         client_sdk = postmark_sdk if kind == 'postmark' else sdk
         command = ['docker', 'run', '--rm', '-i', '--pull=never', '--name', name, '--network', 'container:' + app,
@@ -230,6 +232,28 @@ print(json.dumps(result))
             raise RuntimeError('SDK MIME accepted a viewer credential')
         api('DELETE', bases[0] + '/messages/' + mime_id, wanted=204)
         print('PASS: Mailgun Node SDK submitted prebuilt MIME with scoped blind-recipient capture', flush=True)
+        variable_result = client(writer['secret'], kind='variables')
+        if not variable_result['success'] or not variable_result.get('messageId'):
+            raise RuntimeError('Mailgun Node SDK variable submission failed')
+        captures = api('GET', bases[0] + '/messages')['messages']
+        variable_items = [item for item in captures if item['ID'] != record_id]
+        if len(variable_items) != 1 or api('GET', bases[1] + '/messages')['messages']:
+            raise RuntimeError('SDK variable capture count or isolation failed')
+        variable_id = variable_items[0]['ID']
+        variable_record = api('GET', bases[0] + '/messages/' + variable_id)
+        expected_variables = {'case-id': 'sdk-mailgun-variable', 'language': 'مرحبا 😀'}
+        if variable_record.get('CaptureMetadata') != expected_variables:
+            raise RuntimeError('Mailgun SDK variables were not preserved')
+        code, variable_raw = call(bases[0] + '/messages/' + variable_id + '/raw')
+        raw_message = email.message_from_bytes(variable_raw, policy=email.policy.default)
+        if code != 200 or json.loads(raw_message.get('X-Mailgun-Variables', '{}')) != expected_variables:
+            raise RuntimeError('Mailgun SDK variables were not visible in the raw MIME header')
+        if len(api('GET', bases[0] + '/messages?query=sdk-mailgun-variable')['messages']) != 1 or api('GET', bases[1] + '/messages?query=sdk-mailgun-variable')['messages']:
+            raise RuntimeError('Mailgun SDK variable search or isolation failed')
+        if client(viewer['secret'], kind='variables')['success']:
+            raise RuntimeError('SDK variables accepted a viewer credential')
+        api('DELETE', bases[0] + '/messages/' + variable_id, wanted=204)
+        print('PASS: Mailgun Node SDK variables in scoped metadata, search and raw MIME', flush=True)
         if postmark_sdk:
             postmark_result = client(writer['secret'], kind='postmark')
             if not postmark_result['success'] or postmark_result['single']['ErrorCode'] != 0:
@@ -262,13 +286,15 @@ print(json.dumps(result))
             raise RuntimeError('Revoked credential was accepted')
         if client(writer['secret'], kind='mime')['success']:
             raise RuntimeError('SDK MIME accepted a revoked credential')
+        if client(writer['secret'], kind='variables')['success']:
+            raise RuntimeError('SDK variables accepted a revoked credential')
         if postmark_sdk and client(writer['secret'], kind='postmark')['success']:
             raise RuntimeError('Postmark SDK accepted a revoked credential')
         api('DELETE', bases[0] + '/messages/' + record_id, wanted=204)
         if api('GET', bases[0] + '/messages')['messages']:
             raise RuntimeError('Synthetic capture remains')
         logs = run(['docker', 'logs', app])
-        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'synthetic-user', 'blind@example.test', 'sender@example.test']):
+        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'synthetic-user', 'sdk-mailgun-variable', 'blind@example.test', 'sender@example.test']):
             raise RuntimeError('Synthetic content or credential appeared in application logs')
         if repo_state() != before:
             raise RuntimeError('Compass worktree status or selected mailer file changed')

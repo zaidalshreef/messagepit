@@ -9,6 +9,7 @@ import (
 	"mime"
 	"net/http"
 	"net/mail"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -27,15 +28,19 @@ const (
 	maxRecipients   = 1000
 	maxFiles        = mimeparser.MaxParts - 3
 	maxAddressBytes = 512 << 10
+	// A single JSON pair must fit on one MIME header line.
+	maxVariablePairBytes = 950
 )
 
 type message struct {
-	from        *mail.Address
-	to, cc, bcc []*mail.Address
-	replyTo     []*mail.Address
-	subject     string
-	text, html  string
-	files       []mailadapter.MIMEFile
+	from            *mail.Address
+	to, cc, bcc     []*mail.Address
+	replyTo         []*mail.Address
+	subject         string
+	text, html      string
+	files           []mailadapter.MIMEFile
+	variables       map[string]string
+	variablesHeader string
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -60,9 +65,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		if correlation != "" {
 			headers = append(headers, mailadapter.MIMEHeader{Name: storage.CorrelationHeader, Value: correlation})
 		}
+		if msg.variablesHeader != "" {
+			headers = append(headers, mailadapter.MIMEHeader{Name: "X-Mailgun-Variables", Value: msg.variablesHeader})
+		}
 		body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
 			MessageID: messageID, Subject: msg.subject, Text: msg.text, HTML: msg.html, Headers: headers, Files: msg.files})
-		return storage.EmailCapture{Body: body, BlindCopies: blind}, messageID, nil
+		return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables}, messageID, nil
 	})
 }
 
@@ -160,6 +168,7 @@ func readMessage(r *http.Request) (*message, error) {
 		return nil, err
 	}
 	fields := make(map[string][]string)
+	variables := make(map[string]string)
 	var files []mailadapter.MIMEFile
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
@@ -207,7 +216,14 @@ func readMessage(r *http.Request) (*message, error) {
 		case "from", "to", "cc", "bcc", "subject", "text", "html", "h:Reply-To":
 			fields[name] = append(fields[name], string(data))
 		default:
-			return nil, errors.New("unsupported form field")
+			if !strings.HasPrefix(name, "v:") {
+				return nil, errors.New("unsupported form field")
+			}
+			key := strings.TrimPrefix(name, "v:")
+			if _, duplicate := variables[key]; duplicate {
+				return nil, errors.New("duplicate variable")
+			}
+			variables[key] = string(data)
 		}
 	}
 	// Multipart permits an epilogue after its final boundary. Consume it so a
@@ -228,7 +244,11 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	msg := &message{from: from, subject: fields["subject"][0], files: files}
+	variableHeader, err := encodeVariableHeader(variables)
+	if err != nil {
+		return nil, err
+	}
+	msg := &message{from: from, subject: fields["subject"][0], files: files, variables: variables, variablesHeader: variableHeader}
 	if len(fields["text"]) == 1 {
 		msg.text = fields["text"][0]
 	}
@@ -282,4 +302,44 @@ func readMessage(r *http.Request) (*message, error) {
 
 func validHeader(value string) bool {
 	return utf8.ValidString(value) && httpguts.ValidHeaderFieldValue(value) && !strings.ContainsFunc(value, unicode.IsControl)
+}
+
+// encodeVariableHeader folds only between JSON pairs, so unfolding preserves
+// the object and user-supplied values cannot introduce header lines.
+func encodeVariableHeader(variables map[string]string) (string, error) {
+	if len(variables) == 0 {
+		return "", nil
+	}
+	if !storage.ValidCaptureMetadata(variables) {
+		return "", errors.New("invalid variables")
+	}
+	keys := make([]string, 0, len(variables))
+	for key := range variables {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var value strings.Builder
+	value.WriteByte('{')
+	lineBytes := len("X-Mailgun-Variables: {")
+	for i, key := range keys {
+		name, _ := json.Marshal(key)
+		item, _ := json.Marshal(variables[key])
+		pair := string(name) + ":" + string(item)
+		if len(pair) > maxVariablePairBytes {
+			return "", errors.New("variable too large")
+		}
+		if i > 0 {
+			if lineBytes+1+len(pair)+1 > 998 {
+				value.WriteString(",\r\n ")
+				lineBytes = 1
+			} else {
+				value.WriteByte(',')
+				lineBytes++
+			}
+		}
+		value.WriteString(pair)
+		lineBytes += len(pair)
+	}
+	value.WriteByte('}')
+	return value.String(), nil
 }

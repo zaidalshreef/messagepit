@@ -88,7 +88,7 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
 			return len(items), err
 		}},
-		{"mailgun", "/v3/example.test/messages", "--test\r\nContent-Disposition: form-data; name=\"from\"\r\n\r\nsender@example.test\r\n--test\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\nqa@example.test\r\n--test\r\nContent-Disposition: form-data; name=\"subject\"\r\n\r\nSynthetic\r\n--test\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nSynthetic body\r\n--test--\r\n", "multipart/form-data; boundary=test", mailgun.CreateMessage, true, http.StatusOK, 1, func(env string) (int, error) {
+		{"mailgun", "/v3/example.test/messages", "--test\r\nContent-Disposition: form-data; name=\"from\"\r\n\r\nsender@example.test\r\n--test\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\nqa@example.test\r\n--test\r\nContent-Disposition: form-data; name=\"subject\"\r\n\r\nSynthetic\r\n--test\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nSynthetic body\r\n--test\r\nContent-Disposition: form-data; name=\"v:case\"\r\n\r\nsynthetic-variable\r\n--test--\r\n", "multipart/form-data; boundary=test", mailgun.CreateMessage, true, http.StatusOK, 1, func(env string) (int, error) {
 			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
 			return len(items), err
 		}},

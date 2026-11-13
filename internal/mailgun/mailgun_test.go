@@ -11,8 +11,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"net/textproto"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +29,41 @@ import (
 type testField struct {
 	name, filename, contentType string
 	data                        []byte
+}
+
+func TestMailgunVariableHeaderBoundaries(t *testing.T) {
+	variables := map[string]string{}
+	for i := 0; i < 11; i++ {
+		variables[fmt.Sprintf("key%02d", i)] = strings.Repeat("x", 880)
+	}
+	variables["unicode"] = `مرحبا 😀 "quoted"`
+	header, err := encodeVariableHeader(variables)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message, err := mail.ReadMessage(strings.NewReader("X-Mailgun-Variables: " + header + "\r\n\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(message.Header.Get("X-Mailgun-Variables")), &decoded); err != nil || !reflect.DeepEqual(decoded, variables) {
+		t.Fatal("folded variable header did not round-trip")
+	}
+	for _, line := range strings.Split("X-Mailgun-Variables: "+header, "\r\n") {
+		if len(line) > 998 {
+			t.Fatalf("variable header line exceeds 998 bytes: %d", len(line))
+		}
+	}
+	if _, err := encodeVariableHeader(map[string]string{"x": strings.Repeat("x", 944)}); err != nil {
+		t.Fatal("variable pair at the size limit was rejected")
+	}
+	if _, err := encodeVariableHeader(map[string]string{"x": strings.Repeat("x", 945)}); err == nil {
+		t.Fatal("variable pair beyond the size limit was accepted")
+	}
+	variables["over-total"] = strings.Repeat("y", 700)
+	if _, err := encodeVariableHeader(variables); err == nil {
+		t.Fatal("variables beyond the shared metadata limit were accepted")
+	}
 }
 
 func textField(name, value string) testField { return testField{name: name, data: []byte(value)} }
@@ -119,6 +156,9 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				textField("text", "Synthetic text\nمرحبا"), textField("html", `<p>Synthetic <img src="cid:logo-1"></p>`),
 				{name: "attachment", filename: "report.bin", contentType: "application/octet-stream", data: []byte{0, 1, 2, 254, 255}},
 				{name: "inline", filename: "logo-1", contentType: "image/png", data: []byte{137, 80, 78, 71, 13, 10, 26, 10, 1}},
+				textField("v:case-id", "synthetic-mailgun-metadata"),
+				textField("v:language", "مرحبا 😀"),
+				textField("v:markup", `<img src=x onerror=alert(1)>`),
 			}
 			request := func(items []testField, secret, env, correlation, remote string, duplicate, secure bool) *httptest.ResponseRecorder {
 				t.Helper()
@@ -144,7 +184,7 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				}
 				w := httptest.NewRecorder()
 				CreateMessage(w, r)
-				if strings.Contains(w.Body.String(), writer) && writer != "" || strings.Contains(w.Body.String(), "Synthetic text") {
+				if strings.Contains(w.Body.String(), writer) && writer != "" || strings.Contains(w.Body.String(), "Synthetic text") || strings.Contains(w.Body.String(), "synthetic-mailgun-metadata") {
 					t.Fatal("response exposed message content or credentials")
 				}
 				return w
@@ -189,6 +229,10 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				append(append([]testField{}, fields...), textField("subject", "duplicate")),
 				append(append([]testField{}, fields...), textField("to", "not-an-email")),
 				append(append([]testField{}, fields...), textField("h:Bcc", "hidden@example.test")),
+				append(append([]testField{}, fields...), textField("v:", "empty name")),
+				append(append([]testField{}, fields...), textField("v:case-id", "duplicate")),
+				append(append([]testField{}, fields...), textField("v:control", "line\nbreak")),
+				append(append([]testField{}, fields...), textField("v:long", strings.Repeat("x", 1000))),
 				{textField("from", "sender@example.test"), textField("to", "first@example.test"), textField("subject", "injected\r\nBcc: hidden@example.test"), textField("text", "Hello")},
 				{textField("from", "sender@example.test"), textField("to", "first@example.test"), textField("subject", "Synthetic"), textField("text", "")},
 				{textField("from", "sender@example.test"), textField("to", "first@example.test"), textField("subject", "Synthetic"), {name: "text", data: []byte{0xff}}},
@@ -238,6 +282,9 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 			if err != nil || message.Subject != "اختبار Mailgun" || message.From.Address != "sender@example.test" || len(message.To) != 2 || len(message.Cc) != 1 || len(message.Bcc) != 1 || len(message.ReplyTo) != 1 {
 				t.Fatal("message address metadata was not preserved")
 			}
+			if len(message.CaptureMetadata) != 3 || message.CaptureMetadata["case-id"] != "synthetic-mailgun-metadata" || message.CaptureMetadata["language"] != "مرحبا 😀" || message.CaptureMetadata["markup"] != `<img src=x onerror=alert(1)>` {
+				t.Fatal("application variables were not preserved")
+			}
 			if message.MessageID != strings.Trim(response.ID, "<>") || !strings.Contains(message.Text, "Synthetic text\nمرحبا") || !strings.Contains(message.HTML, "cid:logo-1") {
 				t.Fatal("message ID or bodies were not preserved")
 			}
@@ -257,9 +304,39 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 			if err != nil || strings.Contains(string(raw), "blind@example.test") || strings.Contains(string(raw), writer) && writer != "" {
 				t.Fatal("raw MIME exposed a blind recipient or credential")
 			}
+			parsed, err := mail.ReadMessage(bytes.NewReader(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			visible := make(map[string]string)
+			for _, header := range parsed.Header["X-Mailgun-Variables"] {
+				var variables map[string]string
+				if err := json.Unmarshal([]byte(header), &variables); err != nil {
+					t.Fatal("variable header was not valid JSON")
+				}
+				for key, value := range variables {
+					visible[key] = value
+				}
+			}
+			if len(visible) != 3 || visible["case-id"] != "synthetic-mailgun-metadata" || visible["language"] != "مرحبا 😀" || visible["markup"] != `<img src=x onerror=alert(1)>` {
+				t.Fatal("application variables were not visible in raw MIME")
+			}
+			var matches []storage.MessageSummary
+			if mode == "standalone" {
+				matches, _, err = storage.Search("synthetic-mailgun-metadata", "", 0, 0, 10)
+			} else {
+				matches, _, err = storage.SearchEnvironmentMessages(environment, "synthetic-mailgun-metadata", "", 0, 0, 10)
+			}
+			if err != nil || len(matches) != 1 || matches[0].ID != items[0].ID {
+				t.Fatal("application variables were not searchable")
+			}
 			if mode != "standalone" {
 				if len(list(other)) != 0 {
 					t.Fatal("capture escaped its environment")
+				}
+				matches, _, err = storage.SearchEnvironmentMessages(other, "synthetic-mailgun-metadata", "", 0, 0, 10)
+				if err != nil || len(matches) != 0 {
+					t.Fatal("variable search escaped its environment")
 				}
 				if records, err := storage.ListCorrelatedRecords(ctx, environment, "run-mailgun"); err != nil || len(records) != 1 {
 					t.Fatal("correlation was not preserved")
@@ -270,6 +347,17 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 						t.Fatal("client environment header overrode credential scope")
 					}
 				}
+			}
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+			storage.Close()
+			if err := storage.InitDB(); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := storage.ReadMessage(items[0].ID)
+			if err != nil || reopened.CaptureMetadata["case-id"] != "synthetic-mailgun-metadata" {
+				t.Fatal("application variables did not survive database restart")
 			}
 		})
 	}
@@ -336,15 +424,34 @@ func TestMailgunBoundsAndStandaloneOpenMode(t *testing.T) {
 	if w := call(http.MethodPost, dupe, nil, ""); w.Code != http.StatusOK {
 		t.Fatalf("valid open standalone request returned %d", w.Code)
 	}
+	variables := append([]testField{}, fields...)
+	for i := 0; i < 11; i++ {
+		variables = append(variables, textField(fmt.Sprintf("v:key%02d", i), strings.Repeat("x", 880)))
+	}
+	if w := call(http.MethodPost, variables, nil, ""); w.Code != http.StatusOK {
+		t.Fatalf("folded variable header capture returned %d", w.Code)
+	}
+	oversizedVariables := append(append([]testField{}, variables...), textField("v:over-total", strings.Repeat("y", 700)))
+	if w := call(http.MethodPost, oversizedVariables, nil, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("oversized variables returned %d", w.Code)
+	}
 	items, err := storage.List(0, 0, 10)
-	if err != nil || len(items) != 2 {
+	if err != nil || len(items) != 3 {
 		t.Fatal("rejected requests were stored or accepted requests were lost")
 	}
 	counts := map[int]int{}
+	variableCaptures := 0
 	for _, item := range items {
 		counts[len(item.To)]++
+		message, err := storage.ReadMessage(item.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(message.CaptureMetadata) == 11 && message.CaptureMetadata["key00"] == strings.Repeat("x", 880) {
+			variableCaptures++
+		}
 	}
-	if counts[1] != 1 || counts[1000] != 1 {
+	if counts[1] != 2 || counts[1000] != 1 || variableCaptures != 1 {
 		t.Fatal("duplicate recipient was not removed or rejected requests were stored")
 	}
 }

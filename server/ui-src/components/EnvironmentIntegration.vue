@@ -203,6 +203,11 @@ async function copy(value, label) {
 						)
 					}}
 				</p>
+				<p>
+					{{ t("Mailgun variables are shown in application metadata and the original email headers.") }}
+					{{ t("Example:") }}
+					<bdi dir="ltr"><code>v:name</code></bdi>
+				</p>
 				<h4 class="h6 mt-3">{{ t("Compass CMS") }}</h4>
 				<p>{{ t("For the inspected Compass mailer, set these application runtime values:") }}</p>
 				<ul class="list-unstyled">

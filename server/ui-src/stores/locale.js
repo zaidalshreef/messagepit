@@ -63,6 +63,9 @@ const arabic = {
 		"تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع ترويسة X-SMTPAPI في الرسالة الأصلية.",
 	"Application metadata is shown with the capture and is not included in the raw email.":
 		"تظهر بيانات التطبيق الوصفية مع الرسالة المستقبلة ولا تُدرج في البريد الخام.",
+	"Mailgun variables are shown in application metadata and the original email headers.":
+		"تظهر متغيرات Mailgun في بيانات التطبيق الوصفية وترويسات البريد الأصلي.",
+	"Example:": "مثال:",
 	Method: "الطريقة",
 	Status: "الحالة",
 	Retry: "إعادة المحاولة",

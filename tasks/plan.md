@@ -37,6 +37,7 @@ The following is evidence for specific candidates, not proof that the whole plat
 - [Workspace navigation checks](../docs/sprints/workspace-navigation-ux.md) cover the redesigned project overview, inbox and settings in selected local browser flows. Full localization and accessibility review remain open.
 - [Integration settings checks](../docs/sprints/integration-settings-navigation.md) cover the single connection guide under Settings, scoped shortcuts, viewer access and selected desktop/mobile flows.
 - [SendGrid metadata checks](../docs/sprints/sendgrid-metadata-verification.md) cover personalized custom arguments in the shared email view and their bounded fallback.
+- [Mailgun variable checks](../docs/sprints/mailgun-variable-verification.md) cover bounded application variables in the shared view, search and original email header.
 - [Populated workspace checks](../docs/sprints/populated-workspace-verification.md) exercise local users, groups, projects, environments, captures and mock rules at a larger synthetic scale in a disposable instance.
 - The [Twilio fixture lock investigation](../docs/sprints/twilio-fixture-lock-verification.md) records a controlled reproduction and bounded recovery; the writer responsible for the original intermittent failure was not recorded.
 - The [SMTP and MIME comparison](../docs/sprints/mailpit-compatibility-baseline.md) records Bcc and encoded-filename failures followed by focused standalone and scoped reruns; broader protocol, MIME and compatibility coverage remains open.

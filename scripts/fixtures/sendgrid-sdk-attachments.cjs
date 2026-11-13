@@ -1,0 +1,177 @@
+// Run only against disposable workspaces on 8073/8173 (local) or 8074/8174 (open).
+const assert = require("node:assert/strict");
+const path = require("node:path");
+
+const sdkPrefix = process.env.SENDGRID_SDK_DIR;
+if (!sdkPrefix || !path.isAbsolute(sdkPrefix)) throw new Error("Set SENDGRID_SDK_DIR to the isolated SDK prefix.");
+const mode = process.argv[2];
+if (!["local", "open"].includes(mode)) throw new Error("Select local or open mode.");
+const origin = mode === "local" ? "http://127.0.0.1:8073" : "http://127.0.0.1:8074";
+const captureOrigin = mode === "local" ? "http://127.0.0.1:8173" : "http://127.0.0.1:8174";
+const mail = require(path.join(sdkPrefix, "node_modules", "@sendgrid", "mail"));
+const { Client } = require(path.join(sdkPrefix, "node_modules", "@sendgrid", "client"));
+const binary = Buffer.from([0, 1, 2, 3, 254, 255, 10, 88]);
+const png = Buffer.from(
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQMgkDAAD4AJ3MaiF4AAAAAElFTkSuQmCC",
+	"base64",
+);
+
+async function main() {
+	let cookie = "";
+	if (mode === "local") {
+		const login = await fetch(origin + "/auth/login", {
+			method: "POST",
+			redirect: "manual",
+			headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
+			body: new URLSearchParams({
+				username: "admin",
+				password: "synthetic-sendgrid-admin-password",
+				return_to: "/workspace",
+			}),
+		});
+		assert.equal(login.status, 303, "Synthetic administrator login failed");
+		cookie = login.headers.get("set-cookie")?.split(";", 1)[0] || "";
+		assert.ok(cookie.startsWith("messagepit_session="), "Synthetic session was not issued");
+	}
+	async function api(method, target, payload, expected = 200) {
+		const headers = { Origin: origin };
+		if (cookie) headers.Cookie = cookie;
+		if (payload !== undefined) headers["Content-Type"] = "application/json";
+		const response = await fetch(origin + target, {
+			method,
+			headers,
+			body: payload === undefined ? undefined : JSON.stringify(payload),
+		});
+		assert.equal(response.status, expected, `Synthetic API returned ${response.status}`);
+		const text = await response.text();
+		return text ? JSON.parse(text) : null;
+	}
+	const group = await api("POST", "/api/v1/groups", { name: `SendGrid attachments ${Date.now()}` }, 201);
+	const projects = [];
+	for (const name of ["SDK allowed", "SDK other"]) {
+		const project = await api("POST", `/api/v1/groups/${group.id}/projects`, { name }, 201);
+		const environment = (await api("GET", `/api/v1/projects/${project.id}/environments`)).environments[0];
+		projects.push({ project, environment });
+	}
+	const env = projects[0].environment.id;
+	const other = projects[1].environment.id;
+	let writer = null;
+	let viewer = null;
+	if (mode === "local") {
+		writer = await api(
+			"POST",
+			`/api/v1/environments/${env}/tokens`,
+			{ name: "Synthetic SDK writer", role: "developer", ttl_seconds: 3600 },
+			201,
+		);
+		viewer = await api(
+			"POST",
+			`/api/v1/environments/${env}/tokens`,
+			{ name: "Synthetic SDK viewer", role: "viewer", ttl_seconds: 3600 },
+			201,
+		);
+	}
+	function sdk(secret) {
+		const client = new Client();
+		client.setApiKey(secret || "SG.synthetic-test-key");
+		client.setDefaultRequest("baseUrl", captureOrigin + "/");
+		client.setDefaultHeader("X-DevLab-Environment", mode === "open" ? env : other);
+		const request = client.request.bind(client);
+		client.request = (options, ...args) => {
+			const target = new URL(options.url, client.defaultRequest.baseUrl);
+			assert.equal(target.origin, captureOrigin, "SDK attempted a non-local host");
+			assert.equal(target.pathname, "/v3/mail/send", "SDK attempted an unexpected operation");
+			assert.equal(options.method, "POST", "SDK attempted an unexpected method");
+			return request(options, ...args);
+		};
+		mail.setClient(client);
+		return mail;
+	}
+	const message = {
+		from: "sender@example.test",
+		to: "recipient@example.test",
+		subject: "Synthetic SDK attachments",
+		text: "Synthetic plain text",
+		html: '<p>Synthetic HTML <img src="cid:synthetic-logo"></p>',
+		attachments: [
+			{ content: binary.toString("base64"), filename: "تقرير QA.bin" },
+			{
+				content: png.toString("base64"),
+				filename: "logo.png",
+				type: "image/png",
+				disposition: "inline",
+				contentId: "synthetic-logo",
+			},
+		],
+	};
+	const [result] = await sdk(writer?.secret).send(message);
+	assert.equal(result.statusCode, 202, "SDK send was not accepted");
+	const visible = await api("GET", `/api/v1/environments/${env}/messages`);
+	const hidden = await api("GET", `/api/v1/environments/${other}/messages`);
+	assert.equal(visible.messages.length, 1, "Expected one scoped capture");
+	assert.equal(hidden.messages.length, 0, "Capture escaped into another environment");
+	const id = visible.messages[0].ID;
+	const record = await api("GET", `/api/v1/environments/${env}/messages/${id}`);
+	assert.equal(record.Attachments.length, 1, "Expected one downloadable attachment");
+	assert.equal(record.Inline.length, 1, "Expected one inline attachment");
+	assert.equal(record.Attachments[0].FileName, "تقرير QA.bin", "Attachment filename changed");
+	assert.equal(record.Attachments[0].ContentType, "application/octet-stream", "Default attachment type changed");
+	assert.equal(record.Inline[0].ContentID, "synthetic-logo", "Inline content ID changed");
+	for (const [part, expected] of [
+		[record.Attachments[0], binary],
+		[record.Inline[0], png],
+	]) {
+		const headers = mode === "local" ? { Authorization: `Bearer ${viewer.secret}` } : {};
+		const url = origin + `/api/v1/environments/${env}/messages/${id}/part/${encodeURIComponent(part.PartID)}`;
+		const response = await fetch(url, { headers });
+		assert.equal(response.status, 200, "Authorized attachment download failed");
+		assert.match(
+			response.headers.get("content-disposition"),
+			/^attachment;/i,
+			"Scoped part was not forced to download",
+		);
+		assert.deepEqual(Buffer.from(await response.arrayBuffer()), expected, "Downloaded attachment bytes changed");
+	}
+	const inlineURL =
+		origin +
+		`/api/v1/environments/${env}/messages/${id}/part/${encodeURIComponent(record.Inline[0].PartID)}/preview`;
+	const inline = await fetch(inlineURL, {
+		headers: mode === "local" ? { Authorization: `Bearer ${viewer.secret}` } : {},
+	});
+	assert.equal(inline.status, 200, "Authorized inline preview failed");
+	assert.equal(inline.headers.get("content-type"), "image/png", "Inline content type changed");
+	assert.deepEqual(Buffer.from(await inline.arrayBuffer()), png, "Inline image bytes changed");
+	if (mode === "local") {
+		const denied = await fetch(
+			origin +
+				`/api/v1/environments/${other}/messages/${id}/part/${encodeURIComponent(record.Attachments[0].PartID)}`,
+			{ headers: { Authorization: `Bearer ${viewer.secret}` } },
+		);
+		assert.equal(denied.status, 404, "Viewer reached another environment");
+		let status;
+		try {
+			await sdk(viewer.secret).send(message);
+		} catch (error) {
+			status = error.code;
+		}
+		assert.equal(status, 401, "Viewer credential could send a capture");
+	}
+	let invalidStatus;
+	try {
+		await sdk(writer?.secret).send({ ...message, attachments: [{ filename: "bad.bin", content: "not-base64!" }] });
+	} catch (error) {
+		invalidStatus = error.code;
+	}
+	assert.equal(invalidStatus, 400, "Malformed attachment was not rejected by the listener");
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		1,
+		"Rejected sends changed the capture count",
+	);
+	console.log(`PASS: SendGrid Node SDK attachments, inline preview and ${mode} scope`);
+}
+
+main().catch((error) => {
+	console.error(error.message);
+	process.exitCode = 1;
+});

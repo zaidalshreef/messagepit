@@ -3,6 +3,7 @@ package sendgrid
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
@@ -40,6 +43,19 @@ type content struct {
 	Value string `json:"value"`
 }
 
+type attachment struct {
+	Content      string  `json:"content"`
+	Filename     string  `json:"filename"`
+	Type         *string `json:"type"`
+	Disposition  *string `json:"disposition"`
+	ContentID    *string `json:"content_id"`
+	SDKContentID *string `json:"contentId"`
+
+	mediaType   string
+	disposition string
+	contentID   string
+}
+
 type personalization struct {
 	To         []address         `json:"to"`
 	CC         []address         `json:"cc"`
@@ -52,9 +68,58 @@ type mailSendRequest struct {
 	Subject          string            `json:"subject"`
 	Personalizations []personalization `json:"personalizations"`
 	Content          []content         `json:"content"`
+	Attachments      []attachment      `json:"attachments"`
 	CustomArgs       map[string]string `json:"custom_args"`
 	Categories       []string          `json:"categories"`
 	Headers          map[string]string `json:"headers"`
+}
+
+func validateAttachment(a *attachment) error {
+	if a.Content == "" {
+		return errors.New("content is required")
+	}
+	decoded, err := base64.StdEncoding.Strict().DecodeString(a.Content)
+	if err != nil || len(decoded) == 0 {
+		return errors.New("content must be valid base64")
+	}
+	a.Content = base64.StdEncoding.EncodeToString(decoded)
+	if a.Filename == "" || !validAttachmentText(a.Filename) || mime.FormatMediaType("attachment", map[string]string{"filename": a.Filename}) == "" {
+		return errors.New("filename is invalid")
+	}
+	a.mediaType = "application/octet-stream"
+	if a.Type != nil {
+		if !validAttachmentText(*a.Type) {
+			return errors.New("type is invalid")
+		}
+		mediaType, params, err := mime.ParseMediaType(*a.Type)
+		if err != nil || strings.Count(mediaType, "/") != 1 || len(params) != 0 {
+			return errors.New("type is invalid")
+		}
+		a.mediaType = mediaType
+	}
+	a.disposition = "attachment"
+	if a.Disposition != nil {
+		if *a.Disposition != "attachment" && *a.Disposition != "inline" {
+			return errors.New("disposition is invalid")
+		}
+		a.disposition = *a.Disposition
+	}
+	if a.ContentID != nil && a.SDKContentID != nil && *a.ContentID != *a.SDKContentID {
+		return errors.New("content_id values conflict")
+	}
+	if a.ContentID != nil {
+		a.contentID = *a.ContentID
+	} else if a.SDKContentID != nil {
+		a.contentID = *a.SDKContentID
+	}
+	if !validAttachmentText(a.contentID) || strings.ContainsAny(a.contentID, " <>") {
+		return errors.New("content_id is invalid")
+	}
+	return nil
+}
+
+func validAttachmentText(value string) bool {
+	return utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
 // jsonError writes an error response in SendGrid's {"errors":[{"message":"..."}]} shape.
@@ -188,6 +253,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	if len(msg.Content) > mimeparser.MaxParts {
 		jsonError(w, http.StatusBadRequest, "too many content parts")
 		return
+	}
+	if len(msg.Attachments) > mimeparser.MaxParts {
+		jsonError(w, http.StatusBadRequest, "too many attachments")
+		return
+	}
+	for i := range msg.Attachments {
+		if err := validateAttachment(&msg.Attachments[i]); err != nil {
+			jsonError(w, http.StatusBadRequest, fmt.Sprintf("attachments[%d].%s", i, err))
+			return
+		}
 	}
 
 	if _, err := mail.ParseAddress(msg.From.Email); err != nil {
@@ -357,21 +432,48 @@ func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs 
 		fmt.Fprintf(&buf, "%s: %s\r\n", mailevents.SMTPAPIHeader, smtpAPI)
 	}
 
-	switch len(msg.Content) {
-	case 0:
-		fmt.Fprintf(&buf, "Content-Type: text/plain; charset=UTF-8\r\n\r\n\r\n")
-	case 1:
-		fmt.Fprintf(&buf, "Content-Type: %s\r\n\r\n%s\r\n", msg.Content[0].Type, msg.Content[0].Value)
-	default:
-		boundary := "MP" + shortuuid.New()
-		fmt.Fprintf(&buf, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", boundary)
-		for _, c := range msg.Content {
-			fmt.Fprintf(&buf, "--%s\r\n", boundary)
-			fmt.Fprintf(&buf, "Content-Type: %s\r\n\r\n", c.Type)
-			fmt.Fprintf(&buf, "%s\r\n", c.Value)
-		}
-		fmt.Fprintf(&buf, "--%s--\r\n", boundary)
+	if len(msg.Attachments) == 0 {
+		writeContent(&buf, msg.Content)
+		return buf.Bytes()
 	}
 
+	boundary := "MP" + shortuuid.New()
+	fmt.Fprintf(&buf, "Content-Type: multipart/mixed; boundary=%q\r\n\r\n", boundary)
+	fmt.Fprintf(&buf, "--%s\r\n", boundary)
+	writeContent(&buf, msg.Content)
+	for _, a := range msg.Attachments {
+		fmt.Fprintf(&buf, "--%s\r\n", boundary)
+		fmt.Fprintf(&buf, "Content-Type: %s\r\n", a.mediaType)
+		fmt.Fprintf(&buf, "Content-Disposition: %s\r\n", mime.FormatMediaType(a.disposition, map[string]string{"filename": a.Filename}))
+		if a.contentID != "" {
+			fmt.Fprintf(&buf, "Content-ID: <%s>\r\n", a.contentID)
+		}
+		buf.WriteString("Content-Transfer-Encoding: base64\r\n\r\n")
+		encoded := a.Content
+		for len(encoded) > 76 {
+			buf.WriteString(encoded[:76] + "\r\n")
+			encoded = encoded[76:]
+		}
+		buf.WriteString(encoded + "\r\n")
+	}
+	fmt.Fprintf(&buf, "--%s--\r\n", boundary)
 	return buf.Bytes()
+}
+
+func writeContent(buf *bytes.Buffer, parts []content) {
+	switch len(parts) {
+	case 0:
+		fmt.Fprintf(buf, "Content-Type: text/plain; charset=UTF-8\r\n\r\n\r\n")
+	case 1:
+		fmt.Fprintf(buf, "Content-Type: %s\r\n\r\n%s\r\n", parts[0].Type, parts[0].Value)
+	default:
+		boundary := "MP" + shortuuid.New()
+		fmt.Fprintf(buf, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", boundary)
+		for _, c := range parts {
+			fmt.Fprintf(buf, "--%s\r\n", boundary)
+			fmt.Fprintf(buf, "Content-Type: %s\r\n\r\n", c.Type)
+			fmt.Fprintf(buf, "%s\r\n", c.Value)
+		}
+		fmt.Fprintf(buf, "--%s--\r\n", boundary)
+	}
 }

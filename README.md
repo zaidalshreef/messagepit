@@ -203,7 +203,9 @@ Authorization: Bearer <MP_SENDGRID_API_KEY>
 Content-Type: application/json
 ```
 
-Point your application's SendGrid SDK at the stub by setting the API base URL to `http://localhost:8100`. The endpoint accepts the supported SendGrid v3 JSON fields (`personalizations`, `from`, `subject`, `content`, `custom_args`) and stores each message in the MIM DevLab mailbox. In standalone mode, authentication is skipped when `MP_SENDGRID_API_KEY` is empty. Shared mode requires an environment-scoped developer credential.
+Point your application's SendGrid SDK at the stub by setting the API base URL to `http://localhost:8100`. The endpoint accepts selected SendGrid v3 JSON fields, including `personalizations`, `from`, `subject`, `content`, `attachments`, `custom_args`, `categories` and custom headers, and stores each message in the MIM DevLab mailbox. In standalone mode, authentication is skipped when `MP_SENDGRID_API_KEY` is empty. Shared mode requires an environment-scoped developer credential. This is a subset, not the complete SendGrid API: unsupported fields can be ignored, including templates, substitutions and scheduling. Do not treat a captured message as proof those features were simulated.
+
+Attachments require a filename and non-empty base64 content. Optional `type`, `disposition` and `content_id` are preserved; omitted type defaults to `application/octet-stream` and omitted disposition to `attachment`. The `contentId` spelling emitted for plain attachment objects by the tested SendGrid Node SDK is also accepted. Conflicting spellings and malformed attachments are rejected before capture. Attachments and message content share the MIME part limit below.
 
 Custom header names must be valid and unique, ignoring case; reserved SendGrid and generated MIME headers cannot be overridden. Content types must be valid MIME media types, and To, Cc, and Bcc addresses must be valid. These fields are validated before messages are stored.
 

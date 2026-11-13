@@ -168,7 +168,38 @@ async function main() {
 		1,
 		"Rejected sends changed the capture count",
 	);
-	console.log(`PASS: SendGrid Node SDK attachments, inline preview and ${mode} scope`);
+	const personalized = {
+		from: "sender@example.test",
+		subject: "Default subject",
+		text: "Synthetic personalized message",
+		personalizations: [{ to: "one@example.test", subject: "رسالة خاصة" }, { to: "two@example.test" }],
+	};
+	assert.equal((await sdk(writer?.secret).send(personalized))[0].statusCode, 202);
+	let messages = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	assert.equal(
+		messages.find((item) => item.To[0].Address === "one@example.test")?.Subject,
+		"رسالة خاصة",
+		"Per-recipient subject was lost",
+	);
+	assert.equal(
+		messages.find((item) => item.To[0].Address === "two@example.test")?.Subject,
+		"Default subject",
+		"Default subject changed",
+	);
+	const noDefault = {
+		from: "sender@example.test",
+		text: "Synthetic personalized message",
+		personalizations: [
+			{ to: "three@example.test", subject: "Third subject" },
+			{ to: "four@example.test", subject: "Fourth subject" },
+		],
+	};
+	assert.equal((await sdk(writer?.secret).send(noDefault))[0].statusCode, 202);
+	messages = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	assert.equal(messages.find((item) => item.To[0].Address === "three@example.test")?.Subject, "Third subject");
+	assert.equal(messages.find((item) => item.To[0].Address === "four@example.test")?.Subject, "Fourth subject");
+	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0);
+	console.log(`PASS: SendGrid Node SDK attachments, personalized subjects, inline preview and ${mode} scope`);
 }
 
 main().catch((error) => {

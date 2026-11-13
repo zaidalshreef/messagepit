@@ -56,16 +56,31 @@ type attachment struct {
 	contentID   string
 }
 
+// A missing subject may inherit a default, but an explicit null is invalid.
+type optionalSubject struct {
+	value   string
+	present bool
+}
+
+func (s *optionalSubject) UnmarshalJSON(data []byte) error {
+	s.present = true
+	if string(data) == "null" {
+		return errors.New("subject cannot be null")
+	}
+	return json.Unmarshal(data, &s.value)
+}
+
 type personalization struct {
 	To         []address         `json:"to"`
 	CC         []address         `json:"cc"`
 	BCC        []address         `json:"bcc"`
+	Subject    optionalSubject   `json:"subject"`
 	CustomArgs map[string]string `json:"custom_args"`
 }
 
 type mailSendRequest struct {
 	From             address           `json:"from"`
-	Subject          string            `json:"subject"`
+	Subject          optionalSubject   `json:"subject"`
 	Personalizations []personalization `json:"personalizations"`
 	Content          []content         `json:"content"`
 	Attachments      []attachment      `json:"attachments"`
@@ -242,8 +257,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if msg.From.Email == "" || msg.Subject == "" || len(msg.Personalizations) == 0 {
-		jsonError(w, http.StatusBadRequest, "from, subject, and personalizations are required")
+	if msg.From.Email == "" || len(msg.Personalizations) == 0 {
+		jsonError(w, http.StatusBadRequest, "from and personalizations are required")
+		return
+	}
+	if msg.Subject.present && (msg.Subject.value == "" || !httpguts.ValidHeaderFieldValue(msg.Subject.value)) {
+		jsonError(w, http.StatusBadRequest, "subject is invalid")
 		return
 	}
 	if len(msg.Personalizations) > maxPersonalizations {
@@ -272,6 +291,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	recipientCount := 0
 	for i, p := range msg.Personalizations {
+		if p.Subject.present && (p.Subject.value == "" || !httpguts.ValidHeaderFieldValue(p.Subject.value)) {
+			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].subject is invalid", i))
+			return
+		}
+		if !p.Subject.present && !msg.Subject.present {
+			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].subject is required", i))
+			return
+		}
 		if !validCustomArgs(p.CustomArgs) {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].custom_args is invalid", i))
 			return
@@ -413,7 +440,11 @@ func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs 
 		fmt.Fprintf(&buf, "Cc: %s\r\n", strings.Join(addrs, ", "))
 	}
 
-	fmt.Fprintf(&buf, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", msg.Subject))
+	subject := msg.Subject.value
+	if p.Subject.present {
+		subject = p.Subject.value
+	}
+	fmt.Fprintf(&buf, "Subject: %s\r\n", mime.QEncoding.Encode("utf-8", subject))
 	fmt.Fprintf(&buf, "MIME-Version: 1.0\r\n")
 
 	for k, v := range msg.Headers {

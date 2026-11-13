@@ -207,6 +207,8 @@ Point your application's SendGrid SDK at the stub by setting the API base URL to
 
 Attachments require a filename and non-empty base64 content. Optional `type`, `disposition` and `content_id` are preserved; omitted type defaults to `application/octet-stream` and omitted disposition to `attachment`. The `contentId` spelling emitted for plain attachment objects by the tested SendGrid Node SDK is also accepted. Conflicting spellings and malformed attachments are rejected before capture. Attachments and message content share the MIME part limit below.
 
+A personalization may override the message-level subject. If the message has no global subject, every personalization needs its own. Empty, null or invalid header values are rejected before capture. Per-personalization sender and other overrides are not yet simulated.
+
 Custom header names must be valid and unique, ignoring case; reserved SendGrid and generated MIME headers cannot be overridden. Content types must be valid MIME media types, and To, Cc, and Bcc addresses must be valid. These fields are validated before messages are stored.
 
 The stub accepts at most 1,000 personalizations and 1,000 total To, Cc, and Bcc recipients, matching the documented [SendGrid request limits](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/errors). It creates one captured email per To address. In project workspace mode, the generated email data for one request is additionally limited to 32 MiB; a larger expanded batch returns HTTP 413 without capturing any of it. The original JSON request remains limited to 10 MiB.

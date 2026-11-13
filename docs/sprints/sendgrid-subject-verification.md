@@ -1,0 +1,11 @@
+# SendGrid personalized subject verification
+
+Date: 13 November 2026. Starting candidate: `3443895` plus this change. Tests used synthetic messages and isolated local databases; no remote provider was contacted.
+
+- **FAIL, then PASS:** In standalone, open-workspace and local-account modes, a personalization subject was ignored in favor of the global subject. A request with a subject on each personalization and no global subject was rejected. Captured messages now retain the subject for their own recipient, with the global subject used as a fallback. Arabic subject text was retained.
+- **FAIL, then PASS:** In both workspace modes, the official SendGrid Node SDK 8.1.6 reproduced the incorrect subject against a local listener. After the fix, it sent one batch with a mix of global and per-personalization subjects, and another with only per-personalization subjects. Captures had the expected recipient-to-subject mapping and the other environment remained empty. The same fixture rechecked the selected attachment behavior.
+- **FAIL, then PASS:** Explicit null subjects were initially treated as missing and accepted. Null, empty and header-control subjects, and a missing subject in one personalization without a global fallback, are now rejected before any message is captured in all three modes. Selected invalid requests return the stub's JSON error shape; they do not establish complete error parity.
+- **PASS:** The full Go test suite, `go vet`, SendGrid race test and frontend lint passed. Source-mounted listeners were used; no application image was rebuilt.
+- **PASS:** The existing development preview was restarted after a protected SQLite online backup. It returned HTTP 200, database integrity passed and all rows in its 22 tables matched the backup. In-memory sessions and pending notifications do not survive a process restart.
+
+The subject rule follows the documented precedence in [SendGrid personalizations](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/personalizations) and the minimum-length requirement in its [error reference](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/errors). This does not simulate per-personalization sender, headers, substitutions, templates, scheduling or real delivery. Unsupported request fields can still be silently ignored. Keep M3.3 open.

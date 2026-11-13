@@ -4,7 +4,7 @@ MIM DevLab is the product name. Existing `messagepit` commands, `MP_` settings, 
 
 An email **and SMS** testing tool for developers. Send test emails and SMS messages from your application and inspect them in a clean web UI — nothing reaches real inboxes or real phones.
 
-MIM DevLab is a fork of [Mailpit](https://github.com/axllent/mailpit) extended with a Twilio-compatible SMS ingest endpoint, SendGrid and Mailgun email API capture subsets, SMS/email delivery status callbacks, an SMS inbox UI, and a dedicated SMS ingest server.
+MIM DevLab is a fork of [Mailpit](https://github.com/axllent/mailpit) extended with a Twilio-compatible SMS ingest endpoint, SendGrid, Mailgun and Postmark email API capture subsets, SMS/email delivery status callbacks, an SMS inbox UI, and a dedicated SMS ingest server.
 
 The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-platform-plan.md), [application integration review](docs/sprints/external-app-integrations.md), and [tool comparison](docs/sprints/feature-comparison.md) track the wider developer and QA workspace and its current evidence.
 
@@ -12,7 +12,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 
 ## Features
 
-- **Email**: SMTP server, SendGrid and Mailgun API capture subsets, web UI, REST API, WebSocket live updates, search, tagging, POP3 server
+- **Email**: SMTP server, SendGrid, Mailgun and Postmark API capture subsets, web UI, REST API, WebSocket live updates, search, tagging, POP3 server
 - **SMS**: Twilio-compatible HTTP ingest, scoped adapters for observed Senaei and MIM application request shapes, SMS inbox and live updates
 - **Webhook capture**: Dedicated HTTP server that captures any incoming request on any path/method and displays it in the UI — useful for inspecting outbound webhook calls from your app in development
 - **Delivery callbacks**: Signed SMS status progressions (`queued` → `sent` → `delivered`) and full SendGrid event lifecycles, with magic numbers and scenario triggers for the failure branches
@@ -25,7 +25,7 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 | 1025 | SMTP | Email ingest (mirrors port 25) |
 | 1110 | POP3 | POP3 server (optional) |
 | 8025 | HTTP | Web UI and management API |
-| 8100 | HTTP | SendGrid and Mailgun email API capture listener |
+| 8100 | HTTP | SendGrid, Mailgun and Postmark email API capture listener |
 | 8200 | HTTP | SMS ingest — Twilio-compatible |
 | 8201 | HTTP | Observed-client SMS adapters for project workspaces, loopback by default |
 | 8300 | HTTP | Webhook capture — accepts any request on any path/method |
@@ -233,6 +233,23 @@ The existing listener settings `MP_SENDGRID_BIND_ADDR`, `--sendgrid`, `MP_CAPTUR
 
 Requests are limited to 10 MiB, 1,000 submitted recipients, 2,100 form parts and 512 KiB of recipient address fields. The `/messages` endpoint permits up to 997 attachment and inline files. Both generated and uploaded MIME are also subject to the existing email storage and 1,000-part MIME limits. A retry after an uncertain response can create a duplicate; no request idempotency is provided. In standalone mode the existing explicitly configured `MP_WEBHOOK_URL` and `MP_EMAIL_WEBHOOK_URL` callbacks also apply to these captures; they can make outbound HTTP requests. Project captures do not invoke those global callbacks.
 
+## Email integration (Postmark)
+
+The same email API listener accepts a selected subset of [Postmark's Email API](https://postmarkapp.com/developer/api/email-api): `POST /email` captures one message and `POST /email/batch` accepts up to 500. Responses are marked `X-MIM-DevLab-Simulation: true` and do not indicate real delivery or sender/domain verification. The batch response uses HTTP 200 for a valid batch envelope even when individual messages fail validation; check each ordered result's `ErrorCode`.
+
+Supported JSON fields are `From`, `To`, `Cc`, `Bcc`, `ReplyTo`, `Subject`, `TextBody`, `HtmlBody`, `Headers` and base64 `Attachments` (`Name`, `Content`, `ContentType`, optional `ContentID` with the `cid:` prefix). `MessageStream` may be omitted or `outbound`; `TrackOpens` may be omitted or false and `TrackLinks` omitted or `None`. Tracking, templates, tags, metadata, other streams and unsupported fields are rejected rather than ignored. Reserved or repeated custom headers and ambiguous duplicate JSON fields are rejected. Authorized users can inspect Bcc metadata, while generated raw MIME omits Bcc.
+
+```bash
+curl http://127.0.0.1:8100/email \
+  -H 'Content-Type: application/json' \
+  -H 'X-Postmark-Server-Token: <developer-credential>' \
+  -d '{"From":"sender@example.test","To":"recipient@example.test","Subject":"Local test","TextBody":"Captured in MIM DevLab"}'
+```
+
+Local-account workspaces require an environment-scoped developer credential in `X-Postmark-Server-Token`. Open workspaces skip authentication and select the environment with `X-DevLab-Environment` or `MP_OPEN_CAPTURE_ENVIRONMENT`. In standalone mode, the token must match `MP_SENDGRID_API_KEY` if set; otherwise it is not checked. Postmark's `POSTMARK_API_TEST` does not bypass local-account authentication. Point a supported client at the local listener; the tested Postmark Node SDK allows a custom host and HTTP or HTTPS in its client options.
+
+Single requests are limited to 10 MiB, batch requests to 50 MiB, each message to 50 submitted recipients, and the combined expanded capture data to 32 MiB. Scoped accepted messages in a batch commit together; in standalone mode a storage failure can leave earlier messages saved before HTTP 500. Retrying an uncertain or partially stored batch may create duplicates. The response `MessageID` is a UUID and the stored MIME uses `<UUID@devlab.invalid>`; search `message-id:<UUID>` to find it. Explicitly configured standalone legacy email callbacks can make outbound HTTP requests. The [reference map](docs/sprints/postmark-simulator-plan.md) records ideas and remaining compatibility work.
+
 ## Email Integration (SendGrid v3)
 
 MIM DevLab exposes a SendGrid v3 Mail Send stub on port 8100:
@@ -380,8 +397,8 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | Flag | Env var | Default | Description |
 |------|---------|---------|-------------|
 | `--smtp` | `MP_SMTP_BIND_ADDR` | `0.0.0.0:1025` | SMTP bind address |
-| `--sendgrid` | `MP_SENDGRID_BIND_ADDR` | `127.0.0.1:8100` | SendGrid and Mailgun capture bind address (`--sendgrid ""` to disable) |
-| `--sendgrid-api-key` | `MP_SENDGRID_API_KEY` | | Standalone SendGrid Bearer token and Mailgun Basic password (authentication skipped when empty) |
+| `--sendgrid` | `MP_SENDGRID_BIND_ADDR` | `127.0.0.1:8100` | Email API capture bind address (`--sendgrid ""` to disable) |
+| `--sendgrid-api-key` | `MP_SENDGRID_API_KEY` | | Standalone SendGrid Bearer token, Mailgun Basic password and Postmark server token (authentication skipped when empty) |
 | `--twilio` | `MP_TWILIO_BIND_ADDR` | `[::]:8200` | Twilio SMS ingest bind address |
 | `--oursms` | `MP_OURSMS_BIND_ADDR` | `127.0.0.1:8201` | Scoped observed-client SMS adapters' bind address; empty flag disables them |
 | `--twilio-auth-token` | `MP_TWILIO_AUTH_TOKEN` | | Twilio auth token — validates Basic Auth on inbound SMS; signs outgoing delivery callbacks |
@@ -449,7 +466,7 @@ Old `MP_OIDC_*` settings are rejected at startup. Existing external identities d
 
 Only system administrators can access the existing instance-wide mailbox. Existing captures are associated with a reserved default environment; grant access to that project explicitly if a user needs it. System administrators can see all captures through the existing mailbox. Other users can inspect only the projects explicitly shared with them through the Projects page and environment APIs.
 
-When shared authentication is enabled, capture listeners require an environment-scoped developer credential. SendGrid, observed-client SMS and webhook capture accept it as a bearer token; Mailgun uses it as the Basic Auth password with username `api`; Twilio uses it as the Basic Auth password with the account SID as the username; SMTP uses `mpt_<token-id>` as the username and the entire token as the password. Credentials can be issued and revoked by a system or project administrator. Viewer tokens can read but cannot capture or manage credentials. Tokens expire after at most 24 hours, and their secret is displayed only once.
+When shared authentication is enabled, capture listeners require an environment-scoped developer credential. SendGrid, observed-client SMS and webhook capture accept it as a bearer token; Mailgun uses it as the Basic Auth password with username `api`; Postmark uses the `X-Postmark-Server-Token` header; Twilio uses it as the Basic Auth password with the account SID as the username; SMTP uses `mpt_<token-id>` as the username and the entire token as the password. Credentials can be issued and revoked by a system or project administrator. Viewer tokens can read but cannot capture or manage credentials. Tokens expire after at most 24 hours, and their secret is displayed only once.
 
 Each authenticated capture rechecks the credential's environment, role, expiry and revocation inside its SQLite write transaction. A revocation that commits first prevents the capture; if a capture already holds the write transaction, it can commit before revocation completes. Already committed captures remain. OurSMS batches and scoped SendGrid captures commit together. Standalone SendGrid stores recipients separately: on a storage failure it returns HTTP 500 and stops, but earlier captures remain. Retrying after an ambiguous or partial response can create duplicate captures; the stub does not provide request idempotency.
 

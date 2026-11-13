@@ -166,8 +166,8 @@ func init() {
 	rootCmd.Flags().DurationVar(&config.TwilioCallbackDelay, "twilio-callback-delay", config.TwilioCallbackDelay, "Delay between SMS status callbacks in the queued/sent/delivered progression")
 
 	// Email API capture listener
-	rootCmd.Flags().StringVar(&config.SendGridListen, "sendgrid", config.SendGridListen, "SendGrid and Mailgun email API bind interface and port (empty to disable)")
-	rootCmd.Flags().StringVar(&config.SendGridAPIKey, "sendgrid-api-key", config.SendGridAPIKey, "Standalone email API key: SendGrid Bearer token and Mailgun Basic Auth password")
+	rootCmd.Flags().StringVar(&config.SendGridListen, "sendgrid", config.SendGridListen, "SendGrid, Mailgun and Postmark email API bind interface and port (empty to disable)")
+	rootCmd.Flags().StringVar(&config.SendGridAPIKey, "sendgrid-api-key", config.SendGridAPIKey, "Standalone email API key for SendGrid, Mailgun and Postmark capture")
 
 	// Webhook capture server
 	rootCmd.Flags().StringVar(&config.WebhookCaptureListen, "webhook", config.WebhookCaptureListen, "HTTP webhook capture bind interface and port (empty to disable)")

@@ -246,6 +246,33 @@ async function copy(value, label) {
 			</div>
 		</details>
 
+		<h3 class="h6 mt-4">{{ t("Email (Postmark)") }}</h3>
+		<details>
+			<summary>{{ t("Postmark API setup") }}</summary>
+			<div class="mt-2">
+				<p>
+					{{ t("Send one message to") }} <bdi dir="ltr"><code>/email</code></bdi> {{ t("or a batch to") }}
+					<bdi dir="ltr"><code>/email/batch</code></bdi>
+					{{ t("on the email API listener.") }}
+				</p>
+				<p v-if="openWorkspace">
+					{{ t("Select this environment with the HTTP capture header or the configured default.") }}
+				</p>
+				<p v-else>
+					{{ t("Set the environment-scoped developer credential in") }}
+					<bdi dir="ltr"><code>X-Postmark-Server-Token</code></bdi
+					>.
+				</p>
+				<p>
+					{{
+						t(
+							"Messages are captured locally. Check each batch result for errors; templates and tracking are not supported yet.",
+						)
+					}}
+				</p>
+			</div>
+		</details>
+
 		<h3 class="h6 mt-4">{{ t("SMS (Senaei)") }}</h3>
 		<details>
 			<summary>{{ t("Senaei SMS setup") }}</summary>

@@ -18,8 +18,8 @@ domains-api	PUT	/domains/{domainid}/verifyDkim	https://postmarkapp.com/developer
 domains-api	PUT	/domains/{domainid}/verifyReturnPath	https://postmarkapp.com/developer/api/domains-api	unverified
 domains-api	POST	/domains/{domainid}/verifyspf	https://postmarkapp.com/developer/api/domains-api	unverified
 domains-api	POST	/domains/{domainid}/rotatedkim	https://postmarkapp.com/developer/api/domains-api	unverified
-email-api	POST	/email	https://postmarkapp.com/developer/api/email-api	unverified
-email-api	POST	/email/batch	https://postmarkapp.com/developer/api/email-api	unverified
+email-api	POST	/email	https://postmarkapp.com/developer/api/email-api	partial
+email-api	POST	/email/batch	https://postmarkapp.com/developer/api/email-api	partial
 inbound-rules-triggers-api	GET	/triggers/inboundrules	https://postmarkapp.com/developer/api/inbound-rules-triggers-api	unverified
 inbound-rules-triggers-api	POST	/triggers/inboundrules	https://postmarkapp.com/developer/api/inbound-rules-triggers-api	unverified
 inbound-rules-triggers-api	DELETE	/triggers/inboundrules/{triggerid}	https://postmarkapp.com/developer/api/inbound-rules-triggers-api	unverified

@@ -106,6 +106,16 @@ const arabic = {
 		"لخدمة البريد في Compass التي فُحصت، اضبط قيم تشغيل التطبيق التالية:",
 	"This Compass client uses HTTPS on port 443. Route that host to the email API listener and trust its certificate.":
 		"يستخدم عميل Compass اتصال HTTPS عبر المنفذ 443. وجّه المضيف إلى منفذ واجهة البريد واجعل شهادته موثوقة.",
+	"Email (Postmark)": "البريد الإلكتروني (Postmark)",
+	"Postmark API setup": "إعداد واجهة Postmark",
+	"Send one message to": "أرسل رسالة واحدة إلى",
+	"or a batch to": "أو مجموعة رسائل إلى",
+	"on the email API listener.": "على منفذ واجهة البريد.",
+	"Select this environment with the HTTP capture header or the configured default.":
+		"حدد هذه البيئة بترويسة الالتقاط عبر HTTP أو البيئة الافتراضية المهيأة.",
+	"Set the environment-scoped developer credential in": "ضع بيانات اعتماد المطور المخصصة للبيئة في",
+	"Messages are captured locally. Check each batch result for errors; templates and tracking are not supported yet.":
+		"تُلتقط الرسائل محليًا. تحقق من أخطاء كل نتيجة في المجموعة؛ القوالب والتتبع غير مدعومين بعد.",
 	"SMS (Senaei)": "الرسائل النصية (صناعي)",
 	"Senaei SMS setup": "إعداد الرسائل النصية لصناعي",
 	"SMS (MIM applications)": "الرسائل النصية (تطبيقات الوزارة)",

@@ -89,10 +89,15 @@ func Bearer(r *http.Request) (storage.ServiceToken, error) {
 
 // APIKey authenticates a capture using the X-API-Key header.
 func APIKey(r *http.Request) (storage.ServiceToken, error) {
+	return Header(r, "X-API-Key")
+}
+
+// Header authenticates a capture using an explicitly named credential header.
+func Header(r *http.Request, name string) (storage.ServiceToken, error) {
 	if config.OpenWorkspace {
 		return openCapture(r)
 	}
-	values := r.Header.Values("X-API-Key")
+	values := r.Header.Values(name)
 	if len(values) != 1 || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized
 	}

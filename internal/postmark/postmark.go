@@ -1,0 +1,380 @@
+// Package postmark simulates selected Postmark email API operations locally.
+package postmark
+
+import (
+	"bytes"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"net/mail"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mimeparser"
+	"github.com/coreydaley/messagepit/internal/serviceauth"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/google/uuid"
+	"golang.org/x/net/http/httpguts"
+)
+
+const (
+	tokenHeader   = "X-Postmark-Server-Token"
+	maxBatch      = 500
+	maxRecipients = 50
+)
+
+type header struct{ Name, Value string }
+
+type attachment struct{ Name, Content, ContentType, ContentID string }
+
+type email struct {
+	From, To, Cc, Bcc, ReplyTo, Subject, TextBody, HtmlBody, MessageStream string
+	Headers                                                                []header
+	Attachments                                                            []attachment
+	TrackOpens                                                             *bool
+	TrackLinks                                                             string
+	Tag                                                                    string
+	Metadata                                                               json.RawMessage
+}
+
+type result struct {
+	To          string `json:"To,omitempty"`
+	SubmittedAt string `json:"SubmittedAt,omitempty"`
+	MessageID   string `json:"MessageID,omitempty"`
+	ErrorCode   int    `json:"ErrorCode"`
+	Message     string `json:"Message"`
+}
+
+func respond(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-MIM-DevLab-Simulation", "true")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func reject(w http.ResponseWriter, status, code int, message string) {
+	w.Header().Set("X-PM-ApiErrorCode", strconv.Itoa(code))
+	respond(w, status, result{ErrorCode: code, Message: message})
+}
+
+// CreateMessage captures a selected Postmark single-email request.
+func CreateMessage(w http.ResponseWriter, r *http.Request) { capture(w, r, false) }
+
+// CreateBatch captures valid messages and returns ordered per-message results.
+func CreateBatch(w http.ResponseWriter, r *http.Request) { capture(w, r, true) }
+
+func capture(w http.ResponseWriter, r *http.Request, batch bool) {
+	if r.Method != http.MethodPost {
+		reject(w, http.StatusMethodNotAllowed, 403, "Method not allowed")
+		return
+	}
+	var token storage.ServiceToken
+	if config.WorkspaceEnabled() {
+		var err error
+		token, err = serviceauth.Header(r, tokenHeader)
+		if err != nil {
+			status, _ := serviceauth.CaptureError(err)
+			reject(w, status, 10, "Invalid service credential or environment")
+			return
+		}
+	} else if config.SendGridAPIKey != "" {
+		values := r.Header.Values(tokenHeader)
+		if len(values) != 1 || subtle.ConstantTimeCompare([]byte(values[0]), []byte(config.SendGridAPIKey)) != 1 {
+			reject(w, http.StatusUnauthorized, 10, "Invalid server token")
+			return
+		}
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		reject(w, http.StatusUnsupportedMediaType, 403, "Content-Type must be application/json")
+		return
+	}
+	limit := int64(10 << 20)
+	if batch {
+		limit = 50 << 20
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
+	data, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			reject(w, http.StatusRequestEntityTooLarge, 300, "Request body too large")
+		} else {
+			reject(w, http.StatusBadRequest, 402, "Unable to read request")
+		}
+		return
+	}
+	if !utf8.Valid(data) || !json.Valid(data) {
+		reject(w, http.StatusUnprocessableEntity, 402, "Invalid JSON")
+		return
+	}
+	var payloads []json.RawMessage
+	if batch {
+		if err := json.Unmarshal(data, &payloads); err != nil || len(payloads) == 0 {
+			reject(w, http.StatusUnprocessableEntity, 300, "A nonempty batch is required")
+			return
+		}
+		if len(payloads) > maxBatch {
+			reject(w, http.StatusUnprocessableEntity, 410, "Batch exceeds 500 messages")
+			return
+		}
+	} else {
+		payloads = []json.RawMessage{data}
+	}
+	correlation := ""
+	if config.WorkspaceEnabled() {
+		correlation = r.Header.Get(storage.CorrelationHeader)
+		if !storage.ValidCorrelationID(correlation) {
+			reject(w, http.StatusUnprocessableEntity, 300, "Invalid correlation ID")
+			return
+		}
+	}
+	results := make([]result, len(payloads))
+	captures := make([]storage.EmailCapture, 0, len(payloads))
+	total := 0
+	for i, payload := range payloads {
+		capture, response, err := prepare(payload, correlation)
+		if err != nil {
+			results[i] = result{ErrorCode: 300, Message: err.Error()}
+			if !batch {
+				reject(w, http.StatusUnprocessableEntity, 300, err.Error())
+				return
+			}
+			continue
+		}
+		weight := storage.EmailCaptureWeight(capture)
+		if weight > storage.MaxEmailBatchBytes-total {
+			reject(w, http.StatusRequestEntityTooLarge, 300, "Expanded messages exceed capture limit")
+			return
+		}
+		total += weight
+		captures = append(captures, capture)
+		results[i] = response
+	}
+	if len(captures) > 0 {
+		username := "postmark"
+		if config.OpenWorkspace {
+			_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, captures, &username)
+		} else if config.WorkspaceEnabled() {
+			_, err = storage.StoreServiceEmailCaptures(r.Context(), token, captures, &username)
+		} else {
+			for _, item := range captures {
+				var id string
+				id, err = storage.StoreStandaloneEmailCapture(item, &username)
+				if err != nil || id == "" {
+					if err == nil {
+						err = errors.New("capture was not stored")
+					}
+					break
+				}
+			}
+		}
+		if err != nil {
+			if errors.Is(err, storage.ErrInvalidToken) {
+				reject(w, http.StatusUnauthorized, 10, "Invalid service credential")
+			} else if errors.Is(err, storage.ErrEmailBatchTooLarge) {
+				reject(w, http.StatusRequestEntityTooLarge, 300, "Expanded messages exceed capture limit")
+			} else if mimeparser.IsPartLimitError(err) {
+				reject(w, http.StatusUnprocessableEntity, 300, "Too many MIME parts")
+			} else {
+				reject(w, http.StatusInternalServerError, 101, "Unable to capture message")
+			}
+			return
+		}
+	}
+	if batch {
+		respond(w, http.StatusOK, results)
+	} else {
+		respond(w, http.StatusOK, results[0])
+	}
+}
+
+func validText(s string) bool {
+	return utf8.ValidString(s) && httpguts.ValidHeaderFieldValue(s) && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// JSON field matching is case-insensitive in encoding/json. Reject ambiguous
+// duplicates before decoding so a later spelling cannot override a value.
+func uniqueJSONFields(data []byte) bool {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	nodes := 0
+	var value func(int) bool
+	value = func(depth int) bool {
+		nodes++
+		if depth > 32 || nodes > 100000 {
+			return false
+		}
+		token, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		delim, ok := token.(json.Delim)
+		if !ok {
+			return true
+		}
+		switch delim {
+		case '{':
+			seen := make(map[string]bool)
+			for decoder.More() {
+				key, err := decoder.Token()
+				name, ok := key.(string)
+				name = strings.ToLower(name)
+				if err != nil || !ok || seen[name] {
+					return false
+				}
+				seen[name] = true
+				if !value(depth + 1) {
+					return false
+				}
+			}
+		case '[':
+			for decoder.More() {
+				if !value(depth + 1) {
+					return false
+				}
+			}
+		default:
+			return false
+		}
+		end, err := decoder.Token()
+		return err == nil && (delim == '{' && end == json.Delim('}') || delim == '[' && end == json.Delim(']'))
+	}
+	if !value(0) {
+		return false
+	}
+	_, err := decoder.Token()
+	return errors.Is(err, io.EOF)
+}
+
+func prepare(payload []byte, correlation string) (storage.EmailCapture, result, error) {
+	var empty storage.EmailCapture
+	invalid := func() (storage.EmailCapture, result, error) {
+		return empty, result{}, errors.New("Invalid or unsupported email fields")
+	}
+	var msg *email
+	decoder := json.NewDecoder(bytes.NewReader(payload))
+	decoder.DisallowUnknownFields()
+	if !uniqueJSONFields(payload) || decoder.Decode(&msg) != nil || msg == nil {
+		return invalid()
+	}
+	if msg.From == "" || len(msg.From) > 255 || !validText(msg.From) || !validText(msg.Subject) || utf8.RuneCountInString(msg.Subject) > 2000 || msg.TextBody == "" && msg.HtmlBody == "" {
+		return invalid()
+	}
+	from, err := mail.ParseAddress(msg.From)
+	if err != nil || len(from.Address) > 254 {
+		return invalid()
+	}
+	if msg.MessageStream != "" && msg.MessageStream != "outbound" || msg.TrackOpens != nil && *msg.TrackOpens || msg.TrackLinks != "" && msg.TrackLinks != "None" || msg.Tag != "" || len(msg.Metadata) > 0 && string(msg.Metadata) != "null" {
+		return invalid()
+	}
+	count := 0
+	parse := func(value string, required, recipient bool) ([]*mail.Address, error) {
+		if value == "" && !required {
+			return nil, nil
+		}
+		if len(value) > 512<<10 || !validText(value) {
+			return nil, errors.New("invalid addresses")
+		}
+		addresses, err := mail.ParseAddressList(value)
+		if err != nil || len(addresses) == 0 {
+			return nil, errors.New("invalid addresses")
+		}
+		for _, address := range addresses {
+			if len(address.Address) > 254 {
+				return nil, errors.New("invalid address")
+			}
+		}
+		if recipient {
+			count += len(addresses)
+			if count > maxRecipients {
+				return nil, errors.New("too many recipients")
+			}
+		} else if len(addresses) > maxRecipients {
+			return nil, errors.New("too many reply addresses")
+		}
+		return addresses, nil
+	}
+	to, err := parse(msg.To, true, true)
+	if err != nil {
+		return invalid()
+	}
+	cc, err := parse(msg.Cc, false, true)
+	if err != nil {
+		return invalid()
+	}
+	bcc, err := parse(msg.Bcc, false, true)
+	if err != nil {
+		return invalid()
+	}
+	reply, err := parse(msg.ReplyTo, false, false)
+	if err != nil {
+		return invalid()
+	}
+	headers := make([]mailadapter.MIMEHeader, 0, len(msg.Headers)+1)
+	seen := make(map[string]bool)
+	for _, h := range msg.Headers {
+		name := strings.ToLower(h.Name)
+		if !httpguts.ValidHeaderFieldName(h.Name) || !validText(h.Value) || seen[name] || reservedHeader(name) {
+			return invalid()
+		}
+		seen[name] = true
+		headers = append(headers, mailadapter.MIMEHeader{Name: h.Name, Value: h.Value})
+	}
+	if correlation != "" {
+		headers = append(headers, mailadapter.MIMEHeader{Name: storage.CorrelationHeader, Value: correlation})
+	}
+	if len(msg.Attachments) > mimeparser.MaxParts-3 {
+		return invalid()
+	}
+	files := make([]mailadapter.MIMEFile, 0, len(msg.Attachments))
+	for _, a := range msg.Attachments {
+		if a.Name == "" || !validText(a.Name) || strings.ContainsAny(a.Name, `/\`) || a.Content == "" || !validText(a.ContentType) {
+			return invalid()
+		}
+		data, err := base64.StdEncoding.Strict().DecodeString(a.Content)
+		if err != nil || len(data) == 0 {
+			return invalid()
+		}
+		mediaType, params, err := mime.ParseMediaType(a.ContentType)
+		if err != nil || !strings.Contains(mediaType, "/") {
+			return invalid()
+		}
+		file := mailadapter.MIMEFile{Filename: a.Name, ContentType: mime.FormatMediaType(mediaType, params), Data: data}
+		if a.ContentID != "" {
+			id, ok := strings.CutPrefix(a.ContentID, "cid:")
+			if !ok || id == "" || !validText(id) || strings.ContainsAny(id, " <>") {
+				return invalid()
+			}
+			file.Inline, file.ContentID = true, id
+		}
+		files = append(files, file)
+	}
+	messageID := uuid.NewString()
+	body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: from, To: to, Cc: cc, ReplyTo: reply,
+		MessageID: messageID + "@devlab.invalid", Subject: msg.Subject, Text: msg.TextBody, HTML: msg.HtmlBody, Headers: headers, Files: files})
+	blind := make([]mail.Address, len(bcc))
+	for i, address := range bcc {
+		blind[i] = *address
+	}
+	return storage.EmailCapture{Body: body, BlindCopies: blind}, result{To: msg.To, SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano), MessageID: messageID, Message: "OK"}, nil
+}
+
+func reservedHeader(name string) bool {
+	switch name {
+	case "from", "to", "cc", "bcc", "resent-from", "resent-to", "resent-cc", "resent-bcc", "reply-to", "subject", "date", "message-id", "mime-version", "content-type", "content-transfer-encoding", "content-disposition", "content-id", "received", "return-path", "dkim-signature", "x-messagepit-correlation-id":
+		return true
+	default:
+		return strings.HasPrefix(name, "x-pm-")
+	}
+}

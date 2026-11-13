@@ -22,6 +22,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/oursms"
 	"github.com/coreydaley/messagepit/internal/pop3"
+	"github.com/coreydaley/messagepit/internal/postmark"
 	"github.com/coreydaley/messagepit/internal/prometheus"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
@@ -310,6 +311,8 @@ func ListenSendGrid() {
 	r.HandleFunc("/v3/mail/send", sendgrid.CreateMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/messages", mailgun.CreateMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/messages.mime", mailgun.CreateMIMEMessage).Methods("POST")
+	r.HandleFunc("/email", postmark.CreateMessage).Methods("POST")
+	r.HandleFunc("/email/batch", postmark.CreateBatch).Methods("POST")
 
 	server := &http.Server{
 		Addr:         config.SendGridListen,

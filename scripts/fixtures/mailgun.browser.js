@@ -26,10 +26,15 @@ async (page) => {
 	const project = await api("POST", `/api/v1/groups/${group.id}/projects`, { name: "Synthetic Mailgun" });
 	const environment = (await api("GET", `/api/v1/projects/${project.id}/environments`)).environments[0];
 	const headers = {};
-	if (open) headers["X-DevLab-Environment"] = environment.id;
+	const postmarkHeaders = {};
+	if (open) {
+		headers["X-DevLab-Environment"] = environment.id;
+		postmarkHeaders["X-DevLab-Environment"] = environment.id;
+	}
 	else {
 		const token = await api("POST", `/api/v1/environments/${environment.id}/tokens`, { name: "synthetic browser", role: "developer", ttl_seconds: 3600 });
 		headers.Authorization = "Basic " + Buffer.from(`api:${token.secret}`).toString("base64");
+		postmarkHeaders["X-Postmark-Server-Token"] = token.secret;
 	}
 	const response = await page.request.post(`http://127.0.0.1:${open ? 8177 : 8178}/v3/example.test/messages`, {
 		headers,
@@ -49,6 +54,12 @@ async (page) => {
 		},
 	});
 	check(mimeResponse.status() === 200 && (await mimeResponse.json()).id, "The synthetic Mailgun MIME message was not captured.");
+	const postmarkMessage = { From: "sender@example.test", To: "visible@example.test", Bcc: "blind-postmark@example.test", Subject: "Synthetic Postmark browser", TextBody: "Synthetic Postmark browser body" };
+	const postmarkResponse = await page.request.post(`http://127.0.0.1:${open ? 8177 : 8178}/email`, { headers: postmarkHeaders, data: postmarkMessage });
+	check(postmarkResponse.status() === 200 && (await postmarkResponse.json()).ErrorCode === 0, "The synthetic Postmark message was not captured.");
+	const batchResponse = await page.request.post(`http://127.0.0.1:${open ? 8177 : 8178}/email/batch`, { headers: postmarkHeaders, data: [{ ...postmarkMessage, Subject: "Synthetic Postmark batch" }, { ...postmarkMessage, To: "invalid" }] });
+	const batchResults = await batchResponse.json();
+	check(batchResponse.status() === 200 && batchResults.length === 2 && batchResults[0].ErrorCode === 0 && batchResults[1].ErrorCode !== 0, "Postmark batch results did not report the invalid item.");
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ colorScheme: "light" });
 	await page.goto(origin + `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`);
@@ -66,6 +77,10 @@ async (page) => {
 	check(await mailgunGuide.getByText(/HTTPS on port 443/).isVisible(), "Compass HTTPS requirement is missing.");
 	if (open) check(await mailgunGuide.getByText("MP_OPEN_CAPTURE_ENVIRONMENT", { exact: true }).isVisible(), "Open default environment guidance is missing.");
 	else check(await mailgunGuide.getByText(/HTTP Basic authentication/).isVisible(), "Basic authentication guidance is missing.");
+	const postmarkGuide = guide.locator("details").filter({ has: page.getByText("Postmark API setup", { exact: true }) });
+	await postmarkGuide.getByText("Postmark API setup", { exact: true }).click();
+	for (const value of ["/email", "/email/batch"]) check(await postmarkGuide.getByText(value, { exact: true }).isVisible(), "Postmark connection guidance is missing.");
+	if (!open) check(await postmarkGuide.getByText("X-Postmark-Server-Token", { exact: true }).isVisible(), "Postmark credential guidance is missing.");
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
@@ -74,6 +89,8 @@ async (page) => {
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Mailgun guide overflows in Arabic dark mode.");
 	await guide.getByRole("heading", { name: "البريد الإلكتروني (Mailgun)", exact: true }).evaluate((node) => node.scrollIntoView({ block: "center" }));
 	await page.screenshot({ path: `../mailgun-provider-evidence/${open ? "open" : "local"}-guide-mobile.png` });
+	await guide.getByRole("heading", { name: "البريد الإلكتروني (Postmark)", exact: true }).evaluate((node) => node.scrollIntoView({ block: "center" }));
+	await page.screenshot({ path: `../postmark-provider-evidence/${open ? "open" : "local"}-guide-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
 	await page.getByRole("button", { name: "Captured data", exact: true }).click();
 	await page.getByRole("button", { name: /Synthetic Mailgun browser/ }).click();
@@ -86,6 +103,10 @@ async (page) => {
 	await page.getByRole("button", { name: /Synthetic Mailgun MIME/ }).click();
 	await detail.getByText("<blind-mime@example.test>", { exact: true }).waitFor();
 	await detail.getByText("Synthetic MIME browser body", { exact: true }).waitFor();
+	await detail.getByRole("button", { name: "Back to captures", exact: true }).click();
+	await page.locator("#project-capture-list button").filter({ has: page.getByText("Synthetic Postmark browser", { exact: true }) }).click();
+	await detail.getByText("<blind-postmark@example.test>", { exact: true }).waitFor();
+	await detail.getByText("Synthetic Postmark browser body", { exact: true }).waitFor();
 	check(errors.length === 0, "The Mailgun flow raised a browser exception.");
-	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["connection guide", "multipart and MIME capture", "Bcc and attachment", "Arabic dark mobile"] };
+	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["connection guide", "Mailgun and Postmark captures", "Postmark mixed batch", "Bcc and attachment", "Arabic dark mobile"] };
 }

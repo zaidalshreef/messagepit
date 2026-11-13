@@ -21,10 +21,12 @@ ROOT = Path(__file__).resolve().parent.parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--app-repository', type=Path, required=True)
 parser.add_argument('--sdk-dir', type=Path, required=True)
+parser.add_argument('--postmark-sdk-dir', type=Path, help='Optional pinned Postmark Node SDK directory')
 parser.add_argument('--esbuild', type=Path, default=ROOT.parent / 'messagepit-dev-ideas-f3r1zlfe/node_modules/.bin/esbuild')
 parser.add_argument('--node-image', default='node:22-bookworm-slim')
 args = parser.parse_args()
 repo, sdk, esbuild = args.app_repository.resolve(), args.sdk_dir.resolve(), args.esbuild.resolve()
+postmark_sdk = args.postmark_sdk_dir.resolve() if args.postmark_sdk_dir else None
 password = secrets.token_urlsafe(24)
 app = 'mim-devlab-compass-mailgun-' + secrets.token_hex(4)
 started = False
@@ -55,6 +57,10 @@ for package, expected in (('nodemailer', '7.0.5'), ('nodemailer-mailgun-transpor
     if actual != expected:
         raise RuntimeError(f'Unexpected {package} version: {actual}, expected {expected}')
 print('Selected client versions match the inspected application lockfile', flush=True)
+if postmark_sdk:
+    if json.loads((postmark_sdk / 'node_modules/postmark/package.json').read_text())['version'] != '5.1.1':
+        raise RuntimeError('Unexpected Postmark Node SDK version')
+    print('Postmark Node SDK version: 5.1.1', flush=True)
 
 with tempfile.TemporaryDirectory(prefix='compass-mailgun-', dir=ROOT.parent) as directory:
     temp = Path(directory)
@@ -125,10 +131,12 @@ print(json.dumps(result))
     def client(token, trusted=True, kind='compass'):
         name = app + '-client-' + str(len(client_names))
         client_names.append(name)
-        fixture = 'compass-mailgun-client.cjs' if kind == 'compass' else 'mailgun-mime-client.cjs'
+        fixtures = {'compass': 'compass-mailgun-client.cjs', 'mime': 'mailgun-mime-client.cjs', 'postmark': 'postmark-client.cjs'}
+        fixture = fixtures[kind]
+        client_sdk = postmark_sdk if kind == 'postmark' else sdk
         command = ['docker', 'run', '--rm', '-i', '--pull=never', '--name', name, '--network', 'container:' + app,
                    '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-                   '--mount', f'type=bind,src={sdk},dst=/sdk,readonly',
+                   '--mount', f'type=bind,src={client_sdk},dst=/sdk,readonly',
                    '--mount', f'type=bind,src={temp},dst=/fixture,readonly',
                    '--mount', f'type=bind,src={ROOT / "scripts/fixtures" / fixture},dst=/client.cjs,readonly']
         if trusted:
@@ -222,16 +230,43 @@ print(json.dumps(result))
             raise RuntimeError('SDK MIME accepted a viewer credential')
         api('DELETE', bases[0] + '/messages/' + mime_id, wanted=204)
         print('PASS: Mailgun Node SDK submitted prebuilt MIME with scoped blind-recipient capture', flush=True)
+        if postmark_sdk:
+            postmark_result = client(writer['secret'], kind='postmark')
+            if not postmark_result['success'] or postmark_result['single']['ErrorCode'] != 0:
+                raise RuntimeError('Postmark SDK single submission failed')
+            batch_results = postmark_result.get('batch', [])
+            if len(batch_results) != 3 or batch_results[0]['ErrorCode'] != 0 or batch_results[1]['ErrorCode'] == 0 or batch_results[2]['ErrorCode'] != 0:
+                raise RuntimeError('Postmark SDK batch results did not preserve partial failures')
+            captures = api('GET', bases[0] + '/messages')['messages']
+            postmark_items = [item for item in captures if item['ID'] != record_id]
+            if len(postmark_items) != 3 or api('GET', bases[1] + '/messages')['messages']:
+                raise RuntimeError('Postmark capture count or isolation failed')
+            for item in postmark_items:
+                stored = api('GET', bases[0] + '/messages/' + item['ID'])
+                if len(stored['Bcc']) != 1 or len(stored['Attachments']) != 1 or 'Synthetic Postmark body مرحبا' not in stored['Text']:
+                    raise RuntimeError('Postmark SDK data, attachment or Bcc was not preserved')
+                code, raw = call(bases[0] + '/messages/' + item['ID'] + '/raw')
+                if code != 200 or b'blind@example.test' in raw or writer['secret'].encode() in raw:
+                    raise RuntimeError('Postmark raw message exposed a blind recipient or credential')
+                part_path = bases[0] + '/messages/' + item['ID'] + '/part/' + urllib.parse.quote(stored['Attachments'][0]['PartID'], safe='')
+                if call(part_path) != (200, bytes([0, 1, 2, 254, 255])):
+                    raise RuntimeError('Postmark SDK attachment bytes changed')
+                api('DELETE', bases[0] + '/messages/' + item['ID'], wanted=204)
+            if client(viewer['secret'], kind='postmark')['success']:
+                raise RuntimeError('Postmark SDK accepted a viewer credential')
+            print('PASS: Postmark Node SDK single and mixed-result batch capture, attachment and scope', flush=True)
         api('DELETE', bases[0] + '/tokens/' + writer['token']['id'], wanted=204)
         if client(writer['secret'])['success']:
             raise RuntimeError('Revoked credential was accepted')
         if client(writer['secret'], kind='mime')['success']:
             raise RuntimeError('SDK MIME accepted a revoked credential')
+        if postmark_sdk and client(writer['secret'], kind='postmark')['success']:
+            raise RuntimeError('Postmark SDK accepted a revoked credential')
         api('DELETE', bases[0] + '/messages/' + record_id, wanted=204)
         if api('GET', bases[0] + '/messages')['messages']:
             raise RuntimeError('Synthetic capture remains')
         logs = run(['docker', 'logs', app])
-        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'blind@example.test', 'sender@example.test']):
+        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'blind@example.test', 'sender@example.test']):
             raise RuntimeError('Synthetic content or credential appeared in application logs')
         if repo_state() != before:
             raise RuntimeError('Compass worktree status or selected mailer file changed')

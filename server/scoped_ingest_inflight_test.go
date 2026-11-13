@@ -17,6 +17,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/oursms"
+	"github.com/coreydaley/messagepit/internal/postmark"
 	"github.com/coreydaley/messagepit/internal/sendgrid"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/twilio"
@@ -95,6 +96,14 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
 			return len(items), err
 		}},
+		{"postmark", "/email", `{"From":"sender@example.test","To":"qa@example.test","Subject":"Synthetic","TextBody":"synthetic body"}`, "application/json", postmark.CreateMessage, false, http.StatusOK, 1, func(env string) (int, error) {
+			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
+			return len(items), err
+		}},
+		{"postmark-batch", "/email/batch", `[{"From":"sender@example.test","To":"qa@example.test","Subject":"One","TextBody":"body"},{"From":"sender@example.test","To":"qa@example.test","Subject":"Two","TextBody":"body"}]`, "application/json", postmark.CreateBatch, false, http.StatusOK, 2, func(env string) (int, error) {
+			items, err := storage.ListEnvironmentMessages(env, 0, 0, 100)
+			return len(items), err
+		}},
 		{"twilio", "/2010-04-01/Accounts/ACtest/Messages.json", url.Values{"From": {"+15550000001"}, "To": {"+15550000002"}, "Body": {"synthetic body"}}.Encode(), "application/x-www-form-urlencoded", twilio.CreateMessage, true, http.StatusCreated, 1, func(env string) (int, error) {
 			items, err := storage.ListEnvironmentSMS(env, 0, 100)
 			return len(items), err
@@ -135,6 +144,8 @@ func TestScopedHTTPIngestRechecksCredentialBeforeCapture(t *testing.T) {
 						request = mux.SetURLVars(request, map[string]string{"AccountSid": account})
 					}
 					request.SetBasicAuth(account, secret)
+				} else if adapter.name == "postmark" || adapter.name == "postmark-batch" {
+					request.Header.Set("X-Postmark-Server-Token", secret)
 				} else if adapter.name == "mim-sms" {
 					request.Header.Set("X-API-Key", secret)
 				} else {

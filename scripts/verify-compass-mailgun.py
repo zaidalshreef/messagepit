@@ -223,11 +223,14 @@ print(json.dumps(result))
             raise RuntimeError('SDK MIME capture count or isolation failed')
         mime_id = mime_items[0]['ID']
         mime_record = api('GET', bases[0] + '/messages/' + mime_id)
-        if mime_record['MessageID'] != 'sdk-mime@example.test' or mime_record['Subject'] != 'Synthetic SDK MIME' or len(mime_record['Bcc']) != 1 or 'Synthetic MIME body مرحبا' not in mime_record['Text']:
+        if mime_record['MessageID'] != 'sdk-mime@example.test' or mime_record['Subject'] != 'Synthetic SDK MIME' or len(mime_record['Bcc']) != 1 or mime_record.get('ReplyTo', [{}])[0].get('Address') != 'reply@example.test' or 'Synthetic MIME body مرحبا' not in mime_record['Text']:
             raise RuntimeError('SDK MIME data or blind recipient was not preserved')
         code, mime_raw = call(bases[0] + '/messages/' + mime_id + '/raw')
         if code != 200 or b'blind@example.test' in mime_raw or writer['secret'].encode() in mime_raw:
             raise RuntimeError('SDK MIME raw data exposed a blind recipient or credential')
+        mime_headers = api('GET', bases[0] + '/messages/' + mime_id + '/headers')
+        if mime_headers.get('X-Synthetic') != ['mime-form', 'mime-original'] or call(bases[1] + '/messages/' + mime_id + '/headers')[0] != 404:
+            raise RuntimeError('SDK MIME custom headers or environment isolation failed')
         if client(viewer['secret'], kind='mime')['success']:
             raise RuntimeError('SDK MIME accepted a viewer credential')
         api('DELETE', bases[0] + '/messages/' + mime_id, wanted=204)
@@ -244,6 +247,9 @@ print(json.dumps(result))
         expected_variables = {'case-id': 'sdk-mailgun-variable', 'language': 'مرحبا 😀'}
         if variable_record.get('CaptureMetadata') != expected_variables:
             raise RuntimeError('Mailgun SDK variables were not preserved')
+        variable_headers = api('GET', bases[0] + '/messages/' + variable_id + '/headers')
+        if variable_headers.get('X-Sdk-Trace') != ['sdk-custom-header'] or variable_headers.get('List-Unsubscribe') != ['<mailto:unsubscribe@example.test>']:
+            raise RuntimeError('Mailgun SDK custom headers were not preserved')
         code, variable_raw = call(bases[0] + '/messages/' + variable_id + '/raw')
         raw_message = email.message_from_bytes(variable_raw, policy=email.policy.default)
         if code != 200 or json.loads(raw_message.get('X-Mailgun-Variables', '{}')) != expected_variables:
@@ -253,7 +259,7 @@ print(json.dumps(result))
         if client(viewer['secret'], kind='variables')['success']:
             raise RuntimeError('SDK variables accepted a viewer credential')
         api('DELETE', bases[0] + '/messages/' + variable_id, wanted=204)
-        print('PASS: Mailgun Node SDK variables in scoped metadata, search and raw MIME', flush=True)
+        print('PASS: Mailgun Node SDK variables and custom headers in scoped metadata, search and raw MIME', flush=True)
         if postmark_sdk:
             postmark_result = client(writer['secret'], kind='postmark')
             if not postmark_result['success'] or postmark_result['single']['ErrorCode'] != 0:
@@ -294,7 +300,7 @@ print(json.dumps(result))
         if api('GET', bases[0] + '/messages')['messages']:
             raise RuntimeError('Synthetic capture remains')
         logs = run(['docker', 'logs', app])
-        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'synthetic-user', 'sdk-mailgun-variable', 'blind@example.test', 'sender@example.test']):
+        if any(value in logs.stdout + logs.stderr for value in secret_values + ['Synthetic text', 'Synthetic Postmark body', 'sdk-metadata-check', 'synthetic-user', 'sdk-mailgun-variable', 'sdk-custom-header', 'blind@example.test', 'sender@example.test']):
             raise RuntimeError('Synthetic content or credential appeared in application logs')
         if repo_state() != before:
             raise RuntimeError('Compass worktree status or selected mailer file changed')

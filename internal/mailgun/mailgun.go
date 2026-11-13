@@ -41,6 +41,7 @@ type message struct {
 	files           []mailadapter.MIMEFile
 	variables       map[string]string
 	variablesHeader string
+	headers         []mailadapter.MIMEHeader
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -61,7 +62,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		for i, address := range msg.bcc {
 			blind[i] = *address
 		}
-		var headers []mailadapter.MIMEHeader
+		headers := append([]mailadapter.MIMEHeader(nil), msg.headers...)
 		if correlation != "" {
 			headers = append(headers, mailadapter.MIMEHeader{Name: storage.CorrelationHeader, Value: correlation})
 		}
@@ -169,6 +170,8 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	fields := make(map[string][]string)
 	variables := make(map[string]string)
+	var headers formHeaders
+	var optionBytes int
 	var files []mailadapter.MIMEFile
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
@@ -212,24 +215,37 @@ func readMessage(r *http.Request) (*message, error) {
 		if part.FileName() != "" || !utf8.Valid(data) {
 			return nil, errors.New("invalid form field")
 		}
-		switch name {
-		case "from", "to", "cc", "bcc", "subject", "text", "html", "h:Reply-To":
+		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") {
+			optionBytes += len(name) + len(data)
+		}
+		switch {
+		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
+			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html":
 			fields[name] = append(fields[name], string(data))
-		default:
-			if !strings.HasPrefix(name, "v:") {
-				return nil, errors.New("unsupported form field")
+		case strings.HasPrefix(name, "h:"):
+			if err := headers.add(name, data, part.FileName(), false); err != nil {
+				return nil, err
 			}
+		case strings.HasPrefix(name, "v:"):
 			key := strings.TrimPrefix(name, "v:")
 			if _, duplicate := variables[key]; duplicate {
 				return nil, errors.New("duplicate variable")
 			}
 			variables[key] = string(data)
+		default:
+			return nil, errors.New("unsupported form field")
 		}
 	}
 	// Multipart permits an epilogue after its final boundary. Consume it so a
 	// streamed request cannot bypass MaxBytesReader with an oversized suffix.
 	if _, err := io.Copy(io.Discard, r.Body); err != nil {
 		return nil, err
+	}
+	// Preserve the existing variable-only and Reply-To behavior. Requests using
+	// the new custom headers must also fit the combined option budget.
+	if len(headers.items) > 0 && optionBytes > maxCustomHeaderBytes {
+		return nil, errors.New("custom options too large")
 	}
 	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To"} {
 		if len(fields[name]) > 1 {
@@ -248,7 +264,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	msg := &message{from: from, subject: fields["subject"][0], files: files, variables: variables, variablesHeader: variableHeader}
+	msg := &message{from: from, subject: fields["subject"][0], files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items}
 	if len(fields["text"]) == 1 {
 		msg.text = fields["text"][0]
 	}

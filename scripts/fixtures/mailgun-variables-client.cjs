@@ -14,6 +14,8 @@ const FormData = require("/sdk/node_modules/form-data");
 			text: "Synthetic SDK variable body",
 			"v:case-id": "sdk-mailgun-variable",
 			"v:language": "مرحبا 😀",
+			"h:X-Sdk-Trace": "sdk-custom-header",
+			"h:List-Unsubscribe": "<mailto:unsubscribe@example.test>",
 		});
 		process.stdout.write(JSON.stringify({ success: true, messageId: result.id }));
 	} catch (error) {

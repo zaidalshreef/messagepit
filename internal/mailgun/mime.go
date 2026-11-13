@@ -29,6 +29,7 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	}
 	var raw []byte
 	var recipients []string
+	var headers formHeaders
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -44,7 +45,8 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 		if err != nil {
 			return empty, "", err
 		}
-		switch part.FormName() {
+		name := part.FormName()
+		switch name {
 		case "to":
 			if part.FileName() != "" || !utf8.Valid(data) {
 				return empty, "", errors.New("invalid recipient field")
@@ -56,7 +58,9 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 			}
 			raw = data
 		default:
-			return empty, "", errors.New("unsupported form field")
+			if err := headers.add(name, data, part.FileName(), true); err != nil {
+				return empty, "", err
+			}
 		}
 	}
 	if _, err := io.Copy(io.Discard, r.Body); err != nil {
@@ -68,6 +72,20 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return empty, "", err
+	}
+	if headers.hasReplyTo && len(message.Header["Reply-To"]) != 0 {
+		return empty, "", errors.New("duplicate reply-to")
+	}
+	if len(headers.items) > 0 {
+		ending := "\n"
+		if firstNewline := bytes.IndexByte(raw, '\n'); firstNewline > 0 && raw[firstNewline-1] == '\r' {
+			ending = "\r\n"
+		}
+		var prefix bytes.Buffer
+		for _, header := range headers.items {
+			prefix.WriteString(header.Name + ": " + header.Value + ending)
+		}
+		raw = append(prefix.Bytes(), raw...)
 	}
 	from := message.Header["From"]
 	if len(from) != 1 || len(from[0]) > maxAddressBytes || !validHeader(from[0]) {

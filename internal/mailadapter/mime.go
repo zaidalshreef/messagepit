@@ -22,6 +22,16 @@ type MIMEFile struct {
 // MIMEHeader is a validated, non-reserved message header.
 type MIMEHeader struct{ Name, Value string }
 
+// ReservedMIMEHeader identifies fields owned by the envelope or MIME builder.
+func ReservedMIMEHeader(name string) bool {
+	switch strings.ToLower(name) {
+	case "from", "to", "cc", "bcc", "resent-from", "resent-to", "resent-cc", "resent-bcc", "reply-to", "subject", "date", "message-id", "mime-version", "content-type", "content-transfer-encoding", "content-disposition", "content-id", "received", "return-path", "dkim-signature", "x-messagepit-correlation-id":
+		return true
+	default:
+		return false
+	}
+}
+
 // MIMEMessage is the provider-independent content needed for a captured email.
 // The caller validates addresses, header values and attachment metadata.
 type MIMEMessage struct {

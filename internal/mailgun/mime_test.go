@@ -7,7 +7,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
+	"net/textproto"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -69,7 +72,13 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 			if mode == "open" {
 				raw = strings.ReplaceAll(raw, "\r\n", "\n")
 			}
-			fields := []testField{textField("to", "visible@example.test, copy@example.test, envelope@example.test"), textField("to", "VISIBLE@example.test"), {name: "message", filename: "message.eml", data: []byte(raw)}}
+			fields := []testField{
+				textField("to", "visible@example.test, copy@example.test, envelope@example.test"),
+				textField("to", "VISIBLE@example.test"),
+				{name: "message", filename: "message.eml", data: []byte(raw)},
+				textField("h:X-Synthetic", "mime-form-first"), textField("h:x-synthetic", "mime-form-second"),
+				textField("h:reply-to", "reply@example.test"), textField("h:List-Unsubscribe", "<mailto:unsubscribe@example.test>"),
+			}
 			request := func(items []testField, token, env, correlation string) *httptest.ResponseRecorder {
 				t.Helper()
 				body, contentType := testMultipart(t, items)
@@ -116,7 +125,21 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 				{textField("to", "visible@example.test"), {name: "message", data: []byte(raw)}, {name: "message", data: []byte(raw)}},
 				{textField("to", "visible@example.test"), {name: "message", data: []byte("Message-ID: <duplicate@example.test>\r\n" + raw)}},
 				{textField("to", strings.Repeat("visible@example.test,", 1000)+"visible@example.test"), {name: "message", data: []byte(raw)}},
+				append(append([]testField{}, fields...), textField("h:Bcc", "hidden@example.test")),
+				append(append([]testField{}, fields...), textField("h:Content-Type", "text/html")),
+				append(append([]testField{}, fields...), textField("h:X-Mailgun-Variables", `{}`)),
+				append(append([]testField{}, fields...), textField("h:X-MessagePit-Correlation-ID", "other-run")),
+				append(append([]testField{}, fields...), textField("h:Reply-To", "second@example.test")),
+				append(append([]testField{}, fields...), textField("h:X-Injection", "value\r\nBcc: hidden@example.test")),
+				append(append([]testField{}, fields...), textField("h:X-Large", strings.Repeat("x", 1000))),
+				append(append([]testField{}, fields...), testField{name: "h:X-Invalid-UTF8", data: []byte{0xff}}),
+				{textField("to", "visible@example.test"), {name: "message", data: []byte("Reply-To: original@example.test\r\n" + raw)}, textField("h:Reply-To", "other@example.test")},
 			}
+			tooManyHeaders := append([]testField{}, fields...)
+			for i := 0; i < 19; i++ {
+				tooManyHeaders = append(tooManyHeaders, textField("h:X-Long", strings.Repeat("h", 880)))
+			}
+			invalid = append(invalid, tooManyHeaders)
 			var tooManyParts strings.Builder
 			tooManyParts.WriteString("From: sender@example.test\r\nContent-Type: multipart/mixed; boundary=limit\r\n\r\n")
 			for i := 0; i < 1001; i++ {
@@ -162,7 +185,7 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 				t.Fatalf("stored %d messages", len(items))
 			}
 			message, err := storage.ReadMessage(items[0].ID)
-			if err != nil || message.MessageID != "synthetic@example.test" || message.Subject != "Synthetic MIME" || len(message.To) != 1 || len(message.Cc) != 1 || len(message.Bcc) != 4 || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا") {
+			if err != nil || message.MessageID != "synthetic@example.test" || message.Subject != "Synthetic MIME" || len(message.To) != 1 || len(message.Cc) != 1 || len(message.Bcc) != 4 || len(message.ReplyTo) != 1 || message.ReplyTo[0].Address != "reply@example.test" || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا") {
 				t.Fatal("MIME content, recipients or attachment was lost")
 			}
 			part, err := storage.GetAttachmentPart(items[0].ID, message.Attachments[0].PartID)
@@ -172,6 +195,10 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 			stored, err := storage.GetMessageRaw(items[0].ID)
 			if err != nil || bytes.Contains(bytes.ToLower(stored), []byte("bcc:")) || bytes.Contains(stored, []byte("first@example.test")) || !bytes.Contains(stored, []byte("X-Synthetic: unchanged")) {
 				t.Fatal("raw MIME did not preserve headers or exposed blind recipients")
+			}
+			parsed, err := mail.ReadMessage(bytes.NewReader(stored))
+			if err != nil || !reflect.DeepEqual(textproto.MIMEHeader(parsed.Header).Values("X-Synthetic"), []string{"mime-form-first", "mime-form-second", "unchanged"}) || parsed.Header.Get("List-Unsubscribe") != "<mailto:unsubscribe@example.test>" {
+				t.Fatal("MIME form headers were not appended while preserving original fields")
 			}
 			if mode != "standalone" {
 				if len(list(other)) != 0 {

@@ -12,6 +12,7 @@ const FormData = require("/sdk/node_modules/form-data");
 		"Bcc: blind@example.test",
 		"Message-ID: <sdk-mime@example.test>",
 		"Subject: Synthetic SDK MIME",
+		"X-Synthetic: mime-original",
 		"MIME-Version: 1.0",
 		"Content-Type: text/plain; charset=utf-8",
 		"",
@@ -22,6 +23,8 @@ const FormData = require("/sdk/node_modules/form-data");
 		const result = await client.messages.create("example.test", {
 			to: ["visible@example.test", "blind@example.test"],
 			message,
+			"h:X-Synthetic": "mime-form",
+			"h:Reply-To": "reply@example.test",
 		});
 		process.stdout.write(JSON.stringify({ success: true, messageId: result.id }));
 	} catch (error) {

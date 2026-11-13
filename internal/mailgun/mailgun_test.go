@@ -96,6 +96,50 @@ func testMultipart(t *testing.T, fields []testField) ([]byte, string) {
 	return body.Bytes(), writer.FormDataContentType()
 }
 
+func TestMailgunCombinedOptionLimit(t *testing.T) {
+	base := []testField{textField("from", "sender@example.test"), textField("to", "first@example.test"), textField("subject", "Synthetic"), textField("text", "Hello")}
+	options := make([]testField, 0, 20)
+	remaining := maxCustomHeaderBytes
+	add := func(field testField) {
+		options = append(options, field)
+		remaining -= len(field.name) + len(field.data)
+	}
+	for i := 0; i < 11; i++ {
+		add(textField(fmt.Sprintf("v:key%02d", i), strings.Repeat("x", 880)))
+	}
+	add(textField("h:Reply-To", "reply@example.test"))
+	for i := 0; remaining > 0; i++ {
+		name := fmt.Sprintf("h:X-Budget-%02d", i)
+		length := min(880, remaining-len(name))
+		if length <= 0 {
+			t.Fatal("test could not construct boundary")
+		}
+		add(textField(name, strings.Repeat("h", length)))
+	}
+	for _, reverse := range []bool{false, true} {
+		for _, extra := range []bool{false, true} {
+			fields := append([]testField(nil), base...)
+			items := append([]testField(nil), options...)
+			if extra {
+				last := &items[len(items)-1]
+				last.data = append(append([]byte(nil), last.data...), 'h')
+			}
+			if reverse {
+				for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+					items[i], items[j] = items[j], items[i]
+				}
+			}
+			body, contentType := testMultipart(t, append(fields, items...))
+			r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+			r.Header.Set("Content-Type", contentType)
+			_, err := readMessage(r)
+			if (err != nil) != extra {
+				t.Fatalf("reverse=%v extra=%v: got error %v", reverse, extra, err)
+			}
+		}
+	}
+}
+
 func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 	oldDB, oldTenant, oldLocal, oldOpen, oldMax := config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages
 	oldKey, oldInsecure, oldLogging := config.SendGridAPIKey, config.AllowInsecureHTTP, logger.NoLogging
@@ -152,13 +196,16 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				textField("from", "QA Sender <sender@example.test>"),
 				textField("to", `"QA, One" <one@example.test>, two@example.test`),
 				textField("cc", "copy@example.test"), textField("bcc", "blind@example.test"),
-				textField("h:Reply-To", "reply@example.test"), textField("subject", "اختبار Mailgun"),
+				textField("h:reply-to", "reply@example.test"), textField("subject", "اختبار Mailgun"),
 				textField("text", "Synthetic text\nمرحبا"), textField("html", `<p>Synthetic <img src="cid:logo-1"></p>`),
 				{name: "attachment", filename: "report.bin", contentType: "application/octet-stream", data: []byte{0, 1, 2, 254, 255}},
 				{name: "inline", filename: "logo-1", contentType: "image/png", data: []byte{137, 80, 78, 71, 13, 10, 26, 10, 1}},
 				textField("v:case-id", "synthetic-mailgun-metadata"),
 				textField("v:language", "مرحبا 😀"),
 				textField("v:markup", `<img src=x onerror=alert(1)>`),
+				textField("h:X-QA-Trace", "first synthetic value"), textField("h:x-qa-trace", "second synthetic value"),
+				textField("h:List-Unsubscribe", "<mailto:unsubscribe@example.test>"),
+				textField("h:X-Unsafe", `<img src=x onerror=alert(1)>`),
 			}
 			request := func(items []testField, secret, env, correlation, remote string, duplicate, secure bool) *httptest.ResponseRecorder {
 				t.Helper()
@@ -229,6 +276,17 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 				append(append([]testField{}, fields...), textField("subject", "duplicate")),
 				append(append([]testField{}, fields...), textField("to", "not-an-email")),
 				append(append([]testField{}, fields...), textField("h:Bcc", "hidden@example.test")),
+				append(append([]testField{}, fields...), textField("h:Reply-To", "duplicate@example.test")),
+				append(append([]testField{}, fields...), textField("h:From", "other@example.test")),
+				append(append([]testField{}, fields...), textField("h:Content-Type", "text/html")),
+				append(append([]testField{}, fields...), textField("h:X-Mailgun-Variables", `{}`)),
+				append(append([]testField{}, fields...), textField("h:X-MessagePit-Correlation-ID", "other-run")),
+				append(append([]testField{}, fields...), textField("h:", "empty name")),
+				append(append([]testField{}, fields...), textField("h:Invalid Name", "value")),
+				append(append([]testField{}, fields...), textField("h:X-Injection", "value\r\nBcc: hidden@example.test")),
+				append(append([]testField{}, fields...), testField{name: "h:X-Invalid-UTF8", data: []byte{0xff}}),
+				append(append([]testField{}, fields...), textField("h:X-Large", strings.Repeat("x", 1000))),
+				append(append([]testField{}, fields...), testField{name: "h:X-File", filename: "test.txt", data: []byte("value")}),
 				append(append([]testField{}, fields...), textField("v:", "empty name")),
 				append(append([]testField{}, fields...), textField("v:case-id", "duplicate")),
 				append(append([]testField{}, fields...), textField("v:control", "line\nbreak")),
@@ -307,6 +365,9 @@ func TestMailgunMessageCaptureAndIsolation(t *testing.T) {
 			parsed, err := mail.ReadMessage(bytes.NewReader(raw))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if got := textproto.MIMEHeader(parsed.Header).Values("X-QA-Trace"); !reflect.DeepEqual(got, []string{"first synthetic value", "second synthetic value"}) || parsed.Header.Get("List-Unsubscribe") != "<mailto:unsubscribe@example.test>" || parsed.Header.Get("X-Unsafe") != `<img src=x onerror=alert(1)>` {
+				t.Fatal("custom headers were not preserved in order")
 			}
 			visible := make(map[string]string)
 			for _, header := range parsed.Header["X-Mailgun-Variables"] {
@@ -435,8 +496,34 @@ func TestMailgunBoundsAndStandaloneOpenMode(t *testing.T) {
 	if w := call(http.MethodPost, oversizedVariables, nil, ""); w.Code != http.StatusBadRequest {
 		t.Fatalf("oversized variables returned %d", w.Code)
 	}
+	limitHeader := append(append([]testField{}, fields...), textField("h:X-Limit", strings.Repeat("x", 989)))
+	if w := call(http.MethodPost, limitHeader, nil, ""); w.Code != http.StatusOK {
+		t.Fatalf("998-byte custom header line returned %d", w.Code)
+	}
+	limitHeader[len(limitHeader)-1] = textField("h:X-Limit", strings.Repeat("x", 990))
+	if w := call(http.MethodPost, limitHeader, nil, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("overlong custom header line returned %d", w.Code)
+	}
+	manyHeaders := append([]testField{}, fields...)
+	for i := 0; i < 18; i++ {
+		manyHeaders = append(manyHeaders, textField(fmt.Sprintf("h:X-Header-%02d", i), strings.Repeat("h", 880)))
+	}
+	if w := call(http.MethodPost, manyHeaders, nil, ""); w.Code != http.StatusOK {
+		t.Fatalf("bounded custom headers returned %d", w.Code)
+	}
+	mixedOptions := append([]testField{}, variables...)
+	for i := 0; i < 8; i++ {
+		mixedOptions = append(mixedOptions, textField(fmt.Sprintf("h:X-Mixed-%02d", i), strings.Repeat("h", 880)))
+	}
+	if w := call(http.MethodPost, mixedOptions, nil, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("oversized combined custom headers and variables returned %d", w.Code)
+	}
+	manyHeaders = append(manyHeaders, textField("h:X-Over-Total", strings.Repeat("h", 880)))
+	if w := call(http.MethodPost, manyHeaders, nil, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("oversized custom headers returned %d", w.Code)
+	}
 	items, err := storage.List(0, 0, 10)
-	if err != nil || len(items) != 3 {
+	if err != nil || len(items) != 5 {
 		t.Fatal("rejected requests were stored or accepted requests were lost")
 	}
 	counts := map[int]int{}
@@ -451,7 +538,7 @@ func TestMailgunBoundsAndStandaloneOpenMode(t *testing.T) {
 			variableCaptures++
 		}
 	}
-	if counts[1] != 2 || counts[1000] != 1 || variableCaptures != 1 {
+	if counts[1] != 4 || counts[1000] != 1 || variableCaptures != 1 {
 		t.Fatal("duplicate recipient was not removed or rejected requests were stored")
 	}
 }

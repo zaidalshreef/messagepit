@@ -394,10 +394,5 @@ func parseMetadata(raw json.RawMessage) (map[string]string, error) {
 }
 
 func reservedHeader(name string) bool {
-	switch name {
-	case "from", "to", "cc", "bcc", "resent-from", "resent-to", "resent-cc", "resent-bcc", "reply-to", "subject", "date", "message-id", "mime-version", "content-type", "content-transfer-encoding", "content-disposition", "content-id", "received", "return-path", "dkim-signature", "x-messagepit-correlation-id":
-		return true
-	default:
-		return strings.HasPrefix(name, "x-pm-")
-	}
+	return mailadapter.ReservedMIMEHeader(name) || strings.HasPrefix(name, "x-pm-")
 }

@@ -21,6 +21,7 @@ async (page) => {
 		data: {
 			from: { email: "default@example.test", name: "Default Sender" },
 			subject: "Default sender",
+			reply_to_list: [{ email: "first@example.test", name: "فريق الرد" }, { email: "second@example.test", name: "Second" }],
 			personalizations: [
 				{ to: [{ email: "one@example.test" }], subject: "Personalized sender", from: { email: "special@example.test", name: "فريق المختبر" } },
 				{ to: [{ email: "two@example.test" }] },
@@ -42,6 +43,9 @@ async (page) => {
 	const from = detail.locator(".devlab-email-metadata div").filter({ has: page.getByText("From", { exact: true }) });
 	await from.getByText("فريق المختبر", { exact: true }).waitFor();
 	check((await from.textContent()).includes("special@example.test"), "The detail showed the wrong sender address.");
+	const replies = detail.locator(".devlab-email-metadata div").filter({ has: page.getByText("Reply-To", { exact: true }) });
+	await replies.getByText("فريق الرد", { exact: true }).waitFor();
+	check((await replies.textContent()).includes("first@example.test") && (await replies.textContent()).includes("second@example.test"), "The detail did not show both reply addresses.");
 	await page.getByRole("button", { name: /Default sender/ }).click();
 	await from.getByText("Default Sender", { exact: true }).waitFor();
 	check((await from.textContent()).includes("default@example.test"), "The global sender fallback changed.");
@@ -52,7 +56,7 @@ async (page) => {
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Sender details overflow in Arabic dark mode.");
 	await detail.getByText("فريق المختبر", { exact: true }).scrollIntoViewIfNeeded();
-	await page.screenshot({ path: "../sendgrid-from-evidence/sender-mobile-rtl-dark.png" });
+	await page.screenshot({ path: "../sendgrid-reply-evidence/reply-mobile-rtl-dark.png" });
 	check(errors.length === 0, "The sender view raised a browser exception.");
-	return { result: "PASS", checks: ["personalized sender in list and detail", "global fallback", "Arabic dark mode at mobile width"] };
+	return { result: "PASS", checks: ["personalized sender in list and detail", "global fallback", "multiple reply addresses", "Arabic dark mode at mobile width"] };
 }

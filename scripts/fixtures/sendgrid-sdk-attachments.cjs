@@ -90,6 +90,7 @@ async function main() {
 	const message = {
 		from: "sender@example.test",
 		to: "recipient@example.test",
+		replyTo: { email: "reply@example.test", name: "فريق الدعم" },
 		subject: "Synthetic SDK attachments",
 		text: "Synthetic plain text",
 		html: '<p>Synthetic HTML <img src="cid:synthetic-logo"></p>',
@@ -117,6 +118,11 @@ async function main() {
 	assert.equal(record.Attachments[0].FileName, "تقرير QA.bin", "Attachment filename changed");
 	assert.equal(record.Attachments[0].ContentType, "application/octet-stream", "Default attachment type changed");
 	assert.equal(record.Inline[0].ContentID, "synthetic-logo", "Inline content ID changed");
+	assert.deepEqual(
+		record.ReplyTo,
+		[{ Name: "فريق الدعم", Address: "reply@example.test" }],
+		"Single reply-to was lost",
+	);
 	for (const [part, expected] of [
 		[record.Attachments[0], binary],
 		[record.Inline[0], png],
@@ -172,6 +178,10 @@ async function main() {
 		from: { email: "sender@example.test", name: "Default Sender" },
 		subject: "Default subject",
 		text: "Synthetic personalized message",
+		replyToList: [
+			{ email: "first-reply@example.test", name: "First" },
+			{ email: "second-reply@example.test", name: "Second" },
+		],
 		personalizations: [
 			{
 				to: "one@example.test",
@@ -201,6 +211,12 @@ async function main() {
 		"Per-recipient sender was lost",
 	);
 	assert.deepEqual(two?.From, { Name: "Default Sender", Address: "sender@example.test" }, "Default sender changed");
+	const expectedReplies = [
+		{ Name: "First", Address: "first-reply@example.test" },
+		{ Name: "Second", Address: "second-reply@example.test" },
+	];
+	assert.deepEqual(one?.ReplyTo, expectedReplies, "Multiple reply-to addresses were lost");
+	assert.deepEqual(two?.ReplyTo, expectedReplies, "Multiple reply-to addresses changed for another recipient");
 	const noDefault = {
 		from: "sender@example.test",
 		text: "Synthetic personalized message",
@@ -215,7 +231,7 @@ async function main() {
 	assert.equal(messages.find((item) => item.To[0].Address === "four@example.test")?.Subject, "Fourth subject");
 	assert.equal((await api("GET", `/api/v1/environments/${other}/messages`)).messages.length, 0);
 	console.log(
-		`PASS: SendGrid Node SDK attachments, personalized subjects and senders, inline preview and ${mode} scope`,
+		`PASS: SendGrid Node SDK attachments, subjects, senders, reply addresses, inline preview and ${mode} scope`,
 	);
 }
 

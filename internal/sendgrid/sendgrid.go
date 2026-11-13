@@ -56,30 +56,16 @@ type attachment struct {
 	contentID   string
 }
 
-// A missing subject may inherit a default, but an explicit null is invalid.
-type optionalSubject struct {
-	value   string
+// Optional fields may be omitted, but an explicit null is invalid.
+type optional[T any] struct {
+	value   T
 	present bool
 }
 
-func (s *optionalSubject) UnmarshalJSON(data []byte) error {
+func (s *optional[T]) UnmarshalJSON(data []byte) error {
 	s.present = true
 	if string(data) == "null" {
-		return errors.New("subject cannot be null")
-	}
-	return json.Unmarshal(data, &s.value)
-}
-
-// A missing sender uses the global address; an explicit null is invalid.
-type optionalSender struct {
-	value   address
-	present bool
-}
-
-func (s *optionalSender) UnmarshalJSON(data []byte) error {
-	s.present = true
-	if string(data) == "null" {
-		return errors.New("sender cannot be null")
+		return errors.New("optional value cannot be null")
 	}
 	return json.Unmarshal(data, &s.value)
 }
@@ -88,20 +74,22 @@ type personalization struct {
 	To         []address         `json:"to"`
 	CC         []address         `json:"cc"`
 	BCC        []address         `json:"bcc"`
-	From       optionalSender    `json:"from"`
-	Subject    optionalSubject   `json:"subject"`
+	From       optional[address] `json:"from"`
+	Subject    optional[string]  `json:"subject"`
 	CustomArgs map[string]string `json:"custom_args"`
 }
 
 type mailSendRequest struct {
-	From             address           `json:"from"`
-	Subject          optionalSubject   `json:"subject"`
-	Personalizations []personalization `json:"personalizations"`
-	Content          []content         `json:"content"`
-	Attachments      []attachment      `json:"attachments"`
-	CustomArgs       map[string]string `json:"custom_args"`
-	Categories       []string          `json:"categories"`
-	Headers          map[string]string `json:"headers"`
+	From             address             `json:"from"`
+	Subject          optional[string]    `json:"subject"`
+	ReplyTo          optional[address]   `json:"reply_to"`
+	ReplyToList      optional[[]address] `json:"reply_to_list"`
+	Personalizations []personalization   `json:"personalizations"`
+	Content          []content           `json:"content"`
+	Attachments      []attachment        `json:"attachments"`
+	CustomArgs       map[string]string   `json:"custom_args"`
+	Categories       []string            `json:"categories"`
+	Headers          map[string]string   `json:"headers"`
 }
 
 func validateAttachment(a *attachment) error {
@@ -150,6 +138,32 @@ func validateAttachment(a *attachment) error {
 
 func validAttachmentText(value string) bool {
 	return utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl)
+}
+
+func replyAddresses(msg *mailSendRequest) ([]address, error) {
+	if msg.ReplyTo.present && msg.ReplyToList.present {
+		return nil, errors.New("reply_to and reply_to_list cannot both be set")
+	}
+	replies := msg.ReplyToList.value
+	if msg.ReplyTo.present {
+		replies = []address{msg.ReplyTo.value}
+	}
+	if len(replies) > maxRecipients {
+		return nil, errors.New("too many reply-to addresses")
+	}
+	seen := make(map[string]struct{}, len(replies))
+	for _, reply := range replies {
+		parsed, err := mail.ParseAddress(reply.Email)
+		if err != nil || !httpguts.ValidHeaderFieldValue(reply.Name) {
+			return nil, errors.New("invalid reply-to address")
+		}
+		key := strings.ToLower(parsed.Address)
+		if _, exists := seen[key]; exists {
+			return nil, errors.New("duplicate reply-to address")
+		}
+		seen[key] = struct{}{}
+	}
+	return replies, nil
 }
 
 // jsonError writes an error response in SendGrid's {"errors":[{"message":"..."}]} shape.
@@ -303,6 +317,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid from address")
 		return
 	}
+	replies, err := replyAddresses(&msg)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	recipientCount := 0
 	for i, p := range msg.Personalizations {
@@ -386,7 +405,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			merged[k] = v
 		}
 		for _, to := range p.To {
-			mimeBytes := buildMIME(&msg, &p, to, merged)
+			mimeBytes := buildMIME(&msg, &p, to, merged, replies)
 			if environmentID != "" {
 				if len(mimeBytes) > storage.MaxEmailBatchBytes-scopedBytes {
 					jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
@@ -444,7 +463,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 // Categories and custom_args are serialised into X-SMTPAPI so the storage layer
 // can attach them to the event webhook; X-Notification-Id is still emitted for
 // backwards compatibility with existing integrations.
-func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs map[string]string) []byte {
+func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs map[string]string, replies []address) []byte {
 	var buf bytes.Buffer
 
 	from := msg.From
@@ -457,6 +476,13 @@ func buildMIME(msg *mailSendRequest, p *personalization, to address, customArgs 
 	fmt.Fprintf(&buf, "Date: %s\r\n", time.Now().UTC().Format("Mon, 02 Jan 2006 15:04:05 +0000"))
 	fmt.Fprintf(&buf, "From: %s\r\n", fromStr)
 	fmt.Fprintf(&buf, "To: %s\r\n", toStr)
+	if len(replies) > 0 {
+		addresses := make([]string, len(replies))
+		for i, reply := range replies {
+			addresses[i], _ = mailadapter.FormatAddress(reply.Email, reply.Name)
+		}
+		fmt.Fprintf(&buf, "Reply-To: %s\r\n", strings.Join(addresses, ", "))
+	}
 
 	if len(p.CC) > 0 {
 		addrs := make([]string, len(p.CC))

@@ -342,8 +342,13 @@ async function requestAI(action) {
 			aiResult.value = action === "summary" ? response.data.summary : response.data.ideas;
 			aiResultType.value = action;
 		}
-	} catch {
-		if (version === requestVersion) aiError.value = "Unable to get a response from the selected AI service.";
+	} catch (error) {
+		if (version === requestVersion) {
+			aiError.value =
+				error.response?.status === 503 && error.response?.headers?.["retry-after"]
+					? "AI is busy. Try again shortly."
+					: "Unable to get a response from the selected AI service.";
+		}
 	} finally {
 		if (version === requestVersion) {
 			busy.value = false;
@@ -906,7 +911,7 @@ onBeforeUnmount(() => {
 								}}</strong>
 								<p class="text-break mb-0" style="white-space: pre-wrap" dir="auto">{{ aiResult }}</p>
 							</div>
-							<p v-if="aiError" class="small text-danger mt-2 mb-0" role="status">
+							<p v-if="aiError" class="small text-danger-emphasis mt-2 mb-0" role="status">
 								{{ t(aiError) }}
 							</p>
 						</div>

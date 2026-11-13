@@ -441,6 +441,8 @@ The project inbox shows approved provider and model choices when configured. It 
 
 The server rechecks access and ownership immediately before sending a selected capture and again before returning a model result. Access can change after either check, and content already sent to a provider cannot be recalled. Signing out or canceling the request stops an in-progress model request on a best-effort basis.
 
+Each process accepts at most four concurrent scoped AI requests across users, models and both actions, including capture preparation. Additional requests are not queued: authorized callers receive HTTP 503 with `Retry-After: 1`, and can retry when capacity is available. The provider HTTP request has a 30-second timeout. This limit is per process; it is not a per-user rate limit, a fairness guarantee or a shared limit across multiple instances. A provider may continue work after a canceled connection.
+
 For an authorized capture, `POST /api/v1/environments/{environment}/{messages|sms|webhooks}/{record}/test-ideas` accepts `{"provider":"approved-provider-id","model":"approved-model-id"}` and returns an `ideas` text field. This endpoint uses the same project access and provider restrictions as summaries.
 
 ### Groups

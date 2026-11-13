@@ -318,6 +318,7 @@ const arabic = {
 	"Summarize with AI": "تلخيص بالذكاء الاصطناعي",
 	"Suggest test ideas": "اقتراح أفكار للاختبار",
 	"Contacting the selected AI service…": "جارٍ الاتصال بخدمة الذكاء الاصطناعي المحددة…",
+	"AI is busy. Try again shortly.": "خدمة الذكاء الاصطناعي مشغولة. حاول مرة أخرى بعد قليل.",
 	"AI summary": "ملخص الذكاء الاصطناعي",
 	"Test ideas — review before use": "أفكار للاختبار — راجعها قبل الاستخدام",
 	"Delete record": "حذف السجل",

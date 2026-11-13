@@ -426,6 +426,9 @@ func EnvironmentTestIdeas(w http.ResponseWriter, r *http.Request) {
 	environmentAIRequest(w, r, ai.GenerateTestIdeas, "ideas")
 }
 
+// Bound capture preparation and provider calls across all scoped AI actions.
+var aiRequestSlots = make(chan struct{}, 4)
+
 func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(context.Context, ai.Config, string, string) (string, error), field string) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, ok := scopedRecord(w, r)
@@ -458,6 +461,21 @@ func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(co
 		ctx, cancel = context.WithCancel(ctx)
 		stop := context.AfterFunc(lifetime, cancel)
 		defer func() { stop(); cancel() }()
+	}
+	if ctx.Err() != nil {
+		http.NotFound(w, r)
+		return
+	}
+	select {
+	case aiRequestSlots <- struct{}{}:
+		defer func() { <-aiRequestSlots }()
+	default:
+		if !recheckScopedRecord(w, r) {
+			return
+		}
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "AI is busy; retry the request", http.StatusServiceUnavailable)
+		return
 	}
 	var content string
 	switch scopedKind(r) {

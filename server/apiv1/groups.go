@@ -80,6 +80,8 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Email template not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrEmailTemplateChanged):
 		http.Error(w, "Email template changed since it was loaded", http.StatusConflict)
+	case errors.Is(err, storage.ErrEmailTemplateReference):
+		http.Error(w, "Email template reference already used", http.StatusConflict)
 	case errors.Is(err, storage.ErrEmailTemplateLimit):
 		http.Error(w, "Email template limit reached", http.StatusConflict)
 	case errors.Is(err, storage.ErrUnreadableEmailTemplate):

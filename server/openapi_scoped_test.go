@@ -147,6 +147,11 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["DevLabEmailTemplate"].Properties["revision"].Type != "integer" || spec.Definitions["DevLabEmailTemplateDraftPreview"].Properties["data"].Type != "object" {
 				t.Error("email template documentation omits its revision or preview data")
 			}
+			for _, definition := range []string{"DevLabEmailTemplateInput", "DevLabEmailTemplate"} {
+				if spec.Definitions[definition].Properties["reference"].Type != "string" {
+					t.Errorf("%s does not document its application reference", definition)
+				}
+			}
 			for _, definition := range []string{"DevLabHTTPMock", "DevLabHTTPMockInput"} {
 				if spec.Definitions[definition].Properties["headers"].Type != "array" {
 					t.Errorf("%s does not document response headers", definition)

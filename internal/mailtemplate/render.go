@@ -25,7 +25,8 @@ const (
 	maxStringBytes  = 4096
 	maxSectionDepth = 4
 	maxRenderWork   = 10000
-	maxOutputBytes  = 1 << 20
+	// MaxOutputBytes bounds the combined rendered subject and bodies.
+	MaxOutputBytes = 1 << 20
 )
 
 var ErrInvalid = errors.New("invalid or unsupported template or test data")
@@ -162,7 +163,7 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 			return Definition{}, ErrInvalid
 		}
 	}
-	remaining := maxOutputBytes
+	remaining := MaxOutputBytes
 	render := func(template *mustache.Template) (string, error) {
 		out := limitedWriter{remaining: remaining}
 		err := template.FRender(&out, model)

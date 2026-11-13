@@ -112,7 +112,7 @@
             "$ref": "#/responses/DevLabNotFound"
           },
           "409": {
-            "description": "The environment has reached its template limit."
+            "description": "The environment has reached its template limit or the reference is already used."
           },
           "500": {
             "$ref": "#/responses/DevLabStorageError"
@@ -212,7 +212,7 @@
         ],
         "summary": "Update an email template",
         "operationId": "DevLabUpdateEmailTemplate",
-        "description": "Requires environment write access. The supplied revision must match the saved revision.",
+        "description": "Requires environment write access. The supplied revision must match the saved revision. Omitting reference preserves it; an empty reference clears it.",
         "parameters": [
           {
             "$ref": "#/parameters/DevLabEnvironmentID"
@@ -246,7 +246,7 @@
             "$ref": "#/responses/DevLabNotFound"
           },
           "409": {
-            "description": "The saved template changed since it was read."
+            "description": "The saved template changed since it was read or the reference is already used."
           },
           "500": {
             "$ref": "#/responses/DevLabStorageError"
@@ -3759,6 +3759,10 @@
           "type": "string",
           "description": "Nonempty name, at most 256 UTF-8 bytes."
         },
+        "reference": {
+          "type": "string",
+          "description": "Optional case-sensitive application key or canonical positive numeric ID, unique in the environment and at most 128 bytes. Omit on update to preserve it; an empty string clears it."
+        },
         "subject": {
           "type": "string",
           "description": "Nonempty subject, at most 4096 UTF-8 bytes."
@@ -3776,6 +3780,7 @@
       "required": [
         "id",
         "name",
+        "reference",
         "subject",
         "text",
         "html",
@@ -3788,6 +3793,9 @@
           "type": "string"
         },
         "name": {
+          "type": "string"
+        },
+        "reference": {
           "type": "string"
         },
         "subject": {

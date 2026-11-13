@@ -23,18 +23,24 @@ const selectedID = ref("");
 const revision = ref(0);
 const editing = ref(false);
 const baseline = ref("");
-const form = reactive({ name: "", subject: "", text: "", html: "" });
+const form = reactive({ name: "", reference: "", subject: "", text: "", html: "" });
 const sample = ref('{\n  "name": "Sample user"\n}');
 const rendered = ref(null);
 const previewView = ref("preview");
 const editorHeading = ref(null);
 const variableExample = ["{{", "name", "}}"].join("");
-const templateData = () => ({ name: form.name, subject: form.subject, text: form.text, html: form.html });
+const templateData = () => ({
+	name: form.name,
+	reference: form.reference,
+	subject: form.subject,
+	text: form.text,
+	html: form.html,
+});
 const dirty = computed(() => editing.value && JSON.stringify(templateData()) !== baseline.value);
 const filteredItems = computed(() => {
 	const search = query.value.trim().toLocaleLowerCase();
 	return search
-		? items.value.filter((item) => `${item.name} ${item.id}`.toLocaleLowerCase().includes(search))
+		? items.value.filter((item) => `${item.name} ${item.reference} ${item.id}`.toLocaleLowerCase().includes(search))
 		: items.value;
 });
 
@@ -66,8 +72,14 @@ function choose(item, discard = false) {
 	Object.assign(
 		form,
 		item
-			? { name: item.name, subject: item.subject, text: item.text, html: item.html }
-			: { name: "", subject: "", text: "", html: "" },
+			? {
+					name: item.name,
+					reference: item.reference || "",
+					subject: item.subject,
+					text: item.text,
+					html: item.html,
+				}
+			: { name: "", reference: "", subject: "", text: "", html: "" },
 	);
 	baseline.value = JSON.stringify(templateData());
 	rendered.value = null;
@@ -96,17 +108,27 @@ async function save() {
 		);
 		selectedID.value = item.id;
 		revision.value = item.revision;
-		Object.assign(form, { name: item.name, subject: item.subject, text: item.text, html: item.html });
+		Object.assign(form, {
+			name: item.name,
+			reference: item.reference || "",
+			subject: item.subject,
+			text: item.text,
+			html: item.html,
+		});
 		baseline.value = JSON.stringify(templateData());
-		notice.value = "Template saved. Use its ID in your test application.";
+		notice.value = "Template saved. Use its ID or application reference in your test application.";
 	} catch (failure) {
 		if (!controller.signal.aborted)
 			error.value =
-				failure.response?.status === 409 && selectedID.value
-					? "This template changed elsewhere. Reload it before saving."
-					: failure.response?.status === 400 || failure.response?.status === 409
-						? "Unable to save the template. Check the fields and try again."
-						: "The save could not be confirmed. Reload templates before retrying.";
+				failure.response?.status === 409 &&
+				typeof failure.response.data === "string" &&
+				failure.response.data.trim() === "Email template reference already used"
+					? "This reference is already used in this environment. Choose another."
+					: failure.response?.status === 409 && selectedID.value
+						? "This template changed elsewhere. Reload it before saving."
+						: failure.response?.status === 400 || failure.response?.status === 409
+							? "Unable to save the template. Check the fields and try again."
+							: "The save could not be confirmed. Reload templates before retrying.";
 	} finally {
 		if (!controller.signal.aborted) busy.value = false;
 	}
@@ -246,7 +268,7 @@ load();
 					{{ t("Reload templates") }}
 				</button>
 			</div>
-			<p v-if="notice" class="small text-success" role="status">{{ t(notice) }}</p>
+			<p v-if="notice" class="small text-success-emphasis" role="status">{{ t(notice) }}</p>
 			<p v-if="loading" class="text-muted" role="status">{{ t("Loading templates…") }}</p>
 			<div v-else class="row g-4">
 				<div class="col-lg-4">
@@ -284,6 +306,14 @@ load();
 							@click="choose(item)"
 						>
 							<span class="fw-semibold text-break" dir="auto">{{ item.name }}</span>
+							<small
+								v-if="item.reference"
+								class="d-block text-truncate"
+								dir="ltr"
+								:title="item.reference"
+							>
+								{{ t("Reference") }}: {{ item.reference }}
+							</small>
 							<small class="d-block text-truncate" dir="ltr" :title="item.id">{{ item.id }}</small>
 						</button>
 					</div>
@@ -313,6 +343,27 @@ load();
 									required
 									:disabled="!canWrite || busy"
 								/>
+							</div>
+							<div class="mb-3">
+								<label for="template-reference" class="form-label">{{
+									t("Application reference (optional)")
+								}}</label>
+								<input
+									id="template-reference"
+									v-model="form.reference"
+									class="form-control"
+									maxlength="128"
+									dir="ltr"
+									aria-describedby="template-reference-help"
+									:disabled="!canWrite || busy"
+								/>
+								<p id="template-reference-help" class="form-text">
+									{{
+										t(
+											"Use your application's template key or positive numeric ID. Keys start with an English letter and can include digits, dots, hyphens and underscores. IDs cannot start with zero.",
+										)
+									}}
+								</p>
 							</div>
 							<div class="mb-3">
 								<label for="template-subject" class="form-label">{{ t("Email subject") }}</label

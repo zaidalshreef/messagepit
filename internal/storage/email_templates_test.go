@@ -35,6 +35,7 @@ func TestEmailTemplateMigrationRollbackAndRetry(t *testing.T) {
 				fmt.Sprintf(`DROP TRIGGER %s`, tenant("delete_environment_email_templates")),
 				fmt.Sprintf(`DROP TABLE %s`, tenant("email_templates")),
 				fmt.Sprintf(`DELETE FROM %s WHERE Version = '4.18.0'`, tenant("schemas")),
+				fmt.Sprintf(`DELETE FROM %s WHERE Version = '4.19.0'`, tenant("schemas")),
 				fmt.Sprintf(`CREATE TRIGGER %s BEFORE INSERT ON %s WHEN NEW.Version = '4.18.0' BEGIN SELECT RAISE(ABORT, 'synthetic marker failure'); END`, tenant("reject_template_marker"), tenant("schemas")),
 			} {
 				if _, err := db.Exec(query); err != nil {
@@ -97,7 +98,7 @@ func TestEmailTemplatePersistenceConcurrencyAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor := websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: token.ID, EnvironmentID: env, Role: token.Role})
-	input := EmailTemplate{Name: "Synthetic", Subject: "Hello {{name}}", Text: "Initial"}
+	input := EmailTemplate{Name: "Synthetic", Reference: "original", Subject: "Hello {{name}}", Text: "Initial"}
 	item, err := CreateEmailTemplate(actor, env, input)
 	if err != nil {
 		t.Fatal(err)
@@ -107,11 +108,12 @@ func TestEmailTemplatePersistenceConcurrencyAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	input.Text = "Rejected"
+	input.Reference = "rejected"
 	if _, err := UpdateEmailTemplate(actor, env, item.ID, 1, input); !errors.Is(err, ErrEnvironmentNotFound) {
 		t.Fatalf("in-flight revocation returned %v", err)
 	}
 	current, err := GetEmailTemplate(ctx, env, item.ID)
-	if err != nil || current.Revision != 1 || current.Text != "Initial" {
+	if err != nil || current.Revision != 1 || current.Text != "Initial" || current.Reference != "original" {
 		t.Fatal("revoked update was not rolled back")
 	}
 	if _, err := ActiveServiceToken(ctx, token.ID); err != nil {

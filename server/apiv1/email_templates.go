@@ -59,6 +59,8 @@ func templateInput(fields map[string]json.RawMessage) (storage.EmailTemplate, bo
 		switch name {
 		case "name":
 			target = &input.Name
+		case "reference":
+			target = &input.Reference
 		case "subject":
 			target = &input.Subject
 		case "text":
@@ -100,7 +102,7 @@ func EnvironmentEmailTemplates(w http.ResponseWriter, r *http.Request) {
 		}{items})
 		return
 	}
-	fields, ok := readTemplateObject(w, r, "name", "subject", "text", "html")
+	fields, ok := readTemplateObject(w, r, "name", "reference", "subject", "text", "html")
 	if !ok {
 		return
 	}
@@ -150,11 +152,22 @@ func EnvironmentEmailTemplate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var revision int64
-		inputFields, inputOK := templateObject(fields["template"], "name", "subject", "text", "html")
+		inputFields, inputOK := templateObject(fields["template"], "name", "reference", "subject", "text", "html")
 		input, valid := templateInput(inputFields)
 		if !inputOK || !valid || len(fields["revision"]) == 0 || json.Unmarshal(fields["revision"], &revision) != nil {
 			http.Error(w, "Invalid request", http.StatusBadRequest)
 			return
+		}
+		// Older clients do not send this optional field; their update must not clear it.
+		if _, supplied := inputFields["reference"]; !supplied {
+			previous, err := storage.GetEmailTemplate(r.Context(), environment.ID, id)
+			if err != nil {
+				if recheckEnvironmentRead(w, r, environment.ID) {
+					groupError(w, err)
+				}
+				return
+			}
+			input.Reference = previous.Reference
 		}
 		item, err := storage.UpdateEmailTemplate(r.Context(), environment.ID, id, revision, input)
 		if err != nil {
@@ -219,7 +232,7 @@ func EnvironmentEmailTemplateDraftPreview(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	inputFields, inputOK := templateObject(fields["template"], "name", "subject", "text", "html")
+	inputFields, inputOK := templateObject(fields["template"], "name", "reference", "subject", "text", "html")
 	input, valid := templateInput(inputFields)
 	if !inputOK || !valid || len(fields["data"]) == 0 {
 		http.Error(w, "Invalid request", http.StatusBadRequest)

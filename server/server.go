@@ -313,6 +313,9 @@ func ListenSendGrid() {
 	r.HandleFunc("/v3/{domain}/messages.mime", mailgun.CreateMIMEMessage).Methods("POST")
 	r.HandleFunc("/email", postmark.CreateMessage).Methods("POST")
 	r.HandleFunc("/email/batch", postmark.CreateBatch).Methods("POST")
+	r.HandleFunc("/email/withTemplate", postmark.CreateTemplateMessage).Methods("POST")
+	r.HandleFunc("/email/withTemplate/", postmark.CreateTemplateMessage).Methods("POST")
+	r.HandleFunc("/email/batchWithTemplates", postmark.CreateTemplateBatch).Methods("POST")
 
 	server := &http.Server{
 		Addr:         config.SendGridListen,

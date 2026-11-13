@@ -8,7 +8,8 @@ const arabic = {
 	"New template": "قالب جديد",
 	"Unable to load email templates. Try again.": "تعذر تحميل قوالب البريد الإلكتروني. حاول مرة أخرى.",
 	"Discard unsaved template changes?": "هل تريد تجاهل تغييرات القالب غير المحفوظة؟",
-	"Template saved. Use its ID in your test application.": "تم حفظ القالب. استخدم معرّفه في تطبيق الاختبار.",
+	"Template saved. Use its ID or application reference in your test application.":
+		"تم حفظ القالب. استخدم معرّفه أو مرجع التطبيق في تطبيق الاختبار.",
 	"This template changed elsewhere. Reload it before saving.": "تغيّر هذا القالب في مكان آخر. أعد تحميله قبل الحفظ.",
 	"Unable to save the template. Check the fields and try again.": "تعذر حفظ القالب. تحقق من الحقول وحاول مرة أخرى.",
 	"The save could not be confirmed. Reload templates before retrying.":
@@ -37,6 +38,12 @@ const arabic = {
 	"Use variables such as": "استخدم متغيرات مثل",
 	"Test data is used only for this preview.": "تُستخدم بيانات الاختبار لهذه المعاينة فقط.",
 	"Template name": "اسم القالب",
+	"Application reference (optional)": "مرجع التطبيق (اختياري)",
+	Reference: "المرجع",
+	"Use your application's template key or positive numeric ID. Keys start with an English letter and can include digits, dots, hyphens and underscores. IDs cannot start with zero.":
+		"استخدم مفتاح القالب أو معرّفه الرقمي الموجب في تطبيقك. تبدأ المفاتيح بحرف إنجليزي ويمكن أن تتضمن أرقامًا ونقاطًا وشرطات وشرطات سفلية. لا تبدأ المعرّفات بصفر.",
+	"This reference is already used in this environment. Choose another.":
+		"هذا المرجع مستخدم بالفعل في هذه البيئة. اختر مرجعًا آخر.",
 	"Email subject": "موضوع البريد",
 	"Plain text body": "محتوى النص العادي",
 	"HTML body": "محتوى HTML",

@@ -69,12 +69,18 @@ func reject(w http.ResponseWriter, status, code int, message string) {
 }
 
 // CreateMessage captures a selected Postmark single-email request.
-func CreateMessage(w http.ResponseWriter, r *http.Request) { capture(w, r, false) }
+func CreateMessage(w http.ResponseWriter, r *http.Request) { capture(w, r, false, false) }
 
 // CreateBatch captures valid messages and returns ordered per-message results.
-func CreateBatch(w http.ResponseWriter, r *http.Request) { capture(w, r, true) }
+func CreateBatch(w http.ResponseWriter, r *http.Request) { capture(w, r, true, false) }
 
-func capture(w http.ResponseWriter, r *http.Request, batch bool) {
+// CreateTemplateMessage renders and captures one locally configured template.
+func CreateTemplateMessage(w http.ResponseWriter, r *http.Request) { capture(w, r, false, true) }
+
+// CreateTemplateBatch renders template messages and returns ordered results.
+func CreateTemplateBatch(w http.ResponseWriter, r *http.Request) { capture(w, r, true, true) }
+
+func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 	if r.Method != http.MethodPost {
 		reject(w, http.StatusMethodNotAllowed, 403, "Method not allowed")
 		return
@@ -121,7 +127,12 @@ func capture(w http.ResponseWriter, r *http.Request, batch bool) {
 	}
 	var payloads []json.RawMessage
 	if batch {
-		if err := json.Unmarshal(data, &payloads); err != nil || len(payloads) == 0 {
+		if templated {
+			payloads, err = templateBatchPayloads(data)
+		} else {
+			err = json.Unmarshal(data, &payloads)
+		}
+		if err != nil || len(payloads) == 0 {
 			reject(w, http.StatusUnprocessableEntity, 300, "A nonempty batch is required")
 			return
 		}
@@ -144,11 +155,26 @@ func capture(w http.ResponseWriter, r *http.Request, batch bool) {
 	captures := make([]storage.EmailCapture, 0, len(payloads))
 	total := 0
 	for i, payload := range payloads {
-		capture, response, err := prepare(payload, correlation)
+		var capture storage.EmailCapture
+		var response result
+		if templated {
+			capture, response, err = prepareTemplate(r.Context(), payload, token.EnvironmentID, correlation)
+		} else {
+			capture, response, err = prepare(payload, correlation)
+		}
 		if err != nil {
-			results[i] = result{ErrorCode: 300, Message: err.Error()}
+			code, message := 300, err.Error()
+			if templated {
+				var validation *templateValidationError
+				if !errors.As(err, &validation) {
+					reject(w, http.StatusInternalServerError, 101, "Unable to read template")
+					return
+				}
+				code, message = validation.code, validation.message
+			}
+			results[i] = result{ErrorCode: code, Message: message}
 			if !batch {
-				reject(w, http.StatusUnprocessableEntity, 300, err.Error())
+				reject(w, http.StatusUnprocessableEntity, code, message)
 				return
 			}
 			continue
@@ -268,6 +294,14 @@ func prepare(payload []byte, correlation string) (storage.EmailCapture, result, 
 	decoder.DisallowUnknownFields()
 	if !uniqueJSONFields(payload) || decoder.Decode(&msg) != nil || msg == nil {
 		return invalid()
+	}
+	return prepareEmail(msg, correlation)
+}
+
+func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result, error) {
+	var empty storage.EmailCapture
+	invalid := func() (storage.EmailCapture, result, error) {
+		return empty, result{}, errors.New("Invalid or unsupported email fields")
 	}
 	if msg.From == "" || len(msg.From) > 255 || !validText(msg.From) || !validText(msg.Subject) || utf8.RuneCountInString(msg.Subject) > 2000 || msg.TextBody == "" && msg.HtmlBody == "" {
 		return invalid()

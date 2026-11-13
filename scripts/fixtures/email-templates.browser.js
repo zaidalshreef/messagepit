@@ -26,6 +26,18 @@ async (page) => {
 		const text = await response.text();
 		return text ? JSON.parse(text) : null;
 	};
+	const checkNoticeContrast = async () => {
+		const ratio = await page.locator('section[aria-labelledby="email-templates-title"] p[role="status"]').evaluate((item) => {
+			const luminance = (color) => {
+				const channels = color.match(/\d+/g).slice(0, 3).map((value) => Number(value) / 255).map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+				return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+			};
+			const foreground = luminance(getComputedStyle(item).color);
+			const background = luminance(getComputedStyle(item.closest(".card")).backgroundColor);
+			return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+		});
+		check(ratio >= 4.5, `Template status contrast is ${ratio.toFixed(2)}:1.`);
+	};
 	if (!open) await api("POST", "/api/v1/local-users", { username: viewerName, password: "synthetic-template-viewer-password" }, 201);
 	const group = await api("POST", "/api/v1/groups", { name: `Synthetic templates ${runID}` }, 201);
 	const otherGroup = await api("POST", "/api/v1/groups", { name: `Other templates ${runID}` }, 201);
@@ -45,6 +57,7 @@ async (page) => {
 	await page.getByRole("button", { name: "New template", exact: true }).click();
 	check(await page.getByRole("heading", { name: "New template", exact: true }).evaluate((el) => document.activeElement === el), "Editor did not receive focus.");
 	await page.getByLabel("Template name").fill("Synthetic welcome");
+	await page.getByLabel("Application reference (optional)").fill("welcome-v1");
 	await page.getByLabel("Email subject").fill("Welcome {{name}}");
 	await page.getByLabel("Plain text body").fill("Hello {{name}}");
 	await page.getByLabel("HTML body").fill(`<p>Hello {{name}}</p><script>window.top.templateProbe = true</script><img src="${origin}/synthetic-template-tracker">`);
@@ -77,11 +90,30 @@ async (page) => {
 	check(await frame.locator("script").count() === 0, "Preview retained active script.");
 	check(externalRequests === 0, "Preview attempted to load an external image.");
 	await page.getByRole("button", { name: "Save template" }).click();
-	await page.getByText("Template saved. Use its ID in your test application.").waitFor();
+	await page.getByText("Template saved. Use its ID or application reference in your test application.").waitFor();
+	await checkNoticeContrast();
 	let templates = (await api("GET", endpoint)).templates;
-	check(templates.length === 1 && templates[0].revision === 1, "Template was not saved.");
+	check(templates.length === 1 && templates[0].revision === 1 && templates[0].reference === "welcome-v1", "Template reference was not saved.");
 	const id = templates[0].id;
+	await page.getByLabel("Application reference (optional)").scrollIntoViewIfNeeded();
 	await page.screenshot({ path: `../email-template-evidence/${open ? "open" : "local"}-desktop.png` });
+	await page.getByRole("button", { name: "New template", exact: true }).click();
+	await page.getByLabel("Template name").fill("Synthetic duplicate");
+	await page.getByLabel("Application reference (optional)").fill("welcome-v1");
+	await page.getByLabel("Email subject").fill("Duplicate");
+	await page.getByLabel("Plain text body").fill("Synthetic duplicate");
+	await page.getByRole("button", { name: "Save template" }).click();
+	await page.getByRole("alert").getByText("This reference is already used in this environment. Choose another.").waitFor();
+	await page.getByLabel("Application reference (optional)").fill("receipt-v1");
+	await page.getByRole("button", { name: "Save template" }).click();
+	await page.getByText("Template saved. Use its ID or application reference in your test application.").waitFor();
+	check((await api("GET", endpoint)).templates.length === 2, "Unique reference was not saved.");
+	await page.evaluate(() => { window.originalDeleteConfirm = window.confirm; window.confirm = () => true; });
+	await page.getByRole("button", { name: "Delete template", exact: true }).click();
+	await page.getByText("Template deleted.").waitFor();
+	await page.evaluate(() => { window.confirm = window.originalDeleteConfirm; delete window.originalDeleteConfirm; });
+	await page.getByRole("button", { name: /Synthetic welcome/ }).click();
+	check(await page.getByLabel("Application reference (optional)").inputValue() === "welcome-v1", "Saved reference was not restored.");
 	const update = { revision: 1, template: { name: "Synthetic welcome", subject: "Updated {{name}}", text: "Server version", html: "" } };
 	await api("PUT", `${endpoint}/${id}`, update);
 	await page.getByLabel("Plain text body").fill("Unsaved draft");
@@ -91,6 +123,7 @@ async (page) => {
 	await page.getByRole("button", { name: "Reload saved version" }).click();
 	await page.getByText("Saved template reloaded.").waitFor();
 	check(await page.getByLabel("Plain text body").inputValue() === "Server version", "Reload did not restore server version.");
+	check(await page.getByLabel("Application reference (optional)").inputValue() === "welcome-v1", "Older update cleared the reference.");
 	await page.getByLabel("Plain text body").fill("Network draft");
 	const updateURL = origin + `${endpoint}/${id}`;
 	await page.route(updateURL, (route) => route.request().method() === "PUT" ? route.abort("failed") : route.continue());
@@ -105,6 +138,10 @@ async (page) => {
 	await page.getByRole("button", { name: "Create mock", exact: true }).waitFor();
 	await page.getByRole("button", { name: "Email templates", exact: true }).click();
 	check(await page.getByLabel("Plain text body").inputValue() === "Network draft", "Switching tools discarded the draft.");
+	await page.getByLabel("Application reference (optional)").fill("");
+	await page.getByRole("button", { name: "Save template" }).click();
+	await page.getByText("Template saved. Use its ID or application reference in your test application.").waitFor();
+	check((await api("GET", endpoint)).templates[0].reference === "", "Clearing the reference was not saved.");
 	if (!open) {
 		const viewer = await page.context().browser().newContext();
 		try {
@@ -125,6 +162,8 @@ async (page) => {
 	await page.getByRole("heading", { name: "تعديل القالب", exact: true }).waitFor();
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Template editor overflows in Arabic dark mode.");
+	await checkNoticeContrast();
+	await page.getByLabel("مرجع التطبيق (اختياري)").scrollIntoViewIfNeeded();
 	await page.screenshot({ path: `../email-template-evidence/${open ? "open" : "local"}-mobile.png` });
 	await page.evaluate(() => { window.confirm = () => true; });
 	await page.getByRole("button", { name: "حذف القالب", exact: true }).click();

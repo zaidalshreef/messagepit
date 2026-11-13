@@ -70,8 +70,8 @@ stats-api	GET	/stats/outbound/clicks/location	https://postmarkapp.com/developer/
 suppressions-api	GET	/message-streams/{stream_id}/suppressions/dump	https://postmarkapp.com/developer/api/suppressions-api	unverified
 suppressions-api	POST	/message-streams/{stream_id}/suppressions	https://postmarkapp.com/developer/api/suppressions-api	unverified
 suppressions-api	POST	/message-streams/{stream_id}/suppressions/delete	https://postmarkapp.com/developer/api/suppressions-api	unverified
-templates-api	POST	/email/withTemplate/	https://postmarkapp.com/developer/api/templates-api	unverified
-templates-api	POST	/email/batchWithTemplates	https://postmarkapp.com/developer/api/templates-api	unverified
+templates-api	POST	/email/withTemplate/	https://postmarkapp.com/developer/api/templates-api	partial
+templates-api	POST	/email/batchWithTemplates	https://postmarkapp.com/developer/api/templates-api	partial
 templates-api	PUT	/templates/push	https://postmarkapp.com/developer/api/templates-api	unverified
 templates-api	GET	/templates/{templateIdOrAlias}	https://postmarkapp.com/developer/api/templates-api	unverified
 templates-api	POST	/templates	https://postmarkapp.com/developer/api/templates-api	unverified

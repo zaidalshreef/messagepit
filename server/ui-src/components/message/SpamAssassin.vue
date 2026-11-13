@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { VcDonut } from "vue-css-donut-chart";
 import axios from "axios";
 import { useCommon } from "../../composables/useCommon";
@@ -18,6 +18,9 @@ const { resolve } = useCommon();
 
 const error = ref(false);
 const check = ref(false);
+const pending = ref(false);
+let controller = null;
+let requestVersion = 0;
 
 const graphSections = computed(() => {
 	const score = check.value.Score;
@@ -70,43 +73,45 @@ function setIcons() {
 	emit("setSpamScore", score);
 }
 
-function doCheck() {
+function clearCheck() {
+	requestVersion++;
+	controller?.abort();
+	controller = null;
 	check.value = false;
+	error.value = false;
+	pending.value = false;
+	emit("setSpamScore", false);
+}
 
+function doCheck() {
+	if (pending.value || !props.message.ID) return;
+	clearCheck();
+	const version = requestVersion;
+	controller = new AbortController();
+	pending.value = true;
 	axios
-		.get(resolve("/api/v1/message/" + props.message.ID + "/sa-check"), null)
+		.get(resolve("/api/v1/message/" + encodeURIComponent(props.message.ID) + "/sa-check"), {
+			signal: controller.signal,
+		})
 		.then((result) => {
+			if (version !== requestVersion) return;
 			check.value = result.data;
 			error.value = false;
 			setIcons();
 		})
-		.catch((err) => {
-			if (err.response && err.response.data) {
-				if (err.response.data.Error) {
-					error.value = err.response.data.Error;
-				} else {
-					error.value = err.response.data;
-				}
-			} else if (err.request) {
-				error.value = "Error sending data to the server. Please try again.";
-			} else {
-				error.value = err.message;
-			}
+		.catch(() => {
+			if (version !== requestVersion) return;
+			error.value = true;
+		})
+		.finally(() => {
+			if (version !== requestVersion) return;
+			pending.value = false;
+			controller = null;
 		});
 }
 
-watch(
-	() => props.message,
-	() => {
-		emit("setSpamScore", false);
-		doCheck();
-	},
-	{ deep: true },
-);
-
-onMounted(() => {
-	doCheck();
-});
+watch(() => props.message.ID, clearCheck, { flush: "sync" });
+onBeforeUnmount(clearCheck);
 </script>
 
 <template>
@@ -122,13 +127,22 @@ onMounted(() => {
 		</div>
 	</div>
 
-	<template v-if="error || check.Error != ''">
-		<p>Your message could not be checked</p>
-		<div v-if="error" class="alert alert-warning">
-			{{ error }}
-		</div>
-		<div v-else class="alert alert-warning">
-			{{ t("Could not contact the configured analysis service:") }} {{ check.Error }}
+	<p>
+		{{
+			t(
+				"The complete email, including attachments, will be sent to the configured analysis service, which may be external.",
+			)
+		}}
+		{{ t("Ask your administrator where analysis runs before continuing.") }}
+	</p>
+	<button type="button" class="btn btn-primary mb-3" :disabled="pending" @click="doCheck">
+		{{ pending ? t("Analyzing…") : check || error ? t("Analyze again") : t("Analyze email") }}
+	</button>
+	<p v-if="pending" role="status">{{ t("Analyzing…") }}</p>
+
+	<template v-if="error || (check && check.Error)">
+		<div class="alert alert-warning" role="alert">
+			{{ t("Analysis could not be completed. Try again or ask your administrator to check the service.") }}
 		</div>
 	</template>
 

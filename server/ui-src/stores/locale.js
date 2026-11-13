@@ -54,6 +54,14 @@ const arabic = {
 		"تستقبل مساحة العمل هذه البيانات وطلبات واجهة البرمجة دون بيانات اعتماد.",
 	"Email and SMS are captured for testing; they are not delivered.":
 		"تُلتقط رسائل البريد والرسائل النصية للاختبار ولا تُرسل إلى المستلمين.",
+	"The complete email, including attachments, will be sent to the configured analysis service, which may be external.":
+		"ستُرسل رسالة البريد كاملة، بما فيها المرفقات، إلى خدمة التحليل المُعدّة، وقد تكون خارجية.",
+	"Ask your administrator where analysis runs before continuing.": "اسأل المسؤول عن مكان إجراء التحليل قبل المتابعة.",
+	"Analyze email": "تحليل البريد",
+	"Analyze again": "إعادة التحليل",
+	"Analyzing…": "جارٍ التحليل…",
+	"Analysis could not be completed. Try again or ask your administrator to check the service.":
+		"تعذر إكمال التحليل. أعد المحاولة أو اطلب من المسؤول التحقق من الخدمة.",
 	"Use an environment-scoped developer credential to send captures. A viewer credential can read captures but cannot send them.":
 		"استخدم بيانات اعتماد مطور مخصصة للبيئة لإرسال البيانات. يمكن لبيانات اعتماد المشاهد قراءة البيانات فقط.",
 	"Manage service credentials": "إدارة بيانات اعتماد الخدمة",
@@ -133,7 +141,6 @@ const arabic = {
 	"Send an HTTP request to any path on the webhook listener to capture it.":
 		"أرسل طلب HTTP إلى أي مسار في منفذ استقبال إشعارات الويب لالتقاطه.",
 	"Read captures": "قراءة البيانات المستقبلة",
-	"Could not contact the configured analysis service:": "تعذّر الاتصال بخدمة التحليل المُعدّة:",
 	"Spam analysis sends the complete email, including attachments, to the configured analysis service. The service may be local or external.":
 		"يرسل تحليل الرسائل المزعجة البريد الإلكتروني كاملًا، بما فيه المرفقات، إلى خدمة التحليل المُعدّة. قد تكون الخدمة محلية أو خارجية.",
 	"The service reports matching rules. Rules and scores depend on its configuration.":

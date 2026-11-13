@@ -35,7 +35,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
-- [Generic connection checks](../docs/sprints/generic-connection-verification.md) cover neutral guidance and selected local compatibility, role and language flows. Automatic legacy email analysis remains an open privacy task; the requested full redesign remains open.
+- [Generic connection checks](../docs/sprints/generic-connection-verification.md) cover neutral guidance and selected local compatibility, role and language flows. The [explicit analysis follow-up](../docs/sprints/explicit-email-analysis-verification.md) removes automatic requests in the legacy UI; exact destination disclosure and the requested full redesign remain open.
 - [Email form-header checks](../docs/sprints/email-form-header-verification.md) cover selected client fields in the shared capture view, local limits and scoped failure cases. Broader email compatibility remains open.
 - [Workspace navigation checks](../docs/sprints/workspace-navigation-ux.md) cover the redesigned project overview, inbox and settings in selected local browser flows. Full localization and accessibility review remain open.
 - [Integration settings checks](../docs/sprints/integration-settings-navigation.md) cover the single connection guide under Settings, scoped shortcuts, viewer access and selected desktop/mobile flows.

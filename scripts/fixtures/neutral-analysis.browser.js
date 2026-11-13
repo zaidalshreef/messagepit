@@ -6,7 +6,7 @@ async (page) => {
 	const origin = new URL(page.url()).origin;
 	check(origin === "http://127.0.0.1:8079", "Use only the disposable standalone workspace.");
 	const forbidden = /mailgun|postmark|senaei|senaie|laravel|compass|oursms|twilio|sendgrid|symfony|mailpit|spamassassin/i;
-	await page.route("**/api/v1/message/*/sa-check", (route) => route.fulfill({ json: { Error: "Synthetic service unavailable", Score: 0, Rules: [] } }));
+	await page.route("**/api/v1/message/*/sa-check", (route) => route.fulfill({ json: { Error: "Synthetic failure from postmark.example", Score: 0, Rules: [] } }));
 	const response = await page.request.post("http://127.0.0.1:8179/v3/mail/send", { data: {
 		from: { email: "sender@example.test" },
 		personalizations: [{ to: [{ email: "recipient@example.test" }] }],
@@ -19,8 +19,9 @@ async (page) => {
 	await page.getByRole("link", { name: /Synthetic analysis message/ }).click();
 	await page.getByRole("tab", { name: /Spam Analysis/ }).click();
 	const analysis = page.locator("#nav-spam-check");
-	await analysis.getByText("Could not contact the configured analysis service:", { exact: false }).waitFor();
-	check(await analysis.getByText("Synthetic service unavailable").isVisible(), "Analysis failure is not visible.");
+	await analysis.getByRole("button", { name: "Analyze email", exact: true }).click();
+	await analysis.getByText("Analysis could not be completed. Try again or ask your administrator to check the service.", { exact: true }).waitFor();
+	check(!forbidden.test(await analysis.textContent()), "Analysis error exposes a provider or application name.");
 	await analysis.locator('button[data-bs-target="#AboutSpamAnalysis"]').click();
 	const help = page.locator("#AboutSpamAnalysis.show");
 	await help.waitFor();

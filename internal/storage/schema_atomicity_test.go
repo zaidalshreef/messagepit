@@ -97,6 +97,7 @@ func TestHTTPMockSchemaFailureRollsBackAndCanRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, query := range []string{
+		`DELETE FROM schemas WHERE Version = '4.14.0'`,
 		`DROP TRIGGER delete_environment_http_mock_rules`,
 		`DROP TABLE http_mock_rules`,
 		`DELETE FROM schemas WHERE Version = '4.13.0'`,

@@ -1165,11 +1165,22 @@ definitions:
       rule:
         $ref: '#/definitions/DevLabHTTPMockInput'
       expected:
-        description: All five editable fields from the rule as last read, including an empty body.
+        description: All editable fields from the rule as last read, including an empty body and its headers. Omitted headers mean an empty list and conflict if stored headers are nonempty.
         allOf:
         - $ref: '#/definitions/DevLabHTTPMockInput'
         - type: object
           required: [body]
+  DevLabHTTPMockHeader:
+    type: object
+    additionalProperties: false
+    required: [name, value]
+    properties:
+      name:
+        type: string
+        description: HTTP field name, up to 128 bytes. Cookie, transport, CORS, DevLab and other reserved fields are not allowed.
+      value:
+        type: string
+        description: UTF-8 HTTP field value, up to 4096 bytes, without control characters other than tab.
   DevLabHTTPMockInput:
     type: object
     additionalProperties: false
@@ -1191,9 +1202,15 @@ definitions:
       body:
         type: string
         description: UTF-8 text, up to 4096 bytes. Must be empty for status 204, 205 or 304.
+      headers:
+        type: array
+        maxItems: 32
+        description: Optional response headers, up to 8192 bytes in combined names and values. Repeated names are allowed. Content-Type has a separate field.
+        items:
+          $ref: '#/definitions/DevLabHTTPMockHeader'
   DevLabHTTPMock:
     type: object
-    required: [id, method, path, status, content_type, body, created_at]
+    required: [id, method, path, status, content_type, body, headers, created_at]
     properties:
       id:
         type: string
@@ -1207,6 +1224,10 @@ definitions:
         type: string
       body:
         type: string
+      headers:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabHTTPMockHeader'
       created_at:
         type: string
         format: date-time

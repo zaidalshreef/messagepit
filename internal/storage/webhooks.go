@@ -58,6 +58,7 @@ type HTTPMockResponse struct {
 	Status      int
 	ContentType string
 	Body        string
+	Headers     []HTTPMockHeader
 }
 
 // StoreWebhookWithMock atomically captures an open-workspace request and selects its response.
@@ -117,17 +118,23 @@ func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, que
 			return err
 		}
 		var response HTTPMockResponse
-		match := fmt.Sprintf(`SELECT Status, ContentType, Body FROM %s WHERE EnvironmentID = ? AND Method = ? AND Path = ?`, tenant("http_mock_rules"))
-		err = execer.QueryRowContext(ctx, match, environmentID, method, path).Scan(&response.Status, &response.ContentType, &response.Body)
+		var headerJSON string
+		match := fmt.Sprintf(`SELECT Status, ContentType, Body, Headers FROM %s WHERE EnvironmentID = ? AND Method = ? AND Path = ?`, tenant("http_mock_rules"))
+		err = execer.QueryRowContext(ctx, match, environmentID, method, path).Scan(&response.Status, &response.ContentType, &response.Body, &headerJSON)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err == nil {
-			rule := HTTPMockRule{Method: method, Path: path, Status: response.Status, ContentType: response.ContentType, Body: response.Body}
+			headers, err := storedHTTPMockHeaders(headerJSON)
+			if err != nil {
+				return err
+			}
+			rule := HTTPMockRule{Method: method, Path: path, Status: response.Status, ContentType: response.ContentType, Body: response.Body, Headers: headers}
 			if validateHTTPMock(&rule) != nil {
 				return ErrUnreadableHTTPMock
 			}
 			response.ContentType = rule.ContentType
+			response.Headers = rule.Headers
 			*mock = &response
 		}
 		return err

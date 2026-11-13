@@ -138,6 +138,11 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["WebhookRequestSummary"].Properties["SnippetIsUTF8"].Type != "boolean" {
 				t.Error("webhook summary schema lacks its UTF-8 status")
 			}
+			for _, definition := range []string{"DevLabHTTPMock", "DevLabHTTPMockInput"} {
+				if spec.Definitions[definition].Properties["headers"].Type != "array" {
+					t.Errorf("%s does not document response headers", definition)
+				}
+			}
 			for _, definition := range []string{"DevLabCaptureList", "DevLabMatches"} {
 				if spec.Definitions[definition].Properties["next_cursor"].Type != "string" {
 					t.Errorf("%s does not document its continuation cursor", definition)

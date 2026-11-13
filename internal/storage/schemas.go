@@ -105,7 +105,7 @@ func dbApplySchemas() error {
 			// Shared mode requires transactional SQLite. These schemas are not
 			// needed by the standalone rqlite workflow.
 			switch s.Semver {
-			case "4.0.0", "4.1.0", "4.2.0", "4.3.0", "4.4.0", "4.5.0", "4.6.0", "4.7.0", "4.8.0", "4.9.0", "4.10.0", "4.13.0":
+			case "4.0.0", "4.1.0", "4.2.0", "4.3.0", "4.4.0", "4.5.0", "4.6.0", "4.7.0", "4.8.0", "4.9.0", "4.10.0", "4.13.0", "4.14.0":
 				continue
 			}
 		}

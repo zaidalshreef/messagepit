@@ -29,6 +29,7 @@ const newForm = () => ({
 	status: 200,
 	content_type: "application/json",
 	body: '{"message":"Hello from MIM DevLab"}',
+	headers: [],
 });
 const form = ref(newForm());
 
@@ -39,6 +40,7 @@ function ruleFields(rule) {
 		status: rule.status,
 		content_type: rule.content_type,
 		body: rule.body,
+		headers: (rule.headers || []).map(({ name, value }) => ({ name, value })),
 	};
 }
 
@@ -74,7 +76,7 @@ function messageFor(error, isEdit = false) {
 	if (error?.response?.status === 409)
 		return "A mock already uses this method and path, or this environment has reached its limit of 100 rules.";
 	if (error?.response?.status === 400)
-		return "Check the method, path, response status and content type, then try again.";
+		return "Check the method, path, response status, content type and headers, then try again.";
 	if (error?.response?.status === 404)
 		return isEdit
 			? "This mock is no longer available or your access has changed. Cancel to refresh."
@@ -266,6 +268,71 @@ load();
 							{{ t("Text up to 4,096 bytes. Leave empty for status 204, 205 or 304.") }}
 						</div>
 					</div>
+					<div class="col-12">
+						<fieldset aria-describedby="mock-headers-help">
+							<legend class="h6">{{ t("Response headers") }}</legend>
+							<p id="mock-headers-help" class="form-text mt-0">
+								{{
+									t(
+										"Up to 32 headers and 8,192 bytes in total. Cookie, transport, CORS and DevLab headers are reserved; set content type above.",
+									)
+								}}
+							</p>
+							<div
+								v-for="(header, index) in form.headers"
+								:key="index"
+								class="row g-2 align-items-end mb-2"
+							>
+								<div class="col-sm-4">
+									<label :for="`mock-header-name-${index}`" class="form-label">{{
+										t("Header name {number}", { number: index + 1 })
+									}}</label>
+									<input
+										:id="`mock-header-name-${index}`"
+										v-model="header.name"
+										class="form-control"
+										dir="ltr"
+										type="text"
+										maxlength="128"
+										required
+										spellcheck="false"
+									/>
+								</div>
+								<div class="col-sm">
+									<label :for="`mock-header-value-${index}`" class="form-label">{{
+										t("Header value {number}", { number: index + 1 })
+									}}</label>
+									<input
+										:id="`mock-header-value-${index}`"
+										v-model="header.value"
+										class="form-control"
+										dir="ltr"
+										type="text"
+										maxlength="4096"
+										spellcheck="false"
+									/>
+								</div>
+								<div class="col-sm-auto">
+									<button
+										type="button"
+										class="btn btn-outline-secondary btn-sm"
+										:aria-label="t('Remove header {number}', { number: index + 1 })"
+										@click="form.headers.splice(index, 1)"
+									>
+										{{ t("Remove") }}
+									</button>
+								</div>
+							</div>
+							<button
+								type="button"
+								class="btn btn-outline-secondary btn-sm"
+								:disabled="form.headers.length >= 32"
+								@click="form.headers.push({ name: '', value: '' })"
+							>
+								{{ t("Add header") }}
+							</button>
+						</fieldset>
+					</div>
 				</div>
 				<div class="d-flex gap-2 mt-3">
 					<button type="submit" class="btn btn-primary btn-sm" :disabled="saving">
@@ -320,6 +387,15 @@ load();
 						<p class="text-muted mt-2 mb-1">
 							{{ t("Content type") }}: <bdi dir="ltr">{{ rule.content_type }}</bdi>
 						</p>
+						<div v-if="rule.headers?.length" class="mb-2">
+							<span class="text-muted">{{ t("Response headers") }}</span>
+							<ul class="list-unstyled mb-0" dir="ltr">
+								<li v-for="(header, index) in rule.headers" :key="index" class="text-break">
+									<code>{{ header.name }}</code
+									>: {{ header.value }}
+								</li>
+							</ul>
+						</div>
 						<pre class="devlab-mock-body mb-0" dir="ltr">{{ rule.body || t("Empty response body") }}</pre>
 					</details>
 				</article>

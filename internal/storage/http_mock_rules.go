@@ -30,13 +30,14 @@ var (
 
 // HTTPMockRule is an exact method and path match in a project environment.
 type HTTPMockRule struct {
-	ID          string    `json:"id"`
-	Method      string    `json:"method"`
-	Path        string    `json:"path"`
-	Status      int       `json:"status"`
-	ContentType string    `json:"content_type"`
-	Body        string    `json:"body"`
-	Created     time.Time `json:"created_at"`
+	ID          string           `json:"id"`
+	Method      string           `json:"method"`
+	Path        string           `json:"path"`
+	Status      int              `json:"status"`
+	ContentType string           `json:"content_type"`
+	Body        string           `json:"body"`
+	Headers     []HTTPMockHeader `json:"headers"`
+	Created     time.Time        `json:"created_at"`
 }
 
 func validateHTTPMock(rule *HTTPMockRule) error {
@@ -63,6 +64,12 @@ func validateHTTPMock(rule *HTTPMockRule) error {
 	if len(rule.ContentType) > 256 {
 		return ErrInvalidHTTPMock
 	}
+	if validateHTTPMockHeaders(rule.Headers) != nil {
+		return ErrInvalidHTTPMock
+	}
+	if rule.Headers == nil {
+		rule.Headers = []HTTPMockHeader{}
+	}
 	return nil
 }
 
@@ -71,7 +78,7 @@ func ListHTTPMockRules(ctx context.Context, environmentID string) ([]HTTPMockRul
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	query := fmt.Sprintf(`SELECT ID, Method, Path, Status, ContentType, Body, Created FROM %s WHERE EnvironmentID = ? ORDER BY Method, Path LIMIT ?`, tenant("http_mock_rules"))
+	query := fmt.Sprintf(`SELECT ID, Method, Path, Status, ContentType, Body, Headers, Created FROM %s WHERE EnvironmentID = ? ORDER BY Method, Path LIMIT ?`, tenant("http_mock_rules"))
 	rows, err := db.QueryContext(ctx, query, environmentID, maxHTTPMockRules)
 	if err != nil {
 		return nil, err
@@ -81,7 +88,12 @@ func ListHTTPMockRules(ctx context.Context, environmentID string) ([]HTTPMockRul
 	for rows.Next() {
 		var rule HTTPMockRule
 		var created int64
-		if err := rows.Scan(&rule.ID, &rule.Method, &rule.Path, &rule.Status, &rule.ContentType, &rule.Body, &created); err != nil {
+		var headers string
+		if err := rows.Scan(&rule.ID, &rule.Method, &rule.Path, &rule.Status, &rule.ContentType, &rule.Body, &headers, &created); err != nil {
+			return nil, err
+		}
+		rule.Headers, err = storedHTTPMockHeaders(headers)
+		if err != nil {
 			return nil, err
 		}
 		if validateHTTPMock(&rule) != nil {
@@ -102,10 +114,10 @@ func CreateHTTPMockRule(ctx context.Context, environmentID string, input HTTPMoc
 	input.Created = time.Now().UTC().Truncate(time.Millisecond)
 	created := false
 	err := withHTTPMockWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
-		query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Method, Path, Status, ContentType, Body, Created)
-			SELECT ?, ID, ?, ?, ?, ?, ?, ? FROM %s WHERE ID = ? AND (SELECT count(*) FROM %s WHERE EnvironmentID = ?) < ?
+		query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Method, Path, Status, ContentType, Body, Headers, Created)
+			SELECT ?, ID, ?, ?, ?, ?, ?, ?, ? FROM %s WHERE ID = ? AND (SELECT count(*) FROM %s WHERE EnvironmentID = ?) < ?
 			ON CONFLICT(EnvironmentID, Method, Path) DO NOTHING`, tenant("http_mock_rules"), tenant("project_environments"), tenant("http_mock_rules"))
-		result, err := tx.ExecContext(ctx, query, input.ID, input.Method, input.Path, input.Status, input.ContentType, input.Body, input.Created.UnixMilli(), environmentID, environmentID, maxHTTPMockRules)
+		result, err := tx.ExecContext(ctx, query, input.ID, input.Method, input.Path, input.Status, input.ContentType, input.Body, httpMockHeadersJSON(input.Headers), input.Created.UnixMilli(), environmentID, environmentID, maxHTTPMockRules)
 		if err != nil {
 			return err
 		}
@@ -133,12 +145,12 @@ func UpdateHTTPMockRule(ctx context.Context, environmentID, id string, input, ex
 	var outcome error
 	var created int64
 	err := withHTTPMockWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
-		query := fmt.Sprintf(`UPDATE %s SET Method = ?, Path = ?, Status = ?, ContentType = ?, Body = ?
-			WHERE EnvironmentID = ? AND ID = ? AND Method = ? AND Path = ? AND Status = ? AND ContentType = ? AND Body = ?
+		query := fmt.Sprintf(`UPDATE %s SET Method = ?, Path = ?, Status = ?, ContentType = ?, Body = ?, Headers = ?
+			WHERE EnvironmentID = ? AND ID = ? AND Method = ? AND Path = ? AND Status = ? AND ContentType = ? AND Body = ? AND Headers = ?
 			AND NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND Method = ? AND Path = ? AND ID <> ?)`,
 			tenant("http_mock_rules"), tenant("http_mock_rules"))
-		result, err := tx.ExecContext(ctx, query, input.Method, input.Path, input.Status, input.ContentType, input.Body,
-			environmentID, id, expected.Method, expected.Path, expected.Status, expected.ContentType, expected.Body,
+		result, err := tx.ExecContext(ctx, query, input.Method, input.Path, input.Status, input.ContentType, input.Body, httpMockHeadersJSON(input.Headers),
+			environmentID, id, expected.Method, expected.Path, expected.Status, expected.ContentType, expected.Body, httpMockHeadersJSON(expected.Headers),
 			environmentID, input.Method, input.Path, id)
 		if err != nil {
 			return err
@@ -148,8 +160,9 @@ func UpdateHTTPMockRule(ctx context.Context, environmentID, id string, input, ex
 			return err
 		}
 		var current HTTPMockRule
-		query = fmt.Sprintf(`SELECT Method, Path, Status, ContentType, Body, Created FROM %s WHERE EnvironmentID = ? AND ID = ?`, tenant("http_mock_rules"))
-		err = tx.QueryRowContext(ctx, query, environmentID, id).Scan(&current.Method, &current.Path, &current.Status, &current.ContentType, &current.Body, &created)
+		var headers string
+		query = fmt.Sprintf(`SELECT Method, Path, Status, ContentType, Body, Headers, Created FROM %s WHERE EnvironmentID = ? AND ID = ?`, tenant("http_mock_rules"))
+		err = tx.QueryRowContext(ctx, query, environmentID, id).Scan(&current.Method, &current.Path, &current.Status, &current.ContentType, &current.Body, &headers, &created)
 		if errors.Is(err, sql.ErrNoRows) {
 			outcome = ErrHTTPMockNotFound
 			return nil
@@ -157,10 +170,18 @@ func UpdateHTTPMockRule(ctx context.Context, environmentID, id string, input, ex
 		if err != nil {
 			return err
 		}
+		current.Headers, err = storedHTTPMockHeaders(headers)
+		if err != nil {
+			if count > 0 {
+				return ErrUnreadableHTTPMock
+			}
+			outcome = ErrUnreadableHTTPMock
+			return nil
+		}
 		if count == 0 {
 			if validateHTTPMock(&current) != nil {
 				outcome = ErrUnreadableHTTPMock
-			} else if current.Method == expected.Method && current.Path == expected.Path && current.Status == expected.Status && current.ContentType == expected.ContentType && current.Body == expected.Body {
+			} else if current.Method == expected.Method && current.Path == expected.Path && current.Status == expected.Status && current.ContentType == expected.ContentType && current.Body == expected.Body && httpMockHeadersJSON(current.Headers) == httpMockHeadersJSON(expected.Headers) {
 				outcome = ErrHTTPMockConflict
 			} else {
 				outcome = ErrHTTPMockChanged

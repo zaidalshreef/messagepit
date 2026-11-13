@@ -14,15 +14,16 @@ import (
 )
 
 type httpMockFields struct {
-	Method      string `json:"method"`
-	Path        string `json:"path"`
-	Status      int    `json:"status"`
-	ContentType string `json:"content_type"`
-	Body        string `json:"body"`
+	Method      string                   `json:"method"`
+	Path        string                   `json:"path"`
+	Status      int                      `json:"status"`
+	ContentType string                   `json:"content_type"`
+	Body        string                   `json:"body"`
+	Headers     []storage.HTTPMockHeader `json:"headers"`
 }
 
 func (fields httpMockFields) rule() storage.HTTPMockRule {
-	return storage.HTTPMockRule{Method: fields.Method, Path: fields.Path, Status: fields.Status, ContentType: fields.ContentType, Body: fields.Body}
+	return storage.HTTPMockRule{Method: fields.Method, Path: fields.Path, Status: fields.Status, ContentType: fields.ContentType, Body: fields.Body, Headers: fields.Headers}
 }
 
 // EnvironmentHTTPMocks lists or creates exact-match HTTP mock rules.
@@ -126,7 +127,7 @@ func validHTTPMockObject(data []byte, update, complete bool) bool {
 			}
 		} else {
 			switch name {
-			case "method", "path", "status", "content_type", "body":
+			case "method", "path", "status", "content_type", "body", "headers":
 			default:
 				return false
 			}
@@ -138,6 +139,11 @@ func validHTTPMockObject(data []byte, update, complete bool) bool {
 		}
 		if complete && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 			return false
+		}
+		if !update && name == "headers" {
+			if _, err := storage.ParseHTTPMockHeaders(value); err != nil {
+				return false
+			}
 		}
 		if update && !validHTTPMockObject(value, false, name == "expected") {
 			return false

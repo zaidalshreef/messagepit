@@ -99,6 +99,19 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 	if mock != nil {
 		w.Header().Set("X-MIM-DevLab-Mock", "matched")
 		w.Header().Set("Content-Type", mock.ContentType)
+		if len(mock.Headers) > 0 {
+			exposed := []string{"X-MIM-DevLab-Mock"}
+			seen := map[string]bool{"x-mim-devlab-mock": true}
+			for _, header := range mock.Headers {
+				w.Header().Add(header.Name, header.Value)
+				name := strings.ToLower(header.Name)
+				if !seen[name] {
+					exposed = append(exposed, header.Name)
+					seen[name] = true
+				}
+			}
+			w.Header().Set("Access-Control-Expose-Headers", strings.Join(exposed, ", "))
+		}
 		w.WriteHeader(mock.Status)
 		if r.Method != http.MethodHead {
 			_, _ = io.WriteString(w, mock.Body)

@@ -93,6 +93,13 @@ const arabic = {
 	"Request path": "مسار الطلب",
 	"Response status": "رمز الاستجابة",
 	"Response body": "محتوى الاستجابة",
+	"Response headers": "ترويسات الاستجابة",
+	"Header name {number}": "اسم الترويسة {number}",
+	"Header value {number}": "قيمة الترويسة {number}",
+	"Remove header {number}": "إزالة الترويسة {number}",
+	"Add header": "إضافة ترويسة",
+	"Up to 32 headers and 8,192 bytes in total. Cookie, transport, CORS and DevLab headers are reserved; set content type above.":
+		"حتى ٣٢ ترويسة و٨٬١٩٢ بايت إجمالاً. ترويسات ملفات تعريف الارتباط والنقل وCORS وDevLab محجوزة؛ حدّد نوع المحتوى أعلاه.",
 	"Text up to 4,096 bytes. Leave empty for status 204, 205 or 304.":
 		"نص حتى ٤٬٠٩٦ بايت. اتركه فارغًا للرموز 204 و205 و304.",
 	"Save mock": "حفظ المحاكاة",
@@ -109,8 +116,8 @@ const arabic = {
 		"تغيرت هذه المحاكاة منذ فتحها، أو توجد محاكاة أخرى للطريقة والمسار نفسيهما. غيّر المطابقة أو ألغِ التعديل وأعد فتحه لتحديث البيانات.",
 	"Could not confirm whether the mock was updated. Cancel to reload its current response.":
 		"تعذر تأكيد تحديث المحاكاة. ألغِ التعديل لإعادة تحميل الاستجابة الحالية.",
-	"Check the method, path, response status and content type, then try again.":
-		"تحقق من الطريقة والمسار ورمز الاستجابة ونوع المحتوى ثم حاول مرة أخرى.",
+	"Check the method, path, response status, content type and headers, then try again.":
+		"تحقق من الطريقة والمسار ورمز الاستجابة ونوع المحتوى والترويسات ثم حاول مرة أخرى.",
 	"This environment is no longer available or your access has changed.":
 		"لم تعد هذه البيئة متاحة أو تغيرت صلاحية وصولك إليها.",
 	"This mock is no longer available or your access has changed. Cancel to refresh.":

@@ -52,6 +52,8 @@ const arabic = {
 	"Inspect captured activity in your selected environment.": "استعرض البيانات المستقبلة في البيئة المحددة.",
 	"This workspace accepts captures and API requests without credentials.":
 		"تستقبل مساحة العمل هذه البيانات وطلبات واجهة البرمجة دون بيانات اعتماد.",
+	"Email and SMS are captured for testing; they are not delivered.":
+		"تُلتقط رسائل البريد والرسائل النصية للاختبار ولا تُرسل إلى المستلمين.",
 	"Use an environment-scoped developer credential to send captures. A viewer credential can read captures but cannot send them.":
 		"استخدم بيانات اعتماد مطور مخصصة للبيئة لإرسال البيانات. يمكن لبيانات اعتماد المشاهد قراءة البيانات فقط.",
 	"Manage service credentials": "إدارة بيانات اعتماد الخدمة",
@@ -63,8 +65,6 @@ const arabic = {
 		"تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع ترويسة X-SMTPAPI في الرسالة الأصلية.",
 	"Application metadata is shown with the capture and is not included in the raw email.":
 		"تظهر بيانات التطبيق الوصفية مع الرسالة المستقبلة ولا تُدرج في البريد الخام.",
-	"Mailgun variables are shown in application metadata and the original email headers.":
-		"تظهر متغيرات Mailgun في بيانات التطبيق الوصفية وترويسات البريد الأصلي.",
 	"Example:": "مثال:",
 	Method: "الطريقة",
 	Status: "الحالة",
@@ -116,6 +116,31 @@ const arabic = {
 		"تتطلب أزرار النسخ اتصال HTTPS أو المضيف المحلي. حدّد القيمة لنسخها يدويًا.",
 	"Capture listeners may use different addresses and ports from the API. Ask your administrator for the listener address and TLS settings.":
 		"قد تستخدم منافذ الاستقبال عناوين ومنافذ تختلف عن واجهة البرمجة. اطلب من المدير عنوان الاستقبال وإعدادات TLS.",
+	"For HTTP captures, select this environment using the request header:":
+		"لالتقاط طلبات HTTP، حدد هذه البيئة باستخدام ترويسة الطلب:",
+	"For HTTP captures, send the developer credential as a bearer token:":
+		"لالتقاط طلبات HTTP، أرسل بيانات اعتماد المطور كرمز Bearer:",
+	SMTP: "SMTP",
+	"HTTP API": "واجهة HTTP",
+	"Use the SMTP listener address and port in your application.": "استخدم عنوان استقبال SMTP ومنفذه في تطبيقك.",
+	"Choose the listener's configured connection mode: plain, STARTTLS or TLS.":
+		"اختر وضع الاتصال المُعد للاستقبال: اتصال عادي أو STARTTLS أو TLS.",
+	"SMTP captures use the server's configured default environment. Ask an administrator to select it.":
+		"تستخدم رسائل SMTP البيئة الافتراضية المُعدّة في الخادم. اطلب من المدير اختيارها.",
+	"Send JSON to the email listener:": "أرسل JSON إلى منفذ استقبال البريد الإلكتروني:",
+	"Send JSON to the SMS listener:": "أرسل JSON إلى منفذ استقبال الرسائل النصية:",
+	"Example request body": "مثال لمحتوى الطلب",
+	"Send an HTTP request to any path on the webhook listener to capture it.":
+		"أرسل طلب HTTP إلى أي مسار في منفذ استقبال إشعارات الويب لالتقاطه.",
+	"Read captures": "قراءة البيانات المستقبلة",
+	"Could not contact the configured analysis service:": "تعذّر الاتصال بخدمة التحليل المُعدّة:",
+	"Spam analysis sends the complete email, including attachments, to the configured analysis service. The service may be local or external.":
+		"يرسل تحليل الرسائل المزعجة البريد الإلكتروني كاملًا، بما فيه المرفقات، إلى خدمة التحليل المُعدّة. قد تكون الخدمة محلية أو خارجية.",
+	"The service reports matching rules. Rules and scores depend on its configuration.":
+		"تعرض الخدمة القواعد المطابقة، وتعتمد القواعد والدرجات على إعداداتها.",
+	"Results depend on the analysis service and its configuration. Ask your administrator if a result looks wrong.":
+		"تعتمد النتائج على خدمة التحليل وإعداداتها. اسأل المدير إذا بدت النتيجة غير صحيحة.",
+	"Ask your administrator for information about the configured rules.": "اطلب من المدير معلومات عن القواعد المُعدّة.",
 	"Email (SMTP)": "البريد الإلكتروني (SMTP)",
 	"For SMTP, configure": "لالتقاط البريد عبر SMTP، اضبط",
 	"on the server and restart it. Without a configured ID, captures go to the default environment.":
@@ -123,40 +148,23 @@ const arabic = {
 	Use: "استخدم",
 	"as the username and the issued credential as the password.":
 		"اسمًا للمستخدم، وبيانات الاعتماد المُصدرة كلمة مرور.",
-	"Laravel 11 and Senaei SMTP": "إعداد SMTP للارافل 11 وصناعي",
 	Set: "اضبط",
 	"When using separate settings, leave": "عند استخدام إعدادات منفصلة، اترك",
 	"unset; a URL overrides them and an empty value can fail.":
 		"غير محدد؛ يتجاوز الرابط تلك الإعدادات وقد تفشل القيمة الفارغة.",
-	"In the tested Laravel 11/Symfony 7.3 client,": "في عميل Laravel 11/Symfony 7.3 الذي اختُبر،",
 	"alone does not require TLS. To require STARTTLS, trust the listener's certificate and use a URL with":
 		"لا يفرض TLS وحده. لفرض STARTTLS، اجعل شهادة المستقبِل موثوقة واستخدم رابطًا يتضمن",
-	"After changing settings, rebuild Laravel's configuration cache if used and restart queue workers. Protect the URL and cached configuration when they contain credentials.":
-		"بعد تغيير الإعدادات، أعد إنشاء ذاكرة إعدادات Laravel إن كانت مستخدمة وأعد تشغيل عمّال الطابور. احمِ الرابط والإعدادات المخزنة إذا احتوت على بيانات اعتماد.",
 	"HTTP captures": "استقبال HTTP",
 	"For HTTP captures, set": "لاستقبال HTTP، اضبط",
 	"to this environment ID.": "على معرّف هذه البيئة.",
-	"SendGrid, OurSMS and webhooks use a bearer credential; Twilio uses the account SID from the request path as the Basic Auth username and the credential as the password.":
-		"تستخدم SendGrid وOurSMS وإشعارات الويب بيانات اعتماد Bearer؛ يستخدم Twilio معرّف الحساب من مسار الطلب اسمًا للمستخدم وبيانات الاعتماد كلمة مرور للمصادقة الأساسية.",
-	"Email (Mailgun)": "البريد الإلكتروني (Mailgun)",
-	"Mailgun API setup": "إعداد واجهة Mailgun",
 	"Send a multipart request to the email API listener at":
 		"أرسل طلبًا متعدد الأجزاء إلى منفذ واجهة البريد عبر المسار",
 	"For a prebuilt MIME message, send to": "لرسالة MIME مُعدّة مسبقًا، أرسل إلى",
 	"with to and message form fields.": "مع حقلي النموذج to وmessage.",
-	"Open workspace does not check the Mailgun key. Use a test value if your client requires one.":
-		"لا تتحقق مساحة العمل المفتوحة من مفتاح Mailgun. استخدم قيمة اختبار إذا تطلبها العميل.",
 	"Use HTTP Basic authentication with username api and an environment-scoped developer credential as the password.":
 		"استخدم مصادقة HTTP الأساسية باسم المستخدم api وبيانات اعتماد مطور مخصصة للبيئة كلمة مرور.",
 	"Messages are captured without delivery. Templates, scheduling and tracking are not supported.":
 		"تُلتقط الرسائل دون إرسالها. القوالب والجدولة والتتبع غير مدعومة.",
-	"Compass CMS": "نظام Compass لإدارة المحتوى",
-	"For the inspected Compass mailer, set these application runtime values:":
-		"لخدمة البريد في Compass التي فُحصت، اضبط قيم تشغيل التطبيق التالية:",
-	"This Compass client uses HTTPS on port 443. Route that host to the email API listener and trust its certificate.":
-		"يستخدم عميل Compass اتصال HTTPS عبر المنفذ 443. وجّه المضيف إلى منفذ واجهة البريد واجعل شهادته موثوقة.",
-	"Email (Postmark)": "البريد الإلكتروني (Postmark)",
-	"Postmark API setup": "إعداد واجهة Postmark",
 	"Send one message to": "أرسل رسالة واحدة إلى",
 	"or a batch to": "أو مجموعة رسائل إلى",
 	"on the email API listener.": "على منفذ واجهة البريد.",
@@ -165,18 +173,10 @@ const arabic = {
 	"Set the environment-scoped developer credential in": "ضع بيانات اعتماد المطور المخصصة للبيئة في",
 	"Messages are captured locally. Check each batch result for errors; templates and tracking are not supported yet.":
 		"تُلتقط الرسائل محليًا. تحقق من أخطاء كل نتيجة في المجموعة؛ القوالب والتتبع غير مدعومين بعد.",
-	"SMS (Senaei)": "الرسائل النصية (صناعي)",
-	"Senaei SMS setup": "إعداد الرسائل النصية لصناعي",
-	"SMS (MIM applications)": "الرسائل النصية (تطبيقات الوزارة)",
-	"MIM SMS setup": "إعداد الرسائل النصية لتطبيقات الوزارة",
-	"For the inspected MIM SMS clients, set these runtime values, rebuild the Laravel configuration cache if used, and restart workers.":
-		"لعملاء الرسائل في تطبيقات الوزارة التي فُحصت، اضبط قيم التشغيل التالية وأعد إنشاء ذاكرة إعدادات Laravel إن كانت مستخدمة، ثم أعد تشغيل العمّال.",
 	"Use an environment-scoped developer credential as the SMS token. The client sends it in X-API-Key.":
 		"استخدم بيانات اعتماد مطور مخصصة للبيئة رمزًا للرسائل؛ يرسلها العميل في الترويسة X-API-Key.",
 	"The client supplies no sender. DevLab ignores its username and captures messages without sending SMS.":
 		"لا يحدد العميل مرسلًا. يتجاهل DevLab اسم المستخدم ويلتقط الرسائل دون إرسالها.",
-	"For the inspected Senaei QA service, set these application runtime values and restart its workers.":
-		"لخدمة الرسائل في صناعي QA التي فُحصت، اضبط قيم تشغيل التطبيق التالية وأعد تشغيل العمّال.",
 	"Open workspace does not check the SMS token. Use a test value if the application requires one.":
 		"لا تتحقق مساحة العمل المفتوحة من رمز الرسائل. استخدم قيمة اختبار إذا تطلبها التطبيق.",
 	"Use an environment-scoped developer credential as the SMS token.":

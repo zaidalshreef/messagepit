@@ -655,6 +655,16 @@ body {
 .devlab-connection-row label span { display: block; margin-bottom: 0.25rem; }
 .devlab-connection-row input { background: var(--devlab-canvas); font-family: var(--bs-font-monospace); font-weight: 400; }
 .devlab-connection-row .btn { min-height: 2.55rem; }
+.devlab-connection-value { display: block; margin-top: 0.3rem; overflow-wrap: anywhere; text-align: start; }
+.devlab-connection-methods { margin-top: 1.5rem; border-top: 1px solid var(--devlab-border); }
+.devlab-connection-method { padding: 1.1rem 0; border-bottom: 1px solid var(--devlab-border); }
+.devlab-connection-method h4 { margin: 0 0 0.7rem; font-size: 0.95rem; font-weight: 600; }
+.devlab-connection-method p:last-child { margin-bottom: 0; }
+.devlab-connection-method details + details { margin-top: 0.7rem; }
+.devlab-connection-method summary { width: fit-content; color: var(--devlab-purple); font-weight: 600; cursor: pointer; }
+.devlab-connection-method details[open] summary { margin-bottom: 0.6rem; }
+.devlab-connection-method pre { max-width: 100%; margin: 0.6rem 0 0; padding: 0.85rem; border-radius: 0.5rem; background: var(--devlab-canvas); color: var(--bs-body-color); font-size: 0.8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.devlab-connection-method pre code { color: inherit; }
 .devlab-copy-feedback { display: block; }
 .devlab-copy-feedback:not(:empty) { margin-bottom: 0.75rem; }
 .devlab-empty-project .card-body, .devlab-record-empty { display: grid; justify-items: center; align-content: center; min-height: 19rem; padding: 2rem; text-align: center; }

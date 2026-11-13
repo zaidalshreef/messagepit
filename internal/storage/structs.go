@@ -137,9 +137,9 @@ type SMSMessage struct {
 	Body string
 	// Captured media URLs; the files are not downloaded.
 	MediaURLs []string `json:",omitempty"`
-	// Twilio AccountSID used to send the message
+	// Account identifier supplied by the client
 	AccountSID string
-	// Twilio Messaging Service, if supplied; an empty From was not selected locally.
+	// Messaging service identifier, if supplied; an empty From was not selected locally.
 	MessagingServiceSID string `json:",omitempty"`
 	// Read status
 	Read bool
@@ -161,7 +161,7 @@ type SMSMessageSummary struct {
 	Body string
 	// Number of captured media URLs.
 	MediaCount int `json:",omitempty"`
-	// Twilio Messaging Service, if supplied.
+	// Messaging service identifier, if supplied.
 	MessagingServiceSID string `json:",omitempty"`
 	// Read status
 	Read bool

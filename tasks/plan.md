@@ -8,7 +8,7 @@ The product is being renamed MIM DevLab. Historical candidate names and existing
 
 ## Current status snapshot — 13 November 2026
 
-The tracker has 19 checked tasks and 54 open tasks. Open tasks include partly implemented features; these counts do not measure a percentage of product completion. The platform is in active development and is not release-ready.
+The tracker has 19 checked tasks and 56 open tasks. Open tasks include partly implemented features; these counts do not measure a percentage of product completion. The platform is in active development and is not release-ready.
 
 - **Implemented with bounded local checks:** local accounts and scoped project roles; email, SMS and webhook capture and inspection; exact method/path [API mocks](../docs/sprints/http-mock-workflow.md); search and selected OTP workflows; administrator-approved AI providers and user-selected models; a MIM-referenced workspace with light/dark and partial Arabic support; and an installable-app foundation with opt-in notification controls. Standalone and optional open-workspace modes remain available.
 - **Partly complete:** broader provider and MIME contracts, connection guidance, Senaei runtime-only integration, accessibility and localization, security/content boundaries, backup/retention recovery, and local CI-style assertions and reports. Existing evidence is linked below and in the tracker; it does not prove complete provider or deployed-application compatibility.
@@ -26,7 +26,8 @@ The following decisions are already made:
 - **Human sign-in:** local username and password accounts only. No SSO, Dex or MIM STS integration is planned. Administrator-created accounts, secure recovery and explicit access grants are required. GitLab workload credentials, if added, authenticate automation and do not introduce human SSO.
 - **Authorization:** group membership alone never grants project access. Users require explicit project roles; environments and service credentials further limit access. The current project roles are viewer, developer and admin. Document system administrator privileges separately.
 - **AI:** administrators approve providers and model IDs; users explicitly choose an approved model when requesting assistance. Support a local OpenAI-compatible model and approved API-backed endpoints. Credentials stay server-side, and captured content is never sent automatically.
-- **Product shape:** build one shared set of developer capabilities, data and screens in MIM DevLab; use the simplest suitable existing implementation or established integration where it solves the same problem. Mailgun, Postmark and other provider contracts are thin compatibility adapters over that common core where actual client formats differ, not separate duplicated products. Their product and API inventories are sources of ideas, not a requirement to reproduce every provider-specific account or infrastructure operation.
+- **Product shape:** build one shared set of developer capabilities, data and screens in MIM DevLab; use the simplest suitable existing implementation or established integration where it solves the same problem. Use other platforms' product and API inventories to discover capabilities for DevLab, and implement common features once as native workflows. Provider contracts can be thin compatibility adapters over that common core where actual client formats differ, not separate duplicated products. Track and verify capabilities individually; no inventory can establish that every possible developer need has been covered.
+- **Product language and future design:** present capabilities and connection methods as MIM DevLab workflows, without naming reference platforms or consumer applications in the interface. Preserve compatibility contracts behind those workflows. The user considers the current overall design unsatisfactory and requested a later redesign from the ground up, including pages, navigation and information architecture; existing browser checks do not constitute acceptance of that redesign.
 - **Scope:** no real email/SMS delivery by default, exact Mailtrap API parity, external production deployment, public release or repository publication in the initial scope. Local provider simulations must not claim real delivery or externally measured results. Preserve the user's existing environment draft and unrelated work. Use synthetic data in tests.
 - **Execution:** Docker or Podman may be used locally. The supplied MIM model endpoint may be exercised with synthetic input. Any future GitLab pipeline result must be recorded separately from local and container results.
 
@@ -34,6 +35,7 @@ The following decisions are already made:
 
 The following is evidence for specific candidates, not proof that the whole platform is finished:
 
+- [Generic connection checks](../docs/sprints/generic-connection-verification.md) cover neutral guidance and selected local compatibility, role and language flows. Automatic legacy email analysis remains an open privacy task; the requested full redesign remains open.
 - [Workspace navigation checks](../docs/sprints/workspace-navigation-ux.md) cover the redesigned project overview, inbox and settings in selected local browser flows. Full localization and accessibility review remain open.
 - [Integration settings checks](../docs/sprints/integration-settings-navigation.md) cover the single connection guide under Settings, scoped shortcuts, viewer access and selected desktop/mobile flows.
 - [SendGrid metadata checks](../docs/sprints/sendgrid-metadata-verification.md) cover personalized custom arguments in the shared email view and their bounded fallback.
@@ -171,6 +173,7 @@ The [AI platform plan](../docs/sprints/ai-platform-plan.md) maps use cases acros
 
 ### Experience and operations
 
+- Later redesign the platform's pages, navigation and information architecture from the ground up as a coherent modern workspace; preserve working capabilities and validate representative flows in English and Arabic, light and dark, on desktop and mobile.
 - Build clear project/environment selection, connection instructions, permissions, empty and failure states, destructive confirmations, credential handling and a correlation timeline. Keep operator and user guidance accurate for both standalone and shared modes.
 - Support English and Arabic, RTL, responsive desktop/mobile layouts, keyboard navigation, clear focus, labels and contrast. Validate branding against official MIM guidelines when supplied; do not claim official approval without them.
 - Support an installable PWA and explicitly enabled, environment-scoped OTP notifications, including Web Push when the app is closed. Keep captured content out of offline caches; test device permission, secure origins, notification privacy, subscription revocation and real-device delivery separately.

@@ -39,16 +39,11 @@ async (page) => {
 	await page.getByRole("button", { name: "API mocks", exact: true }).click();
 	await page.getByRole("link", { name: "Connection details", exact: true }).click();
 	const guide = page.locator("#integration .devlab-connection-guide");
-	await guide.getByRole("heading", { name: "SMS (MIM applications)", exact: true }).waitFor();
-	const mimGuide = guide.locator("details").filter({ has: page.getByText("MIM SMS setup", { exact: true }) });
-	await mimGuide.getByText("MIM SMS setup", { exact: true }).click();
-	check(await mimGuide.getByText(/rebuild the Laravel configuration cache if used/).isVisible(), "Laravel configuration cache guidance is missing.");
-	check(await mimGuide.getByText("SMS_DRIVER=mim", { exact: true }).isVisible(), "MIM driver guidance is missing.");
-	check(await mimGuide.getByText("SMS_BASE_URL=<listener-url>/msgs/mim", { exact: true }).isVisible(), "MIM endpoint guidance is missing.");
-	check(await mimGuide.getByText(open ? "SMS_TOKEN=<optional test value>" : "SMS_TOKEN=<developer credential>", { exact: true }).isVisible(), "MIM credential guidance is missing.");
-	check(await mimGuide.getByText(/without sending SMS/).isVisible(), "Capture-only behavior is not explained.");
-	if (open) check(await mimGuide.getByText("MP_OPEN_CAPTURE_ENVIRONMENT", { exact: true }).isVisible(), "Default environment guidance is missing.");
-	else check(await mimGuide.getByText(/client sends it in X-API-Key/).isVisible(), "API key header guidance is missing.");
+	const smsGuide = guide.getByRole("region", { name: "SMS", exact: true });
+	await smsGuide.getByText("/msgs/sms", { exact: true }).waitFor();
+	check(await guide.getByText("Email and SMS are captured for testing; they are not delivered.").isVisible(), "Capture-only behavior is not explained.");
+	if (open) check(await guide.getByText("X-DevLab-Environment: <environment-id>", { exact: true }).isVisible(), "Environment guidance is missing.");
+	else check(await guide.getByText("Authorization: Bearer <developer-credential>", { exact: true }).isVisible(), "Credential guidance is missing.");
 	await page.getByRole("link", { name: "Inbox", exact: true }).click();
 	await page.getByRole("button", { name: "SMS", exact: true }).click();
 	await page.getByRole("button", { name: new RegExp(body) }).click();
@@ -62,10 +57,10 @@ async (page) => {
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "MIM SMS detail overflows in Arabic dark mode.");
 	await detail.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../mim-sms-client-evidence/${open ? "open" : "auth"}-mobile.png` });
+	await page.screenshot({ path: `../generic-connection-evidence/${open ? "open" : "auth"}-mobile.png` });
 	await page.goto(origin + `/settings/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}#integration`);
-	await guide.getByText("إعداد الرسائل النصية لتطبيقات الوزارة", { exact: true }).waitFor();
+	await guide.getByRole("heading", { name: "الرسائل النصية", exact: true }).waitFor();
 	check(await guide.evaluate((node) => getComputedStyle(node).direction) === "rtl", "Arabic setup guide is not right to left.");
 	check(errors.length === 0, "MIM SMS workspace raised a browser exception.");
-	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["MIM runtime guide", "capture without sender", "Arabic dark mobile"] };
+	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["generic SMS guide", "capture without sender", "Arabic dark mobile"] };
 }

@@ -23,7 +23,7 @@ var (
 	timeout = 8
 )
 
-// Result is a SpamAssassin result
+// Result is a spam-analysis result.
 //
 // swagger:model SpamAssassinResponse
 type Result struct {
@@ -41,9 +41,9 @@ type Result struct {
 type Rule struct {
 	// Spam rule score
 	Score float64
-	// SpamAssassin rule name
+	// Spam rule name
 	Name string
-	// SpamAssassin rule description
+	// Spam rule description
 	Description string
 }
 
@@ -78,7 +78,7 @@ func Check(msg []byte) (Result, error) {
 	r := Result{Score: 0}
 
 	if service == "" {
-		return r, errors.New("no SpamAssassin service defined")
+		return r, errors.New("no analysis service configured")
 	}
 
 	if service == "postmark" {

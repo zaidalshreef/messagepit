@@ -39,17 +39,13 @@ async (page) => {
 	await page.getByRole("link", { name: "Connection details", exact: true }).click();
 	const guide = page.locator("#integration .devlab-connection-guide");
 	await guide.getByLabel("Environment ID", { exact: true }).waitFor();
-	check(await guide.getByRole("heading", { name: "SMS (Senaei)", exact: true }).count() === 1, "Senaei SMS connection guidance is missing.");
-	const senaeiGuide = guide.locator("details").filter({ has: page.getByText("Senaei SMS setup", { exact: true }) });
-	await senaeiGuide.getByText("Senaei SMS setup", { exact: true }).click();
-	check(await senaeiGuide.getByText("SMS_DRIVER=oursms", { exact: true }).isVisible(), "The runtime driver example is missing.");
-	check(await senaeiGuide.getByText("SMS_BASE_URL=<listener-url>/msgs/sms", { exact: true }).isVisible(), "The runtime endpoint example is missing.");
+	const smsGuide = guide.getByRole("region", { name: "SMS", exact: true });
+	check(await smsGuide.getByText("/msgs/sms", { exact: true }).isVisible(), "Generic SMS endpoint guidance is missing.");
 	if (open) {
-		check(await senaeiGuide.getByText("SMS_TOKEN=<optional test value>", { exact: true }).isVisible(), "Open-mode token guidance is missing.");
-		check(await senaeiGuide.getByText("MP_OPEN_CAPTURE_ENVIRONMENT", { exact: true }).isVisible(), "Open-mode default environment guidance is missing.");
-		check(await senaeiGuide.getByText(/This default also applies to SMTP and HTTP captures/).isVisible(), "The shared default's effect on other captures is missing.");
+		check(await guide.getByText("X-DevLab-Environment: <environment-id>", { exact: true }).isVisible(), "Open-mode environment guidance is missing.");
+		check(await guide.getByText("SMTP captures use the server's configured default environment. Ask an administrator to select it.").isVisible(), "SMTP default environment guidance is missing.");
 	} else {
-		check(await senaeiGuide.getByText("SMS_TOKEN=<developer credential>", { exact: true }).isVisible(), "Credential guidance is missing.");
+		check(await guide.getByText("Authorization: Bearer <developer-credential>", { exact: true }).isVisible(), "Credential guidance is missing.");
 		check(await guide.getByRole("button", { name: "Manage service credentials" }).isVisible(), "Administrator credential management is missing.");
 	}
 	await guide.getByRole("button", { name: "Copy environment ID", exact: true }).click();
@@ -73,9 +69,8 @@ async (page) => {
 			const viewerGuide = target.locator("#integration .devlab-connection-guide");
 			await viewerGuide.getByText("Ask a project administrator to issue a service credential.").waitFor();
 			check(await viewerGuide.getByRole("button", { name: "Manage service credentials" }).count() === 0, "Viewer was offered credential management.");
-			const viewerSenaeiGuide = viewerGuide.locator("details").filter({ has: target.getByText("Senaei SMS setup", { exact: true }) });
-			await viewerSenaeiGuide.getByText("Senaei SMS setup", { exact: true }).click();
-			check(await viewerSenaeiGuide.getByText("SMS_TOKEN=<developer credential>", { exact: true }).isVisible(), "Viewer cannot see the credential guidance.");
+			check(await viewerGuide.getByRole("region", { name: "SMS", exact: true }).getByText("/msgs/sms", { exact: true }).isVisible(), "Viewer cannot see the SMS guidance.");
+			check(await viewerGuide.getByText("Authorization: Bearer <developer-credential>", { exact: true }).isVisible(), "Viewer cannot see the credential guidance.");
 		} finally {
 			await viewer.close();
 		}
@@ -83,14 +78,14 @@ async (page) => {
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
-	await guide.getByRole("heading", { name: "الرسائل النصية (صناعي)", exact: true }).waitFor();
+	await guide.getByRole("heading", { name: "الرسائل النصية", exact: true }).waitFor();
 	await guide.getByRole("status").getByText("تم نسخ معرّف البيئة.").waitFor();
 	check(await guide.getByLabel("معرّف البيئة", { exact: true }).inputValue() === environment.id, "Language switching changed the environment.");
 	check(await guide.evaluate((node) => getComputedStyle(node).direction) === "rtl", "Arabic guide is not right to left.");
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Arabic guide overflows at mobile width.");
-	await guide.getByRole("heading", { name: "الرسائل النصية (صناعي)" }).evaluate((node) => node.scrollIntoView({ block: "start" }));
-	await page.screenshot({ path: `../senaei-open-sms-evidence/guide-${open ? "open" : "auth"}-rtl-dark.png` });
+	await guide.getByRole("heading", { name: "الرسائل النصية" }).evaluate((node) => node.scrollIntoView({ block: "start" }));
+	await page.screenshot({ path: `../generic-connection-evidence/guide-${open ? "open" : "auth"}-rtl-dark.png` });
 	check(errors.length === 0, "The guide raised a browser exception.");
-	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["Senaei runtime instructions", "mode-specific credentials", "environment copy", ...(open ? [] : ["viewer guidance"]), "Arabic RTL mobile"] };
+	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["generic connection instructions", "mode-specific credentials", "environment copy", ...(open ? [] : ["viewer guidance"]), "Arabic RTL mobile"] };
 }

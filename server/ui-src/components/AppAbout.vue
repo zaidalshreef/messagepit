@@ -281,8 +281,10 @@ function requestNotifications() {
 					</div>
 					<div class="modal-footer d-flex align-items-center">
 						<p class="text-muted small mb-0 me-auto">
-							Based on the excellent work of
-							<a href="https://github.com/axllent/mailpit" target="_blank" class="text-muted">Mailpit</a>
+							Based on the work of
+							<a href="https://github.com/axllent/mailpit" target="_blank" class="text-muted"
+								>the original open-source project</a
+							>
 							by
 							<a href="https://github.com/axllent" target="_blank" class="text-muted">Ralph Slooten</a>.
 						</p>

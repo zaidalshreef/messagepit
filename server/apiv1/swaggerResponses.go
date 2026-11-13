@@ -85,7 +85,7 @@ type webUIConfigurationResponse struct {
 			RecipientAllowlist string
 		}
 
-		// Whether SpamAssassin is enabled
+		// Whether spam analysis is enabled
 		SpamAssassin bool
 
 		// Whether Chaos support is enabled at runtime

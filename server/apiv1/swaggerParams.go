@@ -273,15 +273,15 @@ type sendMessageParams struct {
 		}
 
 		// Subject
-		// example: Mailpit message via the HTTP API
+		// example: Test message via the HTTP API
 		Subject string
 
 		// Message body (text)
-		// example: Mailpit is awesome!
+		// example: Hello from a test!
 		Text string
 
 		// Message body (HTML)
-		// example: <div style="text-align:center"><p style="font-family: arial; font-size: 24px;">Mailpit is <b>awesome</b>!</p><p><img src="cid:mailpit-logo" /></p></div>
+		// example: <div style="text-align:center"><p style="font-family: arial; font-size: 24px;">Hello from a <b>test</b>!</p><p><img src="cid:example-logo" /></p></div>
 		HTML string
 
 		// Attachments
@@ -292,7 +292,7 @@ type sendMessageParams struct {
 			Content string
 			// Filename
 			// required: true
-			// example: mailpit.png
+			// example: example.png
 			Filename string
 			// Optional Content Type for the the attachment.
 			// If this field is not set (or empty) then the content type is automatically detected.
@@ -302,11 +302,11 @@ type sendMessageParams struct {
 			// Optional Content-ID (`cid`) for attachment.
 			// If this field is set then the file is attached inline.
 			// required: false
-			// example: mailpit-logo
+			// example: example-logo
 			ContentID string
 		}
 
-		// MessagePit tags
+		// Message tags
 		// example: ["Tag 1","Tag 2"]
 		Tags []string
 

@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from "vue";
 import { VcDonut } from "vue-css-donut-chart";
 import axios from "axios";
 import { useCommon } from "../../composables/useCommon";
+import { t } from "../../stores/locale";
 
 const props = defineProps({
 	message: {
@@ -127,7 +128,7 @@ onMounted(() => {
 			{{ error }}
 		</div>
 		<div v-else class="alert alert-warning">
-			There was an error contacting the configured SpamAssassin server: {{ check.Error }}
+			{{ t("Could not contact the configured analysis service:") }} {{ check.Error }}
 		</div>
 	</template>
 
@@ -215,10 +216,11 @@ onMounted(() => {
 							>
 								<div class="accordion-body">
 									<p>
-										MIM DevLab integrates with SpamAssassin to provide you with some insight into
-										the "spamminess" of your messages. It sends your complete message (including any
-										attachments) to a running SpamAssassin server and then displays the results
-										returned by SpamAssassin.
+										{{
+											t(
+												"Spam analysis sends the complete email, including attachments, to the configured analysis service. The service may be local or external.",
+											)
+										}}
 									</p>
 								</div>
 							</div>
@@ -247,9 +249,11 @@ onMounted(() => {
 										considered ham (not spam), and any score of 5 or above is spam.
 									</p>
 									<p>
-										SpamAssassin will also return the tests which are triggered by the message.
-										These tests can differ depending on the configuration of your SpamAssassin
-										server. The total of this score makes up the the "spamminess" of the message.
+										{{
+											t(
+												"The service reports matching rules. Rules and scores depend on its configuration.",
+											)
+										}}
 									</p>
 								</div>
 							</div>
@@ -274,14 +278,11 @@ onMounted(() => {
 							>
 								<div class="accordion-body">
 									<p>
-										MIM DevLab does not manipulate the results nor determine the "spamminess" of
-										your message. The result is what SpamAssassin returns, and it entirely dependent
-										on how SpamAssassin is set up and optionally trained.
-									</p>
-									<p>
-										This tool is simply provided as an aid to assist you. If you are running your
-										own instance of SpamAssassin, then you look into your SpamAssassin
-										configuration.
+										{{
+											t(
+												"Results depend on the analysis service and its configuration. Ask your administrator if a result looks wrong.",
+											)
+										}}
 									</p>
 								</div>
 							</div>
@@ -306,13 +307,7 @@ onMounted(() => {
 							>
 								<div class="accordion-body">
 									<p>
-										Unfortunately the current
-										<a href="https://spamassassin.apache.org/" target="_blank"
-											>SpamAssassin website</a
-										>
-										no longer contains any relative documentation about these, most likely because
-										the rules come from different locations and change often. You will need to
-										search the internet for these yourself.
+										{{ t("Ask your administrator for information about the configured rules.") }}
 									</p>
 								</div>
 							</div>

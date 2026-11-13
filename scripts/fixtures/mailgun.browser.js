@@ -69,37 +69,22 @@ async (page) => {
 	await page.getByRole("button", { name: "API mocks", exact: true }).click();
 	await page.getByRole("link", { name: "Connection details", exact: true }).click();
 	const guide = page.locator("#integration .devlab-connection-guide");
-	await guide.getByRole("heading", { name: "Email (Mailgun)", exact: true }).waitFor();
-	const mailgunGuide = guide.locator("details").filter({ has: page.getByText("Mailgun API setup", { exact: true }) });
-	await mailgunGuide.getByText("Mailgun API setup", { exact: true }).click();
-	for (const value of ["/v3/<test-domain>/messages", "/v3/<test-domain>/messages.mime", "EMAIL_TRANSPORT=mailgun", "EMAIL_MAILGUN_HOST=<listener-host>", "EMAIL_MAILGUN_DOMAIN=<test-domain>"]) {
-		check(await mailgunGuide.getByText(value, { exact: true }).isVisible(), "Mailgun connection guidance is missing.");
-	}
-	check(await mailgunGuide.getByText(open ? "EMAIL_MAILGUN_API_KEY=<test-value>" : "EMAIL_MAILGUN_API_KEY=<developer-credential>", { exact: true }).isVisible(), "Mode-specific key guidance is missing.");
-	check(await mailgunGuide.getByText(/HTTPS on port 443/).isVisible(), "Compass HTTPS requirement is missing.");
-	check(await mailgunGuide.getByText("Mailgun variables are shown in application metadata and the original email headers.").isVisible(), "Mailgun variable visibility guidance is missing.");
-	if (open) check(await mailgunGuide.getByText("MP_OPEN_CAPTURE_ENVIRONMENT", { exact: true }).isVisible(), "Open default environment guidance is missing.");
-	else check(await mailgunGuide.getByText(/HTTP Basic authentication/).isVisible(), "Basic authentication guidance is missing.");
-	const postmarkGuide = guide.locator("details").filter({ has: page.getByText("Postmark API setup", { exact: true }) });
-	await postmarkGuide.getByText("Postmark API setup", { exact: true }).click();
-	for (const value of ["/email", "/email/batch"]) check(await postmarkGuide.getByText(value, { exact: true }).isVisible(), "Postmark connection guidance is missing.");
-	check(await postmarkGuide.getByText("Application metadata is shown with the capture and is not included in the raw email.", { exact: true }).isVisible(), "Postmark metadata guidance is missing.");
-	if (!open) check(await postmarkGuide.getByText("X-Postmark-Server-Token", { exact: true }).isVisible(), "Postmark credential guidance is missing.");
+	await guide.getByRole("heading", { name: "Email", exact: true }).waitFor();
+	const emailGuide = guide.getByRole("region", { name: "Email", exact: true });
+	const httpGuide = emailGuide.locator("details").filter({ has: page.getByText("HTTP API", { exact: true }) });
+	await httpGuide.locator("summary").click();
+	check(await httpGuide.getByText("/v3/mail/send", { exact: true }).isVisible(), "Generic email endpoint guidance is missing.");
+	check(await guide.getByText("Email and SMS are captured for testing; they are not delivered.").isVisible(), "Capture-only guidance is missing.");
+	if (open) check(await guide.getByText("X-DevLab-Environment: <environment-id>", { exact: true }).isVisible(), "Environment guidance is missing.");
+	else check(await guide.getByText("Authorization: Bearer <developer-credential>", { exact: true }).isVisible(), "Credential guidance is missing.");
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
-	await guide.getByRole("heading", { name: "البريد الإلكتروني (Mailgun)", exact: true }).waitFor();
-	const arabicMailgunGuide = guide.locator("details").filter({ has: page.getByText("إعداد واجهة Mailgun", { exact: true }) });
-	const arabicVariableGuidance = arabicMailgunGuide.getByText("تظهر متغيرات Mailgun في بيانات التطبيق الوصفية وترويسات البريد الأصلي.");
-	check(await arabicVariableGuidance.isVisible(), "Arabic Mailgun variable guidance is missing.");
-	await arabicVariableGuidance.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../mailgun-variable-evidence/${open ? "open" : "local"}-visibility-mobile.png` });
+	await guide.getByRole("heading", { name: "البريد الإلكتروني", exact: true }).waitFor();
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
-	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Mailgun guide overflows in Arabic dark mode.");
-	await guide.getByRole("heading", { name: "البريد الإلكتروني (Mailgun)", exact: true }).evaluate((node) => node.scrollIntoView({ block: "center" }));
-	await page.screenshot({ path: `../mailgun-variable-evidence/${open ? "open" : "local"}-mailgun-guide-mobile.png` });
-	await guide.getByRole("heading", { name: "البريد الإلكتروني (Postmark)", exact: true }).evaluate((node) => node.scrollIntoView({ block: "center" }));
-	await page.screenshot({ path: `../mailgun-variable-evidence/${open ? "open" : "local"}-postmark-guide-mobile.png` });
+	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Connection guide overflows in Arabic dark mode.");
+	await guide.getByRole("heading", { name: "البريد الإلكتروني", exact: true }).scrollIntoViewIfNeeded();
+	await page.screenshot({ path: `../generic-connection-evidence/${open ? "open" : "local"}-compat-guide-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
 	await page.getByRole("link", { name: "Inbox", exact: true }).click();
 	await page.getByRole("button", { name: /Synthetic Mailgun browser/ }).click();
@@ -113,7 +98,7 @@ async (page) => {
 	const variableLayout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir }));
 	check(variableLayout.scroll <= variableLayout.width && variableLayout.dir === "rtl", "Mailgun variables overflow on Arabic mobile.");
 	await detail.getByRole("heading", { name: "بيانات التطبيق الوصفية", exact: true }).scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../mailgun-variable-evidence/${open ? "open" : "local"}-mailgun-metadata-mobile.png` });
+	await page.screenshot({ path: `../generic-connection-evidence/${open ? "open" : "local"}-mailgun-metadata-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
 	await detail.getByRole("link", { name: "report.bin", exact: true }).waitFor();
 	await detail.getByText("<blind@example.test>", { exact: true }).waitFor();
@@ -133,7 +118,7 @@ async (page) => {
 	check(await detail.locator("img[src=x]").count() === 0, "Metadata was interpreted as markup.");
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
-	await page.screenshot({ path: `../mailgun-variable-evidence/${open ? "open" : "local"}-details-desktop.png` });
+	await page.screenshot({ path: `../generic-connection-evidence/${open ? "open" : "local"}-details-desktop.png` });
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
@@ -141,7 +126,7 @@ async (page) => {
 	const metadataLayout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir }));
 	check(metadataLayout.scroll <= metadataLayout.width && metadataLayout.dir === "rtl", "Metadata details overflow on Arabic mobile.");
 	await detail.getByRole("heading", { name: "بيانات التطبيق الوصفية", exact: true }).evaluate((node) => node.scrollIntoView({ block: "center" }));
-	await page.screenshot({ path: `../mailgun-variable-evidence/${open ? "open" : "local"}-details-mobile.png` });
+	await page.screenshot({ path: `../generic-connection-evidence/${open ? "open" : "local"}-details-mobile.png` });
 	check(errors.length === 0, "The Mailgun flow raised a browser exception.");
 	return { result: "PASS", mode: open ? "open" : "local-account", checks: ["connection guide", "Mailgun variables", "Mailgun and Postmark captures", "Postmark mixed batch", "Bcc and attachment", "metadata displayed as text", "Arabic dark mobile"] };
 }

@@ -30,7 +30,7 @@ async (page) => {
 		check((await target.getByLabel("Environment ID", { exact: true }).inputValue()) === environment.id, "Settings showed the wrong environment.");
 		await target.waitForURL((url) => url.searchParams.get("project") === project.id && url.searchParams.get("environment") === environment.id);
 		await target.locator("main").evaluate((node) => { node.scrollTop = 0; });
-		await target.screenshot({ path: "../integration-settings-evidence/settings-desktop.png" });
+		await target.screenshot({ path: "../generic-connection-evidence/settings-desktop.png" });
 		const inbox = `${origin}/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment.id)}`;
 		await target.goto(inbox);
 		await target.getByRole("button", { name: "API mocks", exact: true }).click();
@@ -58,7 +58,7 @@ async (page) => {
 		check(await target.getByLabel("معرّف البيئة", { exact: true }).inputValue() === environment.id, "Arabic guidance lost the environment.");
 		const layout = await target.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 		check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Arabic mobile settings overflowed or used the wrong direction or theme.");
-		await target.screenshot({ path: "../integration-settings-evidence/settings-mobile-arabic-dark.png" });
+		await target.screenshot({ path: "../generic-connection-evidence/settings-mobile-arabic-dark.png" });
 		check(errors.length === 0, `Unexpected browser errors: ${errors.join(", ")}`);
 	} finally {
 		await context.close();

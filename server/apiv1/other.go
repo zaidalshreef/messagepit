@@ -158,9 +158,9 @@ func LinkCheck(w http.ResponseWriter, r *http.Request) {
 func SpamAssassinCheck(w http.ResponseWriter, r *http.Request) {
 	// swagger:route GET /api/v1/message/{ID}/sa-check other SpamAssassinCheckParams
 	//
-	// # SpamAssassin check
+	// # Spam analysis
 	//
-	// Returns the SpamAssassin summary (if enabled) of the message.
+	// Returns the spam-analysis summary (if enabled) of the message.
 	//
 	// The ID can be set to `latest` to return the latest message.
 	//

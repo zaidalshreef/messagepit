@@ -15,7 +15,8 @@ import (
 	"unicode/utf8"
 )
 
-const maxCatalogBytes = 128 << 10
+// MaxCatalogBytes bounds both operator-managed and in-product catalogs.
+const MaxCatalogBytes = 128 << 10
 
 var (
 	providerIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
@@ -94,10 +95,22 @@ func LoadCatalog(path string, legacy Config, lookup func(string) (string, bool))
 		return Catalog{}, fmt.Errorf("open AI provider file: %w", err)
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxCatalogBytes+1))
-	if err != nil || len(data) > maxCatalogBytes {
+	data, err := io.ReadAll(io.LimitReader(file, MaxCatalogBytes+1))
+	if err != nil || len(data) > MaxCatalogBytes {
 		return Catalog{}, errors.New("AI provider file is unreadable or too large")
 	}
+	return parseCatalog(data, lookup, false)
+}
+
+// ParseManagedCatalog validates a managed catalog; an explicit empty list disables AI.
+func ParseManagedCatalog(data []byte, lookup func(string) (string, bool)) (Catalog, error) {
+	if len(data) > MaxCatalogBytes {
+		return Catalog{}, errors.New("AI provider catalog is too large")
+	}
+	return parseCatalog(data, lookup, true)
+}
+
+func parseCatalog(data []byte, lookup func(string) (string, bool), allowEmpty bool) (Catalog, error) {
 	var document catalogDocument
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -107,7 +120,7 @@ func LoadCatalog(path string, legacy Config, lookup func(string) (string, bool))
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		return Catalog{}, errors.New("invalid AI provider file")
 	}
-	if len(document.Providers) == 0 || len(document.Providers) > 16 {
+	if document.Providers == nil || (!allowEmpty && len(document.Providers) == 0) || len(document.Providers) > 16 {
 		return Catalog{}, errors.New("AI provider file must contain 1 to 16 providers")
 	}
 	if lookup == nil {

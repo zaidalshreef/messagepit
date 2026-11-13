@@ -157,6 +157,7 @@ func Listen() {
 	r.Path(config.Webroot + "settings").Handler(middleWareFunc(index)).Methods("GET")
 	r.Path(config.Webroot + "settings/projects").Handler(middleWareFunc(index)).Methods("GET")
 	r.Path(config.Webroot + "settings/accounts").Handler(middleWareFunc(index)).Methods("GET")
+	r.Path(config.Webroot + "settings/ai").Handler(middleWareFunc(index)).Methods("GET")
 	r.Path(config.Webroot).Handler(middleWareFunc(index)).Methods("GET")
 
 	if auth.UICredentials != nil {
@@ -350,6 +351,7 @@ func apiRoutes() *mux.Router {
 
 	// API V1
 	r.HandleFunc(config.Webroot+"api/v1/me", middleWareFunc(apiv1.CurrentUser)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/ai/providers", middleWareFunc(auditMutation("ai.providers", apiv1.AIProviderSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/local-users", middleWareFunc(auditMutation("local_users", apiv1.LocalUsers))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/local-users/{username}", middleWareFunc(auditMutation("local_user", apiv1.DisableLocalUser))).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/local-users/{username}/password", middleWareFunc(auditMutation("local_user_password", apiv1.ResetLocalPassword))).Methods("POST")

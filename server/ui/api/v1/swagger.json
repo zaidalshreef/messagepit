@@ -1060,6 +1060,91 @@
         ]
       }
     },
+    "/api/v1/ai/providers": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Read AI provider settings",
+        "operationId": "DevLabGetAISettings",
+        "description": "Requires a system administrator session, or an open workspace. Managed settings include credential environment variable names but never their values. An operator-managed file or legacy configuration returns a read-only external catalog with safe provider metadata. Service tokens cannot access this route.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "responses": {
+          "200": {
+            "description": "Managed or external provider catalog and revision. Responses are not cacheable.",
+            "schema": {
+              "$ref": "#/definitions/DevLabAISettings"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "$ref": "#/responses/DevLabForbidden"
+          },
+          "503": {
+            "description": "Provider settings are unavailable.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Replace managed AI provider settings",
+        "operationId": "DevLabPutAISettings",
+        "description": "Requires a system administrator session, or an open workspace. Submit the last returned revision and a complete provider list. An empty list disables managed AI. Saving validates settings without contacting a provider. Credentials are referenced through existing MP_AI_KEY_ environment variables, never submitted as values. Operator-managed settings are read-only.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "parameters": [
+          {
+            "name": "settings",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabAISettingsInput"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved managed catalog and its new revision.",
+            "schema": {
+              "$ref": "#/definitions/DevLabAISettings"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "$ref": "#/responses/DevLabForbidden"
+          },
+          "409": {
+            "description": "The revision is stale or the operator manages the catalog.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "503": {
+            "description": "Settings are unavailable or an AI request is in progress. Active requests include a Retry-After header.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/ai": {
       "get": {
         "tags": [
@@ -3981,6 +4066,122 @@
       "required": [
         "name",
         "role"
+      ]
+    },
+    "DevLabAISettings": {
+      "type": "object",
+      "description": "In managed mode providers use the configuration fields in DevLabAISettingsInput. External mode returns safe DevLabAIProvider metadata.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "managed",
+            "external"
+          ]
+        },
+        "revision": {
+          "type": "string"
+        },
+        "providers": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "mode",
+        "revision",
+        "providers"
+      ]
+    },
+    "DevLabAISettingsInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revision": {
+          "type": "string",
+          "description": "The last revision returned by the settings API."
+        },
+        "providers": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/definitions/DevLabAIProviderInput"
+          }
+        }
+      },
+      "required": [
+        "revision",
+        "providers"
+      ]
+    },
+    "DevLabAIProviderInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "local",
+            "api"
+          ]
+        },
+        "base_url": {
+          "type": "string",
+          "description": "OpenAI-compatible base URL; remote HTTP requires explicit allowance."
+        },
+        "api_key_env": {
+          "type": "string",
+          "description": "Optional name of an existing MP_AI_KEY_ server environment variable; never a key value.",
+          "pattern": "^MP_AI_KEY_[A-Z0-9_]{1,64}$"
+        },
+        "allow_insecure_http": {
+          "type": "boolean"
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/definitions/DevLabAIModelInput"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "base_url",
+        "models"
+      ]
+    },
+    "DevLabAIModelInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "disable_thinking": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
       ]
     },
     "DevLabAIModel": {

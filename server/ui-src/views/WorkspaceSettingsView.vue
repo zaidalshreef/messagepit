@@ -68,6 +68,13 @@ onMounted(async () => {
 						}}</small></span
 					><i class="bi bi-chevron-right devlab-project-arrow" aria-hidden="true"></i
 				></RouterLink>
+				<RouterLink v-if="user?.admin || openWorkspace" to="/settings/ai" class="devlab-settings-item"
+					><span class="devlab-settings-icon"><i class="bi bi-stars" aria-hidden="true"></i></span
+					><span
+						><strong>{{ t("AI providers") }}</strong
+						><small>{{ t("Manage approved AI providers and models.") }}</small></span
+					><i class="bi bi-chevron-right devlab-project-arrow" aria-hidden="true"></i
+				></RouterLink>
 			</div>
 			<section v-if="mailboxAccess" class="devlab-instance-section" aria-labelledby="instance-captures-title">
 				<h2 id="instance-captures-title">{{ t("Instance-wide captures") }}</h2>

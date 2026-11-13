@@ -376,6 +376,7 @@ onMounted(async () => {
 					v-model:view="workspaceView"
 					:environment="environment"
 					:can-delete="canWrite"
+					:can-manage-ai="!!user?.admin || openWorkspace"
 					:open-workspace="openWorkspace"
 					:can-manage="canManage"
 					:credentials-route="{

@@ -1,0 +1,112 @@
+/* Run against the disposable open workspace on 127.0.0.1:18049 and its synthetic model. */
+/* eslint-disable no-unused-expressions */
+// prettier-ignore
+async (page) => {
+	const check = (condition, message) => { if (!condition) throw new Error(message); };
+	const origin = new URL(page.url()).origin;
+	check(origin === "http://127.0.0.1:18049", "Use only the disposable AI settings workspace.");
+	const control = "http://127.0.0.1:19049";
+	const state = async () => {
+		const response = await page.request.get(control + "/__fixture/state");
+		check(response.ok(), "Synthetic provider is unavailable.");
+		const value = await response.json();
+		check(value.fixture === "synthetic-ai-capacity", "Unexpected model fixture.");
+		return value;
+	};
+	check((await state()).started === 0, "Use a fresh model fixture.");
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ colorScheme: "light" });
+	const inbox = origin + "/projects?group=__messagepit_legacy_group__&project=__messagepit_legacy_project__&environment=__messagepit_legacy_environment__";
+	await page.goto(inbox);
+	const english = page.getByRole("button", { name: "Switch to English" });
+	if (await english.isVisible()) await english.click();
+	await page.getByRole("button", { name: /Synthetic AI settings message/ }).click();
+	await page.getByText("No AI provider is configured. Ask an administrator to add one.").waitFor();
+	await page.getByRole("link", { name: "Configure AI providers" }).click();
+	await page.getByRole("heading", { name: "AI providers", exact: true }).waitFor();
+	await page.getByRole("heading", { name: "No approved providers yet" }).waitFor();
+	await page.getByRole("button", { name: "Add provider" }).click();
+	const first = page.getByRole("region", { name: "Provider 1" });
+	await first.getByLabel("Provider name").fill("123 local");
+	await first.getByLabel("Base URL").fill("http://127.0.0.1:19054/v1");
+	check(await first.getByLabel("Provider ID").inputValue() === "provider-123-local", "Suggested ID is invalid for a name starting with a number.");
+	await first.getByLabel("Provider ID").fill("local");
+	await first.getByRole("group", { name: "Model 1" }).getByLabel("Model ID").fill("synthetic-model");
+	await first.getByRole("group", { name: "Model 1" }).getByLabel("Model name (optional)").fill("Synthetic model");
+	await first.getByRole("button", { name: "Add model" }).click();
+	await first.getByRole("group", { name: "Model 2" }).getByLabel("Model ID").fill("second-model");
+	await first.getByRole("group", { name: "Model 2" }).getByLabel("Model name (optional)").fill("Second model");
+	await page.evaluate(() => { window.savedConfirm = window.confirm; window.confirm = (message) => { window.confirmText = message; return false; }; });
+	await page.getByRole("link", { name: "Workspace settings" }).click();
+	const warned = await page.evaluate(() => { window.confirm = window.savedConfirm; return window.confirmText.includes("unsaved"); });
+	check(warned && page.url().endsWith("/settings/ai"), "Leaving a changed form did not protect the draft.");
+	await page.getByRole("button", { name: "Add provider" }).click();
+	const second = page.getByRole("region", { name: "Provider 2" });
+	await second.getByLabel("Provider name").fill("Remote provider");
+	await second.getByLabel("Provider type").selectOption("api");
+	await second.getByLabel("Base URL").fill("https://models.example.test/v1");
+	await second.getByRole("group", { name: "Model 1" }).getByLabel("Model ID").fill("remote-model");
+	let releaseSave, notifySave;
+	const pendingSave = new Promise((resolve) => { releaseSave = resolve; });
+	const saveStarted = new Promise((resolve) => { notifySave = resolve; });
+	const interceptSave = async (route) => {
+		if (route.request().method() === "PUT") { notifySave(); await pendingSave; }
+		await route.continue();
+	};
+	await page.route("**/api/v1/ai/providers", interceptSave);
+	await page.getByRole("button", { name: "Save provider settings" }).click();
+	await saveStarted;
+	await page.getByRole("link", { name: "Workspace settings" }).click();
+	check(page.url().endsWith("/settings/ai") && await page.getByText("Saving provider settings. Please wait.").isVisible(), "Navigation during a save did not wait for completion.");
+	releaseSave();
+	await page.getByText("AI provider settings saved. Connections have not been tested.").waitFor();
+	await page.unroute("**/api/v1/ai/providers", interceptSave);
+	check((await state()).started === 0, "Saving settings contacted the local model.");
+	await page.reload();
+	await page.getByRole("heading", { name: "123 local" }).waitFor();
+	check(await page.getByRole("region", { name: "Provider 1" }).getByRole("group", { name: "Model 2" }).getByLabel("Model ID").inputValue() === "second-model", "A saved model did not persist.");
+	check(await page.getByRole("region", { name: "Provider 2" }).getByLabel("Base URL").inputValue() === "https://models.example.test/v1", "A saved provider did not persist.");
+	const key = page.getByRole("region", { name: "Provider 1" }).getByLabel("Credential environment variable (optional)");
+	await key.fill("MP_AI_KEY_MISSING");
+	await page.getByRole("button", { name: "Save provider settings" }).click();
+	await page.getByText("Check the provider IDs, URLs, models and credential variables, then try again.").waitFor();
+	check(await key.inputValue() === "MP_AI_KEY_MISSING", "An invalid save discarded the draft.");
+	await key.fill("");
+	const other = await page.context().newPage();
+	try {
+		await other.goto(origin + "/settings/ai");
+		await other.getByRole("heading", { name: "123 local" }).waitFor();
+		await page.getByRole("region", { name: "Provider 1" }).getByLabel("Provider name").fill("Local provider updated");
+		await page.getByRole("button", { name: "Save provider settings" }).click();
+		await page.getByText("AI provider settings saved. Connections have not been tested.").waitFor();
+		await other.getByRole("region", { name: "Provider 1" }).getByLabel("Provider name").fill("Stale draft");
+		await other.getByRole("button", { name: "Save provider settings" }).click();
+		await other.getByText("AI settings changed elsewhere. Reload saved settings before trying again.").waitFor();
+		check(await other.getByLabel("Provider name").first().inputValue() === "Stale draft", "A conflict discarded the unsaved draft.");
+		await other.getByRole("button", { name: "Reload saved settings" }).click();
+		await other.getByRole("heading", { name: "Local provider updated" }).waitFor();
+	} finally { await other.close(); }
+	check((await state()).started === 0, "Editing settings contacted a provider.");
+	await page.setViewportSize({ width: 320, height: 900 });
+	await page.emulateMedia({ colorScheme: "dark" });
+	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
+	await page.getByRole("heading", { name: "مزودو الذكاء الاصطناعي", exact: true }).waitFor();
+	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
+	check(layout.width >= layout.scroll && layout.dir === "rtl" && layout.theme === "dark", "Mobile Arabic dark settings layout failed.");
+	await page.screenshot({ path: "../ai-management-evidence/provider-settings-mobile-ar-dark.png" });
+	await page.getByRole("button", { name: "Switch to English" }).click();
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ colorScheme: "light" });
+	await page.goto(inbox);
+	await page.getByRole("button", { name: /Synthetic AI settings message/ }).click();
+	const detail = page.locator("#project-capture-detail");
+	await detail.locator("#ai-provider").selectOption("local");
+	await detail.locator("#ai-model").selectOption("synthetic-model");
+	check(await detail.getByText(/Destination:/).isVisible(), "The selected provider destination is not disclosed.");
+	check((await state()).started === 0, "Viewing a capture contacted a provider.");
+	await page.request.post(control + "/__fixture/release");
+	await detail.getByRole("button", { name: "Summarize with AI" }).click();
+	await detail.getByText("Synthetic AI result", { exact: true }).waitFor();
+	check((await state()).started === 1, "The explicit summary did not reach the approved synthetic provider once.");
+	return { result: "PASS", checks: ["disabled AI discovery", "multiple providers and models", "draft and in-flight save protection", "failed save keeps input", "conflicting edits", "persistence", "no automatic provider requests", "mobile Arabic dark", "explicit synthetic summary"] };
+}

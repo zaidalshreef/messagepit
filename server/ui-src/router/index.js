@@ -15,6 +15,7 @@ import ProjectSettingsView from "../views/ProjectSettingsView.vue";
 import WorkspaceView from "../views/WorkspaceView.vue";
 import WorkspaceSettingsView from "../views/WorkspaceSettingsView.vue";
 import AccountsView from "../views/AccountsView.vue";
+import AIProvidersView from "../views/AIProvidersView.vue";
 
 const d = document.getElementById("app");
 const sharedWorkspace = d?.dataset.sharedAuth === "true";
@@ -90,6 +91,10 @@ const router = createRouter({
 		{
 			path: "/settings/accounts",
 			component: AccountsView,
+		},
+		{
+			path: "/settings/ai",
+			component: AIProvidersView,
 		},
 		{
 			path: "/:pathMatch(.*)*",

@@ -1,0 +1,17 @@
+# AI provider management: local verification
+
+Date: 2026-11-13. Candidate: working tree based on `bffd398` on `feature/platform-foundation`. These checks cover administrator-managed OpenAI-compatible provider settings; they are not release or multi-instance acceptance.
+
+## Results
+
+- **PASS — catalog and storage:** the managed catalog uses the existing provider validation and allows an explicit empty list. Tests cover invalid configuration, missing credentials, secret exclusion, current administrator status, concurrent compare-and-swap, cancellation and database reopen. The initial parser test failed to compile because the managed parser did not exist; it passed after implementation.
+- **PASS — API and access:** the original management test returned HTTP 405 before the route existed. The rerun covers administrator saves, stale revisions, unsafe input, no outbound request on save, approved-model selection, missing-key failure without affecting capture access, operator-managed precedence, cross-origin denial and disabling AI. A separate test verifies that an in-process request prevents a settings update until it finishes. Focused storage and server tests also passed with Go's race detector.
+- **PASS — open-workspace browser:** the original settings discovery check failed before the screen existed. A later inbox check exposed a missing administrator setup link caused by component prop casing; after correction, the same workflow passed. Chromium covered discovery, two providers and multiple models, unsaved-change and in-flight save protection, failed-save recovery, conflicting edits, refresh persistence, a 320-pixel Arabic dark view, and one explicit synthetic summary. The synthetic model recorded no calls during configuration or capture viewing.
+- **PASS — local-account browser:** a real local administrator configured a credential reference; a project viewer could see approved choices but could not manage them or see another project's AI status. Cross-origin mutation, service-credential management and a signed-out administrator's old session were denied. The first browser attempt checked the asynchronously loaded viewer control too early; after waiting for the control, the same scenario passed against a fresh disposable database.
+- **PASS — regression and preview:** `go test ./...` passed on the implementation; the added missing-key regression was then run in the focused tests. Frontend build and lint passed. The source-mounted preview returned HTTP 200 and exposed the new settings page. Its backup passed SQLite integrity checks, and all 22 table digests and 38 rows matched after restart and the read-only browser check.
+
+The original and rerun logs and synthetic browser screenshots are retained in the local `../ai-management-evidence/` directory. The browser fixtures are `scripts/fixtures/ai-provider-settings.browser.js` and `scripts/fixtures/ai-provider-settings-auth.browser.js`; they require their named disposable localhost instances.
+
+## Limits
+
+The model in these checks was a deterministic local fixture, not the supplied MIM service. Saving settings does not test a connection, discover models or establish provider privacy, quality or capability. Per-project model policies and broader AI evaluation remain open. In-flight settings coordination is per process; use one DevLab process per database. Full accessibility review, other browsers and physical mobile devices remain open. Open-workspace mode gives every reachable client administrative access by design.

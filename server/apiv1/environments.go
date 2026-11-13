@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/ai"
 	"github.com/coreydaley/messagepit/internal/html2text"
@@ -410,13 +409,22 @@ func EnvironmentRetention(w http.ResponseWriter, r *http.Request) {
 // EnvironmentAIStatus reports whether optional AI assistance is configured.
 func EnvironmentAIStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if _, ok := environmentForRequest(w, r, access.ReadMessages); !ok {
+	environment, ok := environmentForRequest(w, r, access.ReadMessages)
+	if !ok {
+		return
+	}
+	catalog, err := effectiveAICatalog(r.Context())
+	if !recheckEnvironmentRead(w, r, environment.ID) {
+		return
+	}
+	if err != nil {
+		http.Error(w, "AI provider settings are unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {
 		Enabled   bool              `json:"enabled"`
 		Providers []ai.ProviderInfo `json:"providers"`
-	}{config.AICatalog.Enabled(), config.AICatalog.Providers()})
+	}{catalog.Enabled(), catalog.Providers()})
 }
 
 // EnvironmentSummary explicitly sends one authorized record to the configured AI service.
@@ -438,7 +446,20 @@ func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(co
 	if !ok {
 		return
 	}
-	if !config.AICatalog.Enabled() {
+	aiCatalogLock.RLock()
+	defer aiCatalogLock.RUnlock()
+	catalog, err := effectiveAICatalog(r.Context())
+	if err != nil {
+		if !recheckScopedRecord(w, r) {
+			return
+		}
+		http.Error(w, "AI provider settings are unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if !catalog.Enabled() {
+		if !recheckScopedRecord(w, r) {
+			return
+		}
 		http.Error(w, "AI is not configured", http.StatusServiceUnavailable)
 		return
 	}
@@ -449,8 +470,11 @@ func environmentAIRequest(w http.ResponseWriter, r *http.Request, action func(co
 	if r.ContentLength != 0 && !decodeGroupJSON(w, r, &input) {
 		return
 	}
-	selected, ok := config.AICatalog.Select(input.Provider, input.Model)
+	selected, ok := catalog.Select(input.Provider, input.Model)
 	if !ok {
+		if !recheckScopedRecord(w, r) {
+			return
+		}
 		http.Error(w, "Select an approved AI provider and model", http.StatusBadRequest)
 		return
 	}

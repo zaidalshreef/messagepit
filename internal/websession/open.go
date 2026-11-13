@@ -24,7 +24,7 @@ func (m *Manager) WrapOpen(next http.Handler) http.Handler {
 		ctx := WithPrincipal(r.Context(), principal)
 		if strings.HasPrefix(r.URL.Path, m.webroot+"api/v1/environments/") && strings.HasSuffix(r.URL.Path, "/otp-notifications") {
 			w.Header().Set("Cache-Control", "no-store")
-			if !safeMethod(r.Method) && !requestOriginMatches(r) {
+			if !safeMethod(r.Method) && !RequestOriginMatches(r) {
 				http.Error(w, "Invalid origin", http.StatusForbidden)
 				return
 			}
@@ -45,7 +45,8 @@ func (m *Manager) WrapOpen(next http.Handler) http.Handler {
 	})
 }
 
-func requestOriginMatches(r *http.Request) bool {
+// RequestOriginMatches reports whether an Origin header names this request's origin.
+func RequestOriginMatches(r *http.Request) bool {
 	origin, err := url.Parse(r.Header.Get("Origin"))
 	if err != nil || (origin.Scheme != "http" && origin.Scheme != "https") || origin.Host == "" || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
 		return false

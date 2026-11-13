@@ -423,7 +423,11 @@ System administrators can view recent sign-ins, sign-outs, and authenticated man
 
 ### Optional AI assistance
 
-An administrator can approve OpenAI-compatible providers and models in a JSON file, then set `MP_AI_PROVIDERS_FILE` (or `--ai-providers-file`) to its path. Enable either local accounts or an open workspace. For example, replace the model IDs and URLs below with those available in your environment:
+Enable either local accounts or an open workspace. In **Settings → AI providers**, a system administrator can add OpenAI-compatible local or API providers and approve their model IDs. Add more than one model or provider as needed, then save. Saving checks the settings without connecting to a provider; it does not establish that the model is available. Removing every provider and saving disables managed AI. In an open workspace, everyone who can reach the instance has administrator access.
+
+For a provider that needs a key, set an `MP_AI_KEY_…` environment variable on the server before saving, then enter only that variable's name in the settings form. Do not enter the key value. Changing the server's environment requires a restart. An invalid or missing credential makes managed AI unavailable while capture and other workspace functions remain available. When using containers, `127.0.0.1` refers to the DevLab container, not the host.
+
+Alternatively, an operator can approve providers in a JSON file and set `MP_AI_PROVIDERS_FILE` (or `--ai-providers-file`) to its path. File or legacy single-model settings take precedence over in-product settings and appear read-only in the UI. For example, replace the model IDs and URLs below with those available in your environment:
 
 ```json
 {
@@ -449,7 +453,9 @@ An administrator can approve OpenAI-compatible providers and models in a JSON fi
 
 Keep the file administrator-controlled. If `api_key_env` is present, supply that `MP_AI_KEY_` environment variable through your secret-management mechanism; its value is never returned to users. Omit `api_key_env` when a provider needs no key. HTTPS uses certificate verification. HTTP is available for loopback providers by default; for an HTTP provider on another host, set `"allow_insecure_http": true` on that provider. A local model running on the container host can use its reachable host address, such as `host.docker.internal`, with that setting. For single-model configuration, use `MP_AI_ALLOW_INSECURE_HTTP=true` instead. Captured content and any API key are unencrypted over HTTP. Redirects are refused. The supplied MIM vLLM service can be configured as an `api` provider using its `/v1` URL and an approved model ID from `/v1/models`.
 
-The optional `disable_thinking: true` model setting sends a vLLM-specific chat-template option; enable it only for a compatible model that needs it. Invalid, ambiguous or unreadable provider configuration stops startup. The existing `MP_AI_BASE_URL`, `MP_AI_MODEL` and optional `MP_AI_API_KEY` settings still configure a single model, but cannot be combined with a provider file.
+The optional `disable_thinking: true` model setting sends a vLLM-specific chat-template option; enable it only for a compatible model that needs it. Invalid, ambiguous or unreadable operator-managed file configuration stops startup. The existing `MP_AI_BASE_URL`, `MP_AI_MODEL` and optional `MP_AI_API_KEY` settings still configure a single model, but cannot be combined with a provider file.
+
+The administrator settings API uses a revision to prevent one edit from silently overwriting another. If an AI request is active in the same process, saving returns a temporary error; retry when it finishes. Run one DevLab process per database: coordination between multiple processes sharing a database has not been established. The settings and approved model list do not provide per-project model policies or automatic model discovery.
 
 The project inbox shows approved provider and model choices when configured. It shows the selected destination and what will be sent before the user requests a summary or test ideas. The selected email body and subject, SMS body, or webhook method, path and body are sent; attachments, webhook headers and query strings are excluded. Input is limited to 16 KiB. Captured data may contain sensitive information. AI responses can be inaccurate, and suggested tests must be reviewed; the platform does not run them automatically. Data is not sent to AI automatically.
 

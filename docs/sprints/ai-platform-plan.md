@@ -4,7 +4,7 @@ Updated 2026-11-11. This is a capability plan, not a claim that the listed featu
 
 ## Current baseline
 
-- Administrators configure an approved catalog of OpenAI-compatible providers and model IDs; authorized users select an approved provider and model for an explicit summary request. The current implementation supports configured local loopback or approved remote HTTPS endpoints, not every vendor's native API.
+- Administrators configure an approved catalog of OpenAI-compatible providers and model IDs in workspace settings or an operator-managed file; authorized users select an approved provider and model for an explicit summary request. Remote HTTP requires an explicit allowance. The current implementation does not support every vendor's native API.
 - The existing project inbox can request a summary of a selected email, SMS or webhook. It discloses the destination and data classes, excludes attachments, webhook headers and query strings from the summary input, and does not automatically execute model output.
 - A local synthetic provider and a synthetic request to the supplied MIM vLLM endpoint have returned complete summaries. That is bounded evidence for those requests, not proof of general model quality, availability, privacy terms, feature parity or other use cases.
 - Local username/password accounts remain the only human sign-in. AI is optional; capture and testing must still work with AI disabled or unavailable.
@@ -42,7 +42,7 @@ P0 addresses the existing messaging product; P1 depends on the secure project fo
 2. Maintain an explicit, versioned capability matrix per provider/model: chat, context limits, structured output, tool calls, embeddings, vision, audio, streaming and usage reporting only when actually supported and tested. A common API shape does not imply feature parity. Start with the existing OpenAI-compatible chat path; add native adapters only for a real consumer and contract tests. [vLLM](https://docs.vllm.ai/en/latest/serving/openai_compatible_server/) and [Ollama](https://docs.ollama.com/capabilities/tool-calling) document different supported interfaces and capabilities.
 3. Show the destination, model, selected inputs, potential external transfer and a bounded request preview before each request. Do not send captured content or attachments automatically. Offer local-only choices when approved and available; local container reachability must be verified rather than assumed.
 4. Configure timeouts, request and response limits, token budgets, concurrency, quotas, cancellation and clear failure states. Do not silently fall back to another model or provider. Measure latency, errors and usage without recording prompts, responses, credentials or personal data by default.
-5. An administrator-managed provider screen, per-project policies, model discovery, automatic routing and provider health are separate later slices. Model discovery never auto-approves a model. Cost estimates are informative until usage and pricing are independently verified.
+5. The provider screen is available to system administrators; per-project model policies, model discovery, automatic routing and provider health remain later slices. Model discovery must never auto-approve a model. Cost estimates are informative until usage and pricing are independently verified.
 
 ## Security, consent and tool boundaries
 

@@ -124,13 +124,21 @@ func AuthenticateLocalUser(ctx context.Context, username, password string) (webs
 
 // LocalUserActive rechecks a local identity when its session is used.
 func LocalUserActive(ctx context.Context, principal websession.Principal) bool {
+	return localUserActive(ctx, db, principal)
+}
+
+type localUserQuery interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func localUserActive(ctx context.Context, queryer localUserQuery, principal websession.Principal) bool {
 	if principal.Issuer != websession.LocalIssuer {
 		return false
 	}
 	var admin, disabled int
 	var version int64
 	query := fmt.Sprintf(`SELECT Admin, Disabled, Version FROM %s WHERE Username = ?`, tenant("local_users"))
-	return db.QueryRowContext(ctx, query, principal.Subject).Scan(&admin, &disabled, &version) == nil && disabled == 0 && (admin != 0) == principal.Admin && version == principal.LocalVersion
+	return queryer.QueryRowContext(ctx, query, principal.Subject).Scan(&admin, &disabled, &version) == nil && disabled == 0 && (admin != 0) == principal.Admin && version == principal.LocalVersion
 }
 
 // ChangeLocalPassword invalidates all previously issued sessions for the account.

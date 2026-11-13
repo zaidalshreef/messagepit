@@ -7,6 +7,7 @@ import { locale, t } from "../stores/locale";
 defineProps({
 	environment: { type: Object, required: true },
 	canDelete: { type: Boolean, default: false },
+	canManageAi: { type: Boolean, default: false },
 	openWorkspace: { type: Boolean, default: false },
 	canManage: { type: Boolean, default: false },
 	credentialsRoute: { type: Object, default: null },
@@ -49,6 +50,7 @@ async function showIntegration() {
 			id="environment-captures"
 			:environment="environment"
 			:can-delete="canDelete"
+			:can-manage-ai="canManageAi"
 			@show-integration="showIntegration"
 		/>
 		<section

@@ -612,6 +612,13 @@ body {
 .devlab-settings-item > span:nth-child(2) { display: grid; flex: 1; gap: 0.25rem; }
 .devlab-settings-item strong { font-size: 0.9rem; }
 .devlab-settings-item small { color: var(--devlab-muted); font-size: 0.8rem; }
+.devlab-ai-settings { max-width: 68rem; }
+.devlab-ai-empty { display: flex; align-items: flex-start; gap: 0.85rem; padding: 1.15rem; border: 1px dashed var(--devlab-border); border-radius: 0.75rem; background: var(--devlab-surface); }
+.devlab-ai-empty > i { display: grid; flex: 0 0 2.4rem; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 0.6rem; background: var(--devlab-purple-soft); color: var(--devlab-purple); }
+.devlab-ai-provider-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.devlab-ai-provider-heading h2 { overflow-wrap: anywhere; }
+.devlab-ai-models { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--devlab-border); }
+.devlab-ai-model + .devlab-ai-model { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--devlab-border); }
 .devlab-instance-section { margin-top: 2.25rem; }
 .devlab-instance-section p { margin: 0.5rem 0 1rem; color: var(--devlab-muted); font-size: 0.875rem; }
 .devlab-instance-links { display: flex; flex-wrap: wrap; gap: 0.6rem; }

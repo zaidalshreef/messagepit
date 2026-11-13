@@ -14,6 +14,7 @@ import { locale, t } from "../stores/locale";
 const props = defineProps({
 	environment: { type: Object, required: true },
 	canDelete: { type: Boolean, default: false },
+	canManageAi: { type: Boolean, default: false },
 });
 defineEmits(["show-integration"]);
 const { resolve, getFileSize } = useCommon();
@@ -38,6 +39,7 @@ const detailOpen = ref(false);
 const code = ref("");
 const codeError = ref("");
 const aiEnabled = ref(false);
+const aiState = ref("loading");
 const aiProviders = ref([]);
 const selectedProvider = ref("");
 const selectedModel = ref("");
@@ -513,6 +515,23 @@ function page(change) {
 	load();
 }
 
+async function loadAIProviders() {
+	const version = ++aiRequestVersion;
+	const environmentID = props.environment.id;
+	aiState.value = "loading";
+	aiEnabled.value = false;
+	aiProviders.value = [];
+	try {
+		const response = await axios.get(resolve(`/api/v1/environments/${encodeURIComponent(environmentID)}/ai`));
+		if (version !== aiRequestVersion || props.environment.id !== environmentID) return;
+		aiProviders.value = response.data.providers || [];
+		aiEnabled.value = response.data.enabled && aiProviders.value.length > 0;
+		aiState.value = aiEnabled.value ? "ready" : "disabled";
+	} catch {
+		if (version === aiRequestVersion && props.environment.id === environmentID) aiState.value = "error";
+	}
+}
+
 watch(
 	() => props.environment.id,
 	() => {
@@ -524,17 +543,8 @@ watch(
 		aiProviders.value = [];
 		selectedProvider.value = "";
 		selectedModel.value = "";
-		const version = ++aiRequestVersion;
 		const environmentID = props.environment.id;
-		axios
-			.get(resolve(`/api/v1/environments/${encodeURIComponent(environmentID)}/ai`))
-			.then((response) => {
-				if (version === aiRequestVersion && props.environment.id === environmentID) {
-					aiProviders.value = response.data.providers || [];
-					aiEnabled.value = response.data.enabled && aiProviders.value.length > 0;
-				}
-			})
-			.catch(() => {});
+		loadAIProviders();
 		load();
 		connectLive(environmentID);
 	},
@@ -1020,6 +1030,32 @@ onBeforeUnmount(() => {
 							<p v-if="aiError" class="small text-danger-emphasis mt-2 mb-0" role="status">
 								{{ t(aiError) }}
 							</p>
+						</div>
+						<div v-else-if="aiState !== 'loading'" class="mt-3 border-top pt-3">
+							<strong class="small">{{ t("AI assistance") }}</strong>
+							<p class="small text-muted mb-2" role="status">
+								{{
+									t(
+										aiState === "error"
+											? "Unable to load AI options. Try again."
+											: "No AI provider is configured. Ask an administrator to add one.",
+									)
+								}}
+							</p>
+							<button
+								v-if="aiState === 'error'"
+								type="button"
+								class="btn btn-sm btn-outline-secondary"
+								@click="loadAIProviders"
+							>
+								{{ t("Try again") }}
+							</button>
+							<RouterLink
+								v-else-if="canManageAi"
+								to="/settings/ai"
+								class="btn btn-sm btn-outline-primary"
+								>{{ t("Configure AI providers") }}</RouterLink
+							>
 						</div>
 						<button
 							v-if="canDelete"

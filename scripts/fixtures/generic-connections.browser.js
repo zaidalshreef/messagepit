@@ -46,6 +46,7 @@ async (page) => {
 	const email = guide.getByRole("region", { name: "Email", exact: true });
 	await email.getByText("X-PM-Metadata-scenario: test-run", { exact: true }).waitFor();
 	check(await email.getByText("These headers remain in the captured raw email.").isVisible(), "SMTP metadata guidance did not explain raw headers.");
+	check(await email.getByText("X-PM-Tag: release-check").isVisible(), "SMTP tag guidance is missing.");
 	const emailAPI = email.locator("details").filter({ has: page.getByText("HTTP API", { exact: true }) });
 	await emailAPI.locator("summary").focus();
 	await page.keyboard.press("Enter");

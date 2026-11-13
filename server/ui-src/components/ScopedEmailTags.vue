@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, ref } from "vue";
 import axios from "axios";
+import EmailTagWarning from "./EmailTagWarning.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
@@ -8,6 +9,7 @@ const props = defineProps({
 	environmentId: { type: String, required: true },
 	messageId: { type: String, required: true },
 	tags: { type: Array, default: () => [] },
+	unavailable: { type: Boolean, default: false },
 	canWrite: { type: Boolean, default: false },
 });
 const emit = defineEmits(["updated", "filter"]);
@@ -65,6 +67,7 @@ onBeforeUnmount(() => controller?.abort());
 <template>
 	<section class="devlab-email-tags mb-3" :aria-label="t('Email tags')">
 		<h4 class="h6">{{ t("Tags") }}</h4>
+		<EmailTagWarning :unavailable="unavailable" />
 		<p v-if="!tags.length" class="small text-muted mb-2">{{ t("No tags on this email.") }}</p>
 		<ul v-else class="devlab-tag-list list-unstyled">
 			<li v-for="tag in tags" :key="tag" class="devlab-tag">

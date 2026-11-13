@@ -34,6 +34,8 @@ type Message struct {
 	Date time.Time
 	// Message tags
 	Tags []string
+	// CaptureTagsUnavailable indicates that application-supplied tags could not be represented.
+	CaptureTagsUnavailable bool `json:",omitempty"`
 	// Username used for authentication (if provided) with the SMTP or Send API
 	Username string
 	// Application-supplied capture metadata, when present.
@@ -248,6 +250,7 @@ type Metadata struct {
 	Username                   string            `json:"Username,omitempty"`
 	CaptureMetadata            map[string]string `json:"CaptureMetadata,omitempty"`
 	CaptureMetadataUnavailable bool              `json:"CaptureMetadataUnavailable,omitempty"`
+	CaptureTagsUnavailable     bool              `json:"CaptureTagsUnavailable,omitempty"`
 }
 
 // ListUnsubscribe contains a summary of List-Unsubscribe & List-Unsubscribe-Post headers

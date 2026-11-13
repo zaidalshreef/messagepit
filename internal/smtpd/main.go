@@ -200,7 +200,8 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	}
 
 	metadata, unavailable := smtpApplicationMetadata(msg.Header)
-	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable}
+	tags, tagsUnavailable := smtpApplicationTag(msg.Header)
+	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
 	var id string
 	if environmentID != "" {
 		if captureToken != nil {

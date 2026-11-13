@@ -42,8 +42,21 @@ async (page) => {
 	await metadata.getByText("<img src=x onerror=alert(1)>", { exact: true }).waitFor();
 	await metadata.getByText("trace2", { exact: true }).waitFor();
 	check(await metadata.locator("img").count() === 0, "Metadata was interpreted as markup.");
+	if (standalone) {
+		await page.locator(".tags-badge").filter({ hasText: "smtp-browser-tag" }).first().waitFor();
+	} else {
+		const tag = page.getByRole("button", { name: "Show emails with tag smtp-browser-tag" });
+		await Promise.all([
+			page.waitForResponse((response) => response.url().includes("/messages-by-tag?") && response.status() === 200),
+			tag.click(),
+		]);
+		check(await page.getByRole("button", { name: /Synthetic SMTP metadata/ }).count() === 1, "SMTP tag filter lost its message.");
+		check(await page.getByRole("button", { name: /Synthetic SMTP unavailable/ }).count() === 0, "SMTP tag filter included another message.");
+		await page.getByRole("button", { name: "Clear filter" }).click();
+		await page.getByRole("button", { name: /Synthetic SMTP metadata/ }).click();
+	}
 	await metadata.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../smtp-application-metadata-evidence/${standalone ? "standalone" : local ? "local" : "open"}-desktop.png` });
+	await page.screenshot({ path: `../smtp-application-tags-evidence/${standalone ? "standalone" : local ? "local" : "open"}-desktop.png` });
 	if (standalone) {
 		await page.goto(origin + "/mailbox");
 		await page.getByRole("link", { name: /Synthetic SMTP unavailable/ }).click();
@@ -52,17 +65,19 @@ async (page) => {
 	}
 	metadata = page.locator(".devlab-capture-metadata");
 	await metadata.getByText("Some application metadata cannot be shown here. Check the headers in the original email.").waitFor();
+	await page.getByText("Some application tags could not be added. Check the headers in the original email.").waitFor();
 	check(await metadata.locator("dl").count() === 0, "The warning displayed incomplete metadata as complete.");
 	if (!standalone) {
 		await page.setViewportSize({ width: 320, height: 900 });
 		await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 		await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
 		await metadata.getByText("تعذّر عرض بعض بيانات التطبيق الوصفية هنا. راجع الترويسات في الرسالة الأصلية.").waitFor();
+		await page.getByText("تعذّرت إضافة بعض وسوم التطبيق. راجع الترويسات في الرسالة الأصلية.").waitFor();
 		const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 		check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "The Arabic warning overflows or uses the wrong theme.");
 		await metadata.scrollIntoViewIfNeeded();
-		await page.screenshot({ path: `../smtp-application-metadata-evidence/${local ? "local" : "open"}-mobile.png` });
+		await page.screenshot({ path: `../smtp-application-tags-evidence/${local ? "local" : "open"}-mobile.png` });
 	}
 	check(errors.length === 0, "The SMTP metadata view raised a browser exception.");
-	return { result: "PASS", mode: standalone ? "standalone" : local ? "local-account" : "open", checks: ["SMTP capture", "shared metadata view", "safe rendering", "unavailable warning", "Arabic mobile"] };
+	return { result: "PASS", mode: standalone ? "standalone" : local ? "local-account" : "open", checks: ["SMTP capture", "shared metadata and tags", "tag filter", "safe rendering", "unavailable warnings", "Arabic mobile"] };
 }

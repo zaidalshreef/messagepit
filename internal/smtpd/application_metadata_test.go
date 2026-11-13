@@ -3,6 +3,7 @@ package smtpd
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"mime"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +77,8 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 				}
 				return saveToDatabase(&net.TCPAddr{}, "sender@example.test", []string{"recipient@example.test"}, []byte(message), nil, environment, credential)
 			}
-			headers := "X-PM-Metadata-Scenario: smtpmetadatamarker\r\n" +
+			headers := "X-PM-Tag: release-v1\r\n" +
+				"X-PM-Metadata-Scenario: smtpmetadatamarker\r\n" +
 				"X-PM-Metadata-Arabic: " + mime.QEncoding.Encode("UTF-8", "مرحبا") + "\r\n" +
 				"X-PM-Metadata-Trace: first\r\nX-PM-Metadata-TRACE: second\r\nX-PM-Metadata-Trace1: existing\r\n"
 			id, err := send(headers)
@@ -86,6 +89,12 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 			want := map[string]string{"scenario": "smtpmetadatamarker", "arabic": "مرحبا", "trace": "first", "trace1": "existing", "trace2": "second"}
 			if err != nil || !reflect.DeepEqual(message.CaptureMetadata, want) || message.CaptureMetadataUnavailable {
 				t.Fatalf("SMTP metadata was not preserved in %s: %+v, %v", mode, message.CaptureMetadata, err)
+			}
+			if !slices.Contains(message.Tags, "release-v1") {
+				t.Fatalf("SMTP application tag was not captured in %s", mode)
+			}
+			if message.CaptureTagsUnavailable {
+				t.Fatal("valid SMTP tag was marked unavailable")
 			}
 			raw, err := storage.GetMessageRaw(id)
 			if err != nil || !strings.Contains(string(raw), "X-PM-Metadata-Scenario: smtpmetadatamarker") {
@@ -106,12 +115,78 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 					t.Fatal("metadata search crossed environments")
 				}
 			}
+			literalTag := `مرحبا "qa" / [tag]`
+			encodedTag := mime.BEncoding.Encode("UTF-8", literalTag)
+			literalID, err := send("x-pm-tag: " + encodedTag + "\r\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			literalMessage, err := storage.ReadMessage(literalID)
+			if err != nil || !slices.Contains(literalMessage.Tags, literalTag) || literalMessage.CaptureTagsUnavailable {
+				t.Fatal("encoded SMTP tag was not preserved literally")
+			}
+			encodedQuery, _ := json.Marshal(literalTag)
+			query := "tag-exact:" + string(encodedQuery)
+			if mode == "standalone" {
+				items, _, err := storage.Search(query, "", 0, 0, 10)
+				if err != nil || len(items) != 1 || items[0].ID != literalID {
+					t.Fatal("standalone literal SMTP tag filter failed")
+				}
+			} else {
+				items, _, err := storage.SearchEnvironmentMessages(envs[0], query, "", 0, 0, 10)
+				if err != nil || len(items) != 1 || items[0].ID != literalID {
+					t.Fatal("scoped literal SMTP tag filter failed")
+				}
+				other, _, err := storage.SearchEnvironmentMessages(envs[1], query, "", 0, 0, 10)
+				if err != nil || len(other) != 0 {
+					t.Fatal("SMTP tag filter crossed environments")
+				}
+			}
+			longTag := strings.Repeat("ش", 1000)
+			longID, err := send("X-PM-Tag: " + mime.BEncoding.Encode("UTF-8", longTag) + "\r\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			longMessage, err := storage.ReadMessage(longID)
+			if err != nil || !slices.Contains(longMessage.Tags, longTag) || longMessage.CaptureTagsUnavailable {
+				t.Fatal("SMTP tag at the documented limit was not captured")
+			}
+			blankID, err := send("X-PM-Tag:\r\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			blank, err := storage.ReadMessage(blankID)
+			if err != nil || blank.CaptureTagsUnavailable || len(blank.Tags) != 0 {
+				t.Fatal("empty SMTP tag was not treated as absent")
+			}
+			var invalidTagID string
+			for _, bad := range []string{
+				"X-PM-Tag: first\r\nX-PM-Tag: second\r\n",
+				"X-PM-Tag: " + strings.Repeat("x", 1001) + "\r\n",
+				"X-PM-Tag: " + strings.Repeat("x", 32<<10+1) + "\r\n",
+				"X-PM-Tag: " + string([]byte{0xff}) + "\r\n",
+				"X-PM-Tag: =?unknown-charset?Q?value?=\r\n",
+				"X-PM-Tag: =?UTF-8?B?YQo=?=\r\n",
+			} {
+				invalidTagID, err = send(bad)
+				if err != nil {
+					t.Fatalf("invalid tag rejected an otherwise valid email: %v", err)
+				}
+				got, err := storage.ReadMessage(invalidTagID)
+				if err != nil || !got.CaptureTagsUnavailable || len(got.Tags) != 0 {
+					t.Fatal("invalid SMTP tag was represented as complete")
+				}
+				raw, err := storage.GetMessageRaw(invalidTagID)
+				if err != nil || !strings.Contains(string(raw), "X-PM-Tag:") {
+					t.Fatal("unavailable SMTP tag was not retained in the raw message")
+				}
+			}
 			emptyID, err := send("")
 			if err != nil {
 				t.Fatal(err)
 			}
 			empty, err := storage.ReadMessage(emptyID)
-			if err != nil || empty.CaptureMetadataUnavailable || len(empty.CaptureMetadata) != 0 {
+			if err != nil || empty.CaptureMetadataUnavailable || empty.CaptureTagsUnavailable || len(empty.CaptureMetadata) != 0 {
 				t.Fatal("a message without application metadata was marked unavailable")
 			}
 			var boundary strings.Builder
@@ -179,6 +254,32 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 				return n
 			}
 			before := count()
+			counts := func() []int {
+				t.Helper()
+				var result []int
+				for _, table := range []string{"mailbox", "mailbox_data", "tags", "message_tags", "message_ownership"} {
+					var n int
+					if err := db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil {
+						t.Fatal(err)
+					}
+					result = append(result, n)
+				}
+				return result
+			}
+			beforeTagFailure := counts()
+			if _, err := db.Exec(`CREATE TRIGGER fail_smtp_tag BEFORE INSERT ON message_tags BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := send("X-PM-Tag: smtp-new-atomic-tag\r\n"); err == nil || !reflect.DeepEqual(counts(), beforeTagFailure) {
+				t.Fatal("failed SMTP tag insertion left partial capture data")
+			}
+			if _, err := db.Exec(`DROP TRIGGER fail_smtp_tag`); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := send("X-PM-Tag: smtp-new-atomic-tag\r\n"); err != nil {
+				t.Fatalf("SMTP tag insertion did not recover: %v", err)
+			}
+			before = count()
 			if _, err := db.Exec(`CREATE TRIGGER fail_smtp_metadata BEFORE INSERT ON mailbox BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
 				t.Fatal(err)
 			}
@@ -214,8 +315,12 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 				t.Fatal(err)
 			}
 			restored, err := storage.ReadMessage(retryID)
-			if err != nil || !reflect.DeepEqual(restored.CaptureMetadata, want) {
-				t.Fatal("metadata did not survive database restart")
+			if err != nil || !reflect.DeepEqual(restored.CaptureMetadata, want) || !slices.Contains(restored.Tags, "release-v1") {
+				t.Fatal("metadata or application tag did not survive database restart")
+			}
+			invalidAfterRestart, err := storage.ReadMessage(invalidTagID)
+			if err != nil || !invalidAfterRestart.CaptureTagsUnavailable {
+				t.Fatal("unavailable tag status did not survive database restart")
 			}
 		})
 	}
@@ -244,7 +349,7 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			if err := storage.DeleteAllMessages(); err != nil {
 				t.Fatal(err)
 			}
-			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\n\r\nSynthetic body\r\n")
+			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: smtp-rqlite-tag\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\n\r\nSynthetic body\r\n")
 			send := func() (string, error) {
 				return saveToDatabase(&net.TCPAddr{}, "sender@example.test", []string{"recipient@example.test"}, body, nil, "", nil)
 			}
@@ -255,8 +360,8 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			verify := func() {
 				t.Helper()
 				message, err := storage.ReadMessage(id)
-				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" {
-					t.Fatalf("rqlite lost SMTP metadata: %v", err)
+				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" || !slices.Contains(message.Tags, "smtp-rqlite-tag") {
+					t.Fatalf("rqlite lost SMTP metadata or tag: %v", err)
 				}
 				items, _, err := storage.Search("smtp-rqlite-metadata", "UTC", 0, 0, 10)
 				if err != nil || len(items) != 1 || items[0].ID != id {
@@ -271,6 +376,16 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
+			tagTrigger := fmt.Sprintf(`CREATE TRIGGER smtp_tag_failure BEFORE INSERT ON %smessage_tags BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, config.TenantID)
+			if _, err := db.Exec(tagTrigger); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := send(); err == nil || storage.CountTotal() != 1 {
+				t.Fatal("rqlite tag failure left a partial SMTP capture")
+			}
+			if _, err := db.Exec(`DROP TRIGGER smtp_tag_failure`); err != nil {
+				t.Fatal(err)
+			}
 			trigger := fmt.Sprintf(`CREATE TRIGGER smtp_metadata_failure BEFORE INSERT ON %smailbox_data BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, config.TenantID)
 			if _, err := db.Exec(trigger); err != nil {
 				t.Fatal(err)
@@ -283,6 +398,15 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			}
 			if _, err := send(); err != nil {
 				t.Fatalf("rqlite SMTP retry failed: %v", err)
+			}
+			bad := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: first\r\nX-PM-Tag: second\r\n\r\nBody\r\n")
+			badID, err := saveToDatabase(&net.TCPAddr{}, "sender@example.test", []string{"recipient@example.test"}, bad, nil, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			badMessage, err := storage.ReadMessage(badID)
+			if err != nil || !badMessage.CaptureTagsUnavailable || len(badMessage.Tags) != 0 {
+				t.Fatal("rqlite lost unavailable SMTP tag status")
 			}
 		})
 	}

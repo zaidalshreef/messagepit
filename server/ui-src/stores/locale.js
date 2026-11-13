@@ -72,6 +72,9 @@ const arabic = {
 	"Email tags": "وسوم البريد",
 	Tags: "الوسوم",
 	"No tags on this email.": "لا توجد وسوم لهذه الرسالة.",
+	"Some application tags could not be added. Check the headers in the original email.":
+		"تعذّرت إضافة بعض وسوم التطبيق. راجع الترويسات في الرسالة الأصلية.",
+	"Add an optional tag header to group captured emails:": "أضف ترويسة وسم اختيارية لتجميع رسائل البريد المستقبلة:",
 	"New email tag": "وسم جديد للرسالة",
 	"Add tag": "إضافة وسم",
 	"Remove tag {tag}": "إزالة الوسم {tag}",

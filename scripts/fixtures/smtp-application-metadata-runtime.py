@@ -97,12 +97,14 @@ def email(subject, headers):
             "Content-Type: text/plain; charset=utf-8\r\n" + headers + "\r\nSynthetic body\r\n").encode("utf-8")
 
 
-valid_headers = ("X-PM-Metadata-Scenario: smtp-browser-metadata\r\n"
+valid_headers = ("X-PM-Tag: smtp-browser-tag\r\n"
+                 "X-PM-Metadata-Scenario: smtp-browser-metadata\r\n"
                  "X-PM-Metadata-Unsafe: <img src=x onerror=alert(1)>\r\n"
                  "X-PM-Metadata-Arabic: =?UTF-8?B?2YXYsdit2KjYpw==?=\r\n"
                  "X-PM-Metadata-Trace: first\r\nX-PM-Metadata-TRACE: second\r\n"
                  "X-PM-Metadata-Trace1: existing\r\n")
-invalid_headers = "X-PM-Metadata-Valid: omitted-marker\r\nX-PM-Metadata-Over: " + "x" * 81 + "\r\n"
+invalid_headers = ("X-PM-Tag: first\r\nX-PM-Tag: second\r\n"
+                   "X-PM-Metadata-Valid: omitted-marker\r\nX-PM-Metadata-Over: " + "x" * 81 + "\r\n")
 with smtplib.SMTP("127.0.0.1", 1025, timeout=15) as smtp:
     if token:
         smtp.login("mpt_" + token["token"]["id"], token["secret"])
@@ -128,20 +130,23 @@ for subject, record in by_subject.items():
     item = f"/api/v1/message/{record['ID']}" if MODE == "standalone" else f"{base}/messages/{record['ID']}"
     detail = api(admin, "GET", item)
     status, raw = request(admin, "GET", item + "/raw?dl=1")
-    if status != 200 or b"X-PM-Metadata-" not in raw:
-        raise AssertionError("Original metadata headers were not preserved")
+    if status != 200 or b"X-PM-Metadata-" not in raw or b"X-PM-Tag:" not in raw:
+        raise AssertionError("Original application headers were not preserved")
     if subject.endswith("metadata"):
         expected = {"scenario": "smtp-browser-metadata", "unsafe": "<img src=x onerror=alert(1)>",
                     "arabic": "مرحبا", "trace": "first", "trace1": "existing", "trace2": "second"}
         if detail.get("CaptureMetadata") != expected or detail.get("CaptureMetadataUnavailable"):
             raise AssertionError("SMTP metadata did not reach the shared detail")
-    elif detail.get("CaptureMetadata") or not detail.get("CaptureMetadataUnavailable"):
-        raise AssertionError("Invalid SMTP metadata was partially displayed")
+        if detail.get("Tags") != ["smtp-browser-tag"] or detail.get("CaptureTagsUnavailable"):
+            raise AssertionError("SMTP tag did not reach the shared detail")
+    elif (detail.get("CaptureMetadata") or not detail.get("CaptureMetadataUnavailable")
+          or detail.get("Tags") or not detail.get("CaptureTagsUnavailable")):
+        raise AssertionError("Invalid SMTP metadata or tags were partially displayed")
 
 query = urllib.parse.urlencode({"query": "smtp-browser-metadata"})
 if MODE != "standalone":
     found = api(admin, "GET", base + "/messages?" + query)["messages"]
     if len(found) != 1 or found[0]["Subject"] != "Synthetic SMTP metadata":
         raise AssertionError("SMTP metadata was not searchable")
-print(f"PASS: {MODE} socket SMTP metadata, search, original headers, invalid fallback" +
+print(f"PASS: {MODE} socket SMTP metadata and tags, search, original headers, invalid fallback" +
       (", viewer and revoked credentials, environment isolation" if MODE == "local" else ""))

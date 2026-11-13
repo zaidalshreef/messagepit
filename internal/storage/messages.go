@@ -129,6 +129,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		ReplyTo:                    addressToSlice(env, "Reply-To"),
 		CaptureMetadata:            maps.Clone(capture.CaptureMetadata),
 		CaptureMetadataUnavailable: capture.CaptureMetadataUnavailable,
+		CaptureTagsUnavailable:     capture.CaptureTagsUnavailable,
 	}
 	if len(capture.BlindCopies) > 0 {
 		obj.BccFromEnvelope = true
@@ -588,6 +589,7 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		Username:                   meta.Username,
 		CaptureMetadata:            meta.CaptureMetadata,
 		CaptureMetadataUnavailable: meta.CaptureMetadataUnavailable,
+		CaptureTagsUnavailable:     meta.CaptureTagsUnavailable,
 	}
 	if meta.BccFromEnvelope {
 		obj.Bcc = meta.Bcc

@@ -148,6 +148,10 @@ async function copy(value, label) {
 						>
 						{{ t("These headers remain in the captured raw email.") }}
 					</p>
+					<p>
+						{{ t("Add an optional tag header to group captured emails:") }}
+						<bdi dir="ltr"><code>X-PM-Tag: release-check</code></bdi>
+					</p>
 					<p v-if="openWorkspace">
 						{{
 							t(

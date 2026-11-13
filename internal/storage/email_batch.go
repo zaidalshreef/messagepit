@@ -27,6 +27,7 @@ type EmailCapture struct {
 	CaptureMetadata            map[string]string
 	CaptureMetadataUnavailable bool
 	Tags                       []string
+	CaptureTagsUnavailable     bool
 }
 
 // EmailCaptureWeight bounds raw data and expanded capture metadata.

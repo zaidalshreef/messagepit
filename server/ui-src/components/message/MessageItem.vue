@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, nextTick } from "vue";
 import Attachments from "./MessageAttachments.vue";
 import EmailCaptureMetadata from "../EmailCaptureMetadata.vue";
+import EmailTagWarning from "../EmailTagWarning.vue";
 import Headers from "./MessageHeaders.vue";
 import HTMLCheck from "./HTMLCheck.vue";
 import LinkCheck from "./LinkCheck.vue";
@@ -403,6 +404,7 @@ onMounted(() => {
 									<option v-for="t in availableTags" :key="t" :value="t">{{ t }}</option>
 								</select>
 								<div class="invalid-feedback">Invalid tag name</div>
+								<EmailTagWarning :unavailable="message.CaptureTagsUnavailable" />
 							</td>
 						</tr>
 

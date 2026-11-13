@@ -887,6 +887,7 @@ onBeforeUnmount(() => {
 								:environment-id="environment.id"
 								:message-id="detail.ID"
 								:tags="detail.Tags || []"
+								:unavailable="detail.CaptureTagsUnavailable"
 								:can-write="canDelete"
 								@updated="updateTags"
 								@filter="filterTag"

@@ -135,6 +135,9 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["Message"].Properties["CaptureMetadataUnavailable"].Type != "boolean" {
 				t.Error("email detail schema lacks metadata availability status")
 			}
+			if spec.Definitions["Message"].Properties["CaptureTagsUnavailable"].Type != "boolean" {
+				t.Error("email detail schema lacks tag availability status")
+			}
 			if spec.Definitions["WebhookRequestSummary"].Properties["SnippetIsUTF8"].Type != "boolean" {
 				t.Error("webhook summary schema lacks its UTF-8 status")
 			}

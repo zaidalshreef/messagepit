@@ -3939,6 +3939,10 @@
           "description": "Application metadata could not be represented in the shared view.",
           "type": "boolean"
         },
+        "CaptureTagsUnavailable": {
+          "description": "Application-supplied tags could not be represented.",
+          "type": "boolean"
+        },
         "Cc": {
           "description": "Cc addresses",
           "type": "array",

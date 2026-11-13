@@ -8,6 +8,7 @@ import Message from "../components/message/MessageItem.vue";
 import Release from "../components/message/MessageRelease.vue";
 import Screenshot from "../components/message/MessageScreenshot.vue";
 import { mailboxHome, useCommon } from "../composables/useCommon";
+import { tagSearchRoute } from "../composables/emailTagSearch";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import dayjs from "dayjs";
@@ -247,16 +248,6 @@ function getPrimaryEmailTo(msg) {
 
 function isActive(id) {
 	return message.value.ID === id;
-}
-
-function toTagUrl(t) {
-	if (t.match(/ /)) t = `"${t}"`;
-	const p = { q: "tag:" + t };
-	if (pagination.limit !== pagination.defaultLimit) {
-		p.limit = pagination.limit.toString();
-	}
-	const params = new URLSearchParams(p);
-	return "/search?" + params.toString();
 }
 
 function downloadMessageBody(str, ext) {
@@ -604,8 +595,8 @@ onUnmounted(() => {
 								<RouterLink
 									v-for="t in summary.Tags"
 									:key="t"
-									class="badge me-1"
-									:to="toTagUrl(t)"
+									class="badge me-1 devlab-legacy-tag"
+									:to="tagSearchRoute(t, pagination.limit, pagination.defaultLimit)"
 									:style="
 										mailbox.showTagColors
 											? { backgroundColor: colorHash(t) }

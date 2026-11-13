@@ -1,6 +1,6 @@
 # Environment-scoped email tags
 
-Status: the manual tagging and exact-filter workflow is implemented and locally verified on 13 November 2026. This is a shared DevLab capability. A later [application-tag workflow](application-email-tags-verification.md) uses the same tags for a selected email API; additional provider fields remain unfinished. No real mail is delivered.
+Status: the manual tagging and exact-filter workflow is implemented and locally verified on 13 November 2026. This is a shared DevLab capability. A later [application-tag workflow](application-email-tags-verification.md) uses the same tags for a selected email API, and [standalone search](standalone-exact-tag-search-verification.md) supports exact tag names; additional provider fields remain unfinished. No real mail is delivered.
 
 ## Contract
 

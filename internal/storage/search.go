@@ -187,11 +187,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 	}
 	elapsed := time.Since(tsStart)
 
-	if environmentID != "" {
-		logger.Log().Debugf("[db] environment search completed in %s", elapsed)
-	} else {
-		logger.Log().Debugf("[db] search for \"%s\" in %s", search, elapsed)
-	}
+	logger.Log().Debugf("[db] email search completed in %s", elapsed)
 
 	return results, nrResults, nil
 }
@@ -231,7 +227,7 @@ func SearchUnreadCount(search, timezone string, beforeTS int64) (int64, error) {
 
 	elapsed := time.Since(tsStart)
 
-	logger.Log().Debugf("[db] counted %d unread for \"%s\" in %s", int64(unread), search, elapsed)
+	logger.Log().Debugf("[db] counted %d unread search results in %s", int64(unread), elapsed)
 
 	return int64(unread), err
 }
@@ -336,7 +332,7 @@ func DeleteSearch(search, timezone string) error {
 			return err
 		}
 
-		logger.Log().Debugf("[db] deleted %d messages matching %s", total, search)
+		logger.Log().Debugf("[db] deleted %d messages matching search", total)
 
 		markDatabaseAction()
 
@@ -409,6 +405,7 @@ func searchQueryBuilder(searchString, timezone string) *sqlf.Stmt {
 }
 
 func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sqlf.Stmt {
+	searchString, exactTags, valid := extractExactTags(searchString)
 	// group strings with quotes as a single argument and remove quotes
 	args := tools.ArgsParser(searchString)
 
@@ -431,6 +428,16 @@ func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sq
 			IFNULL(json_extract(Metadata, '$.ReplyTo'), '{}') as ReplyToJSON
 		`).
 		OrderBy(captureOrderForSearch(literal))
+	if !valid {
+		q.Where("0 = 1")
+	}
+	for _, tag := range exactTags {
+		predicate := `EXISTS (SELECT 1 FROM ` + tenant("message_tags") + ` AS mt JOIN ` + tenant("tags") + ` AS t ON t.ID = mt.TagID WHERE mt.ID = m.ID AND t.Name = ? COLLATE BINARY)`
+		if tag.exclude {
+			predicate = "NOT " + predicate
+		}
+		q.Where(predicate, tag.name)
+	}
 
 	addMatch := func(fields []string, value string, exclude bool) {
 		if value == "" {

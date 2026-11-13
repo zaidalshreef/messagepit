@@ -3,6 +3,7 @@ import { ref, computed } from "vue";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import { useCommon } from "../composables/useCommon";
+import { tagSearchRoute } from "../composables/emailTagSearch";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -101,20 +102,6 @@ function selectRange(e, id) {
 		}
 	}
 }
-
-function toTagUrl(t) {
-	if (t.match(/ /)) {
-		t = `"${t}"`;
-	}
-	const p = {
-		q: "tag:" + t,
-	};
-	if (pagination.limit !== pagination.defaultLimit) {
-		p.limit = pagination.limit.toString();
-	}
-	const params = new URLSearchParams(p);
-	return "/search?" + params.toString();
-}
 </script>
 
 <template>
@@ -163,8 +150,8 @@ function toTagUrl(t) {
 						<RouterLink
 							v-for="t in message.Tags"
 							:key="t"
-							class="badge me-1"
-							:to="toTagUrl(t)"
+							class="badge me-1 devlab-legacy-tag"
+							:to="tagSearchRoute(t, pagination.limit, pagination.defaultLimit)"
 							:style="
 								mailbox.showTagColors
 									? { backgroundColor: colorHash(t) }

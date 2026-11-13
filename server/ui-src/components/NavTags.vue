@@ -3,12 +3,23 @@ import { useRouter } from "vue-router";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import { mailboxHome, useCommon } from "../composables/useCommon";
+import { exactTagTerm, tagSearchRoute } from "../composables/emailTagSearch";
 
 const router = useRouter();
 const { colorHash, hideNav } = useCommon();
 
 function escapeRegex(value) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function tagPatterns(tag, includeNegation = false) {
+	const exact = escapeRegex(exactTagTerm(tag));
+	const legacy = escapeRegex(tag);
+	const negation = includeNegation ? "[!-]?" : "";
+	return [
+		new RegExp(`(^|\\s)${negation}${exact}(?=$|\\s)`),
+		new RegExp(`(^|\\s)${negation}tag:("${legacy}"|${legacy})(?=$|\\s)`, "i"),
+	];
 }
 
 function inSearch(tag) {
@@ -18,9 +29,7 @@ function inSearch(tag) {
 		return false;
 	}
 
-	const escaped = escapeRegex(tag);
-	const re = new RegExp(`(^|\\s)tag:("${escaped}"|${escaped})(?=$|\\s)`, "i");
-	return query.match(re);
+	return tagPatterns(tag).some((pattern) => pattern.test(query));
 }
 
 function toggleTag(e, tag) {
@@ -29,15 +38,11 @@ function toggleTag(e, tag) {
 	const urlParams = new URLSearchParams(window.location.search);
 	let query = urlParams.get("q") ? urlParams.get("q") : "";
 
-	const re = new RegExp(`(^|\\s)((-|\\!)?tag:"?${escapeRegex(tag)}"?)($|\\s)`, "i");
-
-	if (query.match(re)) {
-		query = query.replace(re, "$1$4");
+	const found = tagPatterns(tag, true).find((pattern) => pattern.test(query));
+	if (found) {
+		query = query.replace(found, "$1");
 	} else {
-		if (tag.match(/ /)) {
-			tag = `"${tag}"`;
-		}
-		query = query + " tag:" + tag;
+		query = query + " " + exactTagTerm(tag);
 	}
 
 	query = query.trim();
@@ -52,20 +57,6 @@ function toggleTag(e, tag) {
 		});
 		router.push("/search?" + params.toString());
 	}
-}
-
-function toTagUrl(t) {
-	if (t.match(/ /)) {
-		t = `"${t}"`;
-	}
-	const p = {
-		q: "tag:" + t,
-	};
-	if (pagination.limit !== pagination.defaultLimit) {
-		p.limit = pagination.limit.toString();
-	}
-	const params = new URLSearchParams(p);
-	return "/search?" + params.toString();
 }
 </script>
 
@@ -92,9 +83,10 @@ function toTagUrl(t) {
 			<RouterLink
 				v-for="tag in mailbox.tags"
 				:key="tag"
-				:to="toTagUrl(tag)"
+				:to="tagSearchRoute(tag, pagination.limit, pagination.defaultLimit)"
 				:style="mailbox.showTagColors ? { borderLeftColor: colorHash(tag), borderLeftWidth: '4px' } : ''"
-				class="list-group-item list-group-item-action small px-2"
+				class="list-group-item list-group-item-action small px-2 devlab-sidebar-tag"
+				:title="tag"
 				:class="inSearch(tag) ? 'active' : ''"
 				@click.exact="hideNav"
 				@click="pagination.start = 0"
@@ -103,7 +95,7 @@ function toTagUrl(t) {
 			>
 				<i v-if="inSearch(tag)" class="bi bi-tag-fill"></i>
 				<i v-else class="bi bi-tag"></i>
-				{{ tag }}
+				<span dir="auto">{{ tag }}</span>
 			</RouterLink>
 		</div>
 	</template>

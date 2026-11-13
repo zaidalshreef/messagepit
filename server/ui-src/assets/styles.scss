@@ -731,6 +731,9 @@ body {
 .devlab-tag-form { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .devlab-tag-form input { flex: 1 1 12rem; max-width: 22rem; }
 .devlab-active-tag-filter { overflow-wrap: anywhere; }
+.devlab-legacy-tag { display: inline-block; max-width: min(100%, 18rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.devlab-sidebar-tag { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.devlab-sidebar-tag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .devlab-email-metadata dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .devlab-email-files h4 { margin-bottom: 0.5rem; font-size: 0.875rem; }
 .devlab-email-files li { margin-bottom: 0.35rem; font-size: 0.875rem; }

@@ -30,6 +30,7 @@ TESTS = [
     "TestRqliteLiteralTagMigrationAndRecovery",
     "TestRqliteApplicationTagCaptureAndRecovery",
     "TestPostmarkRqliteApplicationTags",
+    "TestLiteralTagSearchAndBulkActions",
     "TestStandaloneListsAndSearchRejectUnreadableRows",
     "TestAutomaticPruneRollsBackOnDeleteFailure",
     "TestAutomaticPruneRollsBackOnTagCleanupFailure",
@@ -112,7 +113,7 @@ else:raise RuntimeError("rqlite leader was not ready")
 identity_script = r'''
 import json,urllib.request
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
-names=["blind_rqlite_mailbox", "tag_scope_rqlite_mailbox", "tag_identity_rqlite_mailbox", "tag_capture_rqlite_mailbox", "postmark_tag_rqlite_mailbox", "bulk_delete_missing_mailbox", "store_atomic_uncompressed_mailbox", "mime_limit_standalone_mailbox", "delete_all_atomic_links_mailbox", "standalone_unreadable_sms_sms_mailbox", "auto_prune_failure_mailbox", "auto_prune_tag_failure_mailbox", "auto_prune_overlap_mailbox", "auto_prune_age_only_mailbox", "auto_prune_bad_size_mailbox", "auto_prune_no_candidates_mailbox", "auto_prune_demo_mailbox", "auto_prune_concurrent_mailbox", "auto_prune_bounded_mailbox", "auto_prune_combined_bound_mailbox", "retention_rqlite_race_mailbox"]
+names=["blind_rqlite_mailbox", "tag_scope_rqlite_mailbox", "tag_identity_rqlite_mailbox", "tag_capture_rqlite_mailbox", "postmark_tag_rqlite_mailbox", "literal_tag_search_mailbox", "bulk_delete_missing_mailbox", "store_atomic_uncompressed_mailbox", "mime_limit_standalone_mailbox", "delete_all_atomic_links_mailbox", "standalone_unreadable_sms_sms_mailbox", "auto_prune_failure_mailbox", "auto_prune_tag_failure_mailbox", "auto_prune_overlap_mailbox", "auto_prune_age_only_mailbox", "auto_prune_bad_size_mailbox", "auto_prune_no_candidates_mailbox", "auto_prune_demo_mailbox", "auto_prune_concurrent_mailbox", "auto_prune_bounded_mailbox", "auto_prune_combined_bound_mailbox", "retention_rqlite_race_mailbox"]
 placeholders=", ".join("?" for _ in names)
 body=json.dumps([[f"SELECT COUNT(*) FROM sqlite_master WHERE type = ? AND name IN ({placeholders})", "table", *names]]).encode()
 request=urllib.request.Request("http://127.0.0.1:4001/db/query",data=body,headers={"Content-Type":"application/json"})
@@ -151,7 +152,7 @@ try:
             counts[test_name] += 1
         if action in ("fail", "skip"):
             failed.append(test_name or event.get("Package", "unknown"))
-        if action == "output" and ("tag_capture_rqlite_test.go:" in event.get("Output", "") or "tag_scope_rqlite_test.go:" in event.get("Output", "") or "tag_identity_rqlite_test.go:" in event.get("Output", "") or "email_tag_capture_rqlite_test.go:" in event.get("Output", "") or "email_capture_rqlite_test.go:" in event.get("Output", "") or "bulk_delete_safety_test.go:" in event.get("Output", "") or "store_safety_test.go:" in event.get("Output", "") or "mime_limit_test.go:" in event.get("Output", "") or "scoped_read_errors_test.go:" in event.get("Output", "") or "cron_retention_test.go:" in event.get("Output", "") or "cron_rqlite_concurrent_test.go:" in event.get("Output", "") or "--- FAIL" in event.get("Output", "")):
+        if action == "output" and ("tag_exact_search_test.go:" in event.get("Output", "") or "tag_capture_rqlite_test.go:" in event.get("Output", "") or "tag_scope_rqlite_test.go:" in event.get("Output", "") or "tag_identity_rqlite_test.go:" in event.get("Output", "") or "email_tag_capture_rqlite_test.go:" in event.get("Output", "") or "email_capture_rqlite_test.go:" in event.get("Output", "") or "bulk_delete_safety_test.go:" in event.get("Output", "") or "store_safety_test.go:" in event.get("Output", "") or "mime_limit_test.go:" in event.get("Output", "") or "scoped_read_errors_test.go:" in event.get("Output", "") or "cron_retention_test.go:" in event.get("Output", "") or "cron_rqlite_concurrent_test.go:" in event.get("Output", "") or "--- FAIL" in event.get("Output", "")):
             print(event["Output"].strip(), flush=True)
     if test.returncode or failed or any(count != REPEAT for count in counts.values()):
         raise RuntimeError("storage tests failed, skipped or did not all run")

@@ -91,18 +91,6 @@ func handleClient(conn net.Conn) {
 	)
 
 	defer func() {
-		if state == UPDATE {
-			if len(toDelete) > 0 {
-				if err := storage.DeleteMessages(toDelete); err != nil {
-					logger.Log().Errorf("[pop3] error deleting: %s", err.Error())
-				}
-				// Update web UI to remove deleted messages
-				if storage.BroadcastFunc != nil {
-					storage.BroadcastFunc("prune", nil)
-				}
-			}
-		}
-
 		if err := conn.Close(); err != nil {
 			logger.Log().Errorf("[pop3] %s", err.Error())
 		}
@@ -202,8 +190,19 @@ func handleClient(conn net.Conn) {
 				sendResponse(conn, "-ERR user not authenticated")
 			}
 		case "QUIT":
+			// QUIT from a transaction enters UPDATE before acknowledging the client.
+			if state == TRANSACTION && len(toDelete) > 0 {
+				if err := storage.DeleteMessages(toDelete); err != nil {
+					logger.Log().Errorf("[pop3] error deleting: %s", err.Error())
+					sendResponse(conn, "-ERR unable to remove marked messages")
+					return
+				}
+				// Update web UI to remove deleted messages.
+				if storage.BroadcastFunc != nil {
+					storage.BroadcastFunc("prune", nil)
+				}
+			}
 			sendResponse(conn, "+OK goodbye")
-			state = UPDATE
 			return
 		default:
 			sendResponse(conn, "-ERR unknown command")

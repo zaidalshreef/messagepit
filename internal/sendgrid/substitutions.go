@@ -5,19 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"golang.org/x/net/http/httpguts"
 )
 
-const (
-	maxSubstitutions     = 550
-	maxSubstitutionBytes = 100000
-)
+const maxSubstitutionBytes = 100000
 
 var errExpandedPersonalization = errors.New("expanded email batch too large")
 
@@ -61,48 +58,14 @@ func parseSubstitutions(raw json.RawMessage) (*strings.Replacer, error) {
 		}
 		total += len(key) + len(*value)
 		values[key] = *value
-		if len(values) > maxSubstitutions || total > maxSubstitutionBytes {
+		if len(values) > mailadapter.MaxSubstitutions || total > maxSubstitutionBytes {
 			return nil, invalid
 		}
 	}
 	if end, err := decoder.Token(); err != nil || end != json.Delim('}') {
 		return nil, invalid
 	}
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	// Longest keys win when tags overlap; replacement values are not expanded again.
-	sort.Slice(keys, func(i, j int) bool {
-		if len(keys[i]) != len(keys[j]) {
-			return len(keys[i]) > len(keys[j])
-		}
-		return keys[i] < keys[j]
-	})
-	pairs := make([]string, 0, len(keys)*2)
-	for _, key := range keys {
-		pairs = append(pairs, key, values[key])
-	}
-	return strings.NewReplacer(pairs...), nil
-}
-
-type boundedReplacement struct {
-	strings.Builder
-	limit int
-}
-
-func (b *boundedReplacement) WriteString(s string) (int, error) {
-	if len(s) > b.limit-b.Len() {
-		return 0, errExpandedPersonalization
-	}
-	return b.Builder.WriteString(s)
-}
-
-func (b *boundedReplacement) Write(p []byte) (int, error) {
-	if len(p) > b.limit-b.Len() {
-		return 0, errExpandedPersonalization
-	}
-	return b.Builder.Write(p)
+	return mailadapter.LiteralReplacer(values), nil
 }
 
 // Prepare all substitutions and validate the results before storing any email.
@@ -134,20 +97,12 @@ func preparePersonalizations(msg *mailSendRequest, replies []address) ([]prepare
 		}
 		used, perRecipient := 0, remaining/len(p.To)
 		render := func(value string) (string, error) {
-			limit := perRecipient - used
-			if replacer == nil {
-				if len(value) > limit {
-					return "", errExpandedPersonalization
-				}
-				used += len(value)
-				return value, nil
+			result, err := mailadapter.ReplaceLiteral(replacer, value, perRecipient-used)
+			if err != nil {
+				return "", errExpandedPersonalization
 			}
-			out := boundedReplacement{limit: limit}
-			if _, err := replacer.WriteString(&out, value); err != nil {
-				return "", err
-			}
-			used += out.Len()
-			return out.String(), nil
+			used += len(result)
+			return result, nil
 		}
 		subject := msg.Subject.value
 		if p.Subject.present {

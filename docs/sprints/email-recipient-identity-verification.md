@@ -11,10 +11,9 @@ domain separator. The rule does not perform Unicode normalization, Unicode
 domain folding or IDNA conversion. This is DevLab's local capture behavior;
 matching details of external providers have not been verified.
 
-The change preserves existing callback and scheduled-payload representations,
-authorization checks, recipient limits, and local-only simulation. It does not
-change the separate JSON email adapter's recipient validation or the SMTP
-adapter's own recipient matching.
+The changes preserve existing valid scheduled payloads, authorization checks,
+recipient limits, and local-only simulation. The separate JSON email adapter's recipient validation and the SMTP adapter's own recipient matching are
+unchanged.
 
 ## Focused checks
 
@@ -42,25 +41,35 @@ callback rollback, queue capacity and recipient-variable recovery passed.
 The callback targets in these tests are synthetic; no event was sent to a real
 provider. A full regression suite was not run.
 
-## Separate open limitation: quoted callback recipients
+## Quoted callback recipients
 
-With a callback policy configured, a valid mailbox such as
-`"User@tag"@example.test` is parsed to the unquoted `net/mail` address value
-`User@tag@example.test`. The existing callback validator attempts to parse that
-value again as raw address syntax and the request returns HTTP 500 with no
-capture. This was reproduced in open and local modes; disabling the callback
-policy allows the same capture. The fix in this file does not change the
-validator or its persisted representation.
+Previously, with a callback policy enabled, `"User@tag"@example.test` was
+stored by the address parser as the decoded value `User@tag@example.test`.
+Reparsing that value as address syntax failed, and a valid local capture
+returned HTTP 500. The original `TestQuotedLocalPartCallbackDesired` failed on
+the baseline with zero captures and passed unchanged after this correction.
 
-The desired acceptance test `TestQuotedLocalPartCallbackDesired` failed on the
-unchanged baseline and failed again unchanged after this identity fix, both with
-HTTP 500 and zero captures. Its evidence-only branch is
-`codex/email-quoted-callback-repro-1114` at `715e61c775b3261133903d00c9e1be8e2088dd92`;
-that branch intentionally contains a failing test and must not be integrated.
-The next owner is the email callback queue: establish a lossless, validated
-representation that supports parsed quoted local parts without accepting
-malformed addresses, while preserving existing queued and scheduled payloads;
-then rerun that same test plus old-payload, scope and recovery cases.
+New multipart, MIME, JSON-email and SMTP captures retain canonical addr-spec
+syntax for explicit callback recipients. A quoted mailbox is emitted with the
+necessary quotes; ordinary addresses keep their existing form. When a capture
+uses MIME header metadata instead of explicit envelope recipients, a decoded
+address requiring quotes is accepted only if the original raw MIME header
+strictly parses to that exact mailbox. Explicit stored strings still require
+valid canonical address syntax; malformed unquoted strings, display names,
+header injection and unproved decoded values remain rejected.
+
+There is no schema migration. Old, valid scheduled callback recipients remain
+readable, and old captures without an envelope do not invent recipients. An
+old scheduled explicit value such as `User@tag@example.test` is ambiguous and
+continues to fail closed; it remains queued for inspection rather than being
+silently guessed. If a deployment is rolled back to an older binary, newly
+queued quoted addr-specs may again fail on release. The platform does not
+provide a migration or automatic repair for ambiguous legacy entries.
+
+Focused tests cover the original acceptance case, multipart/MIME paths in three
+modes, scoped JSON-email and SMTP envelope callbacks, strict input validation,
+raw MIME evidence, old payloads, and failed scheduled callback insertion with
+retry. Events are locally simulated; no provider delivery was tested.
 
 Reference: [RFC 5321 section 2.4](https://www.rfc-editor.org/rfc/rfc5321.html#section-2.4)
 describes the potentially case-sensitive mailbox local part; the

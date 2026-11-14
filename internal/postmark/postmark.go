@@ -19,6 +19,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
@@ -525,7 +526,15 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	if msg.Tag != "" {
 		tags = []string{msg.Tag}
 	}
-	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, Tags: tags, Tracking: tracking}, result{To: msg.To, SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano), MessageID: messageID, Message: "OK"}, nil
+	capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, Tags: tags, Tracking: tracking}
+	if config.WorkspaceEnabled() {
+		for _, group := range [][]*mail.Address{to, cc, bcc} {
+			for _, address := range group {
+				capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(address.Address))
+			}
+		}
+	}
+	return capture, result{To: msg.To, SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano), MessageID: messageID, Message: "OK"}, nil
 }
 
 func parseMetadata(raw json.RawMessage) (map[string]string, error) {

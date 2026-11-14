@@ -273,7 +273,15 @@ func buildMessageCapture(msg *message, correlation, messageID string) storage.Em
 	}
 	body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
 		MessageID: messageID, Subject: msg.subject, Text: msg.text, AMPHTML: msg.ampHTML, HTML: msg.html, Headers: headers, Files: msg.files})
-	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags, Tracking: msg.tracking}
+	capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags, Tracking: msg.tracking}
+	if config.WorkspaceEnabled() {
+		for _, group := range [][]*mail.Address{msg.to, msg.cc, msg.bcc} {
+			for _, address := range group {
+				capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(address.Address))
+			}
+		}
+	}
+	return capture
 }
 
 func buildMessageCaptures(ctx context.Context, msg *message, correlation, messageID string) ([]storage.EmailCapture, error) {
@@ -298,13 +306,13 @@ func buildMessageCaptures(ctx context.Context, msg *message, correlation, messag
 		}
 		capture := buildMessageCapture(item, correlation, messageID)
 		if config.WorkspaceEnabled() {
-			capture.CallbackRecipients = []string{address.Address}
+			capture.CallbackRecipients = []string{mailaddress.Spec(address.Address)}
 			for _, addresses := range [][]*mail.Address{item.cc, item.bcc} {
 				for _, copy := range addresses {
 					key := mailaddress.Key(copy.Address)
 					if !primary[key] && !copiesSeen[key] {
 						copiesSeen[key] = true
-						capture.CallbackRecipients = append(capture.CallbackRecipients, copy.Address)
+						capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(copy.Address))
 					}
 				}
 			}

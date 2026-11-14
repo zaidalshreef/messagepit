@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
@@ -28,6 +29,7 @@ var (
 type emailCallbackSource struct {
 	metadata     Metadata
 	recipients   []string
+	raw          []byte
 	messageID    string
 	scenario     string
 	smtpAPI      string
@@ -39,7 +41,7 @@ type preparedEmailCallback struct {
 	delay                                                                  time.Duration
 }
 
-func emailCallbackRecipients(metadata Metadata, explicit []string) ([]string, error) {
+func emailCallbackRecipients(metadata Metadata, explicit []string, raw []byte) ([]string, error) {
 	var values []string
 	if explicit != nil {
 		values = explicit
@@ -57,15 +59,55 @@ func emailCallbackRecipients(metadata Metadata, explicit []string) ([]string, er
 	}
 	seen := make(map[string]bool, len(values))
 	result := make([]string, 0, len(values))
+	var proved map[string]bool
 	for _, value := range values {
-		parsed, err := mail.ParseAddress(value)
-		if err != nil || parsed.Name != "" || parsed.Address != value || len(value) > 2048 {
+		if len(value) > 2048 {
 			return nil, errEmailCallbackInvalid
 		}
-		key := mailaddress.Key(value)
+		parsed, err := mail.ParseAddress(value)
+		spec := value
+		if err != nil || parsed.Name != "" || parsed.Address != value {
+			if explicit != nil {
+				// Explicit recipients are raw addr-spec syntax, not display names or
+				// ambiguous decoded addresses. Existing unquoted values remain valid.
+				if err != nil || parsed.Name != "" || mailaddress.Spec(parsed.Address) != value {
+					return nil, errEmailCallbackInvalid
+				}
+			} else {
+				// Metadata contains decoded addresses. Require proof from an original,
+				// strictly parsed MIME header before restoring necessary syntax quotes.
+				if proved == nil {
+					proved = make(map[string]bool)
+					message, readErr := mail.ReadMessage(bytes.NewReader(raw))
+					if readErr == nil {
+						for _, name := range []string{"To", "Cc", "Bcc"} {
+							addresses, parseErr := mail.ParseAddressList(message.Header.Get(name))
+							if parseErr != nil {
+								continue
+							}
+							for _, address := range addresses {
+								proved[address.Address] = true
+							}
+						}
+					}
+				}
+				if !proved[value] {
+					return nil, errEmailCallbackInvalid
+				}
+				spec = mailaddress.Spec(value)
+				if len(spec) > 2048 {
+					return nil, errEmailCallbackInvalid
+				}
+				parsed, err = mail.ParseAddress(spec)
+				if err != nil || parsed.Name != "" || parsed.Address != value {
+					return nil, errEmailCallbackInvalid
+				}
+			}
+		}
+		key := mailaddress.Key(parsed.Address)
 		if !seen[key] {
 			seen[key] = true
-			result = append(result, value)
+			result = append(result, spec)
 		}
 	}
 	return result, nil
@@ -130,7 +172,7 @@ func prepareEmailCallbackJobs(ctx context.Context, environmentID string, message
 			return errEmailCallbackInvalid
 		}
 		source := message.callbackSource
-		recipients, err := emailCallbackRecipients(source.metadata, source.recipients)
+		recipients, err := emailCallbackRecipients(source.metadata, source.recipients, source.raw)
 		if err != nil {
 			return err
 		}

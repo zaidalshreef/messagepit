@@ -204,7 +204,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		metadata, metadataErr := mailadapter.VariableMetadata(ctx, parsed.Header["X-Mailgun-Variables"])
 		capture := storage.EmailCapture{Body: rendered, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}
 		if config.WorkspaceEnabled() {
-			capture.CallbackRecipients = []string{recipient.Address}
+			capture.CallbackRecipients = []string{mailaddress.Spec(recipient.Address)}
 		}
 		addMIMEHeaderTags(&capture, parsed.Header, storage.MaxEmailBatchBytes-total)
 		weight := storage.EmailCaptureWeight(capture)

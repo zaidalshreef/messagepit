@@ -215,6 +215,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		// Defer callback-specific parsing until an approved event receiver exists.
 		prepared.callbackSource = &emailCallbackSource{
 			metadata: Metadata{To: obj.To, Cc: obj.Cc, Bcc: obj.Bcc}, recipients: capture.CallbackRecipients,
+			raw:       capture.Body,
 			messageID: messageID, scenario: env.GetHeader(mailevents.ScenarioHeader),
 			smtpAPI: env.GetHeader(mailevents.SMTPAPIHeader), notification: env.GetHeader("X-Notification-Id"),
 		}

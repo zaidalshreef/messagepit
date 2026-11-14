@@ -271,7 +271,10 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		}
 	}
 	var envelope []string
-	if err := parse(recipients, func(address *mail.Address) { envelope = append(envelope, address.Address); addBlind(address) }); err != nil {
+	if err := parse(recipients, func(address *mail.Address) {
+		envelope = append(envelope, mailaddress.Spec(address.Address))
+		addBlind(address)
+	}); err != nil {
 		return empty, "", err
 	}
 	if len(envelope) == 0 || len(envelope) > maxRecipients || len(blindCopies) > maxRecipients {

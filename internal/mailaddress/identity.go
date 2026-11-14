@@ -1,7 +1,10 @@
 // Package mailaddress contains mailbox operations shared by email capture paths.
 package mailaddress
 
-import "strings"
+import (
+	"net/mail"
+	"strings"
+)
 
 // Key identifies an already parsed net/mail Address.Address. The local part is
 // preserved exactly; only ASCII letters in the domain are case-insensitive. A
@@ -22,4 +25,11 @@ func Key(address string) string {
 		key.WriteByte(c)
 	}
 	return key.String()
+}
+
+// Spec formats an already parsed Address.Address as an addr-spec without a
+// display name. It restores syntax quotes for decoded special local parts.
+func Spec(address string) string {
+	formatted := (&mail.Address{Address: address}).String()
+	return strings.TrimSuffix(strings.TrimPrefix(formatted, "<"), ">")
 }

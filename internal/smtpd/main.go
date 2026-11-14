@@ -18,6 +18,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
@@ -247,7 +248,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 				return "", smtpCaptureError(errSMTPAPI, environmentID)
 			}
 			for i, recipient := range recipients {
-				captures[i].Capture.CallbackRecipients = []string{recipient.Address}
+				captures[i].Capture.CallbackRecipients = []string{mailaddress.Spec(recipient.Address)}
 			}
 		}
 		tokenID := ""
@@ -363,7 +364,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		capture.CallbackRecipients = make([]string, 0, len(to))
 		for _, value := range to {
 			if recipient, err := mail.ParseAddress(value); err == nil {
-				capture.CallbackRecipients = append(capture.CallbackRecipients, recipient.Address)
+				capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(recipient.Address))
 			}
 		}
 	}

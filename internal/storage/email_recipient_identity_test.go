@@ -23,12 +23,12 @@ func TestMailboxIdentityCallbackRecipients(t *testing.T) {
 				metadata.Bcc = append(metadata.Bcc, &mail.Address{Address: value})
 			}
 		}
-		got, err := emailCallbackRecipients(metadata, recipients)
+		got, err := emailCallbackRecipients(metadata, recipients, nil)
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("explicit=%t recipients=%q error=%v", explicit, got, err)
 		}
 	}
-	if _, err := emailCallbackRecipients(Metadata{}, []string{"invalid address"}); err == nil {
+	if _, err := emailCallbackRecipients(Metadata{}, []string{"invalid address"}, nil); err == nil {
 		t.Fatal("invalid recipient accepted")
 	}
 }

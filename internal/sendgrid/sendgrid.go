@@ -588,7 +588,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		err = encodeTextContent(&msg, prepared)
 	}
 	if err != nil {
-		if errors.Is(err, errExpandedPersonalization) {
+		if errors.Is(err, errTextCharsetWorkLimit) {
+			jsonError(w, http.StatusRequestEntityTooLarge, "too many non-UTF-8 text parts")
+		} else if errors.Is(err, errExpandedPersonalization) {
 			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 		} else {
 			jsonError(w, http.StatusBadRequest, err.Error())

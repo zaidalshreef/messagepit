@@ -4,7 +4,7 @@ Date: 12 November 2026. Starting candidate: `c474607` plus this change.
 
 ## Behavior and boundaries
 
-The scoped email preview resolves unique `cid:` references on `<img src>` elements to parts of the selected message. It decodes percent escapes as described by [RFC 2392](https://datatracker.ietf.org/doc/html/rfc2392.html); duplicate content IDs are treated as ambiguous. The original HTML remains available as source. Other CID locations, SVG and animated WebP are not rendered, although the original parts remain downloadable.
+The scoped email preview resolves unique `cid:` references on `<img src>` elements to parts of the selected message. It decodes percent escapes as described by [RFC 2392](https://datatracker.ietf.org/doc/html/rfc2392.html); distinct parts sharing a content ID are treated as ambiguous. The original HTML remains available as source. Other CID locations, SVG and animated WebP are not rendered, although the original parts remain downloadable.
 
 The browser requests only referenced parts through a same-origin environment and message endpoint, then places supported image data in the existing opaque-origin sandbox. External resources remain blocked. The endpoint checks the image's actual type, encoded size and declared canvas, verifies static WebP frame dimensions, and rechecks access before sending bytes. Each preview attempts no more than 16 parts, 2 MiB per part and 5 MiB total, with a 10-second deadline. A 20-million-pixel declared canvas cap does not bound all frames or the memory used by every browser decoder.
 
@@ -17,6 +17,13 @@ The browser requests only referenced parts through a same-origin environment and
 - **PASS:** Frontend lint and build, CID loader unit tests, focused image and scoped-access Go tests, the full Go suite, and selected Chromium email-details, HTML-preview and CID workflows ran locally. The HTML and details workflows include a 320-pixel Arabic/RTL dark view. No application image was rebuilt.
 
 These checks cover selected MIME, image and Chromium cases; they are not a full browser, accessibility, email-client compatibility or security audit. Actual mobile devices and other browsers remain unverified.
+
+## Repeated part representation follow-up
+
+The capture parser may expose one MIME part in both the attachment and inline lists. The preview now treats repeated entries with the same valid part ID and size as one candidate, so a single embedded file remains viewable. Different part IDs or inconsistent sizes for the same content ID remain ambiguous and are not fetched. Scoped same-origin URLs, byte budgets, raster checks and cancellation are unchanged.
+
+- **FAIL, then PASS:** the loader initially rejected two representations of the same part. Its focused Node checks now cover that case, genuinely distinct parts sharing a content ID, inconsistent sizes, invalid IDs, resource limits, denied requests and cancellation.
+- **PASS:** focused ESLint and Prettier checks and an isolated frontend build using existing local dependencies. The first dependency cache was incomplete; the checks passed using the existing complete cache. Browser interaction, full regression and deployed-client checks were not run, and the shared preview was not restarted.
 
 ## Repeat the browser checks
 

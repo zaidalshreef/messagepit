@@ -54,6 +54,48 @@ test("only unique, referenced, valid raster parts are loaded from the scoped URL
 	);
 });
 
+test("the same MIME part in both attachment lists loads once", async () => {
+	const calls = [];
+	const result = await loadCIDImages(
+		["logo", "logo"],
+		[part("logo", "1.2"), part("logo", "1.2")],
+		prefix,
+		new AbortController().signal,
+		async (url) => {
+			calls.push(url);
+			return new Response(gif);
+		},
+	);
+	assert.equal(result.images.size, 1);
+	assert.equal(result.unavailable, 0);
+	assert.deepEqual(calls, [prefix + "1.2/preview"]);
+});
+
+test("distinct or inconsistent parts sharing a content ID remain unavailable", async () => {
+	const calls = [];
+	const result = await loadCIDImages(
+		["ambiguous", "size-mismatch", "invalid"],
+		[
+			part("ambiguous", "1"),
+			part("ambiguous", "2"),
+			part("ambiguous", "1"),
+			part("size-mismatch", "3", gif.length),
+			part("size-mismatch", "3", gif.length + 1),
+			part("invalid", ""),
+			part("invalid", ""),
+		],
+		prefix,
+		new AbortController().signal,
+		async (url) => {
+			calls.push(url);
+			return new Response(gif);
+		},
+	);
+	assert.equal(result.images.size, 0);
+	assert.equal(result.unavailable, 3);
+	assert.deepEqual(calls, []);
+});
+
 test("a denied part and an oversized declared part are not embedded", async () => {
 	const calls = [];
 	const result = await loadCIDImages(

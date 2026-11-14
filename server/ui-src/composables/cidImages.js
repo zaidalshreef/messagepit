@@ -76,7 +76,11 @@ function dataURL(bytes, type) {
 	return `data:${type};base64,${btoa(binary)}`;
 }
 
-// Only existing scoped part URLs are fetched; duplicate IDs are ambiguous.
+function validPartID(value) {
+	return typeof value === "string" && /^\d+(?:\.\d+)*$/.test(value);
+}
+
+// Only existing scoped part URLs are fetched; distinct parts with the same ID are ambiguous.
 export async function loadCIDImages(references, parts, partPrefix, signal, fetcher = fetch) {
 	const safePrefix =
 		typeof partPrefix === "string" &&
@@ -85,7 +89,14 @@ export async function loadCIDImages(references, parts, partPrefix, signal, fetch
 	const candidates = new Map();
 	for (const part of parts) {
 		if (typeof part.ContentID !== "string" || !part.ContentID) continue;
-		candidates.set(part.ContentID, candidates.has(part.ContentID) ? null : part);
+		if (!candidates.has(part.ContentID)) {
+			candidates.set(part.ContentID, part);
+			continue;
+		}
+		const previous = candidates.get(part.ContentID);
+		if (!previous || !validPartID(part.PartID) || previous.PartID !== part.PartID || previous.Size !== part.Size) {
+			candidates.set(part.ContentID, null);
+		}
 	}
 	const images = new Map();
 	let unavailable = 0;
@@ -96,8 +107,7 @@ export async function loadCIDImages(references, parts, partPrefix, signal, fetch
 		const part = candidates.get(id);
 		if (
 			!part ||
-			typeof part.PartID !== "string" ||
-			!/^\d+(?:\.\d+)*$/.test(part.PartID) ||
+			!validPartID(part.PartID) ||
 			!safePrefix ||
 			!Number.isSafeInteger(part.Size) ||
 			part.Size <= 0 ||

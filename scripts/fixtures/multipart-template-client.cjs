@@ -314,6 +314,63 @@ async function main() {
 		() => client(writer?.secret, env).messages.create("example.test", { ...batch, "recipient-variables": "null" }),
 		400,
 	);
+	const due = new Date(Date.now() + 12000).toUTCString();
+	const scheduledBatch = {
+		...batch,
+		subject: "Scheduled batch %recipient.name%",
+		"o:tag": "scheduled-batch",
+		"o:deliverytime": due,
+	};
+	const scheduledMIME = {
+		...mimeBatch,
+		message: mimeContent.replace("Subject: MIME Batch", "Subject: Scheduled MIME Batch"),
+		"o:tag": "scheduled-mime",
+		"o:deliverytime": due,
+	};
+	const canceled = {
+		from: "sender@example.test",
+		to: "cancel@example.test",
+		subject: "Scheduled cancellation fixture",
+		text: "Synthetic cancellation",
+		"o:deliverytime": new Date(Date.now() + 300000).toUTCString(),
+	};
+	const queuedBatch = await client(writer?.secret, env).messages.create("example.test", scheduledBatch);
+	const queuedMIME = await client(writer?.secret, env).messages.create("example.test", scheduledMIME);
+	assert.ok(queuedBatch.id && queuedMIME.id);
+	assert.ok((await client(writer?.secret, env).messages.create("example.test", canceled)).id);
+	const pending = (await api("GET", `/api/v1/environments/${env}/scheduled-emails`)).scheduled;
+	assert.equal(pending.length, 3, "Scheduled requests did not enter the shared queue.");
+	for (const [subject, result] of [
+		["Scheduled batch Alice", queuedBatch],
+		["Scheduled MIME Batch Alice MIME", queuedMIME],
+	]) {
+		const queued = pending.find((item) => item.subject === subject);
+		assert.ok(queued && queued.count === 2, "A personalized scheduled batch was not summarized correctly.");
+		assert.equal(queued.message_id, result.id.replace(/^<|>$/g, ""), "The scheduled message ID changed.");
+	}
+	assert.equal((await api("GET", `/api/v1/environments/${other}/scheduled-emails`)).scheduled.length, 0);
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		6,
+		"Future captures appeared early.",
+	);
+	const canceledItem = pending.find((item) => item.subject === "Scheduled cancellation fixture");
+	assert.ok(canceledItem, "Cancellation fixture missing from queue.");
+	await api("DELETE", `/api/v1/environments/${env}/scheduled-emails/${canceledItem.id}`, undefined, 204);
+	assert.ok(
+		(
+			await client(writer?.secret, env).messages.create("example.test", {
+				...canceled,
+				subject: "Scheduled past fixture",
+				"o:deliverytime": new Date(Date.now() - 60000).toUTCString(),
+			})
+		).id,
+	);
+	assert.equal(
+		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
+		7,
+		"Past capture was not immediate.",
+	);
 	if (mode === "local") {
 		await rejected(() => client(viewer.secret, env).messages.create("example.test", message), 401);
 		await rejected(() => client(viewer.secret, env).messages.create("example.test", mimeBatch), 401);
@@ -321,6 +378,74 @@ async function main() {
 		await rejected(() => client(writer.secret, env).messages.create("example.test", message), 401);
 		await rejected(() => client(writer.secret, env).messages.create("example.test", mimeBatch), 401);
 	}
+	const deadline = Date.now() + 25000;
+	let afterSchedule;
+	while (Date.now() < deadline) {
+		afterSchedule = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+		if (afterSchedule.length >= 11) break;
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+	assert.equal(afterSchedule.length, 11, "Scheduled personalized batches were not captured exactly once.");
+	for (const subject of [
+		"Scheduled batch Alice",
+		"Scheduled batch Bob",
+		"Scheduled MIME Batch Alice MIME",
+		"Scheduled MIME Batch Bob MIME",
+	]) {
+		assert.ok(
+			afterSchedule.some((item) => item.Subject === subject),
+			`Missing scheduled capture ${subject}.`,
+		);
+	}
+	for (const [kind, name, email, otherEmail, city, id] of [
+		["batch", "Alice", "alice@example.test", "bob@example.test", "Riyadh", "1"],
+		["batch", "Bob", "bob@example.test", "alice@example.test", "Jeddah", "2"],
+		["mime", "Alice MIME", "alice@example.test", "bob@example.test", "Riyadh", "1"],
+		["mime", "Bob MIME", "bob@example.test", "alice@example.test", "Jeddah", "2"],
+	]) {
+		const subject = kind === "batch" ? `Scheduled batch ${name}` : `Scheduled MIME Batch ${name}`;
+		const entry = afterSchedule.find((item) => item.Subject === subject);
+		const detail = await api("GET", `/api/v1/environments/${env}/messages/${entry.ID}`);
+		assert.equal(detail.To.length, 1);
+		assert.equal(detail.To[0].Address, email);
+		assert.equal(detail.Bcc.length, 1);
+		assert.equal(detail.Attachments.length, 1);
+		assert.deepEqual(detail.Tags, [kind === "batch" ? "scheduled-batch" : "scheduled-mime"]);
+		if (kind === "batch") {
+			assert.equal(detail.CaptureMetadata.identifier, id);
+			assert.match(detail.Text, new RegExp(`Hello ${name} from ${city}`));
+		} else {
+			assert.equal(detail.CaptureMetadata.origin, name);
+			assert.equal(detail.CaptureMetadata.city, `sdk-${city}`);
+			assert.match(detail.Text, new RegExp(`Hello ${name} from ${city}`));
+		}
+		const rawResponse = await fetch(origin + `/api/v1/environments/${env}/messages/${entry.ID}/raw`, {
+			headers: cookie ? { Cookie: cookie } : {},
+		});
+		assert.equal(rawResponse.status, 200);
+		const raw = await rawResponse.text();
+		assert.ok(
+			!raw.includes(otherEmail) &&
+				!raw.includes("blind@example.test") &&
+				!raw.includes("private-alice") &&
+				!raw.includes("private-bob") &&
+				!raw.includes("private-mime-"),
+			"Scheduled capture leaked recipient data.",
+		);
+		const part = await fetch(
+			origin +
+				`/api/v1/environments/${env}/messages/${entry.ID}/part/${encodeURIComponent(detail.Attachments[0].PartID)}`,
+			{ headers: cookie ? { Cookie: cookie } : {} },
+		);
+		assert.equal(part.status, 200);
+		assert.deepEqual(
+			Buffer.from(await part.arrayBuffer()),
+			kind === "batch" ? Buffer.from("synthetic batch attachment") : Buffer.from([0, 1, 2, 254, 255]),
+		);
+	}
+	assert.ok(!afterSchedule.some((item) => item.Subject === "Scheduled cancellation fixture"));
+	assert.equal((await api("GET", `/api/v1/environments/${env}/scheduled-emails`)).scheduled.length, 0);
+	await new Promise((resolve) => setTimeout(resolve, 1100));
 	assert.equal(
 		(await api("GET", `/api/v1/environments/${other}/messages`)).messages.length,
 		0,
@@ -328,7 +453,7 @@ async function main() {
 	);
 	assert.equal(
 		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
-		6,
+		11,
 		"Denied request captured a message.",
 	);
 	console.log(
@@ -343,6 +468,7 @@ async function main() {
 				"individualized recipient captures",
 				"personalized MIME and header precedence",
 				"MIME header and form metadata",
+				"scheduled batch, cancellation and past-time behavior",
 				"attachments and recipients",
 				"scope and credentials",
 				"no external delivery",

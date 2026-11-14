@@ -29,12 +29,16 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-for mode in open local; do
+for mode in open local standalone; do
   envs=(-e MP_DATABASE=/tmp/devlab.db -e MP_DISABLE_VERSION_CHECK=1 -e GOPROXY=off -e GOSUMDB=off)
+  fixture=scripts/fixtures/multipart-template-client.cjs
   if [ "$mode" = open ]; then
     envs+=(-e MP_OPEN_WORKSPACE=1)
-  else
+  elif [ "$mode" = local ]; then
     envs+=(-e MP_LOCAL_AUTH=1 -e MP_LOCAL_ADMIN_PASSWORD=synthetic-email-admin-password -e MP_LOCAL_PUBLIC_URL=http://127.0.0.1:8025 -e MP_ALLOW_INSECURE_HTTP=true)
+  else
+    envs+=(-e MP_SENDGRID_API_KEY=synthetic-email-api-key)
+    fixture=scripts/fixtures/scheduled-standalone-client.cjs
   fi
   docker run -d --pull=never --name "$name" --network none \
     --tmpfs /tmp:rw,exec,nosuid,size=256m,mode=1777 "${envs[@]}" \
@@ -49,7 +53,7 @@ for mode in open local; do
   docker run --rm --pull=never --network "container:$name" --read-only --tmpfs /tmp:rw,nosuid,size=16m \
     -e MAILGUN_SDK_DIR=/sdk -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
     -v "$root:/src:ro" -v "$sdk:/sdk:ro" -w /src node:22-bookworm-slim \
-    node scripts/fixtures/multipart-template-client.cjs "$mode"
+    node "$fixture" "$mode"
   docker rm -f "$name" >/dev/null
   created=0
 done

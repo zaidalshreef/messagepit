@@ -677,6 +677,15 @@ body {
 .devlab-workspace-tabs button { margin-bottom: -1px; padding: 0.35rem 0 0.75rem; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--devlab-muted); font-size: 0.875rem; font-weight: 600; }
 .devlab-workspace-tabs button.active { border-bottom-color: var(--devlab-purple); color: var(--devlab-purple); }
 .devlab-workspace-tabs button:focus-visible { outline: 3px solid #0b8390; outline-offset: 3px; }
+.devlab-scheduled-empty { padding: 2.5rem 0; text-align: center; }
+.devlab-scheduled-empty p { max-width: 32rem; margin-inline: auto; }
+.devlab-scheduled-list { border-top: 1px solid var(--devlab-border); }
+.devlab-scheduled-row { display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; padding: 1rem 0; border-bottom: 1px solid var(--devlab-border); }
+.devlab-scheduled-info { display: grid; flex: 1 1 auto; min-width: 0; max-width: 100%; gap: 0.25rem; }
+.devlab-scheduled-info > * { min-width: 0; overflow-wrap: anywhere; }
+.devlab-scheduled-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 0.5rem; }
+.devlab-scheduled-retry { color: var(--bs-danger); }
+@media (max-width: 575px) { .devlab-scheduled-row { align-items: stretch; flex-direction: column; } .devlab-scheduled-info { width: 100%; } .devlab-scheduled-actions { justify-content: start; } }
 .devlab-mock-form { padding: 1.25rem; border: 1px solid var(--devlab-border); border-radius: 0.75rem; }
 .devlab-mock-list { display: grid; gap: 0.75rem; }
 .devlab-mock-row { min-width: 0; padding: 1rem; border: 1px solid var(--devlab-border); border-radius: 0.75rem; }
@@ -776,6 +785,8 @@ body {
 	--devlab-purple: #e8d9f3;
 	--devlab-purple-soft: #3a3042;
 	--devlab-rail: #21192a;
+	.devlab-scheduled-retry { color: #ffabb2; }
+	.devlab-scheduled-actions .btn-outline-danger { --bs-btn-color: #ffabb2; --bs-btn-border-color: #ffabb2; --bs-btn-hover-color: #27212e; --bs-btn-hover-bg: #ffabb2; --bs-btn-hover-border-color: #ffabb2; --bs-btn-active-color: #27212e; --bs-btn-active-bg: #ffabb2; --bs-btn-active-border-color: #ffabb2; --bs-btn-disabled-color: #ffabb2; --bs-btn-disabled-border-color: #ffabb2; }
 	.btn-outline-primary { --bs-btn-color: #e5d8ee; --bs-btn-border-color: #bda7cd; --bs-btn-hover-color: #17131c; --bs-btn-hover-bg: #e5d8ee; --bs-btn-hover-border-color: #e5d8ee; --bs-btn-active-color: #17131c; --bs-btn-active-bg: #cdb9dc; --bs-btn-active-border-color: #cdb9dc; --bs-btn-disabled-color: #d2c2df; --bs-btn-disabled-border-color: #a890b9; }
 	.btn-primary { --bs-btn-color: #241e2b; --bs-btn-bg: #d5b9e8; --bs-btn-border-color: #d5b9e8; --bs-btn-hover-color: #241e2b; --bs-btn-hover-bg: #e8d7f4; --bs-btn-hover-border-color: #e8d7f4; --bs-btn-active-color: #241e2b; --bs-btn-active-bg: #c7a6da; --bs-btn-active-border-color: #c7a6da; --bs-btn-disabled-color: #241e2b; --bs-btn-disabled-bg: #d5b9e8; --bs-btn-disabled-border-color: #d5b9e8; }
 }

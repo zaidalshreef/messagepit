@@ -3,6 +3,7 @@ import { ref, watch } from "vue";
 import EnvironmentHTTPMocks from "./EnvironmentHTTPMocks.vue";
 import EnvironmentEmailTemplates from "./EnvironmentEmailTemplates.vue";
 import ProjectInbox from "./ProjectInbox.vue";
+import ScheduledEmails from "./ScheduledEmails.vue";
 import { t } from "../stores/locale";
 
 const props = defineProps({
@@ -42,6 +43,15 @@ function selectView(view) {
 			</button>
 			<button
 				type="button"
+				:class="{ active: view === 'scheduled' }"
+				:aria-pressed="view === 'scheduled'"
+				aria-controls="environment-scheduled"
+				@click="selectView('scheduled')"
+			>
+				{{ t("Scheduled emails") }}
+			</button>
+			<button
+				type="button"
 				:class="{ active: view === 'mocks' }"
 				:aria-pressed="view === 'mocks'"
 				aria-controls="environment-mocks"
@@ -67,6 +77,14 @@ function selectView(view) {
 			:can-manage-ai="canManageAi"
 			:integration-route="integrationRoute"
 		/>
+		<div v-show="view === 'scheduled'" id="environment-scheduled">
+			<ScheduledEmails
+				v-if="view === 'scheduled'"
+				:key="environment.id"
+				:environment="environment.id"
+				:can-write="canDelete"
+			/>
+		</div>
 		<div v-show="view === 'mocks'" id="environment-mocks">
 			<EnvironmentHTTPMocks
 				v-if="view === 'mocks'"

@@ -36,17 +36,16 @@ func rqliteBatch(ctx context.Context, statements []gorqlite.ParameterizedStateme
 // applyRqliteSchema commits a schema change and its marker together.
 func applyRqliteSchema(script, marker, version string) error {
 	scripts := []string{script}
-	if version == "4.17.0" {
-		// This migration has three simple DDL statements. rqlite executes each
-		// separately inside the same atomic batch as its version marker.
+	if version == "4.17.0" || version == "4.20.0" {
+		// Execute each simple DDL statement in the same atomic batch as its marker.
 		scripts = nil
 		for _, statement := range strings.Split(script, ";") {
 			if statement = strings.TrimSpace(statement); statement != "" {
 				scripts = append(scripts, statement)
 			}
 		}
-		if len(scripts) != 3 {
-			return errors.New("invalid rqlite tag migration")
+		if version == "4.17.0" && len(scripts) != 3 || version == "4.20.0" && len(scripts) != 2 {
+			return errors.New("invalid rqlite schema migration")
 		}
 	}
 	statements := make([]gorqlite.ParameterizedStatement, 0, len(scripts)+1)

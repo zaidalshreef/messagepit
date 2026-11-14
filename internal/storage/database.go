@@ -44,10 +44,14 @@ var (
 )
 
 type databaseTasks struct {
-	cancel  context.CancelFunc
-	workers sync.WaitGroup
-	signals chan os.Signal
-	once    sync.Once
+	ctx              context.Context
+	cancel           context.CancelFunc
+	workers          sync.WaitGroup
+	signals          chan os.Signal
+	once             sync.Once
+	mu               sync.Mutex
+	stopped          bool
+	scheduledStarted bool
 }
 
 func markDatabaseAction() {
@@ -171,7 +175,7 @@ func InitDB() error {
 	markDatabaseAction()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	tasks := &databaseTasks{cancel: cancel, signals: make(chan os.Signal, 1)}
+	tasks := &databaseTasks{ctx: ctx, cancel: cancel, signals: make(chan os.Signal, 1)}
 	dbTasks = tasks
 	signal.Notify(tasks.signals, os.Interrupt, syscall.SIGTERM)
 	tasks.workers.Add(2)
@@ -194,6 +198,25 @@ func InitDB() error {
 	}()
 
 	return nil
+}
+
+// StartScheduledEmailWorker starts after server notification callbacks are ready.
+func StartScheduledEmailWorker() {
+	tasks := dbTasks
+	if tasks == nil {
+		return
+	}
+	tasks.mu.Lock()
+	defer tasks.mu.Unlock()
+	if tasks.stopped || tasks.scheduledStarted {
+		return
+	}
+	tasks.scheduledStarted = true
+	tasks.workers.Add(1)
+	go func() {
+		defer tasks.workers.Done()
+		scheduledEmailWorker(tasks.ctx)
+	}()
 }
 
 // Tenant applies an optional prefix to the table name
@@ -220,7 +243,10 @@ func Close() {
 	tasks := dbTasks
 	tasks.once.Do(func() {
 		signal.Stop(tasks.signals)
+		tasks.mu.Lock()
+		tasks.stopped = true
 		tasks.cancel()
+		tasks.mu.Unlock()
 		tasks.workers.Wait()
 		closeDatabase()
 	})

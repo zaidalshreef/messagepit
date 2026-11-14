@@ -11,6 +11,7 @@ import (
 	"net/mail"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -47,6 +48,7 @@ type message struct {
 	templateData    json.RawMessage
 	generateText    bool
 	recipients      map[string]recipientVariables
+	scheduled       time.Time
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -57,10 +59,10 @@ func jsonError(w http.ResponseWriter, code int, message string) {
 
 // CreateMessage captures the supported multipart Mailgun send fields.
 func CreateMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) ([]storage.EmailCapture, string, error) {
+	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) ([]storage.EmailCapture, string, time.Time, error) {
 		msg, err := readMessage(r)
 		if err != nil {
-			return nil, "", err
+			return nil, "", time.Time{}, err
 		}
 		if msg.template != "" {
 			generateText := msg.generateText
@@ -68,24 +70,26 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				msg.generateText = false
 			}
 			if err := renderMessageTemplate(r.Context(), environmentID, msg); err != nil {
-				return nil, "", err
+				return nil, "", time.Time{}, err
 			}
 			msg.generateText = generateText
 		}
 		messageID := shortuuid.New() + "@devlab.invalid"
 		captures, err := buildMessageCaptures(r.Context(), msg, correlation, messageID)
-		return captures, messageID, err
+		return captures, messageID, msg.scheduled, err
 	})
 }
 
 // CreateMIMEMessage captures a prebuilt MIME message and its envelope recipients.
 func CreateMIMEMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, func(r *http.Request, correlation, _ string) ([]storage.EmailCapture, string, error) {
-		return readMIMEMessage(r, correlation)
+	captureMessage(w, r, func(r *http.Request, correlation, _ string) ([]storage.EmailCapture, string, time.Time, error) {
+		var due time.Time
+		captures, id, err := readMIMEMessage(r, correlation, &due)
+		return captures, id, due, err
 	})
 }
 
-func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string, string) ([]storage.EmailCapture, string, error)) {
+func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string, string) ([]storage.EmailCapture, string, time.Time, error)) {
 	if r.Method != http.MethodPost {
 		jsonError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -119,7 +123,7 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		}
 	}
 	mailadapter.LimitBody(w, r)
-	captures, messageID, err := read(r, correlation, token.EnvironmentID)
+	captures, messageID, due, err := read(r, correlation, token.EnvironmentID)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.Is(err, errTemplateStorage) {
@@ -134,7 +138,14 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		return
 	}
 	username := "mailgun"
-	if config.OpenWorkspace {
+	scheduledID := ""
+	if !due.IsZero() && due.After(time.Now()) {
+		var item storage.ScheduledEmail
+		item, err = storage.QueueEmailCaptures(r.Context(), token.EnvironmentID, token.ID, captures, &username, due)
+		if err == nil {
+			scheduledID = item.ID
+		}
+	} else if config.OpenWorkspace {
 		_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, captures, &username)
 	} else if config.WorkspaceEnabled() {
 		_, err = storage.StoreServiceEmailCaptures(r.Context(), token, captures, &username)
@@ -167,6 +178,10 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 			jsonError(w, http.StatusUnauthorized, "invalid service credential")
 		case errors.Is(err, storage.ErrEmailBatchTooLarge):
 			jsonError(w, http.StatusRequestEntityTooLarge, "message too large")
+		case errors.Is(err, storage.ErrScheduledEmailLimit):
+			jsonError(w, http.StatusTooManyRequests, "scheduled email queue is full")
+		case errors.Is(err, storage.ErrInvalidScheduledEmail):
+			jsonError(w, http.StatusBadRequest, "invalid scheduled message")
 		case mimeparser.IsPartLimitError(err):
 			jsonError(w, http.StatusBadRequest, "too many MIME parts")
 		default:
@@ -177,6 +192,9 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-MIM-DevLab-Simulation", "true")
+	if scheduledID != "" {
+		w.Header().Set("X-MIM-DevLab-Scheduled-ID", scheduledID)
+	}
 	_ = json.NewEncoder(w).Encode(map[string]string{"id": "<" + messageID + ">", "message": "Queued. Thank you."})
 }
 
@@ -236,13 +254,13 @@ func readMessage(r *http.Request) (*message, error) {
 		if part.FileName() != "" || !utf8.Valid(data) {
 			return nil, errors.New("invalid form field")
 		}
-		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || strings.HasPrefix(name, "t:") || name == "o:tag" {
+		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || strings.HasPrefix(name, "t:") || name == "o:tag" || name == "o:deliverytime" {
 			optionBytes += len(name) + len(data)
 		}
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "template" || name == "t:variables" || name == "t:text" || name == "recipient-variables":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "o:deliverytime" || name == "template" || name == "t:variables" || name == "t:text" || name == "recipient-variables":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -265,14 +283,14 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	// Preserve the existing variable-only and Reply-To behavior. Requests using
 	// custom headers or tags must also fit the combined option budget.
-	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0) && optionBytes > maxCustomHeaderBytes {
+	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["o:deliverytime"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0) && optionBytes > maxCustomHeaderBytes {
 		return nil, errors.New("custom options too large")
 	}
 	tags, err := formTags(fields["o:tag"])
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text", "recipient-variables"} {
+	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text", "recipient-variables", "o:deliverytime"} {
 		if len(fields[name]) > 1 {
 			return nil, errors.New("duplicate field")
 		}
@@ -308,6 +326,12 @@ func readMessage(r *http.Request) (*message, error) {
 		return nil, err
 	}
 	msg := &message{from: from, files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags, template: template}
+	if len(fields["o:deliverytime"]) == 1 {
+		msg.scheduled, err = scheduledTime(fields["o:deliverytime"][0], time.Now())
+		if err != nil {
+			return nil, err
+		}
+	}
 	if len(fields["recipient-variables"]) == 1 {
 		msg.recipients, err = parseRecipientVariables(r.Context(), []byte(fields["recipient-variables"][0]))
 		if err != nil {

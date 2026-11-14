@@ -5,15 +5,20 @@ import NavMailbox from "../components/NavMailbox.vue";
 import NavTags from "../components/NavTags.vue";
 import Pagination from "../components/NavPagination.vue";
 import SearchForm from "../components/SearchForm.vue";
+import ScheduledEmails from "../components/ScheduledEmails.vue";
 import { useMessages } from "../composables/useMessages";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
-import { inject, onMounted, onUnmounted, watch } from "vue";
+import { inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { t } from "../stores/locale";
 
 const route = useRoute();
 const router = useRouter();
 const eventBus = inject("eventBus");
+const app = document.getElementById("app");
+const standalone = app?.dataset.localAuth !== "true" && app?.dataset.openWorkspace !== "true";
+const showScheduled = ref(false);
 
 const { loading, resolve, getPaginationParams, apiURI, reloadMailbox, loadMessages } = useMessages();
 
@@ -130,12 +135,12 @@ onUnmounted(() => {
 		@brand-click="reloadMailbox"
 	>
 		<template #search>
-			<SearchForm />
+			<SearchForm v-if="!showScheduled" />
 		</template>
 
 		<template #sidebar>
 			<NavMailbox @load-messages="loadMessages" />
-			<NavTags />
+			<NavTags v-if="!showScheduled" />
 		</template>
 
 		<template #modals>
@@ -143,8 +148,27 @@ onUnmounted(() => {
 		</template>
 
 		<div id="message-page" class="flex-grow-1 overflow-y-auto">
-			<ListMessages :loading-messages="loading" />
+			<div v-if="standalone" class="devlab-workspace-tabs px-3" role="group" :aria-label="t('Email workspace')">
+				<button
+					type="button"
+					:class="{ active: !showScheduled }"
+					:aria-pressed="!showScheduled"
+					@click="showScheduled = false"
+				>
+					{{ t("Inbox") }}
+				</button>
+				<button
+					type="button"
+					:class="{ active: showScheduled }"
+					:aria-pressed="showScheduled"
+					@click="showScheduled = true"
+				>
+					{{ t("Scheduled emails") }}
+				</button>
+			</div>
+			<ScheduledEmails v-if="showScheduled" :can-write="true" />
+			<ListMessages v-else :loading-messages="loading" />
 		</div>
-		<Pagination :total="mailbox.total" />
+		<Pagination v-if="!showScheduled" :total="mailbox.total" />
 	</AppLayout>
 </template>

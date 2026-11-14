@@ -2,6 +2,29 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Scheduled emails": "الرسائل المجدولة",
+	"Email workspace": "مساحة البريد الإلكتروني",
+	"These test messages will appear in the inbox at their scheduled time. No email is delivered.":
+		"ستظهر رسائل الاختبار هذه في البريد الوارد في وقتها المحدد، ولن تُرسل إلى المستلمين.",
+	"Unable to load scheduled emails. Try again.": "تعذر تحميل الرسائل المجدولة. حاول مرة أخرى.",
+	"This email is no longer pending. Refresh the list.": "لم تعد هذه الرسالة معلّقة. حدّث القائمة.",
+	"Cancellation could not be confirmed. Refresh the list before retrying.":
+		"تعذر تأكيد الإلغاء. حدّث القائمة قبل إعادة المحاولة.",
+	"Scheduled email canceled.": "أُلغيت الرسالة المجدولة.",
+	"Loading scheduled emails…": "جارٍ تحميل الرسائل المجدولة…",
+	"No scheduled emails": "لا توجد رسائل مجدولة",
+	"Messages sent with a future capture time will appear here until they are captured or canceled.":
+		"ستظهر الرسائل ذات وقت الالتقاط المستقبلي هنا حتى تُلتقط أو تُلغى.",
+	"Times use your device’s time zone.": "تُعرض الأوقات وفق المنطقة الزمنية لجهازك.",
+	"Time unavailable": "الوقت غير متاح",
+	"Untitled email": "رسالة بلا عنوان",
+	"Messages: {count}": "عدد الرسائل: {count}",
+	"Capture failed. Retrying.": "تعذّر الالتقاط. ستُعاد المحاولة.",
+	"Waiting for scheduled time": "بانتظار الموعد المحدد",
+	"Cancel this scheduled email?": "هل تريد إلغاء هذه الرسالة المجدولة؟",
+	"Cancel scheduled email: {subject}": "إلغاء الرسالة المجدولة: {subject}",
+	"Cancel email": "إلغاء الرسالة",
+	Keep: "إبقاء",
 	"Email templates": "قوالب البريد الإلكتروني",
 	"Create reusable messages and test them in this environment.":
 		"أنشئ رسائل قابلة لإعادة الاستخدام واختبرها في هذه البيئة.",

@@ -262,9 +262,15 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, capture Em
 		// Do not run them for scoped messages until those features are scoped.
 		return prepared.id, nil
 	}
+	return finishStandaloneEmail(ctx, prepared, capture, username)
+}
+
+// finishStandaloneEmail runs the existing standalone post-capture actions.
+func finishStandaloneEmail(ctx context.Context, prepared *preparedEmail, capture EmailCapture, username *string) (string, error) {
 	id, messageID, subject, snippet := prepared.id, prepared.messageID, prepared.subject, prepared.snippet
 	created, size, attachments := prepared.created, prepared.size, prepared.attachments
 	env, obj, summaryJSON := prepared.envelope, prepared.metadata, prepared.summaryJSON
+	var err error
 
 	// extract tags using pre-set tag filters, empty slice if not set
 	tags := findTagsInRawMessage(&capture.Body)

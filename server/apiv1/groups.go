@@ -90,6 +90,8 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Service token not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrRecordNotFound):
 		http.Error(w, "Captured record not found", http.StatusNotFound)
+	case errors.Is(err, storage.ErrScheduledEmailNotFound):
+		http.Error(w, "Scheduled email not found", http.StatusNotFound)
 	case errors.Is(err, storage.ErrUnreadableCapture):
 		http.Error(w, "Unable to read stored capture data", http.StatusInternalServerError)
 	case errors.Is(err, storage.ErrObservationNotFound):

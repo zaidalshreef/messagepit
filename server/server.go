@@ -106,6 +106,7 @@ func Listen() {
 	// websockets.SetAllowedOrigins(AccessControlAllowWSOrigins)
 
 	go websockets.MessageHub.Run()
+	storage.StartScheduledEmailWorker()
 
 	go pop3.Run()
 
@@ -394,6 +395,8 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/preview", middleWareFunc(apiv1.EnvironmentEmailTemplateDraftPreview)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/{template}", middleWareFunc(auditMutation("environment.email_template", apiv1.EnvironmentEmailTemplate))).Methods("GET", "PUT", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/{template}/preview", middleWareFunc(apiv1.EnvironmentEmailTemplatePreview)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/scheduled-emails", middleWareFunc(apiv1.EnvironmentScheduledEmails)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/scheduled-emails/{scheduled}", middleWareFunc(auditMutation("environment.scheduled_email", apiv1.CancelEnvironmentScheduledEmail))).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}", middleWareFunc(apiv1.EnvironmentCorrelation)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/observations", middleWareFunc(apiv1.EnvironmentCorrelationObservation)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/observations/{observation}", middleWareFunc(apiv1.EnvironmentCorrelationObservation)).Methods("GET", "DELETE")
@@ -413,6 +416,8 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/part/{partID}", middleWareFunc(apiv1.EnvironmentAttachment)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/body", middleWareFunc(apiv1.EnvironmentWebhookBody)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.GetMessages)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/scheduled-emails", middleWareFunc(apiv1.StandaloneScheduledEmails)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/scheduled-emails/{scheduled}", middleWareFunc(auditMutation("scheduled_email", apiv1.CancelStandaloneScheduledEmail))).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.SetReadStatus)).Methods("PUT")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.DeleteMessages)).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/search", middleWareFunc(apiv1.Search)).Methods("GET")

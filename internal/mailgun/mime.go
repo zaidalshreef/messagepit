@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/config"
@@ -18,7 +19,7 @@ import (
 	"github.com/lithammer/shortuuid/v4"
 )
 
-func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCapture, string, error) {
+func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]storage.EmailCapture, string, error) {
 	var empty []storage.EmailCapture
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" {
@@ -36,7 +37,9 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 	variables := make(map[string]string)
 	var variableBytes int
 	var tagValues []string
-	var tagBytes int
+	var optionBytes int
+	var schedule string
+	var hasSchedule bool
 	for parts := 0; ; parts++ {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -69,12 +72,18 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 				return empty, "", errors.New("invalid tag field")
 			}
 			tagValues = append(tagValues, string(data))
-			tagBytes += len(name) + len(data)
+			optionBytes += len(name) + len(data)
 		case "recipient-variables":
 			if recipientDataPresent || part.FileName() != "" || !utf8.Valid(data) {
 				return empty, "", errors.New("invalid recipient variables")
 			}
 			recipientData, recipientDataPresent = data, true
+		case "o:deliverytime":
+			if hasSchedule || part.FileName() != "" || !utf8.Valid(data) {
+				return empty, "", errors.New("invalid scheduled time")
+			}
+			hasSchedule, schedule = true, string(data)
+			optionBytes += len(name) + len(data)
 		default:
 			if strings.HasPrefix(name, "v:") {
 				key := strings.TrimPrefix(name, "v:")
@@ -99,8 +108,14 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 	if len(recipients) == 0 || raw == nil {
 		return empty, "", errors.New("recipients and MIME required")
 	}
-	if headers.bytes+tagBytes+variableBytes > maxCustomHeaderBytes {
+	if headers.bytes+optionBytes+variableBytes > maxCustomHeaderBytes {
 		return empty, "", errors.New("custom options too large")
+	}
+	if hasSchedule {
+		*due, err = scheduledTime(schedule, time.Now())
+		if err != nil {
+			return empty, "", err
+		}
 	}
 	variableHeader, err := encodeVariableHeader(variables)
 	if err != nil {

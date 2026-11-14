@@ -342,6 +342,8 @@ const arabic = {
 	"Open tracking": "تتبع الفتح",
 	"Overall tracking": "التتبع العام",
 	"Link tracking": "تتبع الروابط",
+	"Click tracking": "تتبع النقرات",
+	"Plain-text click tracking": "تتبع نقرات النص العادي",
 	"HTML and text": "HTML والنص",
 	None: "لا شيء",
 	"HTML only": "HTML فقط",

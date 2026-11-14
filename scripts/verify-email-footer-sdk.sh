@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
-  echo "Usage: $0 <SDK prefix> <Go module cache> <Go build cache> [email-footer-sdk|json-mail-bcc-sdk]" >&2
+  echo "Usage: $0 <SDK prefix> <Go module cache> <Go build cache> [email-footer-sdk|json-mail-bcc-sdk|json-mail-tracking-sdk]" >&2
   exit 2
 fi
 fixture="${4:-email-footer-sdk}"
 case "$fixture" in
   email-footer-sdk) fixture_env=DEVLAB_EMAIL_FOOTER_FIXTURE ;;
   json-mail-bcc-sdk) fixture_env=DEVLAB_EMAIL_BCC_FIXTURE ;;
+  json-mail-tracking-sdk) fixture_env=DEVLAB_EMAIL_TRACKING_FIXTURE ;;
   *) echo "Unsupported SDK fixture" >&2; exit 2 ;;
 esac
 root="$(cd "$(dirname "$0")/.." && pwd -P)"

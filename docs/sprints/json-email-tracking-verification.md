@@ -1,0 +1,9 @@
+# Requested JSON email tracking settings
+
+14 November 2026. Starting candidate: `2e115c5`. The local JSON email adapter records selected explicit `tracking_settings` from the [Mail Send contract](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send) in the existing shared email detail. `open_tracking.enable`, `click_tracking.enable` and `click_tracking.enable_text` are optional booleans; omitted values remain unspecified. Other tracking settings, substitution tags, invalid types and ambiguous duplicates return HTTP 400 instead of being silently ignored. This is a compatibility change for requests that previously supplied ignored fields.
+
+These fields describe requests from the sending application. DevLab does not insert pixels, rewrite links, contact a tracking service, infer account defaults or establish real engagement. Explicit conflicting settings remain visible independently. Existing captures are not backfilled; older code may discard these metadata fields when reindexing.
+
+- **PASS:** focused Go checks cover standalone, open and local-account captures, explicit and omitted values, malformed and unsupported settings, duplicate fields, viewer denial, environment isolation, validation-only requests, unchanged HTML, storage failure and retry, and scheduled capture after a SQLite restart. Existing email tracking and API documentation checks also passed.
+- **PASS:** the official `@sendgrid/mail` Node SDK 8.1.6 sent explicit and partial settings to a disposable network-isolated standalone runtime; the captures preserved both settings and HTML. Run `scripts/verify-email-footer-sdk.sh <sdk-prefix> <go-module-cache> <go-build-cache> json-mail-tracking-sdk` with the existing local images and SDK.
+- **PASS:** focused frontend lint, formatting and an isolated production build. No browser, clustered rqlite, deployed client, external provider or full regression was tested.

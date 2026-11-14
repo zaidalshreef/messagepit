@@ -2195,6 +2195,8 @@ definitions:
       global: {type: string, enum: [enabled, disabled, html-only]}
       opens: {type: boolean}
       links: {type: string, enum: [none, html-and-text, html-only, text-only]}
+      clicks: {type: boolean}
+      text_clicks: {type: boolean}
     x-go-package: github.com/coreydaley/messagepit/internal/storage
   DevLabEmailAddressCheck:
     type: object

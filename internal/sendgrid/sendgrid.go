@@ -125,6 +125,7 @@ type mailSendRequest struct {
 	Substitutions       json.RawMessage     `json:"substitutions"`
 	DynamicTemplateData json.RawMessage     `json:"dynamic_template_data"`
 	MailSettings        json.RawMessage     `json:"mail_settings"`
+	TrackingSettings    json.RawMessage     `json:"tracking_settings"`
 }
 
 type unsupportedJSONField struct {
@@ -328,6 +329,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	blindCopy, err := parseMailBCC(msg.MailSettings)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	tracking, err := parseTrackingSettings(msg.TrackingSettings)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
@@ -611,7 +617,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
-			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
+			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking}
 			if environmentID != "" {
 				capture.CallbackRecipients = []string{to.Email}
 				if recipientIndex == 0 {
@@ -631,11 +637,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 			if environmentID != "" || hasSchedule {
 				callbackWeight := storage.EmailCaptureWeight(storage.EmailCapture{CallbackRecipients: capture.CallbackRecipients})
-				if len(mimeBytes)+callbackWeight > storage.MaxEmailBatchBytes-batchBytes {
+				trackingWeight := storage.EmailCaptureWeight(storage.EmailCapture{Tracking: capture.Tracking})
+				if len(mimeBytes)+callbackWeight+trackingWeight > storage.MaxEmailBatchBytes-batchBytes {
 					jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 					return
 				}
-				batchBytes += len(mimeBytes) + callbackWeight
+				batchBytes += len(mimeBytes) + callbackWeight + trackingWeight
 				batchCaptures = append(batchCaptures, capture)
 				if hasSchedule {
 					captureDueTimes = append(captureDueTimes, dueTimes[i])

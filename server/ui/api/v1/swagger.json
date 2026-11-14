@@ -5126,6 +5126,12 @@
             "html-only",
             "text-only"
           ]
+        },
+        "clicks": {
+          "type": "boolean"
+        },
+        "text_clicks": {
+          "type": "boolean"
         }
       },
       "x-go-package": "github.com/coreydaley/messagepit/internal/storage"

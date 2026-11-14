@@ -43,6 +43,14 @@ const global = computed(() => {
 				<dt class="d-inline">{{ t("Link tracking") }}:</dt>
 				<dd class="d-inline ms-1">{{ t(links) }}</dd>
 			</div>
+			<div v-if="typeof tracking.clicks === 'boolean'">
+				<dt class="d-inline">{{ t("Click tracking") }}:</dt>
+				<dd class="d-inline ms-1">{{ t(tracking.clicks ? "Requested" : "Not requested") }}</dd>
+			</div>
+			<div v-if="typeof tracking.text_clicks === 'boolean'">
+				<dt class="d-inline">{{ t("Plain-text click tracking") }}:</dt>
+				<dd class="d-inline ms-1">{{ t(tracking.text_clicks ? "Requested" : "Not requested") }}</dd>
+			</div>
 		</dl>
 	</section>
 </template>

@@ -125,6 +125,7 @@ type mailSendRequest struct {
 	BatchID             json.RawMessage     `json:"batch_id"`
 	Substitutions       json.RawMessage     `json:"substitutions"`
 	DynamicTemplateData json.RawMessage     `json:"dynamic_template_data"`
+	MailSettings        json.RawMessage     `json:"mail_settings"`
 }
 
 type unsupportedJSONField struct {
@@ -310,6 +311,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "duplicate or invalid request fields")
 		return
 	}
+	validationOnly, err := validationOnlyMailSettings(msg.MailSettings)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	dueTimes, hasSchedule, err := scheduleTimes(&msg, time.Now())
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -339,6 +345,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		selectedTemplate = &item
+	}
+	if validationOnly && selectedTemplate == nil && len(msg.Content) == 0 {
+		jsonError(w, http.StatusBadRequest, "content is required for validation-only requests without a template")
+		return
 	}
 	if err := validateCustomHeaders(msg.Headers); err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -568,6 +578,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		metadataValid := len(merged) == 0 || storage.ValidCaptureMetadata(merged)
 		for recipientIndex, to := range p.To {
 			mimeBytes := buildMIME(&msg, &p, to, merged, prepared[i])
+			if validationOnly {
+				if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(mimeBytes)); err != nil {
+					if mimeparser.IsPartLimitError(err) {
+						jsonError(w, http.StatusBadRequest, "too many MIME parts")
+					} else {
+						jsonError(w, http.StatusBadRequest, "invalid MIME content")
+					}
+					return
+				}
+			}
 			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
 			if environmentID != "" {
 				capture.CallbackRecipients = []string{to.Email}
@@ -597,6 +617,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				if hasSchedule {
 					captureDueTimes = append(captureDueTimes, dueTimes[i])
 				}
+				continue
+			}
+			if validationOnly {
 				continue
 			}
 			id, err := storage.StoreStandaloneEmailCapture(capture, &username)
@@ -641,6 +664,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				remaining -= extra
 			}
 		}
+		if validationOnly {
+			respondValidationOnly(w, r, captureToken)
+			return
+		}
 		var ids []string
 		if hasSchedule {
 			timed := make([]storage.TimedEmailCapture, len(batchCaptures))
@@ -679,6 +706,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		for _, id := range ids {
 			logger.Log().Debugf("[sendgrid] stored scoped email %s", id)
 		}
+	}
+	if validationOnly {
+		respondValidationOnly(w, r, captureToken)
+		return
 	}
 
 	// 202 Accepted — no body, matching real SendGrid.

@@ -132,6 +132,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	if err != nil {
 		return empty, "", err
 	}
+	formTracking := len(trackingFields) > 0
 	if hasSchedule {
 		*due, err = mailadapter.ParseScheduledTime(schedule, time.Now())
 		if err != nil {
@@ -190,7 +191,19 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		remaining := storage.MaxEmailBatchBytes
 		for i := range captures {
 			captures[i].Tracking = tracking
+			if !formTracking {
+				message, err := mail.ReadMessage(bytes.NewReader(captures[i].Body))
+				if err != nil {
+					captures[i].TrackingUnavailable = true
+				} else {
+					captures[i].Tracking, captures[i].TrackingUnavailable = MIMEHeaderTracking(message.Header)
+				}
+			}
 			weight := storage.EmailCaptureWeight(captures[i])
+			if !formTracking && weight > remaining && captures[i].Tracking != nil {
+				captures[i].Tracking, captures[i].TrackingUnavailable = nil, true
+				weight = storage.EmailCaptureWeight(captures[i])
+			}
 			if weight > remaining {
 				return empty, "", storage.ErrEmailBatchTooLarge
 			}
@@ -278,6 +291,12 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags, Tracking: tracking}
 	if config.WorkspaceEnabled() {
 		capture.CallbackRecipients = envelope
+	}
+	if !formTracking {
+		capture.Tracking, capture.TrackingUnavailable = MIMEHeaderTracking(updated.Header)
+		if storage.EmailCaptureWeight(capture) > storage.MaxEmailBatchBytes && capture.Tracking != nil {
+			capture.Tracking, capture.TrackingUnavailable = nil, true
+		}
 	}
 	addMIMEHeaderTags(&capture, updated.Header, storage.MaxEmailBatchBytes)
 	return []storage.EmailCapture{capture}, messageID, nil

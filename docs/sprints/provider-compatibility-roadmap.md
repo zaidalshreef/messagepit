@@ -20,7 +20,7 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Validation-only email requests](email-validation-only-verification.md#shared-email-api-follow-up) share one option across the supported email API formats without creating inbox, scheduled or callback records. An existing client test token also selects this behavior where workspace authentication permits it.
 
-[Requested tracking settings](multipart-tracking-verification.md) from supported multipart and JSON clients use shared capture metadata and the same detail view. They do not introduce tracking resources or establish real engagement.
+[Requested tracking settings](multipart-tracking-verification.md) from supported multipart and JSON clients, plus [MIME headers](mime-header-tracking-verification.md), use shared capture metadata and the same detail view. They do not introduce tracking resources or establish real engagement.
 
 [Email address format checks](../../README.md#check-email-address-formats) offer local batch syntax checks in the workspace and API without contacting domains. Focused local Go checks cover standalone, open and scoped access, malformed input, 100-address batches, isolation and token revocation; frontend lint and build pass. Browser interaction and the full regression remain unverified. The check does not establish mailbox existence or deliverability.
 

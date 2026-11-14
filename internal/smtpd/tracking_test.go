@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
@@ -36,7 +37,7 @@ func TestSMTPTrackingHeaders(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, unavailable := smtpTracking(msg.Header)
+			got, unavailable := mailgun.MIMEHeaderTracking(msg.Header)
 			if !reflect.DeepEqual(got, tc.want) || unavailable != tc.unavailable {
 				t.Fatalf("got %+v, unavailable %v; want %+v, unavailable %v", got, unavailable, tc.want, tc.unavailable)
 			}

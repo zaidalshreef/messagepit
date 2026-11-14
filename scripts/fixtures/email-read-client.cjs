@@ -52,13 +52,23 @@ async function main() {
 	assert.equal(detail.TextBody, "مرحبا developer");
 	assert.equal(detail.Bcc[0].Email, "blind@example.test");
 	assert.equal(detail.Sandboxed, true);
+	assert.equal(typeof detail.ReceivedAt, "string");
+	assert.equal(search.Messages[0].ReceivedAt, detail.ReceivedAt);
+	const exactTime = await client.getOutboundMessages({
+		count: 10,
+		offset: 0,
+		fromDate: detail.ReceivedAt,
+		toDate: detail.ReceivedAt,
+	});
+	assert.equal(exactTime.TotalCount, 1);
+	assert.equal(exactTime.Messages[0].MessageID, sent.MessageID);
 	assert.equal(dump.Body, detail.Body);
 	assert.ok(!dump.Body.includes("blind@example.test"));
 	await assert.rejects(
 		client.getOutboundMessageDetails("00000000-0000-4000-8000-000000000000"),
 		(error) => error.statusCode === 404,
 	);
-	console.log("PASS: local SDK send, search, captured details, raw dump and missing ID");
+	console.log("PASS: local SDK send, exact receipt-time search, details, raw dump and missing ID");
 }
 
 main().catch((error) => {

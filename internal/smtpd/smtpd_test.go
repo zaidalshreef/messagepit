@@ -630,6 +630,46 @@ func TestMakeHeaders(t *testing.T) {
 	}
 }
 
+func TestMakeHeadersDoesNotDiscloseMultipleEnvelopeRecipients(t *testing.T) {
+	srv := &Server{AppName: "smtpd", Hostname: "serverName"}
+	s := &session{srv: srv, remoteIP: "clientIP", remoteHost: "clientHost", remoteName: "clientName"}
+	for _, recipients := range [][]string{
+		{"first@example.test", "second@example.test"},
+		{"blind@example.test", "visible@example.test", "third@example.test"},
+	} {
+		header := string(s.makeHeaders(recipients))
+		if !strings.HasPrefix(header, "Received: from ") || !strings.Contains(header, "by serverName (smtpd) with SMTP") {
+			t.Fatal("SMTP trace header was not retained")
+		}
+		for _, recipient := range recipients {
+			if strings.Contains(header, recipient) {
+				t.Fatal("SMTP trace header disclosed an envelope recipient")
+			}
+		}
+	}
+}
+
+func TestExpandedSMTPTraceDoesNotDiscloseOriginalEnvelope(t *testing.T) {
+	srv := &Server{AppName: "smtpd", Hostname: "serverName"}
+	s := &session{srv: srv, remoteIP: "clientIP", remoteHost: "clientHost", remoteName: "clientName"}
+	envelope := []string{"placeholder@example.test"}
+	for _, header := range []string{
+		"X-SMTPAPI: {\"to\":[\"alice@example.test\",\"badr@example.test\"]}\r\n",
+		"X-SMTPAPI: {\"sub\":{}}\r\n",
+		"X-Mailgun-Recipient-Variables: {}\r\n",
+	} {
+		data := []byte("From: sender@example.test\r\n" + header + "\r\nSynthetic\r\n")
+		trace := s.makeHeaders(smtpTraceRecipients(envelope, data))
+		if bytes.Contains(trace, []byte(envelope[0])) {
+			t.Fatal("expanded SMTP trace exposed the original envelope")
+		}
+	}
+	ordinary := []byte("From: sender@example.test\r\nX-SMTPAPI: {\"category\":\"test\"}\r\n\r\nSynthetic\r\n")
+	if !bytes.Contains(s.makeHeaders(smtpTraceRecipients(envelope, ordinary)), []byte(envelope[0])) {
+		t.Fatal("ordinary single-recipient trace lost its existing recipient")
+	}
+}
+
 // Test parsing of commands into verbs and arguments.
 func TestParseLine(t *testing.T) {
 	tests := []struct {

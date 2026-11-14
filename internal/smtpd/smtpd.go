@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/mail"
+	"net/textproto"
 	"os"
 	"regexp"
 	"strconv"
@@ -576,7 +577,7 @@ loop:
 			// Create Received header & write message body into buffer.
 			buffer.Reset()
 			if len(to) > 0 {
-				buffer.Write(s.makeHeaders(to))
+				buffer.Write(s.makeHeaders(smtpTraceRecipients(to, data)))
 			}
 			buffer.Write(data)
 
@@ -907,15 +908,42 @@ func (s *session) readData() ([]byte, error) {
 	return data, nil
 }
 
-// Create the Received header to comply with RFC 2821 section 3.8.2.
-// TODO: Work out what to do with multiple to addresses.
+// Create a trace header without disclosing one recipient to other recipients.
 func (s *session) makeHeaders(to []string) []byte {
 	var buffer bytes.Buffer
 	now := time.Now().Format("Mon, 2 Jan 2006 15:04:05 -0700 (MST)")
 	buffer.WriteString(fmt.Sprintf("Received: from %s (%s [%s])\r\n", s.remoteName, s.remoteHost, s.remoteIP))
-	buffer.WriteString(fmt.Sprintf("        by %s (%s) with SMTP\r\n", s.srv.Hostname, s.srv.AppName))
-	buffer.WriteString(fmt.Sprintf("        for <%s>; %s\r\n", to[0], now))
+	buffer.WriteString(fmt.Sprintf("        by %s (%s) with SMTP", s.srv.Hostname, s.srv.AppName))
+	if len(to) == 1 {
+		buffer.WriteString(fmt.Sprintf("\r\n        for <%s>", to[0]))
+	}
+	buffer.WriteString(fmt.Sprintf("; %s\r\n", now))
 	return buffer.Bytes()
+}
+
+// The envelope can be replaced by an expansion header after this trace is
+// created. Keep the server-generated trace free of that private routing data.
+func smtpTraceRecipients(to []string, data []byte) []string {
+	if len(to) != 1 {
+		return to
+	}
+	message, err := mail.ReadMessage(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	if len(textproto.MIMEHeader(message.Header).Values("X-Mailgun-Recipient-Variables")) != 0 {
+		return nil
+	}
+	fields, err := smtpAPIFields(message.Header)
+	if err != nil {
+		return nil
+	}
+	for _, name := range []string{"to", "sub", "send_each_at"} {
+		if _, exists := fields[name]; exists {
+			return nil
+		}
+	}
+	return to
 }
 
 // Determine allowed authentication mechanisms.

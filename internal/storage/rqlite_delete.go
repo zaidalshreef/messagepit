@@ -9,6 +9,11 @@ import (
 	"github.com/rqlite/gorqlite"
 )
 
+const maxRqliteSearchDeleteMessages = 1000
+
+// ErrSearchDeleteTooLarge reports that a search exceeds the atomic rqlite limit.
+var ErrSearchDeleteTooLarge = fmt.Errorf("search matches more than %d messages; narrow the search", maxRqliteSearchDeleteMessages)
+
 // deleteRqliteMessages uses one server-side batch because the driver's
 // database/sql transaction methods do not commit or roll back anything.
 func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, error) {
@@ -55,10 +60,10 @@ func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, 
 	return rqliteDeletedMessages(results[0].Query)
 }
 
-// pruneRqliteMessages freezes the selected IDs in the server-side transaction,
+// deleteRqliteSelectedMessages freezes selected IDs in the server-side batch,
 // because the rqlite database/sql driver's transaction methods are no-ops.
-func pruneRqliteMessages(ctx context.Context, selection string, args []any) ([]string, uint64, error) {
-	const selected = `temp.__messagepit_retention_candidates`
+func deleteRqliteSelectedMessages(ctx context.Context, selection string, args []any, maximum int) ([]string, uint64, error) {
+	const selected = `temp.__messagepit_delete_candidates`
 	mailbox, data := tenant("mailbox"), tenant("mailbox_data")
 	links, tags := tenant("message_tags"), tenant("tags")
 	selectedIDs := `SELECT ID FROM ` + selected
@@ -69,8 +74,30 @@ func pruneRqliteMessages(ctx context.Context, selection string, args []any) ([]s
 		SELECT 1 FROM %s WHERE Name IS NULL
 	) THEN json('invalid tag data') ELSE 1 END`, tags)
 	statements := []gorqlite.ParameterizedStatement{
-		{Query: `CREATE TEMP TABLE __messagepit_retention_candidates (ID TEXT PRIMARY KEY)`},
+		{Query: `CREATE TEMP TABLE __messagepit_delete_candidates (ID TEXT PRIMARY KEY)`},
 		{Query: `INSERT INTO ` + selected + ` (ID) ` + selection, Arguments: args},
+	}
+	limitIndex := -1
+	if maximum > 0 {
+		limitIndex = len(statements)
+		statements = append(statements, gorqlite.ParameterizedStatement{
+			Query:     `SELECT CASE WHEN (SELECT COUNT(*) FROM ` + selected + `) > ? THEN json('search delete limit exceeded') ELSE 1 END`,
+			Arguments: []any{maximum},
+		})
+		// The previous search path scanned every matching summary before deleting.
+		// Validate those same fields inside the batch, before any mutation.
+		statements = append(statements,
+			gorqlite.ParameterizedStatement{Query: fmt.Sprintf(`SELECT CASE WHEN EXISTS (
+				SELECT 1 FROM %s WHERE ID IN (%s) AND (
+					typeof(Created) NOT IN ('integer', 'real') OR
+					typeof(Attachments) != 'integer' OR typeof(Read) != 'integer' OR Metadata IS NULL
+				)
+			) THEN json('invalid message summary') ELSE 1 END`, mailbox, selectedIDs)},
+			gorqlite.ParameterizedStatement{Query: fmt.Sprintf(`SELECT SUM(length(json(Metadata))) FROM %s WHERE ID IN (%s)`, mailbox, selectedIDs)},
+		)
+	}
+	selectedIndex := len(statements)
+	statements = append(statements, []gorqlite.ParameterizedStatement{
 		{Query: fmt.Sprintf(`SELECT ID, Size FROM %s WHERE ID IN (%s)`, mailbox, selectedIDs)},
 		{Query: validateSizes},
 		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, data, selectedIDs)},
@@ -79,15 +106,18 @@ func pruneRqliteMessages(ctx context.Context, selection string, args []any) ([]s
 		{Query: validateTags},
 		{Query: fmt.Sprintf(`DELETE FROM %s WHERE changes() > 0 AND NOT EXISTS (SELECT 1 FROM %s WHERE %s.TagID = %s.ID)`, tags, links, links, tags)},
 		{Query: `DROP TABLE ` + selected},
-	}
+	}...)
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
+		if limitIndex >= 0 && len(results) > limitIndex && results[limitIndex].Err != nil {
+			return nil, 0, ErrSearchDeleteTooLarge
+		}
 		return nil, 0, err
 	}
-	if len(results) != len(statements) || results[2].Query == nil {
-		return nil, 0, errors.New("invalid rqlite retention response")
+	if len(results) != len(statements) || results[selectedIndex].Query == nil {
+		return nil, 0, errors.New("invalid rqlite selected deletion response")
 	}
-	return rqliteDeletedMessages(results[2].Query)
+	return rqliteDeletedMessages(results[selectedIndex].Query)
 }
 
 func rqliteDeletedMessages(query *gorqlite.QueryResult) ([]string, uint64, error) {

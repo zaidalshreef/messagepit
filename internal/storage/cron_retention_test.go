@@ -189,7 +189,7 @@ func TestAutomaticPruneWithNoCandidatesPreservesUnusedTags(t *testing.T) {
 	var deleted []string
 	var err error
 	if sqlDriver == "rqlite" {
-		deleted, _, err = pruneRqliteMessages(context.Background(), selection, args)
+		deleted, _, err = deleteRqliteSelectedMessages(context.Background(), selection, args, 0)
 	} else {
 		deleted, _, err = deleteSQLiteMessagesMatching(`m.ID IN (`+selection+`)`, args)
 	}

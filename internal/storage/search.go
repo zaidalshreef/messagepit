@@ -237,6 +237,18 @@ func SearchUnreadCount(search, timezone string, beforeTS int64) (int64, error) {
 // is:read, is:unread, has:attachment, to:<term>, from:<term> & subject:<term>
 // Negative searches also also included by prefixing the search term with a `-` or `!`
 func DeleteSearch(search, timezone string) error {
+	if sqlDriver == "rqlite" {
+		q := searchQueryBuilder(search, timezone)
+		selection := fmt.Sprintf(`SELECT selected.ID FROM (%s) AS selected LIMIT %d`, q.String(), maxRqliteSearchDeleteMessages+1)
+		args := append([]any(nil), q.Args()...)
+		q.Close()
+		ids, size, err := deleteRqliteSelectedMessages(context.Background(), selection, args, maxRqliteSearchDeleteMessages)
+		if err != nil {
+			return err
+		}
+		recordSearchDeletion(ids, size)
+		return nil
+	}
 	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		return err
@@ -286,12 +298,13 @@ func DeleteSearch(search, timezone string) error {
 		if total > 1000 {
 			chunkSize := 1000
 			chunks = make([][]string, 0, (len(ids)+chunkSize-1)/chunkSize)
-			for chunkSize < len(ids) {
-				ids, chunks = ids[chunkSize:], append(chunks, ids[0:chunkSize:chunkSize])
+			remaining := ids
+			for chunkSize < len(remaining) {
+				remaining, chunks = remaining[chunkSize:], append(chunks, remaining[0:chunkSize:chunkSize])
 			}
-			if len(ids) > 0 {
+			if len(remaining) > 0 {
 				// add remaining ids <= 1000
-				chunks = append(chunks, ids)
+				chunks = append(chunks, remaining)
 			}
 		} else {
 			chunks = append(chunks, ids)
@@ -332,30 +345,28 @@ func DeleteSearch(search, timezone string) error {
 			return err
 		}
 
-		logger.Log().Debugf("[db] deleted %d messages matching search", total)
-
-		markDatabaseAction()
-
-		// broadcast changes
-		if len(ids) > 200 {
-			broadcast("prune", nil)
-		} else {
-			for _, id := range ids {
-				d := struct {
-					ID string
-				}{ID: id}
-				broadcast("delete", d)
-			}
-		}
-
-		addDeletedSize(deleteSize)
-
-		logMessagesDeleted(total)
-
-		BroadcastMailboxStats()
+		recordSearchDeletion(ids, deleteSize)
 	}
 
 	return nil
+}
+
+func recordSearchDeletion(ids []string, deletedSize uint64) {
+	if len(ids) == 0 {
+		return
+	}
+	logger.Log().Debugf("[db] deleted %d messages matching search", len(ids))
+	markDatabaseAction()
+	if len(ids) > 200 {
+		broadcast("prune", nil)
+	} else {
+		for _, id := range ids {
+			broadcast("delete", struct{ ID string }{ID: id})
+		}
+	}
+	addDeletedSize(deletedSize)
+	logMessagesDeleted(len(ids))
+	BroadcastMailboxStats()
 }
 
 // SetSearchReadStatus marks all messages matching the search as read or unread

@@ -116,7 +116,7 @@ func pruneMessages() {
 	var prunedSize uint64
 	var err error
 	if sqlDriver == "rqlite" {
-		deleted, prunedSize, err = pruneRqliteMessages(context.Background(), selection, args)
+		deleted, prunedSize, err = deleteRqliteSelectedMessages(context.Background(), selection, args, 0)
 	} else {
 		deleted, prunedSize, err = deleteSQLiteMessagesMatching(`m.ID IN (`+selection+`)`, args)
 	}

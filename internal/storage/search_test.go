@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math/rand/v2"
+	"sync"
 	"testing"
 
 	"github.com/coreydaley/messagepit/config"
@@ -171,6 +172,19 @@ func TestSearchDelete1100(t *testing.T) {
 	}
 
 	assertEqual(t, total, 1100, "100 search results expected")
+	previousBroadcast := BroadcastFunc
+	var mu sync.Mutex
+	var pruneEvents, deleteEvents int
+	BroadcastFunc = func(event string, _ any) {
+		mu.Lock()
+		defer mu.Unlock()
+		if event == "prune" {
+			pruneEvents++
+		} else if event == "delete" {
+			deleteEvents++
+		}
+	}
+	defer func() { BroadcastFunc = previousBroadcast }()
 
 	if err := DeleteSearch("from:sender@example.com", ""); err != nil {
 		t.Log("error ", err)
@@ -184,6 +198,11 @@ func TestSearchDelete1100(t *testing.T) {
 	}
 
 	assertEqual(t, total, 0, "0 search results expected")
+	mu.Lock()
+	defer mu.Unlock()
+	if pruneEvents != 1 || deleteEvents != 0 {
+		t.Fatal("large search deletion did not notify the full mailbox change")
+	}
 }
 
 func TestEscPercentChar(t *testing.T) {

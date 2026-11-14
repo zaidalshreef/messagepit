@@ -15,6 +15,7 @@ if (os.environ.get("MIM_DEVLAB_SMTP_ROLLBACK_FIXTURE") != "1"
         or len(sys.argv) != 2 or sys.argv[1] not in ("enqueue", "legacy", "resume")):
     raise SystemExit("Refusing to run outside the disposable rollback fixture")
 phase = sys.argv[1]
+smtp_api = os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -38,9 +39,15 @@ if phase == "enqueue":
     if get("/api/v1/messages")["messages"] or get("/api/v1/scheduled-emails")["scheduled"]:
         raise AssertionError("Rollback fixture is not empty")
     due = email.utils.format_datetime(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1))
+    if smtp_api:
+        timestamp = int(time.time()) + 3600
+        options = json.dumps({"to": ["one@example.test", "two@example.test"], "send_each_at": [timestamp, timestamp]})
+        scheduling = f"X-SMTPAPI: {options}\r\n"
+    else:
+        scheduling = f"X-Mailgun-Deliver-By: {due}\r\n"
     raw = ("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Protected SMTP\r\n"
            "Message-ID: <rollback-protected@example.test>\r\n"
-           f"X-Mailgun-Deliver-By: {due}\r\n\r\nSynthetic body\r\n").encode()
+           f"{scheduling}\r\nSynthetic body\r\n").encode()
     with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
         for _ in range(2):
             if smtp.sendmail("sender@example.test", ["recipient@example.test"], raw):
@@ -73,16 +80,27 @@ elif phase == "legacy":
         raise AssertionError("Previous worker captured a duplicate-sensitive message")
 else:
     with sqlite3.connect("/state/devlab.db", timeout=10) as db:
+        if smtp_api:
+            for item_id, encoded in db.execute("SELECT ID, Payload FROM scheduled_emails").fetchall():
+                payload = json.loads(encoded)
+                for item in payload["smtp_timed"]["items"]:
+                    item["due"] = int((time.time() - 1) * 1000)
+                updated = json.dumps(payload, separators=(",", ":"))
+                db.execute("UPDATE scheduled_emails SET Payload = ?, Size = ? WHERE ID = ?", (updated, len(updated.encode()), item_id))
         db.execute("UPDATE scheduled_emails SET RetryAfter = 0")
     deadline = time.monotonic() + 12
     while True:
         pending = get("/api/v1/scheduled-emails")["scheduled"]
         messages = get("/api/v1/messages")["messages"]
-        if not pending and len(messages) == 2:
+        if not pending and len(messages) == (3 if smtp_api else 2):
             break
         if time.monotonic() > deadline:
             raise AssertionError("Current worker did not recover the queued jobs")
         time.sleep(.25)
     if {item["Subject"] for item in messages} != {"Ordinary queued email", "Protected SMTP"}:
         raise AssertionError("Recovery lost a capture or failed duplicate suppression")
+    if smtp_api:
+        targets = {item["To"][0]["Address"] for item in messages if item["Subject"] == "Protected SMTP"}
+        if targets != {"one@example.test", "two@example.test"}:
+            raise AssertionError("Recovery did not retain exactly one capture for each recipient")
 print(json.dumps({"result": "PASS", "phase": phase}))

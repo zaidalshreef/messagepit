@@ -2,6 +2,8 @@
 
 Status: implemented and locally verified on 14 November 2026 on the working tree based on `8355359`. This is a bounded local capture and event-simulation workflow, not proof of external delivery or complete provider compatibility.
 
+**Later contract change:** [SMTP recipient scheduling](smtp-api-recipient-scheduling.md) rejects malformed, repeated, ambiguous, invalid-Unicode and oversized `X-SMTPAPI` objects before capture. Valid JSON objects with unrepresentable category values still use the warning behavior below. The verification entries here describe the earlier candidate and retain its historical results.
+
 ## Contract
 
 New SMTP messages can contain one `X-SMTPAPI` JSON header with a `category` string or array of strings. [The SMTP category reference](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/categories) illustrates a string, while [the header reference](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/building-an-x-smtpapi-header) illustrates an array. Representable categories appear as ordinary MIM DevLab tags and use the existing exact filter and project permissions. The original message header remains available in raw MIME. Existing messages are not backfilled.

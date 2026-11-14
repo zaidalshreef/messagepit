@@ -122,9 +122,89 @@ def connect(tls=False):
 
 
 queue_path = base + "/scheduled-emails"
+if os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1" and os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") != "1":
+    now = int(time.time())
+    targets = ["alice@example.test", "badr@example.test", "carol@example.test"]
+
+    def api_message(subject, message_id, options, empty_copies=False):
+        copies = "Cc: \r\nBcc: \r\n" if empty_copies else ""
+        return (f"From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: {subject}\r\n"
+                f"Message-ID: <{message_id}>\r\n{copies}X-SMTPAPI: {json.dumps(options, separators=(',', ':'))}\r\n"
+                "X-PM-Tag: smtp-api-runtime\r\n\r\nSynthetic body\r\n").encode()
+
+    with connect() as plain:
+        try:
+            submit(plain, api_message("Invalid SMTP API", "invalid-api@example.test", {"send_at": None}))
+        except smtplib.SMTPDataError as error:
+            if error.smtp_code != 550:
+                raise AssertionError("Invalid SMTP API schedule did not return 550") from error
+        else:
+            raise AssertionError("Invalid SMTP API schedule was accepted")
+        job = submit(plain, api_message("Mixed SMTP API", "mixed-api@example.test", {
+            "to": targets, "send_each_at": [now - 5, now + 8, now + 120],
+            "category": "smtp-api-runtime", "unique_args": {"scenario": "synthetic"},
+        }))
+    with connect(tls=True) as secure:
+        submit(secure, api_message("TLS SMTP API", "tls-api@example.test", {
+            "to": ["tls-one@example.test", "tls-two@example.test"], "category": "smtp-api-runtime",
+        }, empty_copies=True))
+    pending = request("GET", queue_path)["scheduled"]
+    records = request("GET", base + "/messages")["messages"]
+    if len(pending) != 1 or pending[0]["id"] != job or pending[0]["count"] != 2 or len(records) != 3:
+        raise AssertionError("Mixed SMTP API batch was not accepted atomically")
+    if other and request("GET", other + "/scheduled-emails")["scheduled"]:
+        raise AssertionError("SMTP API batch crossed environments")
+    deadline = time.monotonic() + 20
+    while True:
+        pending = request("GET", queue_path)["scheduled"]
+        records = request("GET", base + "/messages")["messages"]
+        if len(pending) == 1 and pending[0]["count"] == 1 and len(records) == 4:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("SMTP API batch did not advance its first scheduled recipient")
+        time.sleep(.25)
+    request("DELETE", queue_path + "/" + job, expected=204)
+    if request("GET", queue_path)["scheduled"]:
+        raise AssertionError("SMTP API cancellation left a pending recipient")
+    seen = set()
+    for item in records:
+        path = f"/api/v1/message/{item['ID']}" if MODE == "standalone" else f"{base}/messages/{item['ID']}"
+        detail = request("GET", path)
+        raw = request("GET", path + "/raw")
+        recipients = detail.get("To", [])
+        if len(recipients) != 1:
+            raise AssertionError("SMTP API capture did not isolate its recipient")
+        address = recipients[0]["Address"]
+        seen.add(address)
+        private = targets + ["tls-one@example.test", "tls-two@example.test", "placeholder@example.test"]
+        if any(other_address.encode() in raw for other_address in private if other_address != address):
+            raise AssertionError("SMTP API capture exposed another recipient")
+        if b"send_each_at" in raw or b"Synthetic body" not in raw or "smtp-api-runtime" not in detail.get("Tags", []):
+            raise AssertionError("SMTP API capture lost content or retained routing data")
+    if seen != {"alice@example.test", "badr@example.test", "tls-one@example.test", "tls-two@example.test"}:
+        raise AssertionError("SMTP API capture recipients or cancellation are incorrect")
+    if token:
+        request("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
+        try:
+            with connect() as denied:
+                submit(denied, api_message("Revoked SMTP API", "revoked-api@example.test", {"to": ["one@example.test"]}))
+        except smtplib.SMTPException:
+            pass
+        else:
+            raise AssertionError("Revoked SMTP credential submitted an expanded capture")
+    print(json.dumps({"result": "PASS", "mode": MODE, "checks": ["plaintext", "verified STARTTLS", "recipient privacy", "mixed times", "queue advancement", "cancellation", "invalid schedule", "scope"]}))
+    sys.exit(0)
 if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
     with connect(tls=True) as smtp:
-        job = submit(smtp, message("Scheduled SMTP browser", "browser@example.test", rfc_date(300)))
+        if os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1":
+            now = int(time.time())
+            options = json.dumps({"to": ["one@example.test", "two@example.test"], "send_each_at": [now + 3600, now + 7200]})
+            raw = ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Scheduled SMTP browser\r\n"
+                   "Message-ID: <browser@example.test>\r\n"
+                   f"X-SMTPAPI: {options}\r\n\r\nSynthetic body\r\n").encode()
+            job = submit(smtp, raw)
+        else:
+            job = submit(smtp, message("Scheduled SMTP browser", "browser@example.test", rfc_date(300)))
     pending = request("GET", queue_path)["scheduled"]
     if len(pending) != 1 or pending[0]["id"] != job or request("GET", base + "/messages")["messages"]:
         raise AssertionError("Scheduled SMTP browser fixture was not queued")

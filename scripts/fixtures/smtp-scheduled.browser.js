@@ -37,14 +37,18 @@ async (page) => {
 		workspace = `/projects?group=${encodeURIComponent(group)}&project=${encodeURIComponent(project)}&environment=${encodeURIComponent(environment)}`;
 	}
 	check((await api(base + "/messages")).messages.length === 0, "Scheduled SMTP appeared in the inbox early.");
+	const pending = (await api(base + "/scheduled-emails")).scheduled;
+	check(pending.length === 1 && [1, 2].includes(pending[0].count), "Expected one queued SMTP job.");
+	const evidence = pending[0].count === 2 ? "../smtp-api-scheduling-evidence" : "../smtp-scheduled-capture-evidence";
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
 	await page.goto(origin + workspace);
 	await page.getByRole("button", { name: "Scheduled emails", exact: true }).click();
 	const queue = page.locator('section[aria-labelledby="scheduled-email-title"]');
 	await queue.getByText("Scheduled SMTP browser", { exact: true }).waitFor();
+	check(await queue.getByText(`Messages: ${pending[0].count}`).isVisible(), "Queued recipient count is incorrect.");
 	check(await queue.getByText("These test messages will appear in the inbox at their scheduled time. No email is delivered.").isVisible(), "Local simulation notice missing.");
-	await page.screenshot({ path: `../smtp-scheduled-capture-evidence/${mode}-desktop.png` });
+	await page.screenshot({ path: `${evidence}/${mode}-desktop.png` });
 	await page.setViewportSize({ width: 320, height: 900 });
 	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
@@ -59,7 +63,7 @@ async (page) => {
 	});
 	check(!clipped, "Scheduled SMTP text is clipped on mobile.");
 	await queue.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../smtp-scheduled-capture-evidence/${mode}-mobile.png` });
+	await page.screenshot({ path: `${evidence}/${mode}-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
 	await queue.getByRole("button", { name: "Cancel scheduled email: Scheduled SMTP browser" }).click();
 	await queue.getByRole("button", { name: "Cancel email", exact: true }).click();

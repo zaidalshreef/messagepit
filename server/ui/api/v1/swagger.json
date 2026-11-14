@@ -396,7 +396,7 @@
         ],
         "summary": "Simulate an incoming email",
         "operationId": "DevLabSimulateIncomingEmail",
-        "description": "Requires environment write access and a separately approved receiver. Queues parsed email contents, headers and attachments for the selected recipient; no email is sent. A successful response confirms queueing, not receipt. Interrupted requests may be replayed.",
+        "description": "Requires environment write access and a separately approved receiver. Queues parsed email contents, headers and attachments for the selected recipient, with best-effort plain-text reply extraction when applicable; no email is sent. A successful response confirms queueing, not receipt. Interrupted requests may be replayed.",
         "consumes": [
           "application/json"
         ],

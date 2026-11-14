@@ -34,4 +34,6 @@ At this checkpoint the feature did not receive real mail, automatically route in
 
 **PASS:** Versioned queue metadata preserves the original no-stripping transformation for already queued work and uses the new transformation for new work. A synthetic legacy payload matches SHA-256 `9c01d6186ee3509a80aa208e284dcebd71a82741fbdb7b8596f6ab1f17b3c451` generated independently from the starting candidate. A local receiver returned 503 then 200 to both legacy and new callbacks; each retry retained exactly the same body. Selected scope, source-change and retry checks passed under the Go race detector. No external receiver was contacted and no full regression was run.
 
+**FAIL, then PASS:** The OpenAPI overlay was updated without its published JSON, so `TestScopedOpenAPIRegenerationInput` failed for the incoming-email route. Updating the published description and rerunning the same check restored agreement.
+
 Rolling back to code that predates payload versioning can reject newly queued events; drain pending incoming-email work before rollback. Mixed-version worker operation remains unsupported. The existing callback permissions, policy, payload and retry limits remain in force.

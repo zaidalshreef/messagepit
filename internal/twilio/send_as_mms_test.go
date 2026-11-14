@@ -57,6 +57,11 @@ func TestExplicitMMSRequestBoundary(t *testing.T) {
 					t.Fatalf("ordinary SMS did not recover: %d", response.Code)
 				}
 			}
+			media := createSMSBodyForLimitTest(fixture, body, fixture.writer, url.Values{"SendAsMms": {"false"}, "MediaUrl": {"https://example.test/synthetic"}})
+			var mediaMessage twilioMessageResponse
+			if media.Code != http.StatusCreated || json.Unmarshal(media.Body.Bytes(), &mediaMessage) != nil || mediaMessage.NumMedia != "1" || mediaMessage.NumSegments != "1" || !strings.HasPrefix(mediaMessage.SID, "MM") {
+				t.Fatal("ordinary media capture changed when forced MMS was disabled")
+			}
 			if mode != "standalone" {
 				other, err := storage.ListEnvironmentSMS(fixture.other, 0, 10)
 				if err != nil || len(other) != 0 {

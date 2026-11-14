@@ -37,8 +37,6 @@ var (
 	rcptToRE   = regexp.MustCompile(`(?i)TO: ?<([^<>\v]+)>( |$)(.*)?`)
 	mailFromRE = regexp.MustCompile(`(?i)FROM: ?<(|[^<>\v]+)>( |$)(.*)?`) // Delivery Status Notifications are sent with "MAIL FROM:<>"
 
-	// extract mail size from 'MAIL FROM' parameter
-	mailFromSizeRE        = regexp.MustCompile(`(?U)(^| |,)[Ss][Ii][Zz][Ee]=(.*)($|,| )`)
 	errCommandLineTooLong = errors.New("500 5.5.2 Command line too long")
 )
 
@@ -447,7 +445,6 @@ loop:
 				s.writef("503 5.5.1 Bad sequence of commands (RSET/HELO/EHLO required before MAIL)")
 				break
 			}
-
 			match, err := extractAndValidateAddress(mailFromRE, args)
 			if match == nil {
 				if err != nil {
@@ -462,33 +459,15 @@ loop:
 					break
 				}
 
-				// Validate the SIZE parameter if one was sent.
-				if len(match[2]) > 0 { // A parameter is present
-					sizeMatch := mailFromSizeRE.FindStringSubmatch(match[3])
-					if sizeMatch == nil {
-						// ignore other parameter
-						from = match[1]
-						gotFROM = true
-						s.writef("250 2.1.0 Ok")
-					} else {
-						// Enforce the maximum message size if one is set.
-						size, err := strconv.Atoi(sizeMatch[2])
-						if err != nil { // Bad SIZE parameter
-							s.writef("501 5.5.4 Syntax error in parameters or arguments (invalid SIZE parameter)")
-						} else if s.srv.MaxSize > 0 && size > s.srv.MaxSize { // SIZE above maximum size, if set
-							err = maxSizeExceeded(s.srv.MaxSize)
-							s.writef("%s", err.Error())
-						} else { // SIZE ok
-							from = match[1]
-							gotFROM = true
-							s.writef("250 2.1.0 Ok")
-						}
-					}
-				} else { // No parameters after FROM
-					from = match[1]
-					gotFROM = true
-					s.writef("250 2.1.0 Ok")
+				if err := validateMailSize(match[3], s.srv.MaxSize); err != nil {
+					// A failed size declaration must not retain a previous sender.
+					resetTransaction()
+					s.writef("%s", err.Error())
+					break
 				}
+				from = match[1]
+				gotFROM = true
+				s.writef("250 2.1.0 Ok")
 			}
 
 			to = nil

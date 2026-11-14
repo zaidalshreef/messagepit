@@ -4,7 +4,7 @@ import axios from "axios";
 import AppLayout from "../components/AppLayout.vue";
 import LocalAccounts from "../components/LocalAccounts.vue";
 import { useCommon } from "../composables/useCommon";
-import { locale, t } from "../stores/locale";
+import { t } from "../stores/locale";
 
 const { resolve } = useCommon();
 const localAuth = document.getElementById("app")?.dataset.localAuth === "true";
@@ -34,12 +34,7 @@ onMounted(async () => {
 			<p v-else-if="!localAuth" class="text-muted">
 				{{ t("Local accounts are not enabled in this workspace.") }}
 			</p>
-			<template v-else-if="user">
-				<p v-if="locale === 'ar'" class="small text-muted">{{ t("Available in English") }}</p>
-				<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
-					<LocalAccounts :admin="user.admin" />
-				</div>
-			</template>
+			<LocalAccounts v-else-if="user" :admin="user.admin" />
 		</main>
 	</AppLayout>
 </template>

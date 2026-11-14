@@ -1043,6 +1043,50 @@ const arabic = {
 		"صيغة رمز التحقق غير مدعومة. راجع الرسالة للاطلاع على الرمز الكامل.",
 	"No labeled verification code was found.": "لم يُعثر على رمز تحقق ذي تسمية واضحة.",
 	"Unable to retrieve the verification code. Try again.": "تعذر استرداد رمز التحقق. حاول مرة أخرى.",
+	"Local accounts": "الحسابات المحلية",
+	"Change my password": "تغيير كلمة المرور الخاصة بي",
+	"Current password": "كلمة المرور الحالية",
+	"New password": "كلمة المرور الجديدة",
+	"Use 12–72 UTF-8 bytes. You will sign in again after changing it.":
+		"استخدم كلمة مرور من 12 إلى 72 بايت بترميز UTF-8. ستسجّل الدخول مجددًا بعد تغييرها.",
+	"Create a user": "إنشاء مستخدم",
+	"Temporary password": "كلمة المرور المؤقتة",
+	"Create user": "إنشاء مستخدم",
+	"Usernames are lowercase; passwords use 12–72 UTF-8 bytes. Share the temporary password securely.":
+		"تُكتب أسماء المستخدمين بأحرف إنجليزية صغيرة، وتتكون كلمات المرور من 12 إلى 72 بايت بترميز UTF-8. شارك كلمة المرور المؤقتة بطريقة آمنة.",
+	Disabled: "معطّل",
+	"Reset password": "إعادة تعيين كلمة المرور",
+	"Reset password for {username}": "إعادة تعيين كلمة المرور للمستخدم {username}",
+	"Disable {username}": "تعطيل المستخدم {username}",
+	"Disable {username} and remove their group and project access?":
+		"هل تريد تعطيل المستخدم {username} وإزالة صلاحياته في المجموعات والمشاريع؟",
+	Disable: "تعطيل",
+	"New temporary password for": "كلمة المرور المؤقتة الجديدة للمستخدم",
+	Reset: "إعادة تعيين",
+	"User created. Add them to a group and grant project access separately.":
+		"تم إنشاء المستخدم. أضفه إلى مجموعة وامنحه صلاحية المشروع بشكل منفصل.",
+	"User disabled and access removed.": "تم تعطيل المستخدم وإزالة صلاحياته.",
+	"Password reset. The user must sign in again.":
+		"تمت إعادة تعيين كلمة المرور. يجب على المستخدم تسجيل الدخول مجددًا.",
+	"Unable to update the account. Please try again.": "تعذر تحديث الحساب. حاول مرة أخرى.",
+	"Could not confirm the change. Refresh before trying again.":
+		"تعذر تأكيد التغيير. حدّث الصفحة قبل المحاولة مرة أخرى.",
+	"Unable to load users. Refresh and try again.": "تعذر تحميل المستخدمين. حدّث الصفحة وحاول مرة أخرى.",
+	"User created, but the list could not be refreshed. Reload to see it.":
+		"تم إنشاء المستخدم، لكن تعذر تحديث القائمة. أعد تحميل الصفحة لعرضه.",
+	"User disabled, but the list could not be refreshed. Reload to see it.":
+		"تم تعطيل المستخدم، لكن تعذر تحديث القائمة. أعد تحميل الصفحة لعرض التغيير.",
+	"Username must use 3–64 lowercase letters, digits, dots, underscores or hyphens; password must be 12–72 bytes":
+		"يجب أن يتكون اسم المستخدم من 3 إلى 64 حرفًا إنجليزيًا صغيرًا أو رقمًا أو نقطة أو شرطة سفلية أو شرطة، وأن تتكون كلمة المرور من 12 إلى 72 بايت.",
+	"Username already exists": "اسم المستخدم موجود مسبقًا",
+	"Local user not found": "المستخدم المحلي غير موجود",
+	"Cannot disable the local administrator": "لا يمكن تعطيل مدير النظام المحلي",
+	"Invalid credentials": "بيانات الاعتماد غير صحيحة",
+	"Administrator access required": "تتطلب هذه العملية صلاحية مدير النظام",
+	"Authentication required": "يجب تسجيل الدخول",
+	"Invalid origin": "مصدر الطلب غير صالح",
+	"Secure connection required": "يلزم اتصال آمن",
+	"Invalid request": "الطلب غير صالح",
 };
 
 function normalize(value) {

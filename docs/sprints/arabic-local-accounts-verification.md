@@ -1,0 +1,9 @@
+# Local account settings in Arabic
+
+15 November 2026. The local account settings page previously forced its controls into English and left-to-right layout when Arabic was selected. The existing account and password actions now use the shared English/Arabic translations and follow the selected direction. Usernames remain left-to-right and are isolated within surrounding Arabic text. Unknown server errors use a generic localized message rather than displaying arbitrary response content.
+
+- **PASS:** A disposable local-account workspace and Chromium exercised creation, duplicate-user errors, password-reset selection, localized disable confirmation, and a non-administrator changing their own password. Switching back to English also translated an existing success message. A 64-character synthetic username did not cause horizontal overflow at 320 pixels in Arabic dark mode.
+- **PASS:** After a successful create or disable, an injected failure refreshing the list reported that the action succeeded and requested a reload. A separate fixture let a create request commit and then dropped its response; the page reported an uncertain result and the user appeared after reload. Temporary passwords were cleared, including when the selected reset user changed.
+- **PASS:** The frontend build and focused ESLint checks passed using the existing dependency cache. The first focused Prettier check reported formatting differences; after formatting the two changed source files, the same check passed. The browser fixture uses synthetic accounts, captures no screenshots, and its disposable container and database were removed.
+
+These checks cover the account settings flow in one desktop browser with an emulated narrow viewport. Other browsers, physical devices, a complete accessibility review and remaining English-only areas are not covered. The full platform redesign remains deferred.

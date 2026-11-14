@@ -120,6 +120,14 @@ async function main() {
 		assert.equal(status, expected, "Invalid or unauthorized scheduled request was not rejected.");
 	};
 	await rejected({ ...message, sendAt: now + 73 * 3600 }, 400);
+	const noContent = {
+		...message,
+		text: undefined,
+		sendAt: undefined,
+		personalizations: [{ to: "empty@example.test" }],
+	};
+	await rejected(noContent, 400);
+	await rejected({ ...noContent, sendAt: now + 300 }, 400);
 	if (viewer) {
 		setLocalKey(viewer.secret);
 		await rejected(message, 401);
@@ -179,6 +187,7 @@ async function main() {
 				"recipient privacy",
 				"scope",
 				"invalid and unauthorized requests",
+				"content required without a template",
 			],
 		}),
 	);

@@ -385,8 +385,8 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		selectedTemplate = &item
 	}
-	if validationOnly && selectedTemplate == nil && len(msg.Content) == 0 {
-		jsonError(w, http.StatusBadRequest, "content is required for validation-only requests without a template")
+	if selectedTemplate == nil && len(msg.Content) == 0 {
+		jsonError(w, http.StatusBadRequest, "content is required without a template")
 		return
 	}
 	if err := validateCustomHeaders(msg.Headers); err != nil {

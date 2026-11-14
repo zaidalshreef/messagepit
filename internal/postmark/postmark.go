@@ -397,7 +397,7 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 		return oversized()
 	}
 	from, err := mail.ParseAddress(msg.From)
-	if err != nil || len(from.Address) > 254 {
+	if err != nil || len(from.Address) > 254 || !validText(from.Name) {
 		return invalid()
 	}
 	if msg.Tag != "" && !storage.ValidEmailTag(msg.Tag) {
@@ -432,7 +432,7 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 			return nil, errors.New("invalid addresses")
 		}
 		for _, address := range addresses {
-			if len(address.Address) > 254 {
+			if len(address.Address) > 254 || !validText(address.Name) {
 				return nil, errors.New("invalid address")
 			}
 		}

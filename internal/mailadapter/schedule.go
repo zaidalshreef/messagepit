@@ -1,6 +1,7 @@
 package mailadapter
 
 import (
+	"encoding/json"
 	"errors"
 	"net/mail"
 	"strings"
@@ -10,6 +11,22 @@ import (
 
 	"golang.org/x/net/http/httpguts"
 )
+
+// ParseUnixSchedule accepts the shared 72-hour integer timestamp format.
+// An absent value is not present; a past or current value is immediate.
+func ParseUnixSchedule(value json.RawMessage, now time.Time) (time.Time, bool, error) {
+	if len(value) == 0 {
+		return time.Time{}, false, nil
+	}
+	var seconds int64
+	if string(value) == "null" || json.Unmarshal(value, &seconds) != nil || seconds > now.Add(72*time.Hour).Unix() {
+		return time.Time{}, true, errors.New("send_at must be an integer timestamp within 72 hours")
+	}
+	if seconds <= now.Unix() {
+		return time.Time{}, true, nil
+	}
+	return time.Unix(seconds, 0).UTC(), true, nil
+}
 
 // ParseScheduledTime validates a local capture date and returns zero for past dates.
 func ParseScheduledTime(value string, now time.Time) (time.Time, error) {

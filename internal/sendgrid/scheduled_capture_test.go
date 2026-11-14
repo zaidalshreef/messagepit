@@ -15,6 +15,7 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/websession"
 )
@@ -436,7 +437,7 @@ func TestScheduleTimesBoundariesAndOverrides(t *testing.T) {
 		{"integer overflow", `9223372036854775808`, 0, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, present, err := parseSendAt(json.RawMessage(test.json), now)
+			got, present, err := mailadapter.ParseUnixSchedule(json.RawMessage(test.json), now)
 			if !present || (err != nil) != test.bad {
 				t.Fatalf("schedule validation: present=%t error=%v", present, err)
 			}

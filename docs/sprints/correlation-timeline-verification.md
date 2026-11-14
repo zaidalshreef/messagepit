@@ -1,0 +1,10 @@
+# Scoped test-run timeline
+
+Date: 14 November 2026. Starting candidate: `5b9a9ed`. The existing timeline now uses scoped forward cursors in the workspace while preserving the offset API for older clients. [SQLite's pagination guidance](https://www.sqlite.org/rowvalue.html#scrolling_window_queries) describes the underlying position-based approach.
+
+- **FAIL, then PASS:** paused reads of the timeline and both ID-only correlation forms returned records after a project grant or service token was revoked, or after a record moved to another environment. The same focused cases now return 404 without the record. Access and ownership are rechecked before the response; changes after the final check cannot be recalled.
+- **PASS:** local SQLite tests cover mixed-channel ties, a new capture and deletion of the previous page's anchor, cursor reuse in another environment or test run, malformed queries, older offset clients and viewer access. Two old tests used fabricated token IDs; they now use issued synthetic viewer credentials for the new active-token check.
+- **PASS:** a disposable source-mounted workspace and Chromium browser exercised 57 synthetic captures across email, SMS and webhooks, a second environment, a deleted anchor, new-activity refresh, an injected 404 and recovery, keyboard navigation and a narrow Arabic dark layout. The expected injected 404 was the only browser console error; no browser JavaScript exception was observed. The first verifier setup failed because Node resolved a symlinked module directory outside its expected `node_modules` path; copying the existing local dependencies into the temporary build fixed it.
+- **PASS:** focused Go tests, the frontend build and lint, and the OpenAPI source/published-document consistency check passed. No existing preview was restarted or application image rebuilt.
+
+Pages are not a snapshot; newly inserted older records, removals and changes between requests can alter the result and totals. The ID-only endpoint retains its own cursor format. Actual deployed users, broader concurrency and full regression remain unverified; M5.1 and M6.6 remain open.

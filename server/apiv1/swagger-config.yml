@@ -1179,6 +1179,74 @@ paths:
         required: false
         type: string
         description: Opaque continuation cursor from the previous page.
+  /api/v1/environments/{env}/correlations/{correlation}/timeline:
+    get:
+      tags:
+      - Scoped workspace
+      summary: List test-run capture previews
+      operationId: DevLabListCorrelationTimeline
+      description: Requires read access. Use an empty `cursor` for the first cursor page and the returned `next_cursor`
+        for later pages. Cursor pages are not a snapshot. The legacy `start` offset cannot be combined with `cursor`.
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Bounded capture previews and current total.
+          schema:
+            type: object
+            properties:
+              records:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                    kind:
+                      type: string
+                      enum: [messages, sms, webhooks]
+                    title:
+                      type: string
+                    snippet:
+                      type: string
+                    snippet_is_utf8:
+                      type: boolean
+                    created:
+                      type: string
+                      format: date-time
+              total:
+                type: integer
+              next_cursor:
+                type: string
+                description: Present in cursor mode; empty when there are no more records.
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabCorrelationID'
+      - name: limit
+        in: query
+        required: false
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+      - name: cursor
+        in: query
+        required: false
+        type: string
+        description: Empty for the first cursor page, otherwise the opaque continuation.
+      - name: start
+        in: query
+        required: false
+        type: integer
+        minimum: 0
+        description: Legacy zero-based offset, used only without cursor.
   /api/v1/environments/{env}/correlations/{correlation}/otp:
     get:
       tags:

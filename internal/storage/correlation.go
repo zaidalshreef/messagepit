@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -87,6 +88,42 @@ func ListCorrelatedCodeRecordsPage(ctx context.Context, environmentID, correlati
 type CorrelatedRecord struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
+}
+
+// CorrelatedRecordsStillOwned rechecks a returned page in a single query.
+func CorrelatedRecordsStillOwned(ctx context.Context, environmentID, correlationID string, records []CorrelatedRecord) (bool, error) {
+	if environmentID == "" || correlationID == "" || !ValidCorrelationID(correlationID) || len(records) > 100 {
+		return false, ErrInvalidCorrelationPage
+	}
+	if len(records) == 0 {
+		return true, ctx.Err()
+	}
+	pairs := make([]CorrelatedRecord, len(records))
+	for i, record := range records {
+		switch record.Kind {
+		case "messages":
+			record.Kind = "email"
+		case "webhooks":
+			record.Kind = "webhook"
+		case "sms":
+		default:
+			return false, ErrInvalidCorrelationKind
+		}
+		pairs[i] = record
+	}
+	encoded, err := json.Marshal(pairs)
+	if err != nil {
+		return false, err
+	}
+	query := fmt.Sprintf(`SELECT COUNT(*) FROM json_each(?) p
+		JOIN %s c ON c.Kind = json_extract(p.value, '$.kind') AND c.RecordID = json_extract(p.value, '$.id')
+		JOIN %s o ON o.Kind = c.Kind AND o.RecordID = c.RecordID
+		WHERE o.EnvironmentID = ? AND c.CorrelationID = ?`, tenant("capture_correlations"), tenant("message_ownership"))
+	var count int
+	if err := db.QueryRowContext(ctx, query, string(encoded), environmentID, correlationID).Scan(&count); err != nil {
+		return false, preferContextError(ctx, err)
+	}
+	return count == len(records), ctx.Err()
 }
 
 // CorrelationSummary is a bounded, environment-scoped preview of a capture.
@@ -197,13 +234,40 @@ func ListCorrelatedRecordsPage(ctx context.Context, environmentID, correlationID
 	return records, base64.RawURLEncoding.EncodeToString([]byte(next)), nil
 }
 
-// ListCorrelationTimeline returns a consistent page of previews from one environment.
+// ListCorrelationTimeline returns an offset page for existing clients.
 func ListCorrelationTimeline(ctx context.Context, environmentID, correlationID string, start, limit int) ([]CorrelationSummary, int, error) {
+	items, total, _, err := listCorrelationTimeline(ctx, environmentID, correlationID, start, limit, nil, false)
+	return items, total, err
+}
+
+type timelinePosition struct {
+	created  int64
+	kind, id string
+}
+
+// ListCorrelationTimelinePage returns a scope-bound forward cursor page.
+func ListCorrelationTimelinePage(ctx context.Context, environmentID, correlationID, cursor string, limit int) ([]CorrelationSummary, int, string, error) {
+	position, err := parseCaptureCursor(cursor, environmentID, "correlation-timeline", correlationID, "")
+	if err != nil {
+		return nil, 0, "", err
+	}
+	var after *timelinePosition
+	if position != nil {
+		kind, id, found := strings.Cut(position.ID, ":")
+		if !found || (kind != "email" && kind != "sms" && kind != "webhook") || !validCapturePositionID(id) {
+			return nil, 0, "", ErrInvalidCapturePage
+		}
+		after = &timelinePosition{created: position.Created, kind: kind, id: id}
+	}
+	return listCorrelationTimeline(ctx, environmentID, correlationID, 0, limit, after, true)
+}
+
+func listCorrelationTimeline(ctx context.Context, environmentID, correlationID string, start, limit int, after *timelinePosition, cursorMode bool) ([]CorrelationSummary, int, string, error) {
 	if environmentID == "" || correlationID == "" || !ValidCorrelationID(correlationID) {
-		return nil, 0, ErrInvalidCorrelationID
+		return nil, 0, "", ErrInvalidCorrelationID
 	}
 	if start < 0 || limit < 1 || limit > 50 {
-		return nil, 0, ErrInvalidCorrelationPage
+		return nil, 0, "", ErrInvalidCorrelationPage
 	}
 	base := fmt.Sprintf(` FROM %s c
 		JOIN %s o ON o.Kind = c.Kind AND o.RecordID = c.RecordID
@@ -215,31 +279,49 @@ func ListCorrelationTimeline(ctx context.Context, environmentID, correlationID s
 		tenant("capture_correlations"), tenant("message_ownership"), tenant("mailbox"), tenant("sms_mailbox"), tenant("webhook_requests"))
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	defer tx.Rollback()
 	var total int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*)`+base, environmentID, correlationID).Scan(&total); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	query := `SELECT c.Kind, c.RecordID, c.Created,
 		SUBSTR(CASE c.Kind WHEN 'email' THEN COALESCE(NULLIF(m.Subject, ''), '(No subject)')
 			WHEN 'sms' THEN s.FromNumber || ' → ' || s.ToNumber
 			ELSE w.Method || ' ' || w.Path END, 1, 250),
-		SUBSTR(CASE c.Kind WHEN 'email' THEN m.Snippet WHEN 'sms' THEN s.Body ELSE w.Snippet END, 1, 250)` + base +
-		` ORDER BY c.Created DESC, c.Kind, c.RecordID LIMIT ? OFFSET ?`
-	rows, err := tx.QueryContext(ctx, query, environmentID, correlationID, limit, start)
+		SUBSTR(CASE c.Kind WHEN 'email' THEN m.Snippet WHEN 'sms' THEN s.Body ELSE w.Snippet END, 1, 250)` + base
+	args := []any{environmentID, correlationID}
+	if after != nil {
+		query += ` AND (c.Created < ? OR (c.Created = ? AND c.Kind > ?) OR (c.Created = ? AND c.Kind = ? AND c.RecordID > ?))`
+		args = append(args, after.created, after.created, after.kind, after.created, after.kind, after.id)
+	}
+	query += ` ORDER BY c.Created DESC, c.Kind, c.RecordID LIMIT ?`
+	if cursorMode {
+		args = append(args, limit+1)
+	} else {
+		query += ` OFFSET ?`
+		args = append(args, limit, start)
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	items := []CorrelationSummary{}
+	var lastKind string
+	hasMore := false
 	for rows.Next() {
+		if cursorMode && len(items) == limit {
+			hasMore = true
+			break
+		}
 		var item CorrelationSummary
 		var created int64
 		if err := rows.Scan(&item.Kind, &item.ID, &created, &item.Title, &item.Snippet); err != nil {
 			rows.Close()
-			return nil, 0, err
+			return nil, 0, "", err
 		}
+		lastKind = item.Kind
 		item.Kind = correlationAPIKind(item.Kind)
 		item.SnippetIsUTF8 = utf8.ValidString(item.Snippet)
 		item.Created = time.UnixMilli(created).UTC()
@@ -247,13 +329,21 @@ func ListCorrelationTimeline(ctx context.Context, environmentID, correlationID s
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	if err := rows.Close(); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, 0, err
+		return nil, 0, "", err
 	}
-	return items, total, nil
+	if hasMore {
+		last := items[len(items)-1]
+		cursor, err := CaptureCursor(environmentID, "correlation-timeline", correlationID, "", last.Created, lastKind+":"+last.ID)
+		if err != nil {
+			return nil, 0, "", err
+		}
+		return items, total, cursor, nil
+	}
+	return items, total, "", nil
 }

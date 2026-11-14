@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -125,7 +126,11 @@ func TestCorrelationIDPagesAreCompleteAndScoped(t *testing.T) {
 	if w := request(environments[1], "?limit=25"); w.Code != http.StatusNotFound {
 		t.Fatalf("ungranted environment returned %d", w.Code)
 	}
-	service := websession.ServicePrincipal{ID: "authenticated-viewer", EnvironmentID: environments[0], Role: access.Viewer}
+	token, _, err := storage.IssueServiceToken(ctx, environments[0], "correlation viewer", access.Viewer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := websession.ServicePrincipal{ID: token.ID, EnvironmentID: environments[0], Role: access.Viewer}
 	for _, tc := range []struct {
 		environment string
 		want        int

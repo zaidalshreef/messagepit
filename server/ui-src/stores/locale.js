@@ -605,6 +605,7 @@ const arabic = {
 	"Live updates on": "التحديثات المباشرة مفعّلة",
 	Connecting: "جارٍ الاتصال",
 	"New activity · Refresh": "نشاط جديد · تحديث",
+	"New activity available. Refresh to view it.": "يتوفر نشاط جديد. حدّث لعرضه.",
 	Refresh: "تحديث",
 	"Message type": "نوع الرسالة",
 	All: "الكل",
@@ -617,6 +618,8 @@ const arabic = {
 	and: "و",
 	"Find related captures across channels using their shared correlation ID.":
 		"اعثر على البيانات المرتبطة عبر القنوات باستخدام معرّف الربط المشترك.",
+	"Results can change while you browse. Refresh to see new activity.":
+		"قد تتغير النتائج أثناء التصفح. حدّث لعرض النشاط الجديد.",
 	"Enter a test run ID to see its captures.": "أدخل معرّف تشغيل الاختبار لعرض البيانات المرتبطة به.",
 	"Enter a search term to search all channels.": "أدخل عبارة للبحث في جميع القنوات.",
 	"No matching records.": "لا توجد سجلات مطابقة.",

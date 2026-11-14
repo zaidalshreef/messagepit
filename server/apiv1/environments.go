@@ -206,6 +206,9 @@ func EnvironmentCorrelation(w http.ResponseWriter, r *http.Request) {
 			groupError(w, err)
 			return
 		}
+		if !recheckCorrelationPage(w, r, environment.ID, records) {
+			return
+		}
 		groupJSON(w, http.StatusOK, struct {
 			Records    []storage.CorrelatedRecord `json:"records"`
 			NextCursor string                     `json:"next_cursor"`
@@ -215,6 +218,9 @@ func EnvironmentCorrelation(w http.ResponseWriter, r *http.Request) {
 	records, err := storage.ListCorrelatedRecords(r.Context(), environment.ID, mux.Vars(r)["correlation"])
 	if err != nil {
 		groupError(w, err)
+		return
+	}
+	if !recheckCorrelationPage(w, r, environment.ID, records) {
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {
@@ -229,8 +235,14 @@ func EnvironmentCorrelationTimeline(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	query := r.URL.Query()
+	cursors, cursorMode := query["cursor"]
+	if cursorMode && (len(cursors) != 1 || query.Has("start") || len(query["limit"]) > 1 || (query.Has("limit") && query.Get("limit") == "")) {
+		http.Error(w, "Invalid page", http.StatusBadRequest)
+		return
+	}
 	start, limit := 0, 20
-	if raw := r.URL.Query().Get("start"); raw != "" {
+	if raw := query.Get("start"); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 0 {
 			http.Error(w, "Invalid page", http.StatusBadRequest)
@@ -238,7 +250,7 @@ func EnvironmentCorrelationTimeline(w http.ResponseWriter, r *http.Request) {
 		}
 		start = value
 	}
-	if raw := r.URL.Query().Get("limit"); raw != "" {
+	if raw := query.Get("limit"); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 1 || value > 50 {
 			http.Error(w, "Invalid page", http.StatusBadRequest)
@@ -246,15 +258,54 @@ func EnvironmentCorrelationTimeline(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = value
 	}
-	records, total, err := storage.ListCorrelationTimeline(r.Context(), environment.ID, mux.Vars(r)["correlation"], start, limit)
+	var records []storage.CorrelationSummary
+	var total int
+	var next string
+	var err error
+	if cursorMode {
+		records, total, next, err = storage.ListCorrelationTimelinePage(r.Context(), environment.ID, mux.Vars(r)["correlation"], cursors[0], limit)
+	} else {
+		records, total, err = storage.ListCorrelationTimeline(r.Context(), environment.ID, mux.Vars(r)["correlation"], start, limit)
+	}
 	if err != nil {
 		groupError(w, err)
+		return
+	}
+	keys := make([]storage.CorrelatedRecord, len(records))
+	for i, record := range records {
+		keys[i] = storage.CorrelatedRecord{Kind: record.Kind, ID: record.ID}
+	}
+	if !recheckCorrelationPage(w, r, environment.ID, keys) {
+		return
+	}
+	if cursorMode {
+		groupJSON(w, http.StatusOK, struct {
+			Records    []storage.CorrelationSummary `json:"records"`
+			Total      int                          `json:"total"`
+			NextCursor string                       `json:"next_cursor"`
+		}{records, total, next})
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {
 		Records []storage.CorrelationSummary `json:"records"`
 		Total   int                          `json:"total"`
 	}{records, total})
+}
+
+func recheckCorrelationPage(w http.ResponseWriter, r *http.Request, environmentID string, records []storage.CorrelatedRecord) bool {
+	if !recheckEnvironmentRead(w, r, environmentID) {
+		return false
+	}
+	owned, err := storage.CorrelatedRecordsStillOwned(r.Context(), environmentID, mux.Vars(r)["correlation"], records)
+	if err != nil {
+		groupError(w, err)
+		return false
+	}
+	if !owned {
+		http.NotFound(w, r)
+		return false
+	}
+	return recheckEnvironmentRead(w, r, environmentID)
 }
 
 const correlationCodeScanTimeout = 20 * time.Second

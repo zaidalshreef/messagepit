@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCorrelationTimelineIsScopedAndPaginatesBeyondIndexLimit(t *testing.T) {
@@ -114,5 +115,87 @@ func TestCorrelationTimelineIsScopedAndPaginatesBeyondIndexLimit(t *testing.T) {
 	legacy, err := ListCorrelatedRecords(ctx, env, "build-123")
 	if err != nil || len(legacy) != 100 {
 		t.Fatal("existing correlation lookup no longer preserves its 100-record limit")
+	}
+}
+
+func TestCorrelationTimelineCursorSurvivesNewCapturesAndDeletedAnchors(t *testing.T) {
+	setup("correlation_timeline_cursor")
+	defer Close()
+	ctx := context.Background()
+	group, err := CreateGroup(ctx, "Cursor timeline")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var environments []string
+	for _, name := range []string{"First", "Other"} {
+		project, err := CreateProject(ctx, group.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		envs, err := ListProjectEnvironments(ctx, project.ID)
+		if err != nil || len(envs) != 1 {
+			t.Fatal("fixture environment missing")
+		}
+		environments = append(environments, envs[0].ID)
+	}
+	want := map[string]bool{}
+	email := []byte("From: a@example.test\r\nTo: b@example.test\r\nSubject: Email\r\nX-MessagePit-Correlation-ID: run-42\r\n\r\nSynthetic")
+	id, err := StoreInEnvironment(ctx, environments[0], &email, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want["messages/"+id] = true
+	for i := range 6 {
+		id, err = StoreSMSInEnvironment(ctx, environments[0], "sender", "recipient", fmt.Sprintf("synthetic-%d", i), "", "run-42")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want["sms/"+id] = true
+	}
+	id, err = StoreWebhookInEnvironment(ctx, environments[0], "POST", "/synthetic", "", map[string][]string{CorrelationHeader: {"run-42"}}, []byte("synthetic"), "text/plain", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want["webhooks/"+id] = true
+	if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Created = ? WHERE CorrelationID = ?`, tenant("capture_correlations")), time.Now().Add(-time.Hour).UnixMilli(), "run-42"); err != nil {
+		t.Fatal(err)
+	}
+	first, total, cursor, err := ListCorrelationTimelinePage(ctx, environments[0], "run-42", "", 2)
+	if err != nil || total != len(want) || len(first) != 2 || cursor == "" || first[1].Kind != "sms" {
+		t.Fatalf("first page: total=%d records=%d cursor=%t error=%v", total, len(first), cursor != "", err)
+	}
+	seen := map[string]bool{}
+	for _, item := range first {
+		seen[item.Kind+"/"+item.ID] = true
+	}
+	if err := DeleteSMS(first[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	newID, err := StoreSMSInEnvironment(ctx, environments[0], "sender", "recipient", "newer", "", "run-42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := ListCorrelationTimelinePage(ctx, environments[1], "run-42", cursor, 2); !errors.Is(err, ErrInvalidCapturePage) {
+		t.Fatal("cursor was accepted in another environment")
+	}
+	if _, _, _, err := ListCorrelationTimelinePage(ctx, environments[0], "other-run", cursor, 2); !errors.Is(err, ErrInvalidCapturePage) {
+		t.Fatal("cursor was accepted for another test run")
+	}
+	for pages := 0; cursor != "" && pages < 10; pages++ {
+		items, _, next, err := ListCorrelationTimelinePage(ctx, environments[0], "run-42", cursor, 2)
+		if err != nil || len(items) == 0 || next == cursor {
+			t.Fatalf("continuation failed: %v", err)
+		}
+		for _, item := range items {
+			key := item.Kind + "/" + item.ID
+			if !want[key] || seen[key] || item.ID == newID {
+				t.Fatal("continuation repeated or introduced a capture")
+			}
+			seen[key] = true
+		}
+		cursor = next
+	}
+	if cursor != "" || len(seen) != len(want) {
+		t.Fatalf("continuation saw %d of %d original captures", len(seen), len(want))
 	}
 }

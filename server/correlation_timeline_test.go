@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -62,7 +63,11 @@ func TestCorrelationTimelineRequiresExplicitProjectAccess(t *testing.T) {
 		return w
 	}
 	base := "/api/v1/environments/" + env + "/correlations/flow-42/timeline"
-	viewer := websession.ServicePrincipal{ID: "viewer", EnvironmentID: env, Role: access.Viewer}
+	token, _, err := storage.IssueServiceToken(ctx, env, "timeline viewer", access.Viewer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewer := websession.ServicePrincipal{ID: token.ID, EnvironmentID: env, Role: access.Viewer}
 	seen := make(map[string]bool)
 	for _, query := range []string{"?limit=2", "?start=2&limit=2"} {
 		w := request(base+query, "alice", nil)
@@ -83,6 +88,19 @@ func TestCorrelationTimelineRequiresExplicitProjectAccess(t *testing.T) {
 	if len(seen) != 3 || request(base, "", &viewer).Code != http.StatusOK {
 		t.Fatal("timeline did not return all records to the authorized viewer")
 	}
+	first := request(base+"?cursor=&limit=2", "alice", nil)
+	var cursorPage struct {
+		Records []storage.CorrelationSummary `json:"records"`
+		Total   int                          `json:"total"`
+		Next    string                       `json:"next_cursor"`
+	}
+	if first.Code != http.StatusOK || json.Unmarshal(first.Body.Bytes(), &cursorPage) != nil || len(cursorPage.Records) != 2 || cursorPage.Total != 3 || cursorPage.Next == "" {
+		t.Fatal("timeline did not return a cursor page")
+	}
+	second := request(base+"?cursor="+cursorPage.Next+"&limit=2", "alice", nil)
+	if second.Code != http.StatusOK || json.Unmarshal(second.Body.Bytes(), &cursorPage) != nil || len(cursorPage.Records) != 1 || cursorPage.Next != "" {
+		t.Fatal("timeline cursor did not return the last page")
+	}
 	if request(base, "bob", nil).Code != http.StatusNotFound || request(base, "", nil).Code != http.StatusNotFound {
 		t.Fatal("group membership or an anonymous request exposed project data")
 	}
@@ -90,7 +108,7 @@ func TestCorrelationTimelineRequiresExplicitProjectAccess(t *testing.T) {
 	if request(other, "alice", nil).Code != http.StatusNotFound || request(other, "", &viewer).Code != http.StatusNotFound {
 		t.Fatal("timeline crossed environments")
 	}
-	for _, query := range []string{"?start=-1", "?start=invalid", "?limit=0", "?limit=51", "?limit=invalid"} {
+	for _, query := range []string{"?start=-1", "?start=invalid", "?limit=0", "?limit=51", "?limit=invalid", "?cursor=!", "?cursor=&cursor=other", "?cursor=&start=0", "?cursor=&limit=1&limit=2"} {
 		if request(base+query, "alice", nil).Code != http.StatusBadRequest {
 			t.Fatal("timeline accepted invalid pagination")
 		}

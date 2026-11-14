@@ -111,11 +111,11 @@ function compareCaptures(a, b) {
 	);
 }
 
-async function load() {
+async function load(preserveActivity = false) {
 	const version = ++requestVersion;
 	cancelInspection();
 	stopAIRequest();
-	newActivity.value = false;
+	if (!preserveActivity) newActivity.value = false;
 	expandedSearch.value = false;
 	searchPages.value = {};
 	nextCursor.value = "";
@@ -155,7 +155,7 @@ async function load() {
 		const response =
 			kind.value === "runs"
 				? await axios.get(path(`/${encodeURIComponent(submittedQuery.value)}/timeline`, "correlations"), {
-						params: { start: start.value, limit: 50 },
+						params: { cursor: pageCursors.value[pageIndex.value], limit: 50 },
 					})
 				: await axios.get(
 						path("", tagFilter.value ? "messages-by-tag" : kind.value === "all" ? "search" : kind.value),
@@ -182,6 +182,7 @@ async function load() {
 				Created: record.created,
 			}));
 			total.value = response.data.total;
+			nextCursor.value = response.data.next_cursor || "";
 		} else if (kind.value === "all") {
 			const groups = [
 				{ result: response.data.email, type: "messages" },
@@ -201,7 +202,13 @@ async function load() {
 			nextCursor.value = response.data.next_cursor || "";
 		}
 	} catch {
-		if (version === requestVersion) error.value = "Unable to load captured data.";
+		if (version === requestVersion) {
+			if (kind.value === "runs") {
+				items.value = [];
+				total.value = null;
+			}
+			error.value = "Unable to load captured data.";
+		}
 	} finally {
 		if (version === requestVersion) {
 			busy.value = false;
@@ -212,6 +219,11 @@ async function load() {
 			}
 		}
 	}
+}
+
+function refresh() {
+	if (kind.value === "runs" && newActivity.value) resetPagination();
+	load();
 }
 
 async function loadMore(category) {
@@ -595,9 +607,7 @@ function updateTags(tags) {
 
 function page(change) {
 	if (busy.value) return;
-	if (kind.value === "runs") {
-		start.value = Math.max(0, start.value + change);
-	} else if (change > 0 && nextCursor.value) {
+	if (change > 0 && nextCursor.value) {
 		pageCursors.value = [...pageCursors.value.slice(0, pageIndex.value + 1), nextCursor.value];
 		pageIndex.value++;
 		start.value = pageIndex.value * 50;
@@ -605,7 +615,7 @@ function page(change) {
 		pageIndex.value--;
 		start.value = pageIndex.value * 50;
 	} else return;
-	load();
+	load(kind.value === "runs" && newActivity.value);
 }
 
 async function loadAIProviders() {
@@ -680,7 +690,10 @@ onBeforeUnmount(() => {
 					<span class="small text-muted devlab-live-state" :class="{ connected: live }">{{
 						t(live ? "Live updates on" : "Connecting")
 					}}</span>
-					<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="load">
+					<span class="visually-hidden" role="status">{{
+						newActivity ? t("New activity available. Refresh to view it.") : ""
+					}}</span>
+					<button class="btn btn-sm btn-outline-secondary" :disabled="busy" @click="refresh">
 						<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
 						{{ t(newActivity ? "New activity · Refresh" : "Refresh") }}
 					</button>
@@ -716,6 +729,7 @@ onBeforeUnmount(() => {
 			</p>
 			<p v-if="kind === 'runs'" class="small text-muted">
 				{{ t("Find related captures across channels using their shared correlation ID.") }}
+				{{ t("Results can change while you browse. Refresh to see new activity.") }}
 			</p>
 			<OTPNotifications :environment="environment" />
 			<div v-if="error" ref="errorRegion" class="alert alert-danger" role="alert" tabindex="-1">
@@ -835,12 +849,7 @@ onBeforeUnmount(() => {
 						</button>
 						<button
 							class="btn btn-sm btn-outline-secondary"
-							:disabled="
-								busy ||
-								(kind === 'runs'
-									? items.length < 50 || (total !== null && start + 50 >= total)
-									: !nextCursor)
-							"
+							:disabled="busy || !nextCursor"
 							@click="page(50)"
 						>
 							{{ t("Next") }}

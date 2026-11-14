@@ -321,6 +321,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	footer, err := parseMailFooter(msg.MailSettings)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	dueTimes, hasSchedule, err := scheduleTimes(&msg, time.Now())
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -547,6 +552,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		prepared, err = prepareDynamicPersonalizations(&msg, replies, selectedTemplate)
 	} else {
 		prepared, err = preparePersonalizations(&msg, replies)
+	}
+	if err == nil {
+		err = applyMailFooter(&msg, prepared, footer)
 	}
 	if err != nil {
 		if errors.Is(err, errExpandedPersonalization) {

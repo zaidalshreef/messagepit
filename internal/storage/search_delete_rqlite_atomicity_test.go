@@ -1,10 +1,12 @@
 package storage
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -33,8 +35,8 @@ func TestRqliteSearchDeleteRollsBackOnDataFailure(t *testing.T) {
 	}
 	defer db.Exec(`DROP TRIGGER IF EXISTS fail_pop3_search_data`)
 	before := DeletedCount()
-	if err := DeleteSearch("subject:POP3 search", "UTC"); err == nil {
-		t.Fatal("search deletion succeeded despite injected storage failure")
+	if err := DeleteSearch("subject:POP3 search", "UTC"); err == nil || errors.Is(err, ErrSearchDeleteTooLarge) || !strings.Contains(err.Error(), "synthetic failure") {
+		t.Fatalf("search deletion did not preserve its injected storage failure: %v", err)
 	}
 	for _, id := range selected {
 		var summary, data int
@@ -74,6 +76,11 @@ func TestRqliteSearchDeleteRollsBackOnDataFailure(t *testing.T) {
 	}
 	if err := DeleteSearch("subject:no-such-synthetic-subject", "UTC"); err != nil || DeletedCount() != before+2 {
 		t.Fatal("empty search deletion changed state")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := deleteRqliteSelectedMessages(ctx, "SELECT '' WHERE 0", nil, maxRqliteSearchDeleteMessages); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled search deletion did not preserve its context error: %v", err)
 	}
 }
 

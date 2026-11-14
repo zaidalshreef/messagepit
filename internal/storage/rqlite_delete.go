@@ -10,6 +10,7 @@ import (
 )
 
 const maxRqliteSearchDeleteMessages = 1000
+const rqliteSearchLimitFailure = "CHECK constraint failed: messagepit_search_delete_limit"
 
 // ErrSearchDeleteTooLarge reports that a search exceeds the atomic rqlite limit.
 var ErrSearchDeleteTooLarge = fmt.Errorf("search matches more than %d messages; narrow the search", maxRqliteSearchDeleteMessages)
@@ -79,11 +80,14 @@ func deleteRqliteSelectedMessages(ctx context.Context, selection string, args []
 	}
 	limitIndex := -1
 	if maximum > 0 {
+		statements = append(statements, gorqlite.ParameterizedStatement{Query: `CREATE TEMP TABLE __messagepit_search_limit (
+			Exceeded INTEGER CONSTRAINT messagepit_search_delete_limit CHECK (Exceeded = 0)
+		)`})
 		limitIndex = len(statements)
 		statements = append(statements, gorqlite.ParameterizedStatement{
-			Query:     `SELECT CASE WHEN (SELECT COUNT(*) FROM ` + selected + `) > ? THEN json('search delete limit exceeded') ELSE 1 END`,
+			Query:     `INSERT INTO temp.__messagepit_search_limit (Exceeded) SELECT 1 WHERE (SELECT COUNT(*) FROM ` + selected + `) > ?`,
 			Arguments: []any{maximum},
-		})
+		}, gorqlite.ParameterizedStatement{Query: `DROP TABLE temp.__messagepit_search_limit`})
 		// The previous search path scanned every matching summary before deleting.
 		// Validate those same fields inside the batch, before any mutation.
 		statements = append(statements,
@@ -109,15 +113,23 @@ func deleteRqliteSelectedMessages(ctx context.Context, selection string, args []
 	}...)
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
-		if limitIndex >= 0 && len(results) > limitIndex && results[limitIndex].Err != nil {
-			return nil, 0, ErrSearchDeleteTooLarge
-		}
-		return nil, 0, err
+		return nil, 0, classifyRqliteSearchDeleteError(results, limitIndex, err)
 	}
 	if len(results) != len(statements) || results[selectedIndex].Query == nil {
 		return nil, 0, errors.New("invalid rqlite selected deletion response")
 	}
 	return rqliteDeletedMessages(results[selectedIndex].Query)
+}
+
+func classifyRqliteSearchDeleteError(results []gorqlite.RequestResult, limitIndex int, err error) error {
+	statementErrors, ok := err.(gorqlite.StatementErrors)
+	if ok && len(statementErrors) == 1 && limitIndex >= 0 && limitIndex < len(results) {
+		guardErr := results[limitIndex].Err
+		if guardErr != nil && guardErr.Error() == rqliteSearchLimitFailure && errors.Is(statementErrors[0], guardErr) {
+			return ErrSearchDeleteTooLarge
+		}
+	}
+	return err
 }
 
 func rqliteDeletedMessages(query *gorqlite.QueryResult) ([]string, uint64, error) {

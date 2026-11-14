@@ -327,6 +327,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	blindCopy, err := parseMailBCC(msg.MailSettings)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	dueTimes, hasSchedule, err := scheduleTimes(&msg, time.Now())
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -404,6 +409,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(msg.Personalizations) > maxPersonalizations {
 		jsonError(w, http.StatusBadRequest, "too many personalizations")
+		return
+	}
+	if err := addMailBCC(&msg, blindCopy); err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if len(msg.Content) > mimeparser.MaxParts {

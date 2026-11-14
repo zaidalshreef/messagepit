@@ -4,11 +4,25 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
+
+func supportedValidationMailSettings(raw json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return false
+	}
+	for name := range fields {
+		if !strings.EqualFold(name, "bcc") && !strings.EqualFold(name, "sandbox_mode") {
+			return false
+		}
+	}
+	return true
+}
 
 // validationOnlyMailSettings recognizes the supported sandbox setting without
 // implying that the adapter implements other provider mail settings.
@@ -26,8 +40,7 @@ func validationOnlyMailSettings(raw json.RawMessage, requested bool) (bool, erro
 		return false, errors.New("invalid mail_settings")
 	}
 	if len(settings.Sandbox) == 0 {
-		var fields map[string]json.RawMessage
-		if requested && (json.Unmarshal(raw, &fields) != nil || len(fields) != 0) {
+		if requested && !supportedValidationMailSettings(raw) {
 			return false, errors.New("other mail_settings are not supported with validation-only requests")
 		}
 		return requested, nil
@@ -43,8 +56,7 @@ func validationOnlyMailSettings(raw json.RawMessage, requested bool) (bool, erro
 		return false, errors.New("sandbox_mode requires a boolean enable field")
 	}
 	if *sandbox.Enable || requested {
-		var fields map[string]json.RawMessage
-		if json.Unmarshal(raw, &fields) != nil || len(fields) != 1 {
+		if !supportedValidationMailSettings(raw) {
 			return false, errors.New("other mail_settings are not supported with sandbox_mode")
 		}
 	}

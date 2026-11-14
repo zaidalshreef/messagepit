@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -ne 3 ]; then
-  echo "Usage: $0 <SDK prefix> <Go module cache> <Go build cache>" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+  echo "Usage: $0 <SDK prefix> <Go module cache> <Go build cache> [email-footer-sdk|json-mail-bcc-sdk]" >&2
   exit 2
 fi
+fixture="${4:-email-footer-sdk}"
+case "$fixture" in
+  email-footer-sdk) fixture_env=DEVLAB_EMAIL_FOOTER_FIXTURE ;;
+  json-mail-bcc-sdk) fixture_env=DEVLAB_EMAIL_BCC_FIXTURE ;;
+  *) echo "Unsupported SDK fixture" >&2; exit 2 ;;
+esac
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 sdk="$(cd "$1" && pwd -P)"
 modules="$(cd "$2" && pwd -P)"
@@ -33,6 +39,6 @@ if [ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$name")" != none ]; the
   exit 1
 fi
 docker run --rm --pull=never --network "container:$name" --read-only --tmpfs /tmp:rw,nosuid,size=16m \
-  -e DEVLAB_EMAIL_FOOTER_FIXTURE=1 -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
-  -v "$sdk:/sdk:ro" -v "$root/scripts/fixtures/email-footer-sdk.cjs:/fixture.cjs:ro" \
+  -e "$fixture_env=1" -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
+  -v "$sdk:/sdk:ro" -v "$root/scripts/fixtures/$fixture.cjs:/fixture.cjs:ro" \
   node:22-bookworm-slim node /fixture.cjs

@@ -6,3 +6,7 @@ The [messages API reference](https://postmarkapp.com/developer/api/messages-api)
 
 - **FAIL, then PASS:** submillisecond lower bounds previously included a capture before the requested time; an over-precision input was also silently truncated. Focused SQLite handler checks now cover exact and fractional bounds, excess precision, narrow empty ranges, upper-bound behavior, explicit and Eastern offsets, pre-epoch rounding, pagination, credential and environment isolation, and recovery after invalid input.
 - Browser, rqlite, deployed clients and full-repository regression remain unverified. No real email was delivered.
+
+## Open timestamp alignment
+
+**Owner: messaging and storage.** `ReceivedAt` currently comes from the MIME date while search filters use the stored inbox timestamp. The latter is normally capture time, but `MP_USE_MESSAGE_DATES` can make it the message date, and some historical migrations populated it differently. The capture-time policy is not recorded for every old message, so neither value establishes actual capture time for all historical records. **Next check:** design an additive, transactionally recorded capture timestamp for new messages and an explicit unknown or legacy fallback, then verify detail and paged-search ownership and pagination together. Until that work is complete, the mismatch remains open and must not be presented as fixed.

@@ -75,7 +75,7 @@ func TestEnvironmentEmailTemplateWorkflow(t *testing.T) {
 		t.Fatalf("create returned %d: %s", w.Code, w.Body.String())
 	}
 	id := created.Template.ID
-	loopInput := `{"name":"Items","subject":"Receipt","text":"Items {{#each items}}[{{.}}]{{else}}No items{{/each}}","html":"{{#each items}}<b>{{.}}</b>{{else}}<p>No items</p>{{/each}}"}`
+	loopInput := `{"name":"Items","subject":"Receipt","text":"Items {{#each items}}[{{this}}]{{else}}No items{{/each}}","html":"{{#each items}}<b>{{this}}</b>{{else}}<p>No items</p>{{/each}}"}`
 	if w := api(http.MethodPost, envs[0], "", loopInput, viewer); w.Code != http.StatusNotFound {
 		t.Fatal("viewer created a loop template")
 	}

@@ -62,7 +62,7 @@ func TestScopedDynamicTemplateCapture(t *testing.T) {
 				}
 				actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writer.ID, EnvironmentID: writer.EnvironmentID, Role: writer.Role})
 			}
-			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{.}}]{{else}}No items{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{.}}</b>{{else}}<i>No items</i>{{/each}}"})
+			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{this}}]{{else}}No items{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{this}}</b>{{else}}<i>No items</i>{{/each}}"})
 			if err != nil {
 				t.Fatal(err)
 			}

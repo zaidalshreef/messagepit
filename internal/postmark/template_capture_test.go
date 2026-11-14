@@ -70,7 +70,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 					actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writerToken.ID, EnvironmentID: env, Role: writerToken.Role})
 				}
 				for _, template := range []storage.EmailTemplate{
-					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}} {{#each items}}[{{.}}]{{else}}No items{{/each}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>{{#each items}}<b>{{.}}</b>{{else}}<i>No items</i>{{/each}}`},
+					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}} {{#each items}}[{{this}}]{{else}}No items{{/each}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>{{#each items}}<b>{{this}}</b>{{else}}<i>No items</i>{{/each}}`},
 					{Name: "Receipt", Reference: "1234", Subject: "Receipt {{name}}", Text: "Receipt text"},
 				} {
 					if _, err := storage.CreateEmailTemplate(actor, env, template); err != nil {

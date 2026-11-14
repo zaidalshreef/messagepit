@@ -14,6 +14,7 @@ type templateSection struct {
 	path      string
 	marker    string
 	otherwise bool
+	current   bool
 }
 
 // expandArrayLoops maps explicit array loops to ordinary Mustache sections.
@@ -66,14 +67,23 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 			section := templateSection{name: name}
 			parts := strings.Fields(name)
 			if tag[0] == '#' && len(parts) > 1 && parts[0] == "each" {
-				if len(parts) != 2 || !validTagName(parts[1]) || isThisPath(parts[1]) {
+				if len(parts) != 2 || !validTagName(parts[1]) || strings.HasPrefix(parts[1], "this.") {
 					return "", "", nil, ErrInvalid
 				}
-				section = templateSection{name: "each", path: parts[1], marker: "@devlab_loop_" + strconv.Itoa(len(loops))}
+				path := parts[1]
+				if path == "this" {
+					path = "."
+				}
+				section = templateSection{name: "each", path: path, marker: "@devlab_loop_" + strconv.Itoa(len(loops))}
 				loops[section.marker] = section.path
 				loopDepth++
 				rendered.WriteString("{{#" + section.path + "}}")
 				validation.WriteString("{{#" + section.marker + "}}")
+			} else if loopDepth > 0 && name == "this" {
+				section.current = true
+				current := "{{" + string(tag[0]) + ".}}"
+				rendered.WriteString(current)
+				validation.WriteString(current)
 			} else {
 				rendered.WriteString(token)
 				validation.WriteString(token)
@@ -91,11 +101,25 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 				loopDepth--
 				rendered.WriteString("{{/" + section.path + "}}")
 				validation.WriteString("{{/" + section.marker + "}}")
+			} else if section.current {
+				rendered.WriteString("{{/.}}")
+				validation.WriteString("{{/.}}")
 			} else {
 				rendered.WriteString(token)
 				validation.WriteString(token)
 			}
 			continue
+		}
+		if loopDepth > 0 {
+			if tag == "this" {
+				if open == 3 {
+					token = "{{{.}}}"
+				} else {
+					token = "{{.}}"
+				}
+			} else if open == 2 && tag[0] == '&' && strings.TrimSpace(tag[1:]) == "this" {
+				token = "{{&.}}"
+			}
 		}
 		rendered.WriteString(token)
 		validation.WriteString(token)
@@ -106,10 +130,6 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 	return rendered.String(), validation.String(), loops, nil
 }
 
-func isThisPath(name string) bool {
-	return name == "this" || strings.HasPrefix(name, "this.")
-}
-
 func unsupportedLoopTag(tag string) bool {
 	if tag == "else" {
 		return true
@@ -117,7 +137,7 @@ func unsupportedLoopTag(tag string) bool {
 	if strings.ContainsRune("#^&", rune(tag[0])) {
 		tag = strings.TrimSpace(tag[1:])
 	}
-	return isThisPath(tag)
+	return strings.HasPrefix(tag, "this.")
 }
 
 // validArrayLoops follows the same active sections and context lookup as the

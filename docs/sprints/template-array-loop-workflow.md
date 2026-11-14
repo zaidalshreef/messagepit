@@ -4,7 +4,7 @@
 
 Developers need to preview and capture order receipts, notifications and other messages containing lists using the existing shared email-template workflow. Support the explicit `{{#each items}}...{{/each}}` form for JSON arrays in subject, text and HTML, including nested loops and dotted array paths. Inside a loop, existing Mustache variables and `{{.}}` work as before. Missing and null arrays render no iterations; a present non-array fails instead of silently producing a different message. Existing `{{#items}}` and `{{#each}}` sections retain their behavior.
 
-Keep one renderer for draft preview, saved templates and supported application clients. Preserve existing local accounts, environment boundaries, HTML escaping, raw-value behavior, header validation and input, nesting, work and output limits. Explicit loops may not execute external code or load partials. Unsupported loop constructs, including `this` paths, index variables, parent paths and `else if`, must fail clearly; support for other template-language features remains open. No real email is delivered.
+Keep one renderer for draft preview, saved templates and supported application clients. Preserve existing local accounts, environment boundaries, HTML escaping, raw-value behavior, header validation and input, nesting, work and output limits. Explicit loops may not execute external code or load partials. Unsupported loop constructs, including `this.name` paths, index variables, parent paths and `else if`, must fail clearly; support for other template-language features remains open. No real email is delivered.
 
 This selected array form is documented by [Postmark](https://postmarkapp.com/support/article/1077-template-syntax) and is also part of [SendGrid's template language](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/using-handlebars). The local renderer does not claim full compatibility with either language.
 
@@ -28,4 +28,12 @@ Explicit array loops now accept an optional `{{else}}` branch for empty, missing
 - Focused Go tests passed for the renderer, saved-template preview and both local email capture adapters, including empty and populated lists, invalid data, role checks and environment isolation. The component lint, isolated frontend build and OpenAPI YAML parse also passed.
 - The running shared preview was not restarted and still serves its previously compiled version. No new browser, full regression, deployed-client or external-delivery check was performed for this follow-up.
 
-The selected syntax covers arrays only. `this` paths, indexes, `else if`, parent paths, other helpers and full provider template-language compatibility remain open. No external delivery, physical-device, multi-instance or deployed-application acceptance is implied.
+## Current-item follow-up
+
+In an explicit array loop, `{{this}}` now refers to the current context, just as `{{.}}` does. Escaped, triple-brace and ampersand forms use the existing text/HTML escaping rules. A nested `{{#each this}}` can iterate a current item that is itself an array; missing and null arrays remain empty and a present non-array fails. In a nested section or an empty-loop fallback, `this` follows the existing current context. Outside explicit loops, a variable or section named `this` retains its previous meaning. The editor's list example uses the new spelling. This covers the current-item form documented by [Handlebars](https://handlebarsjs.com/guide/builtin-helpers.html#each); it is not full Handlebars compatibility.
+
+- **FAIL, then PASS:** current-item and nested-array templates were rejected on the starting candidate. Focused renderer tests now pass for nested arrays and fallback, text and HTML escaping, raw values, Unicode, legacy `this` variables, invalid input and output-limit recovery.
+- **PASS:** existing template preview and two local email API capture tests now exercise `{{this}}` with scoped access, invalid data and recovery. These use synthetic data and do not send email.
+- **PASS:** focused editor-component lint and an isolated frontend build. Browser interaction, physical devices, other template syntax, full regression and deployed clients remain unverified. The running preview was not restarted.
+
+The selected syntax covers arrays only. Property paths such as `this.name`, indexes, `else if`, parent paths, other helpers and full provider template-language compatibility remain open. No external delivery, physical-device, multi-instance or deployed-application acceptance is implied.

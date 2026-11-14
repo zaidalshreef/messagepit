@@ -210,3 +210,46 @@ func TestValidationOnlyEmailScopedTemplate(t *testing.T) {
 		t.Fatalf("revoked credential returned %d, captures=%d", w.Code, storage.CountTotal())
 	}
 }
+
+func TestValidationOnlyHeader(t *testing.T) {
+	for _, mode := range []string{"standalone", "open", "local"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newScheduledJSONFixture(t, mode)
+			request := func(body string, options ...string) *httptest.ResponseRecorder {
+				r := httptest.NewRequest(http.MethodPost, "/v3/mail/send", strings.NewReader(body))
+				r.RemoteAddr = "127.0.0.1:1234"
+				if mode == "open" {
+					r.Header.Set("X-DevLab-Environment", f.environment)
+				} else if mode == "local" {
+					r.Header.Set("Authorization", "Bearer "+f.secret)
+				}
+				for _, option := range options {
+					r.Header.Add("X-DevLab-Validate-Only", option)
+				}
+				w := httptest.NewRecorder()
+				CreateMessage(w, r)
+				return w
+			}
+			body := validPayload(t, map[string]any{"send_at": time.Now().Add(time.Hour).Unix(), "mail_settings": json.RawMessage(`{"sandbox_mode":{"enable":false}}`)})
+			if w := request(body, "true"); w.Code != http.StatusOK || w.Header().Get("X-MIM-DevLab-Validation-Only") != "true" {
+				t.Fatalf("validation returned %d: %s", w.Code, w.Body.String())
+			}
+			for _, options := range [][]string{{"yes"}, {"true", "false"}} {
+				if w := request(body, options...); w.Code != http.StatusBadRequest {
+					t.Fatalf("invalid header returned %d", w.Code)
+				}
+			}
+			unsupported := validPayload(t, map[string]any{"mail_settings": json.RawMessage(`{"footer":{"enable":true}}`)})
+			if w := request(unsupported, "true"); w.Code != http.StatusBadRequest {
+				t.Fatalf("unsupported setting returned %d", w.Code)
+			}
+			queued, err := storage.ListScheduledEmails(context.Background(), f.environment)
+			if err != nil || len(queued) != 0 || storage.CountTotal() != 0 {
+				t.Fatal("validation-only or invalid request created a capture or scheduled job")
+			}
+			if w := request(validPayload(t, nil), "false"); w.Code != http.StatusAccepted || storage.CountTotal() != 1 {
+				t.Fatalf("normal capture returned %d", w.Code)
+			}
+		})
+	}
+}

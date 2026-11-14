@@ -289,6 +289,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	} else if !mailadapter.BearerAuth(w, r, config.SendGridAPIKey, "[sendgrid]") {
 		return
 	}
+	requested, err := mailadapter.ValidationOnly(r)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	b, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -311,7 +316,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "duplicate or invalid request fields")
 		return
 	}
-	validationOnly, err := validationOnlyMailSettings(msg.MailSettings)
+	validationOnly, err := validationOnlyMailSettings(msg.MailSettings, requested)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
@@ -579,7 +584,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		for recipientIndex, to := range p.To {
 			mimeBytes := buildMIME(&msg, &p, to, merged, prepared[i])
 			if validationOnly {
-				if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(mimeBytes)); err != nil {
+				if err := mailadapter.ValidateMIME(mimeBytes); err != nil {
 					if mimeparser.IsPartLimitError(err) {
 						jsonError(w, http.StatusBadRequest, "too many MIME parts")
 					} else {

@@ -114,6 +114,11 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 			return
 		}
 	}
+	validationOnly, err := mailadapter.ValidationOnly(r)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	correlation := ""
 	if config.WorkspaceEnabled() {
 		correlation = r.Header.Get(storage.CorrelationHeader)
@@ -139,7 +144,37 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 	}
 	username := "mailgun"
 	scheduledID := ""
-	if !due.IsZero() && due.After(time.Now()) {
+	if validationOnly {
+		total := 0
+		for _, capture := range captures {
+			weight := storage.EmailCaptureWeight(capture)
+			if weight > storage.MaxEmailBatchBytes-total {
+				jsonError(w, http.StatusRequestEntityTooLarge, "message too large")
+				return
+			}
+			total += weight
+			if err := mailadapter.ValidateMIME(capture.Body); err != nil {
+				if mimeparser.IsPartLimitError(err) {
+					jsonError(w, http.StatusBadRequest, "too many MIME parts")
+				} else {
+					jsonError(w, http.StatusBadRequest, "invalid MIME content")
+				}
+				return
+			}
+		}
+		if config.WorkspaceEnabled() {
+			current, err := serviceauth.Basic(r, "api")
+			if err == nil && (current.ID != token.ID || current.EnvironmentID != token.EnvironmentID) {
+				err = serviceauth.ErrUnauthorized
+			}
+			if err != nil {
+				code, message := serviceauth.CaptureError(err)
+				jsonError(w, code, message)
+				return
+			}
+		}
+		w.Header().Set(mailadapter.ValidatedHeader, "true")
+	} else if !due.IsZero() && due.After(time.Now()) {
 		var item storage.ScheduledEmail
 		item, err = storage.QueueEmailCaptures(r.Context(), token.EnvironmentID, token.ID, captures, &username, due)
 		if err == nil {
@@ -197,7 +232,11 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 	if scheduledID != "" {
 		w.Header().Set("X-MIM-DevLab-Scheduled-ID", scheduledID)
 	}
-	_ = json.NewEncoder(w).Encode(map[string]string{"id": "<" + messageID + ">", "message": "Queued. Thank you."})
+	message := "Queued. Thank you."
+	if validationOnly {
+		message = "Validated. No message captured."
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"id": "<" + messageID + ">", "message": message})
 }
 
 func readMessage(r *http.Request) (*message, error) {

@@ -5,15 +5,16 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 // validationOnlyMailSettings recognizes the supported sandbox setting without
 // implying that the adapter implements other provider mail settings.
-func validationOnlyMailSettings(raw json.RawMessage) (bool, error) {
+func validationOnlyMailSettings(raw json.RawMessage, requested bool) (bool, error) {
 	if len(raw) == 0 {
-		return false, nil
+		return requested, nil
 	}
 	if !uniqueRequestObject(raw) {
 		return false, errors.New("mail_settings must be an object with unique fields")
@@ -25,7 +26,11 @@ func validationOnlyMailSettings(raw json.RawMessage) (bool, error) {
 		return false, errors.New("invalid mail_settings")
 	}
 	if len(settings.Sandbox) == 0 {
-		return false, nil
+		var fields map[string]json.RawMessage
+		if requested && (json.Unmarshal(raw, &fields) != nil || len(fields) != 0) {
+			return false, errors.New("other mail_settings are not supported with validation-only requests")
+		}
+		return requested, nil
 	}
 	if !uniqueRequestObject(settings.Sandbox) {
 		return false, errors.New("sandbox_mode must be an object with unique fields")
@@ -37,13 +42,13 @@ func validationOnlyMailSettings(raw json.RawMessage) (bool, error) {
 	if json.Unmarshal(settings.Sandbox, &sandbox) != nil || json.Unmarshal(settings.Sandbox, &sandboxFields) != nil || sandbox.Enable == nil || len(sandboxFields) != 1 {
 		return false, errors.New("sandbox_mode requires a boolean enable field")
 	}
-	if *sandbox.Enable {
+	if *sandbox.Enable || requested {
 		var fields map[string]json.RawMessage
 		if json.Unmarshal(raw, &fields) != nil || len(fields) != 1 {
 			return false, errors.New("other mail_settings are not supported with sandbox_mode")
 		}
 	}
-	return *sandbox.Enable, nil
+	return *sandbox.Enable || requested, nil
 }
 
 func respondValidationOnly(w http.ResponseWriter, r *http.Request, original storage.ServiceToken) {
@@ -59,5 +64,6 @@ func respondValidationOnly(w http.ResponseWriter, r *http.Request, original stor
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set(mailadapter.ValidatedHeader, "true")
 	w.WriteHeader(http.StatusOK)
 }

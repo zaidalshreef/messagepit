@@ -29,6 +29,7 @@ import (
 
 const (
 	tokenHeader   = "X-Postmark-Server-Token"
+	testToken     = "POSTMARK_API_TEST"
 	maxBatch      = 500
 	maxRecipients = 50
 )
@@ -85,6 +86,20 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 		reject(w, http.StatusMethodNotAllowed, 403, "Method not allowed")
 		return
 	}
+	values := r.Header.Values(tokenHeader)
+	if len(values) > 1 {
+		reject(w, http.StatusUnauthorized, 10, "Invalid server token")
+		return
+	}
+	isTestToken := len(values) == 1 && strings.EqualFold(values[0], testToken)
+	if len(values) == 1 && strings.Contains(values[0], ",") {
+		for _, part := range strings.Split(values[0], ",") {
+			if strings.EqualFold(strings.TrimSpace(part), testToken) {
+				reject(w, http.StatusUnauthorized, 10, "Invalid server token")
+				return
+			}
+		}
+	}
 	var token storage.ServiceToken
 	if config.WorkspaceEnabled() {
 		var err error
@@ -95,12 +110,21 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 			return
 		}
 	} else if config.SendGridAPIKey != "" {
-		values := r.Header.Values(tokenHeader)
 		if len(values) != 1 || subtle.ConstantTimeCompare([]byte(values[0]), []byte(config.SendGridAPIKey)) != 1 {
 			reject(w, http.StatusUnauthorized, 10, "Invalid server token")
 			return
 		}
 	}
+	requested, err := mailadapter.ValidationOnly(r)
+	if err != nil {
+		reject(w, http.StatusUnprocessableEntity, 300, err.Error())
+		return
+	}
+	if isTestToken && templated {
+		reject(w, http.StatusUnprocessableEntity, 300, "The test token cannot be used with a template")
+		return
+	}
+	validationOnly := requested || isTestToken
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "application/json" {
 		reject(w, http.StatusUnsupportedMediaType, 403, "Content-Type must be application/json")
@@ -185,10 +209,29 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 			return
 		}
 		total += weight
+		if validationOnly {
+			if err := mailadapter.ValidateMIME(capture.Body); err != nil {
+				reject(w, http.StatusUnprocessableEntity, 300, "Invalid or oversized MIME content")
+				return
+			}
+		}
 		captures = append(captures, capture)
 		results[i] = response
 	}
-	if len(captures) > 0 {
+	if validationOnly && config.WorkspaceEnabled() {
+		current, err := serviceauth.Header(r, tokenHeader)
+		if err == nil && (current.ID != token.ID || current.EnvironmentID != token.EnvironmentID) {
+			err = serviceauth.ErrUnauthorized
+		}
+		if err != nil {
+			status, _ := serviceauth.CaptureError(err)
+			reject(w, status, 10, "Invalid service credential or environment")
+			return
+		}
+	}
+	if validationOnly {
+		w.Header().Set(mailadapter.ValidatedHeader, "true")
+	} else if len(captures) > 0 {
 		username := "postmark"
 		if config.OpenWorkspace {
 			_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, captures, &username)

@@ -146,7 +146,7 @@ A deep-plum anchor gives structure to neutral surfaces; cyan provides small poin
 
 The existing `--devlab-purple` and `--devlab-purple-soft` interface tokens carry the accent and selection roles; in dark mode they resolve to turquoise and dark green-gray.
 
-**The Accent Rule.** Use cyan for small identity or state highlights; preserve readable text and actions in their established colors.
+**The Accent Rule.** In light mode, use cyan for small identity or state highlights. In dark mode, use turquoise for primary actions, selection and focus while keeping ordinary text neutral and readable.
 
 ## Typography
 
@@ -201,7 +201,7 @@ Primary actions use a filled purple button in light mode and turquoise in dark m
 
 ### Navigation and counts
 
-The desktop rail groups available destinations and uses a lighter plum surface, brighter label and cyan icon for the active destination. Counts are compact pills. The mobile rail retains the visible destinations in equal-width cells, with labels below icons. The current link exposes its current-page state; the skip link appears on focus. The top bar provides language and appearance controls, with System, Light and Dark choices.
+The desktop rail groups available destinations and uses a lighter plum surface in light mode or green-gray in dark mode, plus a brighter label and cyan icon for the active destination. Counts are compact pills. The mobile rail retains the visible destinations in equal-width cells, with labels below icons. The current link exposes its current-page state; the skip link appears on focus. The top bar provides language and appearance controls, with System, Light and Dark choices.
 
 ### Cards and scoped selection
 

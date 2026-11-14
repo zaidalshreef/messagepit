@@ -94,6 +94,15 @@ func APIKey(r *http.Request) (storage.ServiceToken, error) {
 
 // Header authenticates a capture using an explicitly named credential header.
 func Header(r *http.Request, name string) (storage.ServiceToken, error) {
+	return header(r, name, access.WriteMessages)
+}
+
+// HeaderRead authenticates a viewer or developer credential for a capture read.
+func HeaderRead(r *http.Request, name string) (storage.ServiceToken, error) {
+	return header(r, name, access.ReadMessages)
+}
+
+func header(r *http.Request, name string, permission access.Permission) (storage.ServiceToken, error) {
 	if config.OpenWorkspace {
 		return openCapture(r)
 	}
@@ -101,7 +110,7 @@ func Header(r *http.Request, name string) (storage.ServiceToken, error) {
 	if len(values) != 1 || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized
 	}
-	return Authenticate(r.Context(), values[0])
+	return authenticate(r.Context(), values[0], permission)
 }
 
 // Basic authenticates a Twilio-compatible request using its account and token.

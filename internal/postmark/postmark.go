@@ -81,25 +81,31 @@ func CreateTemplateMessage(w http.ResponseWriter, r *http.Request) { capture(w, 
 // CreateTemplateBatch renders template messages and returns ordered results.
 func CreateTemplateBatch(w http.ResponseWriter, r *http.Request) { capture(w, r, true, true) }
 
+func validTokenHeaders(values []string) bool {
+	if len(values) > 1 {
+		return false
+	}
+	if len(values) == 1 && strings.Contains(values[0], ",") {
+		for _, part := range strings.Split(values[0], ",") {
+			if strings.EqualFold(strings.TrimSpace(part), testToken) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 	if r.Method != http.MethodPost {
 		reject(w, http.StatusMethodNotAllowed, 403, "Method not allowed")
 		return
 	}
 	values := r.Header.Values(tokenHeader)
-	if len(values) > 1 {
+	if !validTokenHeaders(values) {
 		reject(w, http.StatusUnauthorized, 10, "Invalid server token")
 		return
 	}
 	isTestToken := len(values) == 1 && strings.EqualFold(values[0], testToken)
-	if len(values) == 1 && strings.Contains(values[0], ",") {
-		for _, part := range strings.Split(values[0], ",") {
-			if strings.EqualFold(strings.TrimSpace(part), testToken) {
-				reject(w, http.StatusUnauthorized, 10, "Invalid server token")
-				return
-			}
-		}
-	}
 	var token storage.ServiceToken
 	if config.WorkspaceEnabled() {
 		var err error

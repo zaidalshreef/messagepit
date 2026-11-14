@@ -321,6 +321,8 @@ func ListenSendGrid() {
 	r.HandleFunc("/email/withTemplate", postmark.CreateTemplateMessage).Methods("POST")
 	r.HandleFunc("/email/withTemplate/", postmark.CreateTemplateMessage).Methods("POST")
 	r.HandleFunc("/email/batchWithTemplates", postmark.CreateTemplateBatch).Methods("POST")
+	r.HandleFunc("/messages/outbound/{messageid}/details", postmark.GetOutboundMessageDetails).Methods("GET")
+	r.HandleFunc("/messages/outbound/{messageid}/dump", postmark.GetOutboundMessageDump).Methods("GET")
 
 	server := &http.Server{
 		Addr:         config.SendGridListen,

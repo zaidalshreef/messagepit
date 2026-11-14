@@ -45,6 +45,7 @@ type message struct {
 	headers         []mailadapter.MIMEHeader
 	tags            []string
 	template        string
+	templateVersion int64
 	templateData    json.RawMessage
 	generateText    bool
 	recipients      map[string]recipientVariables
@@ -306,7 +307,7 @@ func readMessage(r *http.Request) (*message, error) {
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "template" || name == "t:variables" || name == "t:text" || name == "recipient-variables":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "template" || name == "t:variables" || name == "t:text" || name == "t:version" || name == "recipient-variables":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -329,7 +330,7 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	// Preserve the existing variable-only and Reply-To behavior. Requests using
 	// custom headers or tags must also fit the combined option budget.
-	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["o:deliverytime"]) > 0 || len(fields["o:testmode"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0) && optionBytes > maxCustomHeaderBytes {
+	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["o:deliverytime"]) > 0 || len(fields["o:testmode"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0 || len(fields["t:version"]) > 0) && optionBytes > maxCustomHeaderBytes {
 		return nil, errors.New("custom options too large")
 	}
 	if !validTestMode(fields["o:testmode"]) {
@@ -339,7 +340,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text", "recipient-variables", "o:deliverytime"} {
+	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text", "t:version", "recipient-variables", "o:deliverytime"} {
 		if len(fields[name]) > 1 {
 			return nil, errors.New("duplicate field")
 		}
@@ -357,7 +358,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if len(fields["subject"]) == 0 && template == "" || len(fields["subject"]) == 1 && (!validHeader(fields["subject"][0]) || strings.TrimSpace(fields["subject"][0]) == "") {
 		return nil, errors.New("missing or invalid sender or subject")
 	}
-	if template == "" && (len(fields["t:variables"]) != 0 || len(fields["t:text"]) != 0) {
+	if template == "" && (len(fields["t:variables"]) != 0 || len(fields["t:text"]) != 0 || len(fields["t:version"]) != 0) {
 		return nil, errors.New("template options require a template")
 	}
 	if len(fields["t:variables"]) == 1 && fields["t:variables"][0] == "" {
@@ -375,6 +376,12 @@ func readMessage(r *http.Request) (*message, error) {
 		return nil, err
 	}
 	msg := &message{from: from, files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags, template: template}
+	if len(fields["t:version"]) == 1 {
+		msg.templateVersion, err = parseTemplateVersion(fields["t:version"][0])
+		if err != nil {
+			return nil, err
+		}
+	}
 	if len(fields["o:deliverytime"]) == 1 {
 		msg.scheduled, err = mailadapter.ParseScheduledTime(fields["o:deliverytime"][0], time.Now())
 		if err != nil {

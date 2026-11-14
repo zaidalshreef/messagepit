@@ -34,7 +34,7 @@ func renderMIMETemplate(ctx context.Context, environmentID string, raw []byte, l
 	if len(names) == 0 && len(variables) == 0 && len(versions) == 0 {
 		return raw, false, nil
 	}
-	if len(names) != 1 || len(variables) > 1 || len(versions) != 0 {
+	if len(names) != 1 || len(variables) > 1 || len(versions) > 1 {
 		return nil, false, ErrMIMETemplateInvalid
 	}
 	name, err := mailadapter.DecodeMIMEHeader(names[0])
@@ -78,6 +78,12 @@ func renderMIMETemplate(ctx context.Context, environmentID string, raw []byte, l
 		return nil, false, ErrMIMETemplateInvalid
 	}
 	msg := &message{template: name, templateData: encoded, subject: "Template message"}
+	if len(versions) == 1 {
+		msg.templateVersion, err = parseTemplateVersion(versions[0])
+		if err != nil {
+			return nil, false, ErrMIMETemplateInvalid
+		}
+	}
 	if err := renderMessageTemplateWith(ctx, environmentID, msg, snapshot, prepare); err != nil {
 		if errors.Is(err, errTemplateStorage) {
 			return nil, false, err
@@ -122,7 +128,7 @@ func renderMIMETemplate(ctx context.Context, environmentID string, raw []byte, l
 	if !seenHTML {
 		return nil, false, ErrMIMETemplateInvalid
 	}
-	output, err = tools.RemoveMessageHeaders(output, []string{"X-Mailgun-Template-Name", "X-Mailgun-Template-Variables"})
+	output, err = tools.RemoveMessageHeaders(output, []string{"X-Mailgun-Template-Name", "X-Mailgun-Template-Variables", "X-Mailgun-Template-Version"})
 	if err != nil {
 		return nil, false, ErrMIMETemplateInvalid
 	}

@@ -24,6 +24,38 @@ import (
 
 var smtpTemplateRevisionFunction atomic.Uint64
 
+func TestSMTPTemplateVersionWithRecipients(t *testing.T) {
+	fixture := newSMTPScheduleFixture(t, "local")
+	input := storage.EmailTemplate{Name: "Welcome", Reference: "welcome", Subject: "Subject", Text: "First {{name}} -id-", HTML: "<p>First {{name}} -id-</p>"}
+	item, err := storage.CreateEmailTemplate(smtpAPIActor(fixture), fixture.environment, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input.Text, input.HTML = "Second {{name}}", "<p>Second {{name}}</p>"
+	if _, err := storage.UpdateEmailTemplate(smtpAPIActor(fixture), fixture.environment, item.ID, item.Revision, input); err != nil {
+		t.Fatal(err)
+	}
+	header := "X-Mailgun-Template-Name: welcome\r\nX-Mailgun-Template-Version: 1\r\nX-Mailgun-Template-Variables: {\"name\":\"-name-\"}\r\n" +
+		smtpAPIHeader(t, map[string]any{"to": []string{"alice@example.test", "badr@example.test"}, "sub": map[string][]string{"-name-": {"Alice", "Badr"}, "-id-": {"1", "2"}}})
+	if _, err := smtpSubstitutionMessage(t, fixture, []string{"placeholder@example.test"}, header); err != nil {
+		t.Fatalf("versioned SMTP batch: %v", err)
+	}
+	items := smtpAPIMessages(t, fixture.environment)
+	if len(items) != 2 {
+		t.Fatalf("got %d captures", len(items))
+	}
+	for _, item := range items {
+		message, err := storage.ReadMessage(item.ID)
+		if err != nil || !strings.Contains(message.Text, "First ") || strings.Contains(message.Text, "Second ") {
+			t.Fatal("SMTP batch did not use selected version")
+		}
+		raw, err := storage.GetMessageRaw(item.ID)
+		if err != nil || bytes.Contains(bytes.ToLower(raw), []byte("x-mailgun-template-version")) {
+			t.Fatal("SMTP version header was stored")
+		}
+	}
+}
+
 func TestSMTPTemplateHeadersWithRecipientVariables(t *testing.T) {
 	for _, mode := range []string{"open", "local"} {
 		t.Run(mode, func(t *testing.T) {
@@ -323,10 +355,15 @@ func templateSMTPMessage(headers string) []byte {
 
 func TestSMTPTemplateHeadersLocalSession(t *testing.T) {
 	fixture := newSMTPScheduleFixture(t, "local")
-	_, err := storage.CreateEmailTemplate(smtpAPIActor(fixture), fixture.environment, storage.EmailTemplate{
+	template, err := storage.CreateEmailTemplate(smtpAPIActor(fixture), fixture.environment, storage.EmailTemplate{
 		Name: "Welcome", Reference: "welcome", Subject: "Unused", HTML: "<p>Hello {{name}}</p>",
 	})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storage.UpdateEmailTemplate(smtpAPIActor(fixture), fixture.environment, template.ID, template.Revision, storage.EmailTemplate{
+		Name: "Welcome", Reference: "welcome", Subject: "Unused", HTML: "<p>New {{name}}</p>",
+	}); err != nil {
 		t.Fatal(err)
 	}
 	token, secret, err := storage.IssueServiceToken(context.Background(), fixture.environment, "SMTP client", access.Developer, time.Hour)
@@ -373,10 +410,10 @@ func TestSMTPTemplateHeadersLocalSession(t *testing.T) {
 		}
 		return writer.Close()
 	}
-	if err := send("X-Mailgun-Template-Name: missing\r\n"); err == nil || !strings.HasPrefix(err.Error(), "550 ") {
-		t.Fatalf("invalid template returned %v", err)
+	if err := send("X-Mailgun-Template-Name: welcome\r\nX-Mailgun-Template-Version: 3\r\n"); err == nil || !strings.HasPrefix(err.Error(), "550 ") {
+		t.Fatalf("invalid version returned %v", err)
 	}
-	if err := send("X-Mailgun-Template-Name: welcome\r\nX-Mailgun-Template-Variables: {\"name\":\"<Ali>\"}\r\n"); err != nil {
+	if err := send("X-Mailgun-Template-Name: welcome\r\nX-Mailgun-Template-Version: 1\r\nX-Mailgun-Template-Variables: {\"name\":\"<Ali>\"}\r\n"); err != nil {
 		t.Fatalf("SMTP retry failed: %v", err)
 	}
 	items := smtpAPIMessages(t, fixture.environment)
@@ -387,7 +424,7 @@ func TestSMTPTemplateHeadersLocalSession(t *testing.T) {
 	if err != nil || !strings.Contains(message.HTML, "Hello &lt;Ali&gt;") {
 		t.Fatal("SMTP session did not capture the rendered template")
 	}
-	batchHeader := "X-Mailgun-Template-Name: welcome\r\nX-Mailgun-Template-Variables: {\"name\":\"<Ali>\"}\r\n" +
+	batchHeader := "X-Mailgun-Template-Name: welcome\r\nX-Mailgun-Template-Version: 1\r\nX-Mailgun-Template-Variables: {\"name\":\"<Ali>\"}\r\n" +
 		smtpAPIHeader(t, map[string]any{"to": []string{"alice@example.test", "badr@example.test"}})
 	if err := send(batchHeader); err != nil {
 		t.Fatalf("SMTP batch without substitutions failed: %v", err)

@@ -179,7 +179,7 @@ func TestMIMETemplatePersonalizedBatchAndRecovery(t *testing.T) {
 func TestMIMETemplateScheduledCapture(t *testing.T) {
 	h := newTemplateHarness(t, "local")
 	h.add(storage.EmailTemplate{Name: "Scheduled", Reference: "scheduled", Subject: "Unused", HTML: "<p>Hello {{name}}</p>"})
-	headers := "X-Mailgun-Template-Name: scheduled\r\nX-Mailgun-Template-Variables: {\"name\":\"Ali\"}\r\n"
+	headers := "X-Mailgun-Template-Name: scheduled\r\nX-Mailgun-Template-Version: 1\r\nX-Mailgun-Template-Variables: {\"name\":\"Ali\"}\r\n"
 	due := time.Now().Add(3 * time.Second).UTC().Truncate(time.Second)
 	fields := []testField{textField("to", "one@example.test"), {name: "message", data: templateMIMEMessage(headers)}, textField("o:deliverytime", due.Format(time.RFC1123Z))}
 	w := requestPersonalizedMIME(t, h, fields, h.env, h.writer)

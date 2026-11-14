@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 
 	"github.com/coreydaley/messagepit/internal/mailtemplate"
@@ -19,8 +20,18 @@ var errTemplateStorage = errors.New("unable to read template")
 
 type templateSnapshot struct {
 	environmentID, name string
+	version             int64
 	template            storage.EmailTemplate
 	loaded              bool
+}
+
+// DevLab template versions are positive decimal revision numbers.
+func parseTemplateVersion(value string) (int64, error) {
+	version, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || version < 1 || version > 1<<52 || strconv.FormatInt(version, 10) != value {
+		return 0, errors.New("invalid template version")
+	}
+	return version, nil
 }
 
 func renderMessageTemplate(ctx context.Context, environmentID string, msg *message) error {
@@ -37,12 +48,15 @@ func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *m
 	var template storage.EmailTemplate
 	var err error
 	if snapshot != nil && snapshot.loaded {
-		if snapshot.environmentID != environmentID || snapshot.name != msg.template {
+		if snapshot.environmentID != environmentID || snapshot.name != msg.template || snapshot.version != msg.templateVersion {
 			return invalid
 		}
 		template = snapshot.template
 	} else {
 		template, err = storage.GetEmailTemplateByReferenceOrName(ctx, environmentID, msg.template)
+		if err == nil && msg.templateVersion != 0 {
+			template, err = storage.GetEmailTemplateRevision(ctx, environmentID, template.ID, msg.templateVersion)
+		}
 		if errors.Is(err, storage.ErrEmailTemplateNotFound) {
 			return invalid
 		}
@@ -50,7 +64,7 @@ func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *m
 			return errTemplateStorage
 		}
 		if snapshot != nil {
-			*snapshot = templateSnapshot{environmentID: environmentID, name: msg.template, template: template, loaded: true}
+			*snapshot = templateSnapshot{environmentID: environmentID, name: msg.template, version: msg.templateVersion, template: template, loaded: true}
 		}
 	}
 

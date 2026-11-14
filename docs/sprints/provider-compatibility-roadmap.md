@@ -12,6 +12,8 @@ Updated 14 November 2026. Provider interoperability is an active priority within
 
 [MIME template headers](mime-template-workflow.md) connect prebuilt messages and SMTP to those same environment templates, including recipient-variable and SMTP API batches and scheduled captures.
 
+[Template version selection](template-version-send-workflow.md) lets supported multipart and SMTP/MIME sends use a retained numeric revision from the same local template history. Arbitrary provider version tags remain unsupported.
+
 [Compressed email requests](compressed-email-request-verification.md) use the existing capture, scheduling and validation paths with separate wire and decoded size limits.
 
 [Validation-only email requests](email-validation-only-verification.md#shared-email-api-follow-up) share one option across the supported email API formats without creating inbox, scheduled or callback records. An existing client test token also selects this behavior where workspace authentication permits it.

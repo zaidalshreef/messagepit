@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net9.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Postmark"><HintPath>$(MIM_POSTMARK_DOTNET_LIB_DIR)/Postmark.dll</HintPath></Reference>
+    <Reference Include="System.Text.Json"><HintPath>$(MIM_POSTMARK_DOTNET_LIB_DIR)/System.Text.Json.dll</HintPath></Reference>
+    <Reference Include="System.IO.Pipelines"><HintPath>$(MIM_POSTMARK_DOTNET_LIB_DIR)/System.IO.Pipelines.dll</HintPath></Reference>
+    <Reference Include="System.Text.Encodings.Web"><HintPath>$(MIM_POSTMARK_DOTNET_LIB_DIR)/System.Text.Encodings.Web.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

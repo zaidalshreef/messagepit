@@ -88,7 +88,7 @@ func prepareTemplate(ctx context.Context, payload []byte, environmentID, correla
 		}
 	}
 	var reference string
-	if len(message.TemplateId) != 0 {
+	if len(message.TemplateId) != 0 && !bytes.Equal(bytes.TrimSpace(message.TemplateId), []byte("null")) {
 		rawID := strings.TrimSpace(string(message.TemplateId))
 		id, err := strconv.ParseInt(rawID, 10, 64)
 		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != rawID {

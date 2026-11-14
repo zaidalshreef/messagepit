@@ -341,7 +341,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	tags, err := formTags(fields["o:tag"])
+	tags, err := FormTags(fields["o:tag"])
 	if err != nil {
 		return nil, err
 	}

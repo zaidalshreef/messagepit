@@ -7,8 +7,8 @@ import (
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
-// formTags retains literal names while collapsing exact duplicate fields.
-func formTags(values []string) ([]string, error) {
+// FormTags retains literal names while collapsing exact duplicate fields.
+func FormTags(values []string) ([]string, error) {
 	if len(values) > 10 {
 		return nil, errors.New("too many tag fields")
 	}

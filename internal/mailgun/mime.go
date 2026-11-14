@@ -142,7 +142,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	if err != nil {
 		return empty, "", err
 	}
-	tags, err := formTags(tagValues)
+	tags, err := FormTags(tagValues)
 	if err != nil {
 		return empty, "", err
 	}

@@ -324,6 +324,8 @@ func emailCaptureRoutes() *mux.Router {
 	r.HandleFunc("/email/withTemplate/", postmark.CreateTemplateMessage).Methods("POST")
 	r.HandleFunc("/email/batchWithTemplates", postmark.CreateTemplateBatch).Methods("POST")
 	r.HandleFunc("/templates", postmark.ListClientTemplates).Methods("GET")
+	r.HandleFunc("/templates", postmark.CreateClientTemplate).Methods("POST")
+	r.HandleFunc("/templates/", postmark.CreateClientTemplate).Methods("POST")
 	r.HandleFunc("/templates/validate", postmark.ValidateClientTemplate).Methods("POST")
 	r.HandleFunc("/templates/{template}", postmark.GetClientTemplate).Methods("GET")
 	r.HandleFunc("/messages/outbound", postmark.ListOutboundMessages).Methods("GET")

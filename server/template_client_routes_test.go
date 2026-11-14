@@ -44,7 +44,7 @@ func TestEmailCaptureTemplateReadRoutes(t *testing.T) {
 		}
 		envs = append(envs, items[0].ID)
 	}
-	writer, _, err := storage.IssueServiceToken(ctx, envs[0], "writer", access.Developer, time.Hour)
+	writer, writerSecret, err := storage.IssueServiceToken(ctx, envs[0], "writer", access.Developer, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,10 +95,26 @@ func TestEmailCaptureTemplateReadRoutes(t *testing.T) {
 	if w := request(http.MethodGet, "/templates", ""); w.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated list returned %d", w.Code)
 	}
-	for _, path := range []string{"/templates", "/templates/welcome"} {
-		if w := request(http.MethodPost, path, viewer); w.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("unsupported method at %s returned %d", path, w.Code)
-		}
+	if w := request(http.MethodPost, "/templates/", viewer); w.Code != http.StatusUnauthorized {
+		t.Fatalf("viewer create via SDK route returned %d", w.Code)
+	}
+	if w := request(http.MethodPost, "/templates/welcome", viewer); w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("unsupported template method returned %d", w.Code)
+	}
+	rCreate := httptest.NewRequest(http.MethodPost, "/templates", strings.NewReader(`{"Name":"Receipt","Alias":"receipt","Subject":"Receipt {{name}}","TextBody":"Hello {{name}}"}`))
+	rCreate.RemoteAddr = "127.0.0.1:1234"
+	rCreate.Header.Set("Content-Type", "application/json")
+	rCreate.Header.Set("X-Postmark-Server-Token", writerSecret)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, rCreate)
+	var created struct {
+		TemplateID int64 `json:"TemplateId"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &created) != nil || created.TemplateID == 0 {
+		t.Fatalf("create route returned %d: %s", w.Code, w.Body.String())
+	}
+	if w := request(http.MethodGet, fmt.Sprintf("/templates/%d", created.TemplateID), viewer); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Receipt {{name}}") {
+		t.Fatalf("created template read returned %d", w.Code)
 	}
 	preview := `{"Subject":"Hi {{name}}","TextBody":"Team {{team.name}}","HtmlBody":"<p>{{name}}</p>","TestRenderModel":{"name":"<علي>"}}`
 	r := httptest.NewRequest(http.MethodPost, "/templates/validate", strings.NewReader(preview))

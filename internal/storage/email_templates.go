@@ -182,12 +182,23 @@ func GetEmailTemplateByReferenceOrName(ctx context.Context, environmentID, ident
 
 // CreateEmailTemplate rechecks the writer after acquiring the database lock.
 func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailTemplate) (EmailTemplate, error) {
+	template, _, err := createEmailTemplate(ctx, environmentID, input, false)
+	return template, err
+}
+
+// CreateEmailClientTemplate also returns the persistent client identity atomically.
+func CreateEmailClientTemplate(ctx context.Context, environmentID string, input EmailTemplate) (EmailTemplate, EmailTemplateClientIdentity, error) {
+	return createEmailTemplate(ctx, environmentID, input, true)
+}
+
+func createEmailTemplate(ctx context.Context, environmentID string, input EmailTemplate, clientIdentity bool) (EmailTemplate, EmailTemplateClientIdentity, error) {
+	var identity EmailTemplateClientIdentity
 	if environmentID == "" || validateEmailTemplate(&input) != nil {
-		return EmailTemplate{}, ErrInvalidEmailTemplate
+		return EmailTemplate{}, identity, ErrInvalidEmailTemplate
 	}
 	var random [16]byte
 	if _, err := rand.Read(random[:]); err != nil {
-		return EmailTemplate{}, err
+		return EmailTemplate{}, identity, err
 	}
 	input.ID, input.Revision = "d-"+hex.EncodeToString(random[:]), 1
 	input.Created = time.Now().UTC().Truncate(time.Millisecond)
@@ -217,7 +228,22 @@ func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailT
 			return err
 		}
 		if created {
-			return recordEmailTemplateRevision(ctx, tx, environmentID, input.ID)
+			if err := recordEmailTemplateRevision(ctx, tx, environmentID, input.ID); err != nil {
+				return err
+			}
+			if clientIdentity {
+				query := fmt.Sprintf(`SELECT i.ClientID, e.ServerID FROM %s i JOIN %s e ON e.EnvironmentID = i.EnvironmentID WHERE i.TemplateID = ? AND i.EnvironmentID = ?`, tenant("template_client_identities"), tenant("template_client_environments"))
+				if err := tx.QueryRowContext(ctx, query, input.ID, environmentID).Scan(&identity.ClientID, &identity.ServerID); err != nil {
+					if errors.Is(err, sql.ErrNoRows) {
+						return ErrUnreadableEmailTemplate
+					}
+					return err
+				}
+				if identity.ClientID <= 0 || identity.ClientID > maxSafeTemplateClientID || identity.ServerID <= 0 || identity.ServerID > maxSafeTemplateClientID {
+					return ErrUnreadableEmailTemplate
+				}
+			}
+			return nil
 		}
 		if input.Reference == "" {
 			return nil
@@ -230,15 +256,15 @@ func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailT
 		return tx.QueryRowContext(ctx, query, environmentID, input.Reference, environmentID, input.Reference, environmentID, input.Reference).Scan(&duplicate)
 	})
 	if err != nil {
-		return EmailTemplate{}, err
+		return EmailTemplate{}, EmailTemplateClientIdentity{}, err
 	}
 	if !created {
 		if duplicate {
-			return EmailTemplate{}, ErrEmailTemplateReference
+			return EmailTemplate{}, identity, ErrEmailTemplateReference
 		}
-		return EmailTemplate{}, ErrEmailTemplateLimit
+		return EmailTemplate{}, identity, ErrEmailTemplateLimit
 	}
-	return input, nil
+	return input, identity, nil
 }
 
 // UpdateEmailTemplate requires the revision that the editor originally loaded.

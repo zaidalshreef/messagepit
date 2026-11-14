@@ -497,11 +497,14 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 		}
 		file := mailadapter.MIMEFile{Filename: a.Name, ContentType: mime.FormatMediaType(mediaType, params), Data: data}
 		if a.ContentID != "" {
-			id, ok := strings.CutPrefix(a.ContentID, "cid:")
-			if !ok || id == "" || !validText(id) || strings.ContainsAny(id, " <>") {
+			id, inline := strings.CutPrefix(a.ContentID, "cid:")
+			if !inline {
+				id = a.ContentID
+			}
+			if id == "" || !validText(id) || strings.ContainsAny(id, " <>") || strings.IndexFunc(id, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
 				return invalid()
 			}
-			file.Inline, file.ContentID = true, id
+			file.Inline, file.ContentID = inline, id
 		}
 		files = append(files, file)
 	}

@@ -64,10 +64,8 @@ func TestArrayLoopCurrentItemPreservesExistingContexts(t *testing.T) {
 	if result, err := Render(legacy, json.RawMessage(`{"this":"original","each":[{"this":"child"}]}`)); err != nil || result.Text != "original/child" {
 		t.Fatalf("legacy this variable changed outside explicit loops: %#v, %v", result, err)
 	}
-	for _, unsupported := range []string{"{{#each items}}{{@index}}{{/each}}", "{{#each items}}{{#each this..name}}x{{/each}}{{/each}}"} {
-		if err := Validate(Definition{Subject: "Test", Text: unsupported}); err == nil {
-			t.Fatalf("unsupported path or index was accepted: %s", unsupported)
-		}
+	if err := Validate(Definition{Subject: "Test", Text: "{{#each items}}{{#each this..name}}x{{/each}}{{/each}}"}); err == nil {
+		t.Fatal("unsupported path was accepted")
 	}
 }
 

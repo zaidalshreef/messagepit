@@ -10,20 +10,24 @@ import (
 )
 
 type templateSection struct {
-	name      string
-	path      string
-	marker    string
-	otherwise bool
-	current   bool
+	name       string
+	path       string
+	renderPath string
+	marker     string
+	otherwise  bool
+	current    bool
+	indexed    bool
 }
 
 // expandArrayLoops maps explicit array loops to ordinary Mustache sections.
 // A second template retains private markers so data can be checked before rendering.
-func expandArrayLoops(source, alias string) (string, string, map[string]string, error) {
+func expandArrayLoops(source, alias, arrayAlias string, indexed bool) (string, string, map[string]string, error) {
 	var rendered, validation strings.Builder
 	var stack []templateSection
 	loops := make(map[string]string)
 	loopDepth := 0
+	original := source
+	lineStart, scanned := 0, 0
 	for len(source) > 0 {
 		start := strings.Index(source, "{{")
 		if start < 0 {
@@ -31,8 +35,13 @@ func expandArrayLoops(source, alias string) (string, string, map[string]string, 
 			validation.WriteString(source)
 			break
 		}
-		rendered.WriteString(source[:start])
-		validation.WriteString(source[:start])
+		prefix := source[:start]
+		position := len(original) - len(source) + start
+		if newline := strings.LastIndex(original[scanned:position], "\n"); newline >= 0 {
+			lineStart = scanned + newline + 1
+		}
+		scanned = position
+		indent := original[lineStart:position]
 		source = source[start:]
 		open, close := 2, "}}"
 		if strings.HasPrefix(source, "{{{") {
@@ -49,13 +58,32 @@ func expandArrayLoops(source, alias string) (string, string, map[string]string, 
 		if tag == "" {
 			return "", "", nil, ErrInvalid
 		}
+		trailing, standalone := standaloneSuffix(source)
+		standalone = standalone && strings.Trim(indent, " \t") == ""
+		// A private value section must close on its own line before an
+		// originally standalone loop closing tag, so whitespace is unchanged.
+		if indexed && standalone && open == 2 && tag[0] == '/' && len(stack) > 0 && stack[len(stack)-1].indexed && !stack[len(stack)-1].otherwise {
+			rendered.WriteString(prefix[:len(prefix)-len(indent)])
+			rendered.WriteString("{{/" + indexFrameValue + "}}\n")
+			rendered.WriteString(indent)
+		} else {
+			rendered.WriteString(prefix)
+		}
+		validation.WriteString(prefix)
+		// These names are generated internally and cannot be named by templates.
+		if tag[0] != '!' && (strings.Contains(tag, indexFrameValue) || strings.Contains(tag, indexFrameIndex)) {
+			return "", "", nil, ErrInvalid
+		}
 		if open == 2 && tag == "else" && loopDepth > 0 {
 			if len(stack) == 0 || stack[len(stack)-1].marker == "" || stack[len(stack)-1].otherwise {
 				return "", "", nil, ErrInvalid
 			}
 			section := &stack[len(stack)-1]
 			section.otherwise = true
-			rendered.WriteString("{{/" + section.path + "}}{{^" + section.path + "}}")
+			if section.indexed {
+				rendered.WriteString("{{/" + indexFrameValue + "}}")
+			}
+			rendered.WriteString("{{/" + section.renderPath + "}}{{^" + section.renderPath + "}}")
 			validation.WriteString("{{/" + section.marker + "}}{{^" + section.marker + "}}")
 			continue
 		}
@@ -71,20 +99,41 @@ func expandArrayLoops(source, alias string) (string, string, map[string]string, 
 				if path == "this" {
 					path = "."
 				} else {
-					path = rewriteContextPath(path, alias, true)
+					path = rewriteContextPath(path, alias, arrayAlias, true)
 				}
-				section = templateSection{name: "each", path: path, marker: "@devlab_loop_" + strconv.Itoa(len(loops))}
+				renderPath := path
+				if indexed {
+					if path == "." {
+						renderPath = indexedArrayMethod
+					} else {
+						renderPath += "." + indexedArrayMethod
+					}
+				}
+				section = templateSection{name: "each", path: path, renderPath: renderPath, marker: "@devlab_loop_" + strconv.Itoa(len(loops)), indexed: indexed}
 				loops[section.marker] = section.path
 				loopDepth++
-				rendered.WriteString("{{#" + section.path + "}}")
-				validation.WriteString("{{#" + section.marker + "}}")
+				rendered.WriteString("{{#" + section.renderPath + "}}")
+				if indexed {
+					if standalone {
+						rendered.WriteString(source[:trailing])
+						validation.WriteString("{{#" + section.marker + "}}")
+						validation.WriteString(source[:trailing])
+						source = source[trailing:]
+						rendered.WriteString("{{#" + indexFrameValue + "}}\n")
+					} else {
+						rendered.WriteString("{{#" + indexFrameValue + "}}")
+						validation.WriteString("{{#" + section.marker + "}}")
+					}
+				} else {
+					validation.WriteString("{{#" + section.marker + "}}")
+				}
 			} else if loopDepth > 0 && name == "this" {
 				section.current = true
 				current := "{{" + string(tag[0]) + ".}}"
 				rendered.WriteString(current)
 				validation.WriteString(current)
 			} else {
-				path := rewriteContextPath(name, alias, loopDepth > 0)
+				path := rewriteContextPath(name, alias, arrayAlias, loopDepth > 0)
 				if path != name {
 					section.path = path
 					token = "{{" + string(tag[0]) + path + "}}"
@@ -103,7 +152,10 @@ func expandArrayLoops(source, alias string) (string, string, map[string]string, 
 			stack = stack[:len(stack)-1]
 			if section.marker != "" {
 				loopDepth--
-				rendered.WriteString("{{/" + section.path + "}}")
+				if section.indexed && !section.otherwise && !standalone {
+					rendered.WriteString("{{/" + indexFrameValue + "}}")
+				}
+				rendered.WriteString("{{/" + section.renderPath + "}}")
 				validation.WriteString("{{/" + section.marker + "}}")
 			} else if section.current {
 				rendered.WriteString("{{/.}}")
@@ -118,7 +170,15 @@ func expandArrayLoops(source, alias string) (string, string, map[string]string, 
 			continue
 		}
 		if loopDepth > 0 {
-			if tag == "this" {
+			if indexed && tag == "@index" {
+				if open == 3 {
+					token = "{{{" + indexFrameIndex + "}}}"
+				} else {
+					token = "{{" + indexFrameIndex + "}}"
+				}
+			} else if indexed && open == 2 && tag[0] == '&' && strings.TrimSpace(tag[1:]) == "@index" {
+				token = "{{&" + indexFrameIndex + "}}"
+			} else if tag == "this" {
 				if open == 3 {
 					token = "{{{.}}}"
 				} else {
@@ -136,7 +196,7 @@ func expandArrayLoops(source, alias string) (string, string, map[string]string, 
 				prefix, name = "&", strings.TrimSpace(tag[1:])
 			}
 			if name != "this" {
-				path := rewriteContextPath(name, alias, loopDepth > 0)
+				path := rewriteContextPath(name, alias, arrayAlias, loopDepth > 0)
 				if path != name {
 					if open == 3 {
 						token = "{{{" + path + "}}}"
@@ -155,9 +215,28 @@ func expandArrayLoops(source, alias string) (string, string, map[string]string, 
 	return rendered.String(), validation.String(), loops, nil
 }
 
+// Match the Mustache parser's standalone suffix rules, retaining the original
+// newline when inserting an internal section around an indexed loop item.
+func standaloneSuffix(source string) (int, bool) {
+	if source == "" {
+		return 0, true
+	}
+	i := 0
+	for i < len(source) && (source[i] == ' ' || source[i] == '\t') {
+		i++
+	}
+	if i < len(source) && source[i] == '\n' {
+		return i + 1, true
+	}
+	if i+1 < len(source) && source[i] == '\r' && source[i+1] == '\n' {
+		return i + 2, true
+	}
+	return 0, false
+}
+
 // validArrayLoops follows the same active sections and context lookup as the
 // renderer, rejecting a present non-array before any message is rendered.
-func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]string, alias string) bool {
+func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]string, alias, arrayAlias string) bool {
 	for _, tag := range tags {
 		if tag.Type() == mustache.Variable {
 			continue
@@ -171,7 +250,7 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 		if !loop {
 			path = tag.Name()
 		}
-		value, found := loopLookup(contexts, path, alias)
+		value, found := loopLookup(contexts, path, alias, arrayAlias)
 		if loop {
 			var items []any
 			if found && value != nil {
@@ -182,12 +261,12 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 				}
 			}
 			if tag.Type() == mustache.InvertedSection {
-				if len(items) == 0 && nested && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops, alias) {
+				if len(items) == 0 && nested && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops, alias, arrayAlias) {
 					return false
 				}
 			} else if nested {
 				for _, item := range items {
-					if !validArrayLoops(children, append([]any{item}, contexts...), loops, alias) {
+					if !validArrayLoops(children, append([]any{item}, contexts...), loops, alias, arrayAlias) {
 						return false
 					}
 				}
@@ -196,7 +275,7 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 		}
 		truthy := found && loopTruthy(value)
 		if tag.Type() == mustache.InvertedSection {
-			if !truthy && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops, alias) {
+			if !truthy && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops, alias, arrayAlias) {
 				return false
 			}
 			continue
@@ -206,11 +285,11 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 		}
 		if items, ok := value.([]any); ok {
 			for _, item := range items {
-				if !validArrayLoops(children, append([]any{item}, contexts...), loops, alias) {
+				if !validArrayLoops(children, append([]any{item}, contexts...), loops, alias, arrayAlias) {
 					return false
 				}
 			}
-		} else if !validArrayLoops(children, append([]any{value}, contexts...), loops, alias) {
+		} else if !validArrayLoops(children, append([]any{value}, contexts...), loops, alias, arrayAlias) {
 			return false
 		}
 	}
@@ -229,7 +308,7 @@ func containsArrayLoop(tags []mustache.Tag, loops map[string]string) bool {
 	return false
 }
 
-func loopLookup(contexts []any, name, alias string) (any, bool) {
+func loopLookup(contexts []any, name, alias, arrayAlias string) (any, bool) {
 	if name == "." {
 		return contexts[0], true
 	}
@@ -242,6 +321,8 @@ func loopLookup(contexts []any, name, alias string) (any, bool) {
 		first := parts[0]
 		if alias != "" && first == alias {
 			first = currentContextMethod
+		} else if arrayAlias != "" && first == arrayAlias {
+			first = indexedArrayMethod
 		}
 		for _, context := range contexts {
 			value, found = loopField(context, first)
@@ -256,6 +337,8 @@ func loopLookup(contexts []any, name, alias string) (any, bool) {
 		}
 		if alias != "" && part == alias {
 			part = currentContextMethod
+		} else if arrayAlias != "" && part == arrayAlias {
+			part = indexedArrayMethod
 		}
 		value, found = loopField(value, part)
 	}

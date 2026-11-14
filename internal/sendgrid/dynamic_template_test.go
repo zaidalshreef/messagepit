@@ -62,7 +62,7 @@ func TestScopedDynamicTemplateCapture(t *testing.T) {
 				}
 				actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writer.ID, EnvironmentID: writer.EnvironmentID, Role: writer.Role})
 			}
-			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{this.value}}]{{else}}No items{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{this.value}}</b>{{else}}<i>No items</i>{{/each}}"})
+			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{@index}}={{this.value}}]{{else}}No items{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{@index}}={{this.value}}</b>{{else}}<i>No items</i>{{/each}}"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -129,7 +129,7 @@ func TestScopedDynamicTemplateCapture(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				name, escaped, textItems, htmlItems := "Alice", "Alice", "[<one>][two]", "<b>&lt;one&gt;</b><b>two</b>"
+				name, escaped, textItems, htmlItems := "Alice", "Alice", "[0=<one>][1=two]", "<b>0=&lt;one&gt;</b><b>1=two</b>"
 				if item.To[0].Address == "two@example.test" {
 					name, escaped = "<بدر>", "&lt;بدر&gt;"
 					textItems, htmlItems = "No items", "<i>No items</i>"

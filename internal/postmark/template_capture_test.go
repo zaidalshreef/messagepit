@@ -70,7 +70,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 					actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writerToken.ID, EnvironmentID: env, Role: writerToken.Role})
 				}
 				for _, template := range []storage.EmailTemplate{
-					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}} {{#each items}}[{{this.value}}]{{else}}No items{{/each}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>{{#each items}}<b>{{this.value}}</b>{{else}}<i>No items</i>{{/each}}`},
+					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}} {{#each items}}[{{@index}}={{this.value}}]{{else}}No items{{/each}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>{{#each items}}<b>{{@index}}={{this.value}}</b>{{else}}<i>No items</i>{{/each}}`},
 					{Name: "Receipt", Reference: "1234", Subject: "Receipt {{name}}", Text: "Receipt text"},
 				} {
 					if _, err := storage.CreateEmailTemplate(actor, env, template); err != nil {
@@ -126,7 +126,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 				t.Fatalf("single count %d: %v", len(items), err)
 			}
 			captured, err := storage.GetMessage(items[0].ID)
-			if err != nil || captured.Subject != "Hello <علي>" || !strings.Contains(captured.Text, "[<one>][two]") || !strings.Contains(captured.HTML, "&lt;علي&gt;") || !strings.Contains(captured.HTML, "<b>&lt;one&gt;</b><b>two</b>") || !strings.Contains(strings.ReplaceAll(captured.HTML, " ", ""), `style="color:red`) || len(captured.Attachments) != 1 {
+			if err != nil || captured.Subject != "Hello <علي>" || !strings.Contains(captured.Text, "[0=<one>][1=two]") || !strings.Contains(captured.HTML, "&lt;علي&gt;") || !strings.Contains(captured.HTML, "<b>0=&lt;one&gt;</b><b>1=two</b>") || !strings.Contains(strings.ReplaceAll(captured.HTML, " ", ""), `style="color:red`) || len(captured.Attachments) != 1 {
 				t.Fatal("rendered single did not match")
 			}
 			batch := `{"Messages":[{"From":"sender@example.test","To":"two@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"Two"},"InlineCss":false},{"From":"sender@example.test","To":"missing@example.test","TemplateAlias":"missing","TemplateModel":{}},{"From":"sender@example.test","To":"three@example.test","TemplateId":1234,"TemplateAlias":"missing","TemplateModel":{"name":"Three"}},{"From":"sender@example.test","To":"bad@example.test","TemplateAlias":"welcome-v1","TemplateModel":null}]}`

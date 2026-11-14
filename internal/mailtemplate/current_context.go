@@ -9,7 +9,10 @@ import (
 // The existing Mustache renderer looks up names through parent contexts. These
 // wrappers expose the current value so this.property can stay in its own scope.
 const currentContextMethod = "Dctx"
+const indexedArrayMethod = "Darr"
 const contextOriginalKey = "\x00devlab_original"
+const indexFrameValue = "@devlab_value"
+const indexFrameIndex = "@devlab_index"
 
 type contextObject map[string]any
 type contextArray []any
@@ -27,6 +30,25 @@ func (value contextNumber) Dctx() any  { return value }
 func (value contextInt64) Dctx() any   { return value }
 func (value contextFloat64) Dctx() any { return value }
 
+// Only explicit loops use Darr. A private frame holds the index, followed by a
+// one-item section containing the unchanged value (including false and null).
+func (value contextArray) Darr() []any {
+	items := make([]any, len(value))
+	for index, item := range value {
+		items[index] = map[string]any{indexFrameValue: []any{item}, indexFrameIndex: contextInt64(index)}
+	}
+	return items
+}
+
+// An empty result prevents lookup from falling back to a parent array when the
+// current value is null or is a different type.
+func (value contextObject) Darr() []any  { return nil }
+func (value contextString) Darr() []any  { return nil }
+func (value contextBool) Darr() []any    { return nil }
+func (value contextNumber) Darr() []any  { return nil }
+func (value contextInt64) Darr() []any   { return nil }
+func (value contextFloat64) Darr() []any { return nil }
+
 // Format keeps object and array interpolation identical to the original data.
 // Unlike a zero-argument String method, Format cannot shadow a JSON field.
 func (value contextObject) Format(out fmt.State, _ rune) { fmt.Fprint(out, value[contextOriginalKey]) }
@@ -43,28 +65,39 @@ func (value contextNumber) Int64() (contextInt64, error) {
 	return contextInt64(result), err
 }
 
-func wrapContext(value any, alias string) any {
+func wrapContext(value any, alias, arrayAlias string) any {
 	switch item := value.(type) {
 	case map[string]any:
-		wrapped := make(contextObject, len(item)+2)
-		var reserved any
-		var hasReserved bool
+		wrapped := make(contextObject, len(item)+3)
+		var reserved, reservedArray any
+		var hasReserved, hasReservedArray bool
 		for key, child := range item {
-			value := wrapContext(child, alias)
+			// At-sign names cannot occur in supported model paths. Do not let a
+			// model key shadow the loop's private frame through parent lookup.
+			if key == indexFrameValue || key == indexFrameIndex {
+				continue
+			}
+			value := wrapContext(child, alias, arrayAlias)
 			wrapped[key] = value
-			if key == currentContextMethod {
+			switch key {
+			case currentContextMethod:
 				reserved, hasReserved = value, true
+			case indexedArrayMethod:
+				reservedArray, hasReservedArray = value, true
 			}
 		}
 		if hasReserved {
 			wrapped[alias] = reserved
+		}
+		if hasReservedArray {
+			wrapped[arrayAlias] = reservedArray
 		}
 		wrapped[contextOriginalKey] = item
 		return wrapped
 	case []any:
 		wrapped := make(contextArray, len(item))
 		for index, child := range item {
-			wrapped[index] = wrapContext(child, alias)
+			wrapped[index] = wrapContext(child, alias, arrayAlias)
 		}
 		return wrapped
 	case string:
@@ -99,10 +132,9 @@ func unwrapContext(value any) any {
 	}
 }
 
-// Pick a four-byte name absent from the source, so replacing an application
-// field named Dctx preserves the original tag-length limits and cannot shadow
-// any name the template addresses. A bounded source cannot contain all names.
-func contextAlias(definition Definition) string {
+// Pick names absent from the source to preserve application fields named
+// Dctx or Darr and the original tag-length limits.
+func contextAliases(definition Definition) (string, string) {
 	used := make(map[string]bool)
 	for _, source := range []string{definition.Subject, definition.Text, definition.HTML} {
 		for i := 0; i+4 <= len(source); i++ {
@@ -112,17 +144,48 @@ func contextAlias(definition Definition) string {
 		}
 	}
 	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	first := ""
 	for i := range alphabet {
 		for j := range alphabet {
 			for k := range alphabet {
 				candidate := string([]byte{'Q', alphabet[i], alphabet[j], alphabet[k]})
 				if !used[candidate] {
-					return candidate
+					if first == "" {
+						first = candidate
+					} else {
+						return first, candidate
+					}
 				}
 			}
 		}
 	}
-	return ""
+	return "", ""
+}
+
+func usesLoopIndex(source string) bool {
+	for len(source) > 0 {
+		start := strings.Index(source, "{{")
+		if start < 0 {
+			return false
+		}
+		source = source[start+2:]
+		if strings.HasPrefix(source, "{") {
+			source = source[1:]
+		}
+		end := strings.Index(source, "}}")
+		if end < 0 {
+			return false
+		}
+		tag := strings.TrimSpace(source[:end])
+		if strings.HasPrefix(tag, "&") {
+			tag = strings.TrimSpace(tag[1:])
+		}
+		if tag == "@index" {
+			return true
+		}
+		source = source[end+2:]
+	}
+	return false
 }
 
 // Existing templates need no wrapping unless an explicit array loop actually
@@ -183,7 +246,7 @@ func usesCurrentProperty(source string) bool {
 	return false
 }
 
-func rewriteContextPath(name, alias string, current bool) string {
+func rewriteContextPath(name, alias, arrayAlias string, current bool) string {
 	if alias == "" || name == "." {
 		return name
 	}
@@ -191,6 +254,8 @@ func rewriteContextPath(name, alias string, current bool) string {
 	for index, part := range parts {
 		if part == currentContextMethod {
 			parts[index] = alias
+		} else if part == indexedArrayMethod {
+			parts[index] = arrayAlias
 		}
 	}
 	if current && len(parts) > 1 && parts[0] == "this" {

@@ -49,6 +49,8 @@ type compiledTemplate struct {
 	validation *mustache.Template
 	loops      map[string]string
 	alias      string
+	arrayAlias string
+	indexed    bool
 }
 
 func compile(definition Definition) ([]compiledTemplate, error) {
@@ -56,10 +58,11 @@ func compile(definition Definition) ([]compiledTemplate, error) {
 		(definition.Text == "" && definition.HTML == "") || len(definition.Text) > maxBodyBytes || len(definition.HTML) > maxBodyBytes {
 		return nil, ErrInvalid
 	}
-	alias := ""
-	if usesCurrentProperty(definition.Subject) || usesCurrentProperty(definition.Text) || usesCurrentProperty(definition.HTML) {
-		alias = contextAlias(definition)
-		if alias == "" {
+	alias, arrayAlias := "", ""
+	if usesCurrentProperty(definition.Subject) || usesCurrentProperty(definition.Text) || usesCurrentProperty(definition.HTML) ||
+		usesLoopIndex(definition.Subject) || usesLoopIndex(definition.Text) || usesLoopIndex(definition.HTML) {
+		alias, arrayAlias = contextAliases(definition)
+		if alias == "" || arrayAlias == "" {
 			return nil, ErrInvalid
 		}
 	}
@@ -68,16 +71,17 @@ func compile(definition Definition) ([]compiledTemplate, error) {
 		if !utf8.ValidString(source) || !safeSyntax(source) {
 			return nil, ErrInvalid
 		}
-		renderSource, validationSource, loops, err := expandArrayLoops(source, alias)
+		indexed := usesLoopIndex(source)
+		renderSource, validationSource, loops, err := expandArrayLoops(source, alias, arrayAlias, indexed)
 		if err != nil {
 			return nil, ErrInvalid
 		}
 		// Never use the library's default file-backed partial provider.
 		template, err := mustache.ParseStringPartialsRaw(renderSource, &mustache.StaticProvider{}, index != 2)
-		if err != nil || !validTags(template.Tags(), 0) {
+		if err != nil || !validTags(template.Tags(), 0, indexed) {
 			return nil, ErrInvalid
 		}
-		item := compiledTemplate{render: template, loops: loops, alias: alias}
+		item := compiledTemplate{render: template, loops: loops, alias: alias, arrayAlias: arrayAlias, indexed: indexed}
 		if len(loops) != 0 {
 			item.validation, err = mustache.ParseStringPartialsRaw(validationSource, &mustache.StaticProvider{}, index != 2)
 			if err != nil {
@@ -137,15 +141,24 @@ func validTagName(name string) bool {
 	})
 }
 
-func validTags(tags []mustache.Tag, depth int) bool {
+func validTags(tags []mustache.Tag, depth int, indexed bool) bool {
 	for _, tag := range tags {
-		if !validTagName(tag.Name()) {
+		name := tag.Name()
+		internal := indexed && (name == indexFrameValue || name == indexFrameIndex)
+		if indexed && (tag.Type() == mustache.Section || tag.Type() == mustache.InvertedSection) && strings.HasSuffix(name, "."+indexedArrayMethod) {
+			name = strings.TrimSuffix(name, "."+indexedArrayMethod)
+		}
+		if !internal && !validTagName(name) {
 			return false
 		}
 		switch tag.Type() {
 		case mustache.Variable:
 		case mustache.Section, mustache.InvertedSection:
-			if depth >= maxSectionDepth || !validTags(tag.Tags(), depth+1) {
+			nextDepth := depth + 1
+			if indexed && tag.Name() == indexFrameValue {
+				nextDepth = depth
+			}
+			if nextDepth > maxSectionDepth || !validTags(tag.Tags(), nextDepth, indexed) {
 				return false
 			}
 		default:
@@ -182,17 +195,17 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 	}
 	work := 0
 	for _, template := range compiled {
-		if !boundedWork(template.render.Tags(), 1, largestArray, &work) {
+		if !boundedWork(template.render.Tags(), 1, largestArray, &work, template.indexed) {
 			return Definition{}, ErrInvalid
 		}
-		if template.validation != nil && !validArrayLoops(template.validation.Tags(), []any{model}, template.loops, template.alias) {
+		if template.validation != nil && !validArrayLoops(template.validation.Tags(), []any{model}, template.loops, template.alias, template.arrayAlias) {
 			return Definition{}, ErrInvalid
 		}
 	}
 	// The renderer prints Go's <nil> for JSON null; Mustache treats it as empty.
 	model = emptyNulls(model)
 	if compiled[0].alias != "" {
-		model = wrapContext(model, compiled[0].alias)
+		model = wrapContext(model, compiled[0].alias, compiled[0].arrayAlias)
 	}
 	remaining := MaxOutputBytes
 	render := func(template *mustache.Template) (string, error) {
@@ -267,14 +280,21 @@ func validModel(value any, depth int, nodes, largestArray *int) bool {
 }
 
 // Conservative work estimate prevents nested sections from amplifying small inputs.
-func boundedWork(tags []mustache.Tag, multiplier, largestArray int, work *int) bool {
+func boundedWork(tags []mustache.Tag, multiplier, largestArray int, work *int, indexed bool) bool {
 	for _, tag := range tags {
 		if multiplier > maxRenderWork-*work {
 			return false
 		}
 		*work += multiplier
 		if tag.Type() == mustache.Section || tag.Type() == mustache.InvertedSection {
-			if multiplier > maxRenderWork/largestArray || !boundedWork(tag.Tags(), multiplier*largestArray, largestArray, work) {
+			nextMultiplier := multiplier
+			if !indexed || tag.Name() != indexFrameValue {
+				if multiplier > maxRenderWork/largestArray {
+					return false
+				}
+				nextMultiplier *= largestArray
+			}
+			if !boundedWork(tag.Tags(), nextMultiplier, largestArray, work, indexed) {
 				return false
 			}
 		}

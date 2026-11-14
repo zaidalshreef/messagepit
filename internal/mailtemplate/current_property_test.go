@@ -111,7 +111,7 @@ func TestCurrentItemPropertiesRemainBounded(t *testing.T) {
 
 func TestCurrentPropertySectionsAndPrivateAlias(t *testing.T) {
 	definition := Definition{Subject: "Test", Text: "{{Dctx}} {{#each items}}{{#this.active}}{{name}}/{{this.name}}{{/this.active}}{{^this.active}}none{{/this.active}}/{{this.Dctx}}/{{Dctx}}/{{.}}{{/each}}"}
-	alias := contextAlias(definition)
+	alias, _ := contextAliases(definition)
 	model, err := json.Marshal(map[string]any{
 		"Dctx": "root", alias: "unaddressed", "items": []any{map[string]any{"active": true, "name": "yes", "Dctx": "child", alias: "other"}, map[string]any{}},
 	})

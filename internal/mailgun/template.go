@@ -129,7 +129,7 @@ func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *m
 			return invalid
 		}
 	}
-	if len(msg.subject)+len(msg.text)+len(msg.html) > mailtemplate.MaxOutputBytes {
+	if len(msg.subject)+len(msg.text)+len(msg.ampHTML)+len(msg.html) > mailtemplate.MaxOutputBytes {
 		return invalid
 	}
 	return nil

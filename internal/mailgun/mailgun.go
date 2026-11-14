@@ -34,23 +34,23 @@ const (
 )
 
 type message struct {
-	from            *mail.Address
-	to, cc, bcc     []*mail.Address
-	replyTo         []*mail.Address
-	subject         string
-	text, html      string
-	files           []mailadapter.MIMEFile
-	variables       map[string]string
-	variablesHeader string
-	headers         []mailadapter.MIMEHeader
-	tags            []string
-	template        string
-	templateVersion int64
-	templateData    json.RawMessage
-	generateText    bool
-	recipients      map[string]recipientVariables
-	scheduled       time.Time
-	tracking        *storage.EmailTracking
+	from                *mail.Address
+	to, cc, bcc         []*mail.Address
+	replyTo             []*mail.Address
+	subject             string
+	text, ampHTML, html string
+	files               []mailadapter.MIMEFile
+	variables           map[string]string
+	variablesHeader     string
+	headers             []mailadapter.MIMEHeader
+	tags                []string
+	template            string
+	templateVersion     int64
+	templateData        json.RawMessage
+	generateText        bool
+	recipients          map[string]recipientVariables
+	scheduled           time.Time
+	tracking            *storage.EmailTracking
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -308,7 +308,7 @@ func readMessage(r *http.Request) (*message, error) {
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "o:tracking" || name == "o:tracking-opens" || name == "o:tracking-clicks" || name == "template" || name == "t:variables" || name == "t:text" || name == "t:version" || name == "recipient-variables":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "amp-html" || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "o:tracking" || name == "o:tracking-opens" || name == "o:tracking-clicks" || name == "template" || name == "t:variables" || name == "t:text" || name == "t:version" || name == "recipient-variables":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -345,7 +345,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"from", "subject", "text", "html", "h:Reply-To", "template", "t:variables", "t:text", "t:version", "recipient-variables", "o:deliverytime"} {
+	for _, name := range []string{"from", "subject", "text", "html", "amp-html", "h:Reply-To", "template", "t:variables", "t:text", "t:version", "recipient-variables", "o:deliverytime"} {
 		if len(fields[name]) > 1 {
 			return nil, errors.New("duplicate field")
 		}
@@ -418,7 +418,14 @@ func readMessage(r *http.Request) (*message, error) {
 	if len(fields["html"]) == 1 {
 		msg.html = fields["html"][0]
 	}
-	if msg.text == "" && msg.html == "" && msg.template == "" {
+	if len(fields["amp-html"]) == 1 {
+		msg.ampHTML = fields["amp-html"][0]
+	}
+	// Three alternative body parts need one additional MIME part.
+	if msg.ampHTML != "" && len(files) > maxFiles-1 {
+		return nil, errors.New("too many attachments for AMP")
+	}
+	if msg.text == "" && msg.ampHTML == "" && msg.html == "" && msg.template == "" {
 		return nil, errors.New("message body required")
 	}
 	seen := make(map[string]bool)

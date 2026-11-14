@@ -192,7 +192,7 @@ func personalizeMessage(source *message, address *mail.Address, values map[strin
 			*group.target = append(*group.target, personalized)
 		}
 	}
-	for _, field := range []*string{&item.subject, &item.text, &item.html} {
+	for _, field := range []*string{&item.subject, &item.text, &item.ampHTML, &item.html} {
 		*field, err = expandRecipientText(*field, address, values, remaining)
 		if err != nil {
 			return nil, err
@@ -211,7 +211,7 @@ func personalizeMessage(source *message, address *mail.Address, values map[strin
 		}
 		*remaining -= len(item.text)
 	}
-	if item.template != "" && len(item.subject)+len(item.text)+len(item.html) > mailtemplate.MaxOutputBytes {
+	if item.template != "" && len(item.subject)+len(item.text)+len(item.ampHTML)+len(item.html) > mailtemplate.MaxOutputBytes {
 		return nil, errRecipientVariables
 	}
 	item.variables = make(map[string]string, len(source.variables))
@@ -271,7 +271,7 @@ func buildMessageCapture(msg *message, correlation, messageID string) storage.Em
 		headers = append(headers, mailadapter.MIMEHeader{Name: "X-Mailgun-Variables", Value: msg.variablesHeader})
 	}
 	body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
-		MessageID: messageID, Subject: msg.subject, Text: msg.text, HTML: msg.html, Headers: headers, Files: msg.files})
+		MessageID: messageID, Subject: msg.subject, Text: msg.text, AMPHTML: msg.ampHTML, HTML: msg.html, Headers: headers, Files: msg.files})
 	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags, Tracking: msg.tracking}
 }
 

@@ -35,13 +35,13 @@ func ReservedMIMEHeader(name string) bool {
 // MIMEMessage is the provider-independent content needed for a captured email.
 // The caller validates addresses, header values and attachment metadata.
 type MIMEMessage struct {
-	From            *mail.Address
-	To, Cc, ReplyTo []*mail.Address
-	MessageID       string
-	Subject         string
-	Text, HTML      string
-	Headers         []MIMEHeader
-	Files           []MIMEFile
+	From                *mail.Address
+	To, Cc, ReplyTo     []*mail.Address
+	MessageID           string
+	Subject             string
+	Text, AMPHTML, HTML string
+	Headers             []MIMEHeader
+	Files               []MIMEFile
 }
 
 // BuildMIME assembles validated message content without a Bcc header.
@@ -60,8 +60,12 @@ func BuildMIME(msg MIMEMessage) []byte {
 		fmt.Fprintf(&body, "%s: %s\r\n", header.Name, header.Value)
 	}
 	var parts [][]byte
-	if msg.Text != "" {
+	// An AMP alternative needs a non-AMP fallback even when none was supplied.
+	if msg.Text != "" || msg.AMPHTML != "" && msg.HTML == "" {
 		parts = append(parts, mimePart("text/plain; charset=utf-8", "", "", []byte(msg.Text)))
+	}
+	if msg.AMPHTML != "" {
+		parts = append(parts, mimePart("text/x-amp-html; charset=utf-8", "", "", []byte(msg.AMPHTML)))
 	}
 	if msg.HTML != "" {
 		parts = append(parts, mimePart("text/html; charset=utf-8", "", "", []byte(msg.HTML)))
@@ -70,7 +74,7 @@ func BuildMIME(msg MIMEMessage) []byte {
 		parts = append(parts, mimePart("text/plain; charset=utf-8", "", "", nil))
 	}
 	content := parts[0]
-	if len(parts) == 2 {
+	if len(parts) > 1 {
 		content = multipartBody("alternative", parts)
 	}
 	if len(msg.Files) > 0 {

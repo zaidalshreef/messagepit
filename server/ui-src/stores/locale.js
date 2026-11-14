@@ -2,6 +2,18 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Check email addresses": "التحقق من عناوين البريد الإلكتروني",
+	"Checks email header format locally, including names. It does not contact domains or verify whether a mailbox exists or can receive email.":
+		"يتحقق من صيغة ترويسة البريد محليًا، بما في ذلك الأسماء. لا يتصل بالنطاقات ولا يتحقق من وجود صندوق البريد أو قدرته على استقبال الرسائل.",
+	"Email addresses, one per line": "عناوين البريد الإلكتروني، عنوان في كل سطر",
+	"Enter between 1 and 100 addresses, one per line.": "أدخل من عنوان واحد إلى 100 عنوان، عنوانًا في كل سطر.",
+	"Check the address lengths and try again. Each address can be up to 1,024 bytes.":
+		"تحقق من طول العناوين وحاول مجددًا. الحد الأقصى لكل عنوان هو ١٬٠٢٤ بايت.",
+	"Unable to check addresses. Try again.": "تعذر التحقق من العناوين. حاول مجددًا.",
+	"Check addresses": "تحقق من العناوين",
+	"Format results": "نتائج فحص الصيغة",
+	"Format recognized": "الصيغة معروفة",
+	"Format not recognized": "الصيغة غير معروفة",
 	"Replay receivers": "مستقبلات إعادة الإرسال",
 	"Incoming email receivers": "مستقبلات البريد الوارد",
 	"Incoming SMS receivers": "مستقبلات الرسائل النصية الواردة",

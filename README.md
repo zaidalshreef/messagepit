@@ -331,6 +331,12 @@ Add `X-DevLab-Validate-Only: true` to a supported request on the email API liste
 
 The usual standalone, open-workspace and local-account authentication and environment rules apply. A validation request checks the supported local fields and MIME limits, including rendering a referenced local template. It does not verify a sender domain or recipient, check that storage or callback services are available, reserve queue capacity or prove external delivery. A future scheduled request is checked but not queued. Other unsupported fields can be ignored where the individual adapter documents that behavior. See [local validation checks](docs/sprints/email-validation-only-verification.md) for the tested scope.
 
+## Check email address formats
+
+Open **Check email addresses** in an environment or the standalone inbox and enter one address-header value per line. Names such as `Test User <user@example.test>` are supported. The local syntax check does not contact domains or send email, and it cannot establish that a mailbox exists or can receive mail. It uses [Go's email-header parser](https://pkg.go.dev/net/mail#ParseAddress); acceptance is not a guarantee that an SMTP server or provider will accept the address.
+
+Clients can POST `{"addresses":["user@example.test","invalid@@example.test"]}` to `/api/v1/environments/{env}/email-address-check` or, in standalone mode, `/api/v1/email-address-check`. The response is `{"results":[true,false]}` in the same order. Requests support 1–100 strings, each at most 1,024 UTF-8 bytes, with a 128 KiB JSON body limit. Workspace requests require environment read access. Input and results are not stored by this check or echoed by the API.
+
 ## Email API with multipart requests
 
 The email API listener captures a supported subset of [Mailgun's multipart send API](https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages) at `POST /v3/<test-domain>/messages`. It stores the message locally and returns a Mailgun-shaped response with `X-MIM-DevLab-Simulation: true`; it does not send email or verify the domain. The domain is a routing placeholder and does not select an environment.

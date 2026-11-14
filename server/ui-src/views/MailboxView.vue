@@ -6,6 +6,7 @@ import NavTags from "../components/NavTags.vue";
 import Pagination from "../components/NavPagination.vue";
 import SearchForm from "../components/SearchForm.vue";
 import ScheduledEmails from "../components/ScheduledEmails.vue";
+import EmailAddressCheck from "../components/EmailAddressCheck.vue";
 import { useMessages } from "../composables/useMessages";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
@@ -18,7 +19,7 @@ const router = useRouter();
 const eventBus = inject("eventBus");
 const app = document.getElementById("app");
 const standalone = app?.dataset.localAuth !== "true" && app?.dataset.openWorkspace !== "true";
-const showScheduled = ref(false);
+const emailView = ref("inbox");
 
 const { loading, resolve, getPaginationParams, apiURI, reloadMailbox, loadMessages } = useMessages();
 
@@ -135,12 +136,12 @@ onUnmounted(() => {
 		@brand-click="reloadMailbox"
 	>
 		<template #search>
-			<SearchForm v-if="!showScheduled" />
+			<SearchForm v-if="emailView === 'inbox'" />
 		</template>
 
 		<template #sidebar>
 			<NavMailbox @load-messages="loadMessages" />
-			<NavTags v-if="!showScheduled" />
+			<NavTags v-if="emailView === 'inbox'" />
 		</template>
 
 		<template #modals>
@@ -151,24 +152,33 @@ onUnmounted(() => {
 			<div v-if="standalone" class="devlab-workspace-tabs px-3" role="group" :aria-label="t('Email workspace')">
 				<button
 					type="button"
-					:class="{ active: !showScheduled }"
-					:aria-pressed="!showScheduled"
-					@click="showScheduled = false"
+					:class="{ active: emailView === 'inbox' }"
+					:aria-pressed="emailView === 'inbox'"
+					@click="emailView = 'inbox'"
 				>
 					{{ t("Inbox") }}
 				</button>
 				<button
 					type="button"
-					:class="{ active: showScheduled }"
-					:aria-pressed="showScheduled"
-					@click="showScheduled = true"
+					:class="{ active: emailView === 'scheduled' }"
+					:aria-pressed="emailView === 'scheduled'"
+					@click="emailView = 'scheduled'"
 				>
 					{{ t("Scheduled emails") }}
 				</button>
+				<button
+					type="button"
+					:class="{ active: emailView === 'address-check' }"
+					:aria-pressed="emailView === 'address-check'"
+					@click="emailView = 'address-check'"
+				>
+					{{ t("Check email addresses") }}
+				</button>
 			</div>
-			<ScheduledEmails v-if="showScheduled" :can-write="true" />
+			<ScheduledEmails v-if="emailView === 'scheduled'" :can-write="true" />
+			<EmailAddressCheck v-else-if="emailView === 'address-check'" />
 			<ListMessages v-else :loading-messages="loading" />
 		</div>
-		<Pagination v-if="!showScheduled" :total="mailbox.total" />
+		<Pagination v-if="emailView === 'inbox'" :total="mailbox.total" />
 	</AppLayout>
 </template>

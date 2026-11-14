@@ -18,6 +18,8 @@ Updated 14 November 2026. Provider interoperability is an active priority within
 
 [Validation-only email requests](email-validation-only-verification.md#shared-email-api-follow-up) share one option across the supported email API formats without creating inbox, scheduled or callback records. An existing client test token also selects this behavior where workspace authentication permits it.
 
+[Email address format checks](../../README.md#check-email-address-formats) offer local batch syntax checks in the workspace and API without contacting domains. Focused local Go checks cover standalone, open and scoped access, malformed input, 100-address batches, isolation and token revocation; frontend lint and build pass. Browser interaction and the full regression remain unverified. The check does not establish mailbox existence or deliverability.
+
 [Unicode length checks](postmark-capture-verification.md#unicode-length-follow-up) align the selected single, batch and template email paths with the documented sender and subject limits, while preserving the existing local template-rendering bounds.
 
 [Test-mode option checks](mailgun-capture-verification.md#test-mode-option-follow-up) cover both supported multipart formats through the same local capture and scheduling paths.

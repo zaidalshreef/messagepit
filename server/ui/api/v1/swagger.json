@@ -20,6 +20,83 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/email-address-check": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Check email address-header formats",
+        "operationId": "DevLabCheckEnvironmentEmailAddresses",
+        "description": "Requires environment read access. Checks syntax locally without sending mail, contacting domains or storing addresses; it does not verify deliverability.",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "check",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailAddressCheck"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Boolean results in request order.",
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailAddressResults"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        }
+      }
+    },
+    "/api/v1/email-address-check": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Check email address-header formats in standalone mode",
+        "operationId": "DevLabCheckStandaloneEmailAddresses",
+        "description": "Available in standalone mode. Checks syntax locally without sending mail, contacting domains or storing addresses; it does not verify deliverability.",
+        "parameters": [
+          {
+            "name": "check",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailAddressCheck"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Boolean results in request order.",
+            "schema": {
+              "$ref": "#/definitions/DevLabEmailAddressResults"
+            }
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/messages/{record}/incoming": {
       "post": {
         "tags": [
@@ -4685,6 +4762,38 @@
     }
   },
   "definitions": {
+    "DevLabEmailAddressCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "addresses"
+      ],
+      "properties": {
+        "addresses": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "description": "One email address-header value per item, up to 1,024 UTF-8 bytes each.",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "DevLabEmailAddressResults": {
+      "type": "object",
+      "required": [
+        "results"
+      ],
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
     "DevLabReceiverSettings": {
       "type": "object",
       "properties": {

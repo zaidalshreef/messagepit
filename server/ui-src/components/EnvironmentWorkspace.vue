@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import EnvironmentHTTPMocks from "./EnvironmentHTTPMocks.vue";
 import EnvironmentEmailTemplates from "./EnvironmentEmailTemplates.vue";
+import EmailAddressCheck from "./EmailAddressCheck.vue";
 import ProjectInbox from "./ProjectInbox.vue";
 import ScheduledEmails from "./ScheduledEmails.vue";
 import { t } from "../stores/locale";
@@ -68,6 +69,15 @@ function selectView(view) {
 			>
 				{{ t("Email templates") }}
 			</button>
+			<button
+				type="button"
+				:class="{ active: view === 'address-check' }"
+				:aria-pressed="view === 'address-check'"
+				aria-controls="environment-address-check"
+				@click="selectView('address-check')"
+			>
+				{{ t("Check email addresses") }}
+			</button>
 		</div>
 		<ProjectInbox
 			v-show="view === 'captures'"
@@ -102,6 +112,9 @@ function selectView(view) {
 				:environment="environment"
 				:can-write="canDelete"
 			/>
+		</div>
+		<div v-show="view === 'address-check'" id="environment-address-check">
+			<EmailAddressCheck v-if="view === 'address-check'" :key="environment.id" :environment="environment.id" />
 		</div>
 	</div>
 </template>

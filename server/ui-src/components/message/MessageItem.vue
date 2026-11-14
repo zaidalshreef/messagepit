@@ -6,6 +6,7 @@ import EmailTagWarning from "../EmailTagWarning.vue";
 import EmailTrackingSettings from "../EmailTrackingSettings.vue";
 import Headers from "./MessageHeaders.vue";
 import HTMLCheck from "./HTMLCheck.vue";
+import ImageAlternativesCheck from "./ImageAlternativesCheck.vue";
 import LinkCheck from "./LinkCheck.vue";
 import SpamAssassin from "./SpamAssassin.vue";
 import Tags from "bootstrap5-tags";
@@ -35,6 +36,7 @@ const canSaveTags = ref(false);
 const availableTags = ref([]);
 const messageTags = ref([]);
 const loadHeaders = ref(false);
+const loadImageAlternatives = ref(false);
 const htmlScore = ref(false);
 const htmlScoreColor = ref(false);
 const linkCheckErrors = ref(false);
@@ -544,6 +546,20 @@ onMounted(() => {
 			</button>
 
 			<button
+				v-if="message.HTML"
+				id="nav-image-alternatives-tab"
+				class="nav-link"
+				data-bs-toggle="tab"
+				data-bs-target="#nav-image-alternatives"
+				type="button"
+				role="tab"
+				aria-controls="nav-image-alternatives"
+				aria-selected="false"
+				@click="loadImageAlternatives = true"
+			>
+				{{ translate("Image text alternatives") }}
+			</button>
+			<button
 				id="nav-plain-text-tab"
 				class="nav-link"
 				data-bs-toggle="tab"
@@ -790,6 +806,16 @@ onMounted(() => {
 			</div>
 			<div id="nav-headers" class="tab-pane fade" role="tabpanel" aria-labelledby="nav-headers-tab" tabindex="0">
 				<Headers v-if="loadHeaders" :message="message"></Headers>
+			</div>
+			<div
+				v-if="message.HTML"
+				id="nav-image-alternatives"
+				class="tab-pane fade"
+				role="tabpanel"
+				aria-labelledby="nav-image-alternatives-tab"
+				tabindex="0"
+			>
+				<ImageAlternativesCheck v-if="loadImageAlternatives" :message-id="message.ID" />
 			</div>
 			<div id="nav-raw" class="tab-pane fade" role="tabpanel" aria-labelledby="nav-raw-tab" tabindex="0">
 				<iframe

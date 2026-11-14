@@ -755,6 +755,20 @@ const arabic = {
 	"AMP is shown as decoded source. It is not rendered or validated.":
 		"يُعرض مصدر AMP بعد فك ترميزه فقط، ولا تتم معاينته أو التحقق من صحته.",
 	"AMP source is unavailable. Download the raw email to inspect it.": "مصدر AMP غير متاح. نزّل البريد الأصلي لفحصه.",
+	"Image text alternatives": "البدائل النصية للصور",
+	"Checks HTML image attributes without loading images. Review whether each alternative is appropriate.":
+		"يفحص سمات صور HTML دون تحميلها. راجع مدى ملاءمة كل بديل نصي.",
+	"Some HTML was not inspected because it exceeded a limit. Results are incomplete.":
+		"لم يُفحص بعض محتوى HTML لتجاوزه الحد المسموح. النتائج غير مكتملة.",
+	"Images inspected": "الصور التي فُحصت",
+	"Missing alt attribute": "سمة alt غير موجودة",
+	"Empty alt attribute": "سمة alt فارغة",
+	"Image positions without alt:": "مواضع الصور دون سمة alt:",
+	"Image positions with empty alt:": "مواضع الصور ذات سمة alt الفارغة:",
+	"Empty alt can be appropriate for decorative images. Positions follow parsed HTML order.":
+		"قد تناسب سمة alt الفارغة الصور الزخرفية. تتبع المواضع ترتيب الصور في HTML بعد تحليله.",
+	"Checking image alternatives…": "جارٍ فحص البدائل النصية للصور…",
+	"Image check is busy. Try again shortly.": "فحص الصور مشغول. حاول مرة أخرى بعد قليل.",
 	"This text was generated from HTML because no non-empty text version was available.":
 		"تم إنشاء هذا النص من HTML لعدم توفر نسخة نصية غير فارغة.",
 	"External images, links and forms are disabled in this preview.":

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from "vue";
 import DOMPurify from "dompurify";
+import EmailImageAlternatives from "./EmailImageAlternatives.vue";
 import { locale, t } from "../stores/locale";
 
 const props = defineProps({
@@ -131,6 +132,7 @@ function support(value) {
 		</template>
 		<p v-else class="small text-muted mb-0">{{ t("Unable to display web addresses.") }}</p>
 	</section>
+	<EmailImageAlternatives v-else-if="type === 'image-alternatives'" :result="result" />
 	<section v-else class="devlab-inspection mt-3" role="region" :aria-label="t('HTML compatibility')">
 		<h4 class="h6">{{ t("HTML compatibility") }}</h4>
 		<p class="small text-muted">

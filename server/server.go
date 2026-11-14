@@ -442,6 +442,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/raw", middleWareFunc(apiv1.EnvironmentMessageRaw)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/headers", middleWareFunc(apiv1.EnvironmentMessageHeaders)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/links", middleWareFunc(apiv1.EnvironmentEmailLinks)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/image-alternatives", middleWareFunc(apiv1.EnvironmentEmailImageAlternatives)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/html-check", middleWareFunc(apiv1.EnvironmentHTMLCheck)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/part/{partID}/preview", middleWareFunc(apiv1.EnvironmentCIDImage)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/part/{partID}", middleWareFunc(apiv1.EnvironmentAttachment)).Methods("GET")
@@ -466,6 +467,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/message/{id}/release", middleWareFunc(apiv1.ReleaseMessage)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/message/{id}/html-check", middleWareFunc(apiv1.HTMLCheck)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/message/{id}/link-check", middleWareFunc(apiv1.LinkCheck)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/message/{id}/image-alternatives", middleWareFunc(apiv1.EmailImageAlternatives)).Methods("GET")
 	if config.EnableSpamAssassin != "" {
 		r.HandleFunc(config.Webroot+"api/v1/message/{id}/sa-check", middleWareFunc(apiv1.SpamAssassinCheck)).Methods("GET")
 	}

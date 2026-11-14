@@ -1408,6 +1408,40 @@ paths:
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - $ref: '#/parameters/DevLabRecordID'
+  /api/v1/environments/{env}/messages/{record}/image-alternatives:
+    get:
+      tags:
+      - Scoped workspace
+      summary: Inspect email image alternative attributes
+      operationId: DevLabInspectEmailImageAlternatives
+      description: Requires read access to the selected environment. Examines up to 200 parsed HTML images without loading external resources. HTML over 1 MiB is skipped; truncated means results are incomplete. Empty alt is reported separately and is not automatically a failure. This does not assess accessibility conformance or alternative-text quality. Access and ownership are rechecked before returning.
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Inspected image count and one-based positions with missing or empty alt attributes.
+          schema:
+            type: object
+            required: [images, missing_alt, empty_alt, truncated]
+            properties:
+              images: {type: integer}
+              missing_alt: {type: array, items: {type: integer}}
+              empty_alt: {type: array, items: {type: integer}}
+              truncated: {type: boolean}
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+        '503':
+          description: Inspection capacity is busy; Retry-After indicates when to retry.
+          headers:
+            Retry-After: {type: string}
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabRecordID'
   /api/v1/environments/{env}/webhooks/{record}/body:
     get:
       tags:

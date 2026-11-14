@@ -413,9 +413,12 @@ async function inspect(operation) {
 			{ signal: controller.signal },
 		);
 		if (version === requestVersion && !controller.signal.aborted) inspection.value = response.data;
-	} catch {
+	} catch (failure) {
 		if (version === requestVersion && !controller.signal.aborted)
-			inspectionError.value = "Unable to inspect this email.";
+			inspectionError.value =
+				operation === "image-alternatives" && failure?.response?.status === 503
+					? "Image check is busy. Try again shortly."
+					: "Unable to inspect this email.";
 	} finally {
 		if (inspectionController === controller) {
 			inspectionController = null;
@@ -1051,6 +1054,9 @@ onBeforeUnmount(() => {
 									v-for="tool in [
 										{ id: 'headers', label: 'Headers' },
 										{ id: 'links', label: 'Web addresses' },
+										...(detail.HTML
+											? [{ id: 'image-alternatives', label: 'Image text alternatives' }]
+											: []),
 										...(detail.HTML ? [{ id: 'html-check', label: 'HTML check' }] : []),
 									]"
 									:key="tool.id"
@@ -1075,7 +1081,9 @@ onBeforeUnmount(() => {
 											? "Loading headers…"
 											: inspectionType === "links"
 												? "Loading addresses…"
-												: "Checking HTML…",
+												: inspectionType === "image-alternatives"
+													? "Checking image alternatives…"
+													: "Checking HTML…",
 									)
 								}}
 							</p>

@@ -174,6 +174,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		{"inline image preview", "email", emailID, "/messages/" + emailID + "/part/" + message.Inline[0].PartID + "/preview"},
 		{"HTML check", "email", emailID, "/messages/" + emailID + "/html-check"},
 		{"email addresses", "email", emailID, "/messages/" + emailID + "/links"},
+		{"image alternatives", "email", emailID, "/messages/" + emailID + "/image-alternatives"},
 		{"email simulation", "email", emailID, "/messages/" + emailID + "/simulation"},
 		{"email callback activity", "email", emailID, "/messages/" + emailID + "/callback"},
 		{"SMS detail", "sms", smsID, "/sms/" + smsID},

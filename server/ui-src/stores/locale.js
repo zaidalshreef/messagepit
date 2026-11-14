@@ -138,6 +138,12 @@ const arabic = {
 		"لاختبار البريد الإلكتروني الوارد، يجب أن يعتمد المدير مستقبل تطبيقك بشكل منفصل. ثم افتح رسالة محفوظة واستخدم إجراء المحاكاة.",
 	"Simulate incoming SMS": "محاكاة رسالة نصية واردة",
 	"Simulated incoming SMS": "رسالة نصية واردة محاكية",
+	"Media URLs are sent to the receiver. DevLab does not fetch or verify media.":
+		"تُرسل روابط الوسائط إلى المستقبل. لا يجلب DevLab الوسائط ولا يتحقق منها.",
+	"Media {number}": "الوسائط {number}",
+	"Media URL": "رابط الوسائط",
+	"Remove media {number}": "إزالة الوسائط {number}",
+	"Add media URL": "إضافة رابط وسائط",
 	"Send a simulated incoming message to an approved application receiver. No SMS is sent.":
 		"أرسل رسالة واردة محاكية إلى مستقبل معتمد في تطبيقك، دون إرسال رسالة نصية فعلية.",
 	Sender: "المرسل",

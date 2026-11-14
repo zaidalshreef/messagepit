@@ -222,13 +222,16 @@ Project developers can use **Simulate incoming SMS** in the SMS inbox, or call `
   "to": "+15550002222",
   "body": "Synthetic reply",
   "account_id": "AC00000000000000000000000000000000",
-  "callback_url": "http://127.0.0.1:9000/incoming"
+  "callback_url": "http://127.0.0.1:9000/incoming",
+  "media": [{"url": "https://example.test/sample.jpg", "content_type": "image/jpeg"}]
 }
 ```
 
 The API returns HTTP 202 with a generated `id` after the capture and pending callback commit together. That response means queued, not received. The inbox labels the record as simulated incoming SMS, and **Callback activity** shows whether the receiver accepted it. A manually entered simulation does not trigger a device OTP notification. Viewer access cannot create simulations.
 
-The receiver gets one form-encoded event containing `MessageSid`, `SmsSid`, `SmsMessageSid`, `SmsStatus=received`, `AccountSid`, `From`, `To`, `Body`, `NumMedia=0` and an estimated `NumSegments`, plus `X-MIM-DevLab-Simulation: true`. The segment estimate uses the standard GSM-7 alphabet and Unicode limits; carrier-specific encoding and national shift tables are not simulated. MMS, inbound media and processing response instructions such as TwiML are not supported. The compatible message-fetch endpoint reports this capture as `inbound` and `received`.
+The receiver gets one form-encoded event containing `MessageSid`, `SmsSid`, `SmsMessageSid`, `SmsStatus=received`, `AccountSid`, `From`, `To`, `Body`, `NumMedia` and an estimated `NumSegments`, plus `X-MIM-DevLab-Simulation: true`. Optional `media` entries add ordered `MediaUrl0`, `MediaContentType0`, and subsequent indexed pairs. A message can have text, media, or both. Supply up to 10 HTTP or HTTPS references, each at most 8192 bytes, with a bare declared MIME type of at most 255 bytes and no parameters. The incoming request JSON is limited to 32 KiB and its encoded callback to 24576 bytes, including text and all fields; exceeding either limit returns HTTP 400. Media messages report a simulated segment count of one. Text segment estimates use standard GSM-7 and Unicode limits, without carrier-specific encoding or national shift tables.
+
+These are user-supplied references, not uploaded attachments or provider-hosted media. DevLab does not fetch the URLs or verify their availability, type or bytes; a receiver may choose to fetch them independently. The declared types are sent with the callback, while the media metadata API reports the unverified type as unavailable. URLs and their query strings are stored with the capture and callback; protect the database and backups. Processing response instructions such as TwiML is not supported. The compatible message-fetch endpoint reports this capture as `inbound` and `received`.
 
 If `MP_TWILIO_AUTH_TOKEN` is set, it signs simulated incoming callbacks in both workspace modes; the application's receiver must use that same key to validate the signature. This key is separate from the developer service credential. With no key, incoming callbacks are unsigned. The signing key is not added to the queue. The message body, destination and signature are stored in the workspace database until the associated capture and queued work are removed; protect the database and backups. HTTP is supported for development and does not encrypt these fields.
 

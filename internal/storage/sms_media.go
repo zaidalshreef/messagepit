@@ -2,6 +2,7 @@ package storage
 
 import (
 	"errors"
+	"mime"
 	"net/url"
 	"strings"
 	"unicode/utf8"
@@ -27,4 +28,17 @@ func ValidateSMSMediaURLs(media []string) error {
 		}
 	}
 	return nil
+}
+
+// ValidSMSMediaContentType checks a declared type without inspecting media bytes.
+func ValidSMSMediaContentType(value string) bool {
+	if len(value) == 0 || len(value) > 255 || strings.TrimSpace(value) != value {
+		return false
+	}
+	mediaType, params, err := mime.ParseMediaType(value)
+	if err != nil || len(params) != 0 || !strings.EqualFold(value, mediaType) || strings.Count(mediaType, "/") != 1 {
+		return false
+	}
+	parts := strings.SplitN(mediaType, "/", 2)
+	return parts[0] != "" && parts[1] != "" && !strings.Contains(mediaType, "*")
 }

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/url"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -203,5 +205,145 @@ func TestSimulatedInboundSMSDoesNotQueueIfReportWriteIsSkipped(t *testing.T) {
 	}
 	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); err != nil {
 		t.Fatalf("incoming simulation did not recover after report write failure: %v", err)
+	}
+}
+
+func TestSimulatedInboundSMSMediaValidationAndStorage(t *testing.T) {
+	ctx, message, job := simulatedInboundFixture(t)
+	message.Body = ""
+	message.MediaURLs = []string{"https://media.example.test/a?signature=synthetic", "http://media.example.test/b"}
+	values, err := url.ParseQuery(job.Events[0].Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values.Set("Body", "")
+	values.Set("NumMedia", "2")
+	values.Set("MediaUrl0", message.MediaURLs[0])
+	values.Set("MediaContentType0", "image/jpeg")
+	values.Set("MediaUrl1", message.MediaURLs[1])
+	values.Set("MediaContentType1", "audio/mpeg")
+	job.Events[0].Body = values.Encode()
+	if _, err := db.Exec(`CREATE TRIGGER reject_media_job BEFORE INSERT ON sms_callback_jobs BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); err == nil {
+		t.Fatal("media capture succeeded when queue insertion failed")
+	}
+	for _, table := range []string{"sms_mailbox", "message_ownership", "sms_callback_reports", "sms_callback_jobs"} {
+		var count int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("failed media capture left a partial %s record", table)
+		}
+	}
+	if _, err := db.Exec(`DROP TRIGGER reject_media_job`); err != nil {
+		t.Fatal(err)
+	}
+	captures, stop, err := scopedevents.SubscribeCaptures(LegacyEnvironmentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); err != nil {
+		t.Fatalf("valid incoming media did not recover: %v", err)
+	}
+	select {
+	case <-captures:
+		t.Fatal("incoming media simulation generated an OTP alert")
+	default:
+	}
+	Close()
+	if err := InitDB(); err != nil {
+		t.Fatalf("storage reconnect failed: %v", err)
+	}
+	claimed, err := ClaimSMSCallbackJob(ctx, message.ID, time.Now().Add(time.Second))
+	if err != nil || claimed == nil || len(claimed.Events) != 1 || claimed.Events[0].Body != values.Encode() {
+		t.Fatalf("incoming media callback did not survive reconnect: %v", err)
+	}
+	stored, err := GetSMS(message.ID)
+	if err != nil || stored.Direction != "inbound" || !reflect.DeepEqual(stored.MediaURLs, message.MediaURLs) {
+		t.Fatalf("incoming media was not preserved: %v", err)
+	}
+}
+
+func TestSimulatedInboundSMSMediaRejectsInconsistentCallback(t *testing.T) {
+	ctx, message, job := simulatedInboundFixture(t)
+	message.MediaURLs = []string{"https://media.example.test/first"}
+	values, _ := url.ParseQuery(job.Events[0].Body)
+	values.Set("NumMedia", "1")
+	values.Set("MediaUrl0", message.MediaURLs[0])
+	values.Set("MediaContentType0", "image/png")
+	cases := []struct {
+		name string
+		edit func(url.Values)
+	}{
+		{"missing type", func(v url.Values) { v.Del("MediaContentType0") }},
+		{"invalid type", func(v url.Values) { v.Set("MediaContentType0", "image/*") }},
+		{"type parameters", func(v url.Values) { v.Set("MediaContentType0", "image/png; charset=utf-8") }},
+		{"bad URL", func(v url.Values) { v.Set("MediaUrl0", "file:///secret") }},
+		{"different URL", func(v url.Values) { v.Set("MediaUrl0", "https://media.example.test/other") }},
+		{"duplicate field", func(v url.Values) { v.Add("MediaUrl0", v.Get("MediaUrl0")) }},
+		{"noncanonical index", func(v url.Values) { v.Set("MediaUrl00", v.Get("MediaUrl0")); v.Del("MediaUrl0") }},
+		{"extra field", func(v url.Values) { v.Set("MediaUrl1", "https://media.example.test/extra") }},
+		{"noncanonical count", func(v url.Values) { v.Set("NumMedia", "01") }},
+		{"too many", func(v url.Values) { v.Set("NumMedia", "11") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			copy := url.Values{}
+			for key, list := range values {
+				copy[key] = append([]string(nil), list...)
+			}
+			tc.edit(copy)
+			job.Events[0].Body = copy.Encode()
+			if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); !errors.Is(err, ErrInvalidSMSCallbackJob) {
+				t.Fatalf("invalid media callback accepted: %v", err)
+			}
+		})
+	}
+	if stats, err := GetSMSMailboxStats(); err != nil || stats.Total != 0 {
+		t.Fatal("rejected callbacks left a message")
+	}
+	job.Events[0].Body = values.Encode()
+	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); err != nil {
+		t.Fatalf("valid callback did not recover: %v", err)
+	}
+}
+
+func TestSimulatedInboundSMSMediaExactFormBudget(t *testing.T) {
+	ctx, message, job := simulatedInboundFixture(t)
+	values, _ := url.ParseQuery(job.Events[0].Body)
+	values.Set("NumMedia", "10")
+	for i := 0; i < 10; i++ {
+		index := strconv.Itoa(i)
+		mediaURL := "https://example.test/" + index
+		message.MediaURLs = append(message.MediaURLs, mediaURL)
+		values.Set("MediaUrl"+index, mediaURL)
+		values.Set("MediaContentType"+index, "image/png")
+	}
+	remaining := MaxIncomingSMSCallbackBytes - len(values.Encode())
+	for i := 0; i < len(message.MediaURLs) && remaining > 0; i++ {
+		available := MaxSMSMediaURLBytes - len(message.MediaURLs[i])
+		if available > remaining {
+			available = remaining
+		}
+		message.MediaURLs[i] += strings.Repeat("x", available)
+		values.Set("MediaUrl"+strconv.Itoa(i), message.MediaURLs[i])
+		remaining -= available
+	}
+	if remaining != 0 || len(values.Encode()) != MaxIncomingSMSCallbackBytes {
+		t.Fatal("failed to create exact callback boundary")
+	}
+	last := len(message.MediaURLs) - 1
+	message.MediaURLs[last] += "x"
+	values.Set("MediaUrl"+strconv.Itoa(last), message.MediaURLs[last])
+	job.Events[0].Body = values.Encode()
+	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); !errors.Is(err, ErrInvalidSMSCallbackJob) {
+		t.Fatalf("over-budget callback was accepted: %v", err)
+	}
+	message.MediaURLs[last] = strings.TrimSuffix(message.MediaURLs[last], "x")
+	values.Set("MediaUrl"+strconv.Itoa(last), message.MediaURLs[last])
+	job.Events[0].Body = values.Encode()
+	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); err != nil {
+		t.Fatalf("exact budget and ten references rejected: %v", err)
 	}
 }

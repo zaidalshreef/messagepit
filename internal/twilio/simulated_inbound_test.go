@@ -179,7 +179,7 @@ func TestSimulatedInboundStopsWhenApprovalIsWithdrawn(t *testing.T) {
 	policyPath = setScopedPolicy(t, storage.LegacyEnvironmentID, target)
 	config.ScopedInboundSMSPolicyFile = policyPath
 	ctx := websession.WithPrincipal(context.Background(), websession.Principal{Issuer: websession.OpenIssuer, Subject: "synthetic", Admin: true})
-	id, err := SimulateInboundSMS(ctx, storage.LegacyEnvironmentID, SimulatedInboundSMS{From: "sender", To: "recipient", Body: "Synthetic reply", AccountSID: "ACsynthetic", CallbackURL: target})
+	id, err := SimulateInboundSMS(ctx, storage.LegacyEnvironmentID, SimulatedInboundSMS{From: "sender", To: "recipient", Body: "Synthetic reply", AccountSID: "ACsynthetic", CallbackURL: target, Media: []SimulatedInboundMedia{{URL: "https://example.test/image", ContentType: "image/png"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestSimulatedInboundStopsWhenServiceCredentialIsRevoked(t *testing.T) {
 	target := receiver.URL + "/incoming"
 	config.ScopedInboundSMSPolicyFile = setScopedPolicy(t, token.EnvironmentID, target)
 	ctx := websession.WithServicePrincipal(context.Background(), websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role})
-	id, err := SimulateInboundSMS(ctx, token.EnvironmentID, SimulatedInboundSMS{From: "sender", To: "recipient", Body: "Synthetic reply", AccountSID: "ACsynthetic", CallbackURL: target})
+	id, err := SimulateInboundSMS(ctx, token.EnvironmentID, SimulatedInboundSMS{From: "sender", To: "recipient", Body: "Synthetic reply", AccountSID: "ACsynthetic", CallbackURL: target, Media: []SimulatedInboundMedia{{URL: "https://example.test/image", ContentType: "image/png"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,5 +428,174 @@ func TestLocalInboundCallbackCannotRunInOpenWorkspace(t *testing.T) {
 	config.LocalAuth, config.OpenWorkspace = false, true
 	if _, err := authorizeScopedCallback(ctx, claimed); !errors.Is(err, errCallbackDenied) {
 		t.Fatalf("local simulation was authorized in open mode: %v", err)
+	}
+}
+
+func TestSimulatedInboundMediaSignedCallbackAndRetry(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		name := "local-service"
+		if open {
+			name = "open"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "incoming-media.db"))
+			secret, token := scopedCallbackSetup(t, open)
+			oldPolicy := config.ScopedInboundSMSPolicyFile
+			t.Cleanup(func() { config.ScopedInboundSMSPolicyFile = oldPolicy })
+			config.TwilioAuthToken = "synthetic-inbound-signing-key"
+			var mediaFetches, attempts atomic.Int32
+			mediaServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				mediaFetches.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer mediaServer.Close()
+			type received struct {
+				values    url.Values
+				signed    bool
+				simulated string
+			}
+			events := make(chan received, 2)
+			receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = r.ParseForm()
+				events <- received{r.PostForm, validSignature(r, config.TwilioAuthToken), r.Header.Get("X-MIM-DevLab-Simulation")}
+				if attempts.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			defer receiver.Close()
+			target := receiver.URL + "/incoming"
+			config.ScopedInboundSMSPolicyFile = setScopedPolicy(t, storage.LegacyEnvironmentID, target)
+			ctx := websession.WithPrincipal(context.Background(), websession.Principal{Issuer: websession.OpenIssuer, Subject: "synthetic", Admin: true})
+			if !open {
+				ctx = websession.WithServicePrincipal(context.Background(), websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role})
+			}
+			input := SimulatedInboundSMS{From: "+15550001111", To: "+15550002222", AccountSID: "ACsynthetic", CallbackURL: target,
+				Media: []SimulatedInboundMedia{{URL: mediaServer.URL + "/first?signature=synthetic", ContentType: "image/jpeg"}, {URL: mediaServer.URL + "/second", ContentType: "audio/mpeg"}}}
+			if !open {
+				input.Body = "Synthetic text and media"
+			}
+			id, err := SimulateInboundSMS(ctx, storage.LegacyEnvironmentID, input)
+			if err != nil || !strings.HasPrefix(id, "MM") {
+				t.Fatalf("incoming media was not queued: %v", err)
+			}
+			for range 2 {
+				select {
+				case event := <-events:
+					if !event.signed || event.simulated != "true" || event.values.Get("MessageSid") != id || event.values.Get("Body") != input.Body || event.values.Get("NumMedia") != "2" || event.values.Get("NumSegments") != "1" || event.values.Get("MediaUrl0") != input.Media[0].URL || event.values.Get("MediaContentType0") != input.Media[0].ContentType || event.values.Get("MediaUrl1") != input.Media[1].URL || event.values.Get("MediaContentType1") != input.Media[1].ContentType {
+						t.Fatalf("incoming media callback mismatch: %+v", event)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("media callback did not reach the receiver")
+				}
+			}
+			waitForScopedCallbacks(t)
+			if mediaFetches.Load() != 0 {
+				t.Fatal("simulator fetched the media URL")
+			}
+			stored, err := storage.GetSMS(id)
+			if err != nil || stored.Direction != "inbound" || !reflect.DeepEqual(stored.MediaURLs, []string{input.Media[0].URL, input.Media[1].URL}) {
+				t.Fatalf("incoming media capture mismatch: %v", err)
+			}
+			report, err := storage.ReadSMSCallbackReport(ctx, storage.LegacyEnvironmentID, id)
+			if err != nil || report == nil || report.State != storage.CallbackCompleted || len(report.Attempts) != 2 {
+				t.Fatalf("retry was not recorded: %v", err)
+			}
+			w := mediaRequest(smsListFixture{}, input.AccountSID, id, "", "", secret, storage.LegacyEnvironmentID, "list")
+			var page struct {
+				Items []simulatedMedia `json:"media_list"`
+			}
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != 2 || page.Items[0].SourceURL != input.Media[0].URL || page.Items[0].ContentType != nil {
+				t.Fatal("incoming media metadata was not available")
+			}
+			if err := storage.DeleteEnvironmentRecord(ctx, "sms", id, storage.LegacyEnvironmentID); err != nil {
+				t.Fatalf("incoming media cleanup failed: %v", err)
+			}
+			if w := mediaRequest(smsListFixture{}, input.AccountSID, id, "", "", secret, storage.LegacyEnvironmentID, "list"); w.Code != http.StatusNotFound {
+				t.Fatal("deleted incoming media remained accessible")
+			}
+		})
+	}
+}
+
+func TestSimulatedInboundMediaRejectsInvalidInputAndRecovers(t *testing.T) {
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "incoming-media-invalid.db"))
+	_, _ = scopedCallbackSetup(t, true)
+	oldPolicy := config.ScopedInboundSMSPolicyFile
+	t.Cleanup(func() { config.ScopedInboundSMSPolicyFile = oldPolicy })
+	events := make(chan struct{}, 1)
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		events <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer receiver.Close()
+	target := receiver.URL + "/incoming"
+	config.ScopedInboundSMSPolicyFile = setScopedPolicy(t, storage.LegacyEnvironmentID, target)
+	ctx := websession.WithPrincipal(context.Background(), websession.Principal{Issuer: websession.OpenIssuer, Subject: "synthetic", Admin: true})
+	valid := SimulatedInboundSMS{From: "sender", To: "recipient", AccountSID: "ACsynthetic", CallbackURL: target, Media: []SimulatedInboundMedia{{URL: "https://example.test/image", ContentType: "image/png"}}}
+	cases := []struct {
+		name string
+		edit func(*SimulatedInboundSMS)
+	}{
+		{"no text or media", func(i *SimulatedInboundSMS) { i.Media = nil }},
+		{"bad scheme", func(i *SimulatedInboundSMS) { i.Media[0].URL = "file:///secret" }},
+		{"missing MIME", func(i *SimulatedInboundSMS) { i.Media[0].ContentType = "" }},
+		{"MIME parameters", func(i *SimulatedInboundSMS) { i.Media[0].ContentType = "image/png; charset=utf-8" }},
+		{"too many", func(i *SimulatedInboundSMS) {
+			for len(i.Media) < 11 {
+				i.Media = append(i.Media, i.Media[0])
+			}
+		}},
+		{"form budget", func(i *SimulatedInboundSMS) {
+			i.Body = strings.Repeat("😀", 1600)
+			for len(i.Media) < 10 {
+				i.Media = append(i.Media, SimulatedInboundMedia{URL: "https://example.test/" + strings.Repeat("x", 1000), ContentType: "image/png"})
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			input := valid
+			input.Media = append([]SimulatedInboundMedia(nil), valid.Media...)
+			tc.edit(&input)
+			if _, err := SimulateInboundSMS(ctx, storage.LegacyEnvironmentID, input); !errors.Is(err, ErrInvalidInboundSMS) {
+				t.Fatalf("invalid request accepted: %v", err)
+			}
+		})
+	}
+	if stats, err := storage.GetSMSMailboxStats(); err != nil || stats.Total != 0 {
+		t.Fatal("invalid input left a capture")
+	}
+	select {
+	case <-events:
+		t.Fatal("invalid input invoked receiver")
+	default:
+	}
+	if _, err := SimulateInboundSMS(ctx, "", valid); !errors.Is(err, ErrInvalidInboundSMS) {
+		t.Fatalf("unscoped simulation accepted: %v", err)
+	}
+	if _, err := SimulateInboundSMS(ctx, storage.LegacyEnvironmentID, valid); err != nil {
+		t.Fatalf("valid input did not recover: %v", err)
+	}
+	select {
+	case <-events:
+	case <-time.After(5 * time.Second):
+		t.Fatal("valid callback was not delivered")
+	}
+	waitForScopedCallbacks(t)
+}
+
+func TestSimulatedInboundMediaSignatureMatchesOfficialSDK(t *testing.T) {
+	id := "MM00000000000000000000000000000001"
+	params := url.Values{
+		"MessageSid": {id}, "SmsSid": {id}, "SmsMessageSid": {id}, "SmsStatus": {"received"},
+		"AccountSid": {"ACsynthetic"}, "From": {"+15550001111"}, "To": {"+15550002222"}, "Body": {""},
+		"NumMedia": {"2"}, "NumSegments": {"1"}, "MediaUrl0": {"https://example.test/one?signature=synthetic"},
+		"MediaContentType0": {"image/jpeg"}, "MediaUrl1": {"http://example.test/two"}, "MediaContentType1": {"audio/mpeg"},
+	}
+	// Independently calculated and validated with the official Node SDK 6.3.0.
+	if got := smsCallbackSignature("http://127.0.0.1:9000/incoming", params, "synthetic-inbound-signing-key"); got != "ZMSTsZJHX9BvQhV7cUEUebhdVDQ=" {
+		t.Fatalf("signature differs from the SDK: %s", got)
 	}
 }

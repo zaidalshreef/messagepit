@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/coreydaley/messagepit/internal/scopedevents"
@@ -13,12 +14,20 @@ import (
 
 // StoreSimulatedInboundSMS atomically records a user-requested simulation and callback.
 func StoreSimulatedInboundSMS(ctx context.Context, environmentID string, message SMSMessage, job SMSCallbackJob) error {
-	if environmentID == "" || job.EnvironmentID != environmentID || message.ID == "" || job.RecordID != message.ID || len(job.Events) != 1 || job.Events[0].Status != "received" || !validSMSCallbackJob(job) || len(message.MediaURLs) != 0 {
+	if environmentID == "" || job.EnvironmentID != environmentID || message.ID == "" || job.RecordID != message.ID || len(job.Events) != 1 || job.Events[0].Status != "received" || !validSMSCallbackJob(job) {
 		return ErrInvalidSMSCallbackJob
 	}
 	params, _ := url.ParseQuery(job.Events[0].Body)
 	if params.Get("From") != message.From || params.Get("To") != message.To || params.Get("Body") != message.Body || params.Get("AccountSid") != message.AccountSID {
 		return ErrInvalidSMSCallbackJob
+	}
+	if strconv.Itoa(len(message.MediaURLs)) != params.Get("NumMedia") {
+		return ErrInvalidSMSCallbackJob
+	}
+	for i, mediaURL := range message.MediaURLs {
+		if params.Get("MediaUrl"+strconv.Itoa(i)) != mediaURL {
+			return ErrInvalidSMSCallbackJob
+		}
 	}
 	if service, ok := websession.CurrentServicePrincipal(ctx); ok {
 		if service.ID == "" || job.TokenID != service.ID || job.Events[0].Origin != SMSCallbackOriginService {
@@ -32,7 +41,7 @@ func StoreSimulatedInboundSMS(ctx context.Context, environmentID string, message
 	}
 	created := time.Now()
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
-		if err := insertSMS(ctx, tx, message.ID, message.From, message.To, message.Body, message.AccountSID, "", created.UnixMilli(), false); err != nil {
+		if err := insertSMS(ctx, tx, message.ID, message.From, message.To, message.Body, message.AccountSID, "", created.UnixMilli(), false, message.MediaURLs...); err != nil {
 			return err
 		}
 		result, err := tx.ExecContext(ctx, `UPDATE `+tenant("sms_mailbox")+` SET Direction = 'inbound' WHERE ID = ?`, message.ID)

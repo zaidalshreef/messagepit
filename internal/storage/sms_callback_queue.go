@@ -21,6 +21,9 @@ import (
 
 const MaxSMSCallbackJobs = 16
 
+// MaxIncomingSMSCallbackBytes bounds the form stored and sent for an incoming simulation.
+const MaxIncomingSMSCallbackBytes = 24576
+
 const smsCallbackLeaseDuration = 30 * time.Second
 
 const (
@@ -155,11 +158,11 @@ func validIncomingSMSCallback(job SMSCallbackJob, event SMSCallbackEvent) bool {
 	default:
 		return false
 	}
-	if len(event.Body) == 0 || len(event.Body) > 24576 || len(event.Signature) > 128 {
+	if len(event.Body) == 0 || len(event.Body) > MaxIncomingSMSCallbackBytes || len(event.Signature) > 128 {
 		return false
 	}
 	params, err := url.ParseQuery(event.Body)
-	if err != nil || len(params) != 10 {
+	if err != nil {
 		return false
 	}
 	for _, key := range []string{"MessageSid", "SmsSid", "SmsMessageSid", "SmsStatus", "AccountSid", "From", "To", "Body", "NumMedia", "NumSegments"} {
@@ -167,7 +170,23 @@ func validIncomingSMSCallback(job SMSCallbackJob, event SMSCallbackEvent) bool {
 			return false
 		}
 	}
-	if params.Get("MessageSid") != job.RecordID || params.Get("SmsSid") != job.RecordID || params.Get("SmsMessageSid") != job.RecordID || params.Get("SmsStatus") != "received" || params.Get("NumMedia") != "0" {
+	if params.Get("MessageSid") != job.RecordID || params.Get("SmsSid") != job.RecordID || params.Get("SmsMessageSid") != job.RecordID || params.Get("SmsStatus") != "received" {
+		return false
+	}
+	count, err := strconv.Atoi(params.Get("NumMedia"))
+	if err != nil || count < 0 || count > MaxSMSMediaURLs || strconv.Itoa(count) != params.Get("NumMedia") || len(params) != 10+count*2 {
+		return false
+	}
+	mediaURLs := make([]string, 0, count)
+	for i := 0; i < count; i++ {
+		index := strconv.Itoa(i)
+		urlValues, typeValues := params["MediaUrl"+index], params["MediaContentType"+index]
+		if len(urlValues) != 1 || len(typeValues) != 1 || !ValidSMSMediaContentType(typeValues[0]) {
+			return false
+		}
+		mediaURLs = append(mediaURLs, urlValues[0])
+	}
+	if ValidateSMSMediaURLs(mediaURLs) != nil {
 		return false
 	}
 	for _, key := range []string{"AccountSid", "From", "To"} {
@@ -177,7 +196,7 @@ func validIncomingSMSCallback(job SMSCallbackJob, event SMSCallbackEvent) bool {
 		}
 	}
 	body := params.Get("Body")
-	if strings.TrimSpace(body) == "" || !utf8.ValidString(body) || utf8.RuneCountInString(body) > 1600 || strings.ContainsFunc(body, func(r rune) bool {
+	if (count == 0 && strings.TrimSpace(body) == "") || !utf8.ValidString(body) || utf8.RuneCountInString(body) > 1600 || strings.ContainsFunc(body, func(r rune) bool {
 		return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' && r != '\f'
 	}) {
 		return false

@@ -518,7 +518,7 @@ paths:
       tags: [Scoped workspace]
       summary: Simulate an incoming SMS
       operationId: DevLabSimulateIncomingSMS
-      description: Requires environment write access and a separately approved receiver. Queues a simulated form-encoded webhook containing the message body; no SMS is delivered. A successful response confirms queueing, not receipt. Interrupted requests may be replayed.
+      description: Requires environment write access and a separately approved receiver. Queues a simulated form-encoded webhook with optional declared media references; no SMS is delivered or media fetched. A successful response confirms queueing, not receipt. Interrupted requests may be replayed.
       consumes: [application/json]
       produces: [application/json, text/plain]
       parameters:
@@ -529,7 +529,7 @@ paths:
         schema:
           type: object
           additionalProperties: false
-          required: [from, to, body, account_id, callback_url]
+          required: [from, to, account_id, callback_url]
           properties:
             from:
               type: string
@@ -539,13 +539,28 @@ paths:
               description: Nonempty recipient, up to 256 UTF-8 bytes.
             body:
               type: string
-              description: Nonempty message of up to 1600 Unicode characters.
+              description: Up to 1600 Unicode characters; required unless media is supplied.
             account_id:
               type: string
               description: Nonempty account identifier, up to 256 UTF-8 bytes.
             callback_url:
               type: string
               description: Exact HTTP or HTTPS receiver URL approved for this environment.
+            media:
+              type: array
+              maxItems: 10
+              description: Optional declared references. The combined form-encoded callback is limited to 24576 bytes; DevLab does not fetch or verify the media.
+              items:
+                type: object
+                additionalProperties: false
+                required: [url, content_type]
+                properties:
+                  url:
+                    type: string
+                    description: HTTP or HTTPS media reference, up to 8192 bytes.
+                  content_type:
+                    type: string
+                    description: Declared bare MIME type without parameters, up to 255 bytes.
       responses:
         '202':
           description: The simulation was stored and queued.

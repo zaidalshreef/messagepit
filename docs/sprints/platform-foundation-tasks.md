@@ -99,6 +99,8 @@ Updated 2026-11-14. This is the task-status source of truth for the comprehensiv
 
 Additional focused progress includes [SMTP identity and concurrent recipient-limit recovery](smtp-auth-failure-recovery-verification.md), [greeting recovery](smtp-greeting-recovery-verification.md), [additional requested tracking headers](smtp-tracking-verification.md#additional-smtp-header-format), [duplicate JSON field validation](postmark-json-field-validation-verification.md), [nested email request checks](sendgrid-json-field-validation-verification.md), [receipt-time alignment](email-search-time-bounds.md), and [repeated inline-part previews](scoped-cid-preview-verification.md). These do not close the broader compatibility, rendering or release checks above. The [template client read/list](template-client-read-prerequisites.md), [legacy SMS ingress](legacy-sms-ingress-assessment.md) and [scheduled SMS](sms-scheduling-assessment.md) assessments retain their explicit prerequisites; those workflows are not claimed as complete.
 
+[Client template validation](template-client-validation-verification.md) adds bounded local previews, including the existing renderer's sections and loops. Layouts, complete model inference for complex templates, and broader compatibility remain open.
+
 **Checkpoint C3b:** claims of Mailpit or email-provider compatibility are backed by versioned evidence, not assumed parity.
 
 ## M4 — SMS, webhook and delivery scenarios

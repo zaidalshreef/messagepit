@@ -8,11 +8,9 @@ import (
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 )
 
-// DeleteTwilioSMS checks account, scope and an already authenticated token in
-// the same database statement that removes the message and its dependent rows.
 // An empty token ID is reserved for the open-workspace and standalone callers.
-func DeleteTwilioSMS(ctx context.Context, token ServiceToken, account, id string) error {
-	query := fmt.Sprintf(`DELETE FROM %s AS m WHERE m.ID = ? AND m.AccountSID = ?`, tenant("sms_mailbox"))
+func twilioSMSPredicate(token ServiceToken, account, id string) (string, []any) {
+	query := `m.ID = ? AND m.AccountSID = ?`
 	args := []any{id, account}
 	if token.EnvironmentID != "" {
 		query += ` AND ` + ownershipPredicate("m.ID")
@@ -26,6 +24,13 @@ func DeleteTwilioSMS(ctx context.Context, token ServiceToken, account, id string
 			args = append(args, token.ID, token.EnvironmentID, string(access.Developer))
 		}
 	}
+	return query, args
+}
+
+// DeleteTwilioSMS checks account and scope in the statement that deletes the capture.
+func DeleteTwilioSMS(ctx context.Context, token ServiceToken, account, id string) error {
+	predicate, args := twilioSMSPredicate(token, account, id)
+	query := fmt.Sprintf(`DELETE FROM %s AS m WHERE %s`, tenant("sms_mailbox"), predicate)
 	result, err := db.ExecContext(ctx, query, args...)
 	if err != nil {
 		return preferContextError(ctx, err)

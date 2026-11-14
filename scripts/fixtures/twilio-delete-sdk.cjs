@@ -38,15 +38,21 @@ async function main() {
 		await new Promise((resolve) => setTimeout(resolve, 250));
 	}
 	const api = client(account, secret);
-	const message = await api.messages.create({ from: "+15550001111", to: "+15552223333", body: "Synthetic delete" });
+	const body = "a".repeat(161);
+	const message = await api.messages.create({ from: "+15550001111", to: "+15552223333", body });
 	await assert.rejects(client(otherAccount, secret).messages(message.sid).remove(), (error) => error.status === 404);
 	await assert.rejects(client(account, "wrong").messages(message.sid).remove(), (error) => error.status === 403);
-	assert.equal((await api.messages(message.sid).fetch()).body, "Synthetic delete");
+	assert.equal((await api.messages(message.sid).fetch()).body, body);
+	const redacted = await api.messages(message.sid).update({ body: "" });
+	assert.equal(redacted.body, "");
+	assert.equal(redacted.numSegments, "2");
+	assert.equal((await api.messages(message.sid).fetch()).body, "");
+	assert.equal((await api.messages.list({ limit: 10 }))[0].numSegments, "2");
 	assert.equal(await api.messages(message.sid).remove(), true);
 	await assert.rejects(api.messages(message.sid).fetch(), (error) => error.status === 404);
 	await assert.rejects(api.messages(message.sid).remove(), (error) => error.status === 404);
 	assert.equal((await api.messages.list({ limit: 10 })).length, 0);
-	console.log("PASS: SDK SMS deletion, account boundary, bad credential and repeated delete");
+	console.log("PASS: SDK SMS redaction, deletion, account boundary and bad credential");
 }
 
 main().catch((error) => {

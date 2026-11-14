@@ -151,6 +151,11 @@ function connect() {
 		} else if (response.Type === "sms_delete" && response.Data) {
 			smsStore.total = Math.max(0, smsStore.total - 1);
 			eventBus.emit("sms_delete", response.Data);
+		} else if (response.Type === "sms_update" && response.Data) {
+			smsStore.messages = smsStore.messages.map((message) =>
+				message.ID === response.Data.ID ? { ...message, ...response.Data } : message,
+			);
+			eventBus.emit("sms_update", response.Data);
 		} else if (response.Type === "sms_truncate") {
 			smsStore.total = 0;
 			smsStore.unread = 0;

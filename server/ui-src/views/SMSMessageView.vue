@@ -142,6 +142,11 @@ function handleWSUpdate(data) {
 	}
 }
 
+function handleSMSUpdate(data) {
+	handleWSUpdate(data);
+	if (message.value && message.value.ID === data.ID) message.value = { ...message.value, ...data };
+}
+
 watch(route, () => {
 	loadMessage();
 });
@@ -159,6 +164,7 @@ onMounted(() => {
 	}, 30000);
 	eventBus.on("sms", handleWSNew);
 	eventBus.on("sms_delete", handleWSDelete);
+	eventBus.on("sms_update", handleSMSUpdate);
 	eventBus.on("sms_truncate", handleWSTruncate);
 });
 
@@ -166,6 +172,7 @@ onUnmounted(() => {
 	clearInterval(tickIntervalId);
 	eventBus.off("sms", handleWSNew);
 	eventBus.off("sms_delete", handleWSDelete);
+	eventBus.off("sms_update", handleSMSUpdate);
 	eventBus.off("sms_truncate", handleWSTruncate);
 });
 </script>

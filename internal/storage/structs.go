@@ -137,6 +137,8 @@ type SMSMessage struct {
 	To string
 	// Message body
 	Body string
+	// OriginalSegments retains the estimated segment count after body redaction.
+	OriginalSegments int `json:"-"`
 	// Direction distinguishes captured outgoing messages from simulated incoming messages.
 	Direction string
 	// Captured media URLs; the files are not downloaded.

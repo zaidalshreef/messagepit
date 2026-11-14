@@ -90,11 +90,13 @@ watch(
 onMounted(() => {
 	doSearch();
 	eventBus.on("sms_delete", handleWSDelete);
+	eventBus.on("sms_update", doSearch);
 	eventBus.on("sms_truncate", handleWSTruncate);
 });
 
 onUnmounted(() => {
 	eventBus.off("sms_delete", handleWSDelete);
+	eventBus.off("sms_update", doSearch);
 	eventBus.off("sms_truncate", handleWSTruncate);
 });
 </script>

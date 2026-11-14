@@ -66,6 +66,10 @@ func TestFetchRechecksRevocationAndOwnershipAfterReading(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	writer, writerSecret, err := storage.IssueServiceToken(ctx, environments[0], "synthetic writer", access.Developer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
 	const account, marker = "ACsynthetic", "private-fetch-marker"
 	id, err := storage.StoreTwilioSMS(ctx, environments[0], nil, "", false, storage.SMSMessage{From: "sender", To: "recipient", Body: marker, AccountSID: account})
 	if err != nil {
@@ -76,13 +80,51 @@ func TestFetchRechecksRevocationAndOwnershipAfterReading(t *testing.T) {
 	if _, err := database.Exec(`ALTER TABLE sms_mailbox RENAME TO sms_mailbox_backing`); err != nil {
 		t.Fatal(err)
 	}
-	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction FROM sms_mailbox_backing`
+	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments FROM sms_mailbox_backing`
 	if _, err := database.Exec(view); err != nil {
 		t.Fatal(err)
 	}
 	var originalMedia string
 	if err := database.QueryRow(`SELECT MediaURLs FROM sms_mailbox_backing WHERE ID = ?`, id).Scan(&originalMedia); err != nil {
 		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, change, restore string
+		args, restoreArgs     []any
+	}{
+		{"revoke", `UPDATE service_tokens SET Revoked = 1 WHERE ID = ?`, `UPDATE service_tokens SET Revoked = 0 WHERE ID = ?`, []any{writer.ID}, []any{writer.ID}},
+		{"move", `UPDATE message_ownership SET EnvironmentID = ? WHERE Kind = 'sms' AND RecordID = ?`, `UPDATE message_ownership SET EnvironmentID = ? WHERE Kind = 'sms' AND RecordID = ?`, []any{environments[1], id}, []any{environments[0], id}},
+	} {
+		t.Run("update-"+tc.name, func(t *testing.T) {
+			armed.Store(true)
+			responses := make(chan *httptest.ResponseRecorder, 1)
+			go func() { responses <- updateSMSRequest(account, id, writerSecret, environments[0], "Body=") }()
+			select {
+			case <-entered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("update read did not pause")
+			}
+			if _, err := database.Exec(tc.change, tc.args...); err != nil {
+				release <- struct{}{}
+				t.Fatal(err)
+			}
+			release <- struct{}{}
+			select {
+			case response := <-responses:
+				if response.Code != http.StatusNotFound || strings.Contains(response.Body.String(), marker) {
+					t.Fatalf("update after %s returned %d or exposed content", tc.name, response.Code)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("update did not finish")
+			}
+			var body string
+			if err := database.QueryRow(`SELECT Body FROM sms_mailbox_backing WHERE ID = ?`, id).Scan(&body); err != nil || body != marker {
+				t.Fatal("access change did not prevent redaction")
+			}
+			if _, err := database.Exec(tc.restore, tc.restoreArgs...); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 	for _, tc := range []struct {
 		name, query string

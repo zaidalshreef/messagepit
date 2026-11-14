@@ -37,7 +37,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			COALESCE(length(CAST(m.FromNumber AS BLOB)), 0) + COALESCE(length(CAST(m.ToNumber AS BLOB)), 0) +
 			COALESCE(length(CAST(m.Body AS BLOB)), 0) + COALESCE(length(CAST(m.AccountSID AS BLOB)), 0) +
 			COALESCE(length(CAST(m.MessagingServiceSID AS BLOB)), 0) + COALESCE(length(CAST(m.MediaURLs AS BLOB)), 0) +
-			COALESCE(length(CAST(m.Direction AS BLOB)), 0) + COALESCE(length(CAST(m.Read AS BLOB)), 0) +
+			COALESCE(length(CAST(m.Direction AS BLOB)), 0) + COALESCE(length(CAST(m.OriginalSegments AS BLOB)), 0) + COALESCE(length(CAST(m.Read AS BLOB)), 0) +
 			COALESCE(length(CAST(m.Created AS BLOB)), 0) + COALESCE(length(CAST(m.ID AS BLOB)), 0) + 512 AS weight
 		FROM %s m WHERE m.AccountSID = ?`, tenant("sms_mailbox"))
 	args := []any{maxSMSListPageBytes, account}
@@ -68,7 +68,8 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		CASE WHEN r.running <= b.value THEN m.Read END,
 		CASE WHEN r.running <= b.value THEN m.MediaURLs END,
 		CASE WHEN r.running <= b.value THEN m.MessagingServiceSID END,
-		CASE WHEN r.running <= b.value THEN m.Direction END
+		CASE WHEN r.running <= b.value THEN m.Direction END,
+		CASE WHEN r.running <= b.value THEN m.OriginalSegments END
 	FROM ranked r JOIN %s m ON m.ID = r.ID CROSS JOIN budget b
 	WHERE r.running - r.weight <= b.value ORDER BY r.Created DESC, r.ID DESC`, tenant("sms_mailbox"))
 	args = append(args, limit+1)
@@ -86,10 +87,10 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		}
 		var message SMSMessage
 		var id, from, to, body, media, service, direction sql.NullString
-		var read sql.NullInt64
+		var read, segments sql.NullInt64
 		var created sql.NullFloat64
 		var running int64
-		if err := rows.Scan(&id, &created, &running, &from, &to, &body, &read, &media, &service, &direction); err != nil {
+		if err := rows.Scan(&id, &created, &running, &from, &to, &body, &read, &media, &service, &direction, &segments); err != nil {
 			return TwilioSMSPage{}, unreadableCapture("SMS")
 		}
 		if running > maxSMSListPageBytes {
@@ -99,13 +100,14 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			hasMore = true
 			break
 		}
-		if !id.Valid || !created.Valid || !from.Valid || !to.Valid || !body.Valid || !read.Valid || !media.Valid || !service.Valid || !direction.Valid || !validSMSDirection(direction.String) {
+		if !id.Valid || !created.Valid || !from.Valid || !to.Valid || !body.Valid || !read.Valid || !media.Valid || !service.Valid || !direction.Valid || !segments.Valid || segments.Int64 < 0 || !validSMSDirection(direction.String) {
 			return TwilioSMSPage{}, unreadableCapture("SMS")
 		}
 		message.ID = id.String
 		message.From, message.To, message.Body = from.String, to.String, body.String
 		message.AccountSID, message.MessagingServiceSID, message.Direction = account, service.String, direction.String
 		message.Read, message.Created = read.Int64 == 1, time.UnixMilli(int64(created.Float64))
+		message.OriginalSegments = int(segments.Int64)
 		message.MediaURLs, err = decodeSMSMedia(media.String)
 		if err != nil {
 			return TwilioSMSPage{}, err

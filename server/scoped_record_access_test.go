@@ -152,7 +152,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	// Test-only views pause the content read after the initial authorization.
 	views := map[string]string{
 		"mailbox_data":           `ID, ` + function + `(Email) AS Email, Compressed`,
-		"sms_mailbox":            `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction`,
+		"sms_mailbox":            `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments`,
 		"sms_callback_reports":   `RecordID, EnvironmentID, State, ` + function + `(Attempts) AS Attempts, Updated`,
 		"email_callback_reports": `ID, RecordID, EnvironmentID, State, Attempts, ` + function + `(Updated) AS Updated`,
 		"webhook_requests":       `Sort, ID, Method, Path, Query, ` + function + `(Headers) AS Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,

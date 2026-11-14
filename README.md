@@ -62,6 +62,7 @@ The SMS server implements selected Twilio Messages API operations:
 POST /2010-04-01/Accounts/{AccountSid}/Messages.json
 GET  /2010-04-01/Accounts/{AccountSid}/Messages.json
 GET  /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
+DELETE /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
 ```
 
 Required form fields: `To`, either `From` or `MessagingServiceSid`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
@@ -71,6 +72,8 @@ The submitted body is captured unchanged after form decoding, including leading 
 A `MessagingServiceSid` must have the documented `MG` and 32 hexadecimal character format. It is retained with the message. When no `From` is supplied, the response has an empty `from` and an initial `accepted` status; the inbox says the sender was not selected. With an explicit sender, the initial status is `queued`. The simulator does not choose a sender or verify the service, its sender pool, or membership of an explicit sender. Scheduled sends and Content Templates are not implemented: nonempty `ScheduleType`, `SendAt`, `ContentSid`, or `ContentVariables` fields return HTTP 400. Other Twilio operations and optional fields require separate verification.
 
 New Twilio captures receive an `SM` SMS or `MM` MMS ID followed by 32 hexadecimal characters. Older captures keep their original IDs and remain retrievable. Search the SMS inbox using the ID returned by your application; the selected message also displays it. A fetch requires the same account ID used to create the capture. In local-account workspaces, a viewer or developer service credential can fetch only messages in its environment; open workspaces use their selected capture environment. A fetched response is marked `Cache-Control: no-store` and `X-MIM-DevLab-Simulation: true`.
+
+The individual-message `DELETE` removes the local capture for the same account and selected environment. Local-account workspaces require an active developer credential; open and standalone workspaces follow their configured access rules. A successful request returns HTTP 204 with no body, while a missing, already deleted or differently scoped capture returns 404. Deletion also removes the capture's stored correlation and scoped callback records. A callback already in flight, an external receiver, and existing backups are outside that deletion. This operation does not affect a real messaging account. See [local deletion checks](docs/sprints/twilio-delete-verification.md).
 
 The collection `GET` lists captured messages for the requested account and the selected environment, using the same viewer/developer access as a fetch. `From` and `To` are optional exact filters. `PageSize` defaults to 50 and accepts 1–1,000; follow each nonempty `next_page_uri` for forward pages. The opaque `PageToken` is tied to the account, environment and filters, but is not an authorization credential. The list is ordered by local capture time, newest first, and pages are not a snapshot: captures may change between requests. Previous-page links and date filters are not supported; unsupported or repeated parameters return HTTP 400. Filter values appear in the URL and may be recorded by clients or proxies.
 

@@ -664,12 +664,12 @@ onMounted(async () => {
 							ref="environmentSettings"
 							class="devlab-environment-settings mt-3"
 						>
-							<summary>
-								{{ t("Environment settings") }}
-								<span v-if="locale === 'ar'" class="text-muted">({{ t("Available in English") }})</span>
-							</summary>
+							<summary>{{ t("Environment settings") }}</summary>
+							<EnvironmentCredentials v-if="!openWorkspace" :environment="environment" />
+							<p v-if="locale === 'ar'" class="small text-muted mt-3 mb-0">
+								{{ t("Automatic cleanup is available in English.") }}
+							</p>
 							<div :lang="locale === 'ar' ? 'en' : undefined" :dir="locale === 'ar' ? 'ltr' : undefined">
-								<EnvironmentCredentials v-if="!openWorkspace" :environment="environment" />
 								<EnvironmentRetention :environment="environment" />
 							</div>
 						</details>

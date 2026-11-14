@@ -1,8 +1,8 @@
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
-import { t } from "../stores/locale";
+import { locale, t } from "../stores/locale";
 
 const props = defineProps({ environment: { type: Object, required: true } });
 const { resolve } = useCommon();
@@ -12,72 +12,188 @@ const role = ref("developer");
 const minutes = ref(60);
 const secret = ref("");
 const issuedID = ref("");
+const earlierSecret = ref(false);
 const error = ref("");
+const notice = ref("");
 const busy = ref(false);
+const loading = ref(false);
+const loaded = ref(false);
+const recovery = ref(null);
+const locked = computed(() => busy.value || loading.value || !loaded.value || !!recovery.value);
 let requestVersion = 0;
+let environmentVersion = 0;
 
 function path(suffix = "") {
 	return resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/tokens${suffix}`);
 }
 
+function current(environmentID, version) {
+	return environmentID === props.environment.id && version === environmentVersion;
+}
+
+function confirmedRejection(error) {
+	const status = error.response?.status;
+	return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 async function load() {
+	const environmentID = props.environment.id;
+	const environment = environmentVersion;
 	const version = ++requestVersion;
+	loading.value = true;
 	try {
 		const response = await axios.get(path());
-		if (version === requestVersion) tokens.value = response.data.tokens;
+		if (!current(environmentID, environment) || version !== requestVersion) return null;
+		if (!Array.isArray(response.data?.tokens)) throw new Error("Invalid credential list");
+		tokens.value = response.data.tokens;
+		loaded.value = true;
+		return true;
 	} catch {
-		if (version === requestVersion) error.value = "Unable to load credentials.";
+		if (!current(environmentID, environment) || version !== requestVersion) return null;
+		loaded.value = false;
+		return false;
+	} finally {
+		if (version === requestVersion) loading.value = false;
 	}
 }
 
+async function refreshCredentials() {
+	const result = await load();
+	if (result === null) return;
+	if (!result) {
+		error.value =
+			{
+				"issue-unknown":
+					"Could not confirm whether the credential was issued. Its one-time secret cannot be recovered. Reload the list and revoke any unwanted credential before issuing another.",
+				"issue-saved":
+					"Credential issued, but the list could not be refreshed. Copy it now, then reload the list.",
+				"revoke-unknown":
+					"Could not confirm whether the credential was revoked. Reload the list before retrying.",
+				"revoke-saved": "Credential revoked, but the list could not be refreshed. Reload the list.",
+			}[recovery.value?.kind] || "Unable to load credentials.";
+		return;
+	}
+	error.value = "";
+	if (recovery.value?.kind === "issue-unknown") {
+		error.value =
+			"Could not confirm whether the credential was issued. Its one-time secret cannot be recovered. Review the refreshed list and revoke any unwanted credential before issuing another.";
+	} else if (recovery.value?.kind === "revoke-unknown") {
+		if (tokens.value.find((token) => token.id === recovery.value.tokenID)?.revoked) {
+			if (issuedID.value === recovery.value.tokenID) secret.value = "";
+			notice.value = "Credential is revoked.";
+		} else {
+			error.value =
+				"Could not confirm whether the credential was revoked. Review the refreshed list before retrying.";
+		}
+	} else if (recovery.value?.kind === "revoke-saved") {
+		notice.value = "Credential is revoked.";
+	}
+	recovery.value = null;
+}
+
 async function issue() {
-	if (!name.value.trim() || busy.value) return;
+	if (!name.value.trim() || locked.value) return;
 	busy.value = true;
 	error.value = "";
-	secret.value = "";
+	notice.value = "";
 	const environmentID = props.environment.id;
+	const environment = environmentVersion;
 	try {
-		const response = await axios.post(path(), {
-			name: name.value.trim(),
-			role: role.value,
-			ttl_seconds: Number(minutes.value) * 60,
-		});
-		if (environmentID !== props.environment.id) return;
+		let response;
+		try {
+			response = await axios.post(path(), {
+				name: name.value.trim(),
+				role: role.value,
+				ttl_seconds: Number(minutes.value) * 60,
+			});
+		} catch (cause) {
+			if (!current(environmentID, environment)) return;
+			if (confirmedRejection(cause)) {
+				error.value = "Unable to issue the credential. Check the name and lifetime.";
+				return;
+			}
+			name.value = "";
+			earlierSecret.value = !!secret.value;
+			recovery.value = { kind: "issue-unknown" };
+			await refreshCredentials();
+			return;
+		}
+		if (!current(environmentID, environment)) return;
+		if (
+			typeof response.data?.secret !== "string" ||
+			!response.data.secret ||
+			typeof response.data?.token?.id !== "string" ||
+			!response.data.token.id
+		) {
+			name.value = "";
+			earlierSecret.value = !!secret.value;
+			recovery.value = { kind: "issue-unknown" };
+			await refreshCredentials();
+			return;
+		}
 		secret.value = response.data.secret;
 		issuedID.value = response.data.token.id;
+		earlierSecret.value = false;
 		name.value = "";
-		await load();
-	} catch {
-		if (environmentID === props.environment.id)
-			error.value = "Unable to issue the credential. Check the name and lifetime.";
+		recovery.value = { kind: "issue-saved" };
+		await refreshCredentials();
 	} finally {
 		busy.value = false;
 	}
 }
 
 async function revoke(token) {
-	if (busy.value || !window.confirm(`Revoke the credential “${token.name}”?`)) return;
+	if (locked.value || !window.confirm(t("Revoke the credential “{name}”?", { name: `\u2068${token.name}\u2069` })))
+		return;
 	busy.value = true;
 	error.value = "";
+	notice.value = "";
+	const environmentID = props.environment.id;
+	const environment = environmentVersion;
 	try {
-		await axios.delete(path(`/${encodeURIComponent(token.id)}`));
+		try {
+			await axios.delete(path(`/${encodeURIComponent(token.id)}`));
+		} catch (cause) {
+			if (!current(environmentID, environment)) return;
+			if (confirmedRejection(cause)) {
+				error.value = "Unable to revoke the credential.";
+				return;
+			}
+			recovery.value = { kind: "revoke-unknown", tokenID: token.id };
+			await refreshCredentials();
+			return;
+		}
+		if (!current(environmentID, environment)) return;
 		if (issuedID.value === token.id) secret.value = "";
-		await load();
-	} catch {
-		error.value = "Unable to revoke the credential.";
+		recovery.value = { kind: "revoke-saved", tokenID: token.id };
+		await refreshCredentials();
 	} finally {
 		busy.value = false;
 	}
 }
 
+function expiry(value) {
+	const date = new Date(value);
+	if (Number.isNaN(date.getTime())) return t("Expiration unavailable");
+	return new Intl.DateTimeFormat(locale.value === "ar" ? "ar-SA-u-ca-gregory" : "en", {
+		dateStyle: "medium",
+		timeStyle: "short",
+	}).format(date);
+}
+
 watch(
 	() => props.environment.id,
 	() => {
+		environmentVersion++;
 		secret.value = "";
 		issuedID.value = "";
+		earlierSecret.value = false;
 		error.value = "";
+		notice.value = "";
+		loaded.value = false;
+		recovery.value = null;
 		tokens.value = [];
-		load();
+		refreshCredentials();
 	},
 	{ immediate: true },
 );
@@ -86,23 +202,42 @@ watch(
 <template>
 	<section class="card shadow-sm mt-4" aria-labelledby="credentials-title">
 		<div class="card-body">
-			<h2 id="credentials-title" class="h5">Service credentials</h2>
-			<p class="text-muted small">Credentials are limited to this environment and expire within 24 hours.</p>
-			<div v-if="error" class="alert alert-danger" role="alert">{{ error }}</div>
+			<h2 id="credentials-title" class="h5">{{ t("Service credentials") }}</h2>
+			<p class="text-muted small">
+				{{ t("Credentials are limited to this environment and expire within 24 hours.") }}
+			</p>
+			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
+			<div v-if="notice" class="alert alert-success" role="status">{{ t(notice) }}</div>
+			<button
+				v-if="!loaded && !loading"
+				class="btn btn-outline-secondary mb-3"
+				:disabled="busy || loading"
+				@click="refreshCredentials"
+			>
+				{{ t("Reload credentials") }}
+			</button>
 			<form class="row g-2 align-items-end mb-3" @submit.prevent="issue">
 				<div class="col-md-4">
-					<label for="token-name" class="form-label">Name</label
-					><input id="token-name" v-model="name" class="form-control" maxlength="100" required />
+					<label for="token-name" class="form-label">{{ t("Credential name") }}</label
+					><input
+						id="token-name"
+						v-model="name"
+						class="form-control"
+						maxlength="100"
+						dir="auto"
+						autocomplete="off"
+						required
+					/>
 				</div>
 				<div class="col-md-3">
-					<label for="token-role" class="form-label">Role</label
+					<label for="token-role" class="form-label">{{ t("Role") }}</label
 					><select id="token-role" v-model="role" class="form-select">
-						<option value="developer">Developer</option>
-						<option value="viewer">Viewer</option>
+						<option value="developer">{{ t("Developer") }}</option>
+						<option value="viewer">{{ t("Viewer") }}</option>
 					</select>
 				</div>
 				<div class="col-md-3">
-					<label for="token-minutes" class="form-label">Minutes</label
+					<label for="token-minutes" class="form-label">{{ t("Lifetime (minutes)") }}</label
 					><input
 						id="token-minutes"
 						v-model="minutes"
@@ -113,47 +248,60 @@ watch(
 						required
 					/>
 				</div>
-				<div class="col-md-2"><button class="btn btn-primary w-100" :disabled="busy">Issue</button></div>
+				<div class="col-md-2">
+					<button class="btn btn-primary w-100" :disabled="locked">{{ t("Issue credential") }}</button>
+				</div>
 			</form>
 			<div v-if="secret" class="alert alert-warning" role="status">
-				<strong>Copy this credential now.</strong> It will not be shown again.
-				<label for="token-secret" class="visually-hidden">New service credential</label>
+				<strong>{{ t("Copy this credential now.") }}</strong> {{ t("It will not be shown again.") }}
+				<span v-if="earlierSecret">{{ t("The credential below was issued earlier.") }}</span>
+				<label for="token-secret" class="visually-hidden">{{ t("New service credential") }}</label>
 				<textarea
 					id="token-secret"
 					:value="secret"
 					class="form-control font-monospace mt-2"
 					rows="2"
+					dir="ltr"
+					spellcheck="false"
 					readonly
 					@focus="$event.target.select()"
 				></textarea>
-				<span class="small"
-					>For SMTP, use <code>mpt_{{ issuedID }}</code> as the username and this credential as the password.
-					{{
-						t("If your client requires the same value for both fields, use the full credential for each.")
-					}}</span
-				>
+				<p class="small mt-2 mb-0">
+					{{ t("SMTP username:") }}
+					<code
+						><bdi dir="ltr">mpt_{{ issuedID }}</bdi></code
+					>.
+					{{ t("Use this credential as the password.") }}
+					{{ t("If your client requires the same value for both fields, use the full credential for each.") }}
+				</p>
 			</div>
-			<p v-if="!tokens.length" class="text-muted mb-0">No credentials for this environment.</p>
+			<p v-if="loaded && !tokens.length" class="text-muted mb-0">
+				{{ t("No credentials for this environment.") }}
+			</p>
 			<ul v-else class="list-group list-group-flush">
 				<li
 					v-for="token in tokens"
 					:key="token.id"
 					class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 px-0"
 				>
-					<span
-						><strong>{{ token.name }}</strong
-						><span class="small text-muted">
-							· {{ token.role }} · expires {{ new Date(token.expires_at).toLocaleString()
-							}}{{ token.revoked ? " · revoked" : "" }}</span
-						></span
-					>
+					<span class="text-break">
+						<strong
+							><bdi dir="auto">{{ token.name }}</bdi></strong
+						>
+						<span class="small text-muted">
+							· {{ t({ viewer: "Viewer", developer: "Developer" }[token.role] || token.role) }} ·
+							{{ t("Expires") }} <bdi dir="auto">{{ expiry(token.expires_at) }}</bdi>
+							<template v-if="token.revoked"> · {{ t("Revoked") }}</template>
+						</span>
+					</span>
 					<button
 						v-if="!token.revoked"
 						class="btn btn-sm btn-outline-danger"
-						:disabled="busy"
+						:disabled="locked"
+						:aria-label="t('Revoke credential {name}', { name: token.name })"
 						@click="revoke(token)"
 					>
-						Revoke
+						{{ t("Revoke") }}
 					</button>
 				</li>
 			</ul>

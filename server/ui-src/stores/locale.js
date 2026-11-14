@@ -716,6 +716,45 @@ const arabic = {
 	"View connection guide": "عرض دليل الربط",
 	"Available in English": "متاح باللغة الإنجليزية",
 	"Environment settings": "إعدادات البيئة",
+	"Service credentials": "بيانات اعتماد الخدمة",
+	"Credentials are limited to this environment and expire within 24 hours.":
+		"تقتصر بيانات الاعتماد على هذه البيئة وتنتهي صلاحيتها خلال 24 ساعة.",
+	"Credential name": "اسم بيانات الاعتماد",
+	Role: "الدور",
+	"Lifetime (minutes)": "مدة الصلاحية (بالدقائق)",
+	"Issue credential": "إصدار بيانات الاعتماد",
+	"Copy this credential now.": "انسخ بيانات الاعتماد الآن.",
+	"It will not be shown again.": "لن تظهر مرة أخرى.",
+	"New service credential": "بيانات اعتماد الخدمة الجديدة",
+	"SMTP username:": "اسم مستخدم SMTP:",
+	"Use this credential as the password.": "استخدم بيانات الاعتماد هذه كلمة مرور.",
+	"No credentials for this environment.": "لا توجد بيانات اعتماد لهذه البيئة.",
+	Expires: "تنتهي الصلاحية في",
+	Revoked: "أُلغيَت",
+	Revoke: "إلغاء",
+	"Expiration unavailable": "تاريخ انتهاء الصلاحية غير متاح",
+	"Revoke credential {name}": "إلغاء بيانات اعتماد {name}",
+	"Revoke the credential “{name}”?": "هل تريد إلغاء بيانات الاعتماد «{name}»؟",
+	"Unable to load credentials.": "تعذّر تحميل بيانات الاعتماد.",
+	"Unable to issue the credential. Check the name and lifetime.":
+		"تعذّر إصدار بيانات الاعتماد. تحقّق من الاسم ومدة الصلاحية.",
+	"Unable to revoke the credential.": "تعذّر إلغاء بيانات الاعتماد.",
+	"Reload credentials": "إعادة تحميل بيانات الاعتماد",
+	"The credential below was issued earlier.": "بيانات الاعتماد أدناه صدرت سابقًا.",
+	"Credential is revoked.": "تم إلغاء بيانات الاعتماد.",
+	"Could not confirm whether the credential was issued. Its one-time secret cannot be recovered. Review the refreshed list and revoke any unwanted credential before issuing another.":
+		"تعذّر تأكيد إصدار بيانات الاعتماد. لا يمكن استعادة السر الذي يُعرض مرة واحدة. راجع القائمة المحدّثة وألغِ أي بيانات اعتماد غير مرغوبة قبل إصدار أخرى.",
+	"Could not confirm whether the credential was issued. Its one-time secret cannot be recovered. Reload the list and revoke any unwanted credential before issuing another.":
+		"تعذّر تأكيد إصدار بيانات الاعتماد. لا يمكن استعادة السر الذي يُعرض مرة واحدة. أعد تحميل القائمة وألغِ أي بيانات اعتماد غير مرغوبة قبل إصدار أخرى.",
+	"Credential issued, but the list could not be refreshed. Copy it now, then reload the list.":
+		"تم إصدار بيانات الاعتماد، لكن تعذّر تحديث القائمة. انسخها الآن، ثم أعد تحميل القائمة.",
+	"Could not confirm whether the credential was revoked. Reload the list before retrying.":
+		"تعذّر تأكيد إلغاء بيانات الاعتماد. أعد تحميل القائمة قبل المحاولة مجددًا.",
+	"Could not confirm whether the credential was revoked. Review the refreshed list before retrying.":
+		"تعذّر تأكيد إلغاء بيانات الاعتماد. راجع القائمة المحدّثة قبل المحاولة مجددًا.",
+	"Credential revoked, but the list could not be refreshed. Reload the list.":
+		"أُلغيت بيانات الاعتماد، لكن تعذّر تحديث القائمة. أعد تحميل القائمة.",
+	"Automatic cleanup is available in English.": "إعداد التنظيف التلقائي متاح باللغة الإنجليزية.",
 	"Select a project": "اختر مشروعًا",
 	"Choose a project from the list to open its environments and captured data.":
 		"اختر مشروعًا من القائمة لفتح بيئاته والبيانات المستقبلة.",

@@ -99,7 +99,7 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 		var tracking *storage.EmailTracking
 		trackingUnavailable := true
 		if err == nil {
-			tracking, trackingUnavailable = mailgun.MIMEHeaderTracking(parsed.Header)
+			tracking, trackingUnavailable = smtpTracking(parsed.Header)
 		}
 		capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking, TrackingUnavailable: trackingUnavailable}
 		weight := storage.EmailCaptureWeight(capture)

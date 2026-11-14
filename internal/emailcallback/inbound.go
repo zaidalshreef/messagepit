@@ -9,9 +9,9 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
-	"github.com/coreydaley/messagepit/internal/callbackpolicy"
 	"github.com/coreydaley/messagepit/internal/inboundemail"
 	"github.com/coreydaley/messagepit/internal/mailevents"
+	"github.com/coreydaley/messagepit/internal/receiverpolicy"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/google/uuid"
@@ -53,11 +53,8 @@ func SimulateIncomingEmail(ctx context.Context, environmentID, recordID, callbac
 	if environmentID == "" || recordID == "" || recordID == "latest" || callbackURL == "" || len(callbackURL) > 2048 || !inboundemail.ValidRecipient(recipient) {
 		return "", inboundemail.ErrInvalid
 	}
-	if config.ScopedInboundEmailPolicyFile == "" {
-		return "", ErrIncomingEmailUnavailable
-	}
-	policy, err := callbackpolicy.Load(config.ScopedInboundEmailPolicyFile)
-	if err != nil {
+	policy, present, err := receiverpolicy.Load(ctx, storage.IncomingEmailPolicy, config.ScopedInboundEmailPolicyFile, environmentID)
+	if err != nil || !present {
 		return "", ErrIncomingEmailUnavailable
 	}
 	if _, ok := policy.Destination(environmentID, callbackURL); !ok {

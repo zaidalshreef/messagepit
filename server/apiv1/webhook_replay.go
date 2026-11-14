@@ -16,6 +16,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/callbackpolicy"
 	"github.com/coreydaley/messagepit/internal/qa"
+	"github.com/coreydaley/messagepit/internal/receiverpolicy"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/websession"
 	"golang.org/x/net/http/httpguts"
@@ -154,21 +155,8 @@ func authorizeWebhookReplay(ctx context.Context, environmentID, id, target strin
 	if !owned {
 		return callbackpolicy.Destination{}, errReplayNotFound
 	}
-	var policy callbackpolicy.Policy
-	if config.ScopedWebhookReplayPolicyFile != "" {
-		policy, err = callbackpolicy.Load(config.ScopedWebhookReplayPolicyFile)
-	} else {
-		var document string
-		var present bool
-		document, present, err = storage.LoadManagedWebhookReplayPolicy(ctx, environmentID)
-		if err == nil && !present {
-			return callbackpolicy.Destination{}, errReplayUnavailable
-		}
-		if err == nil {
-			policy, err = callbackpolicy.Parse([]byte(document))
-		}
-	}
-	if err != nil {
+	policy, present, err := receiverpolicy.Load(ctx, storage.WebhookReplayPolicy, config.ScopedWebhookReplayPolicyFile, environmentID)
+	if err != nil || !present {
 		return callbackpolicy.Destination{}, errReplayUnavailable
 	}
 	destination, ok := policy.Destination(environmentID, target)

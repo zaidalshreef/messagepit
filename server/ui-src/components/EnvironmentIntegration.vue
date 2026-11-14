@@ -2,13 +2,13 @@
 import { computed, ref, watch } from "vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
-import WebhookReplaySettings from "./WebhookReplaySettings.vue";
+import ReceiverSettings from "./ReceiverSettings.vue";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
 	openWorkspace: { type: Boolean, default: false },
 	canManage: { type: Boolean, default: false },
-	canManageReplay: { type: Boolean, default: false },
+	canManageReceivers: { type: Boolean, default: false },
 });
 defineEmits(["manage-credentials"]);
 const { resolve } = useCommon();
@@ -198,6 +198,7 @@ async function copy(value, label) {
 						)
 					}}
 				</p>
+				<ReceiverSettings v-if="canManageReceivers" :environment="environment.id" kind="incoming-email" />
 			</section>
 
 			<section class="devlab-connection-method" role="region" :aria-label="t('SMS')">
@@ -217,12 +218,13 @@ async function copy(value, label) {
 						)
 					}}
 				</p>
+				<ReceiverSettings v-if="canManageReceivers" :environment="environment.id" kind="incoming-sms" />
 			</section>
 
 			<section class="devlab-connection-method" role="region" :aria-label="t('Webhooks')">
 				<h4>{{ t("Webhooks") }}</h4>
 				<p>{{ t("Send an HTTP request to any path on the webhook listener to capture it.") }}</p>
-				<WebhookReplaySettings v-if="canManageReplay" :environment="environment.id" />
+				<ReceiverSettings v-if="canManageReceivers" :environment="environment.id" kind="webhook-replay" />
 				<p v-else>{{ t("A workspace administrator can approve receivers for webhook replay.") }}</p>
 			</section>
 

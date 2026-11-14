@@ -1,0 +1,10 @@
+# Incoming simulation receiver settings
+
+Date: 14 November 2026. Starting candidate: `20a6549`. The existing administrator-managed receiver editor now supports separate incoming email and SMS policies for each project environment. These policies use the same strict URL and CIDR validation as webhook replay, without sharing approvals between the three actions. Operator-managed policy files retain precedence.
+
+- **PASS:** focused SQLite/API checks in open and local-account workspaces cover administrator saves, project-administrator denial, open-workspace origin checks, invalid and stale requests, independent email/SMS policies, environment isolation and persistence after reopening the database. The existing webhook replay settings and file-backed incoming simulation checks also passed.
+- **PASS:** synthetic HTTP receivers received the simulated messages. When a receiver returned a temporary error after its approval was removed, its retry stopped; restoring the approval allowed a new simulation to complete. The first request was already in flight and could not be recalled.
+- **PASS:** a configured operator file took precedence over the saved list and blocked simulation when its list was empty. A synthetic settings-write failure returned a generic error and preserved the saved approval; restoring storage allowed later changes. Reopening a synthetic database with the new migration marker removed reapplied the cleanup trigger; deleting an environment then removed only its own saved settings.
+- **PASS:** selected existing SMS status callbacks, incoming email/SMS policy and recovery tests, focused frontend lint, the isolated frontend build and OpenAPI reference validation passed. No image was rebuilt.
+
+The receiver URL resolves from the DevLab process or container. Receiver URLs and their query values are stored in the workspace database. Removing an approval cannot recall data already sent. Browser interaction, physical devices, other browsers, deployed applications, multi-instance operation and the full regression remain unverified.

@@ -15,27 +15,27 @@ import (
 	"github.com/coreydaley/messagepit/internal/websession"
 )
 
-type replayReceiver struct {
+type receiverSetting struct {
 	URL        string   `json:"url"`
 	AllowedIPs []string `json:"allowed_ips"`
 }
 
-type replayPolicyTarget struct {
+type receiverPolicyTarget struct {
 	EnvironmentID string   `json:"environment_id"`
 	URL           string   `json:"url"`
 	AllowedIPs    []string `json:"allowed_ips"`
 }
 
-func replayPolicyDocument(environmentID string, receivers []replayReceiver) ([]byte, error) {
+func receiverPolicyDocument(environmentID string, receivers []receiverSetting) ([]byte, error) {
 	if receivers == nil {
 		return nil, errors.New("missing receivers")
 	}
-	targets := make([]replayPolicyTarget, 0, len(receivers))
+	targets := make([]receiverPolicyTarget, 0, len(receivers))
 	for _, receiver := range receivers {
-		targets = append(targets, replayPolicyTarget{environmentID, receiver.URL, receiver.AllowedIPs})
+		targets = append(targets, receiverPolicyTarget{environmentID, receiver.URL, receiver.AllowedIPs})
 	}
 	document, err := json.Marshal(struct {
-		Targets []replayPolicyTarget `json:"targets"`
+		Targets []receiverPolicyTarget `json:"targets"`
 	}{targets})
 	if err != nil {
 		return nil, err
@@ -45,7 +45,7 @@ func replayPolicyDocument(environmentID string, receivers []replayReceiver) ([]b
 }
 
 // Reject case variants that encoding/json would otherwise treat as the same field.
-func validReplaySettingsShape(data []byte) bool {
+func validReceiverSettingsShape(data []byte) bool {
 	var root map[string]json.RawMessage
 	if json.Unmarshal(data, &root) != nil || len(root) != 2 || len(root["revision"]) == 0 || len(root["targets"]) == 0 {
 		return false
@@ -64,6 +64,20 @@ func validReplaySettingsShape(data []byte) bool {
 
 // WebhookReplaySettings manages approved receivers for one project environment.
 func WebhookReplaySettings(w http.ResponseWriter, r *http.Request) {
+	receiverSettings(w, r, storage.WebhookReplayPolicy, config.ScopedWebhookReplayPolicyFile)
+}
+
+// IncomingEmailReceiverSettings manages approved incoming-email receivers.
+func IncomingEmailReceiverSettings(w http.ResponseWriter, r *http.Request) {
+	receiverSettings(w, r, storage.IncomingEmailPolicy, config.ScopedInboundEmailPolicyFile)
+}
+
+// IncomingSMSReceiverSettings manages approved incoming-SMS receivers.
+func IncomingSMSReceiverSettings(w http.ResponseWriter, r *http.Request) {
+	receiverSettings(w, r, storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile)
+}
+
+func receiverSettings(w http.ResponseWriter, r *http.Request, kind storage.ReceiverPolicyKind, operatorFile string) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !config.WorkspaceEnabled() {
 		http.NotFound(w, r)
@@ -81,9 +95,9 @@ func WebhookReplaySettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid origin", http.StatusForbidden)
 		return
 	}
-	if config.ScopedWebhookReplayPolicyFile != "" {
+	if operatorFile != "" {
 		if r.Method != http.MethodGet {
-			http.Error(w, "Replay receivers are managed by the operator", http.StatusConflict)
+			http.Error(w, "Receivers are managed by the operator", http.StatusConflict)
 			return
 		}
 		if !currentEnvironmentIdentity(r.Context(), environment.ID, access.ManageProject) {
@@ -96,11 +110,11 @@ func WebhookReplaySettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodGet {
-		document, present, err := storage.LoadManagedWebhookReplayPolicy(r.Context(), environment.ID)
-		receivers := []replayReceiver{}
+		document, present, err := storage.LoadManagedReceiverPolicy(r.Context(), kind, environment.ID)
+		receivers := []receiverSetting{}
 		if err == nil && present {
 			var parsed struct {
-				Targets []replayPolicyTarget `json:"targets"`
+				Targets []receiverPolicyTarget `json:"targets"`
 			}
 			_, err = callbackpolicy.Parse([]byte(document))
 			if err == nil {
@@ -109,10 +123,10 @@ func WebhookReplaySettings(w http.ResponseWriter, r *http.Request) {
 			if err == nil {
 				for _, item := range parsed.Targets {
 					if item.EnvironmentID != environment.ID {
-						err = storage.ErrInvalidWebhookReplaySettings
+						err = storage.ErrInvalidReceiverSettings
 						break
 					}
-					receivers = append(receivers, replayReceiver{item.URL, item.AllowedIPs})
+					receivers = append(receivers, receiverSetting{item.URL, item.AllowedIPs})
 				}
 			}
 		}
@@ -124,62 +138,62 @@ func WebhookReplaySettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			http.Error(w, "Replay receiver settings are unavailable", http.StatusServiceUnavailable)
+			http.Error(w, "Receiver settings are unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		groupJSON(w, http.StatusOK, struct {
-			Mode     string           `json:"mode"`
-			Revision string           `json:"revision"`
-			Targets  []replayReceiver `json:"targets"`
+			Mode     string            `json:"mode"`
+			Revision string            `json:"revision"`
+			Targets  []receiverSetting `json:"targets"`
 		}{"managed", managedSettingsRevision(document, present), receivers})
 		return
 	}
 	const limit = callbackpolicy.MaxPolicyBytes + 1024
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if err != nil || qa.ValidateStrictJSON(r.Context(), data, limit) != nil || !validReplaySettingsShape(data) {
-		http.Error(w, "Invalid replay receiver settings", http.StatusBadRequest)
+	if err != nil || qa.ValidateStrictJSON(r.Context(), data, limit) != nil || !validReceiverSettingsShape(data) {
+		http.Error(w, "Invalid receiver settings", http.StatusBadRequest)
 		return
 	}
 	var input struct {
-		Revision string           `json:"revision"`
-		Targets  []replayReceiver `json:"targets"`
+		Revision string            `json:"revision"`
+		Targets  []receiverSetting `json:"targets"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&input) != nil || input.Revision == "" {
-		http.Error(w, "Invalid replay receiver settings", http.StatusBadRequest)
+		http.Error(w, "Invalid receiver settings", http.StatusBadRequest)
 		return
 	}
-	document, err := replayPolicyDocument(environment.ID, input.Targets)
+	document, err := receiverPolicyDocument(environment.ID, input.Targets)
 	if err != nil {
-		http.Error(w, "Invalid replay receiver settings", http.StatusBadRequest)
+		http.Error(w, "Invalid receiver settings", http.StatusBadRequest)
 		return
 	}
-	previous, present, err := storage.LoadManagedWebhookReplayPolicy(r.Context(), environment.ID)
+	previous, present, err := storage.LoadManagedReceiverPolicy(r.Context(), kind, environment.ID)
 	if err != nil {
-		http.Error(w, "Replay receiver settings are unavailable", http.StatusServiceUnavailable)
+		http.Error(w, "Receiver settings are unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	if input.Revision != managedSettingsRevision(previous, present) {
-		http.Error(w, "Replay receiver settings changed; reload and try again", http.StatusConflict)
+		http.Error(w, "Receiver settings changed; reload and try again", http.StatusConflict)
 		return
 	}
-	updated, err := storage.CompareAndSwapManagedWebhookReplayPolicy(r.Context(), principal, environment.ID, previous, present, string(document))
+	updated, err := storage.CompareAndSwapManagedReceiverPolicy(r.Context(), principal, kind, environment.ID, previous, present, string(document))
 	if errors.Is(err, storage.ErrManagedSettingsAccess) || errors.Is(err, storage.ErrEnvironmentNotFound) {
 		http.NotFound(w, r)
 		return
 	}
 	if err != nil {
-		http.Error(w, "Replay receiver settings are unavailable", http.StatusServiceUnavailable)
+		http.Error(w, "Receiver settings are unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	if !updated {
-		http.Error(w, "Replay receiver settings changed; reload and try again", http.StatusConflict)
+		http.Error(w, "Receiver settings changed; reload and try again", http.StatusConflict)
 		return
 	}
 	groupJSON(w, http.StatusOK, struct {
-		Mode     string           `json:"mode"`
-		Revision string           `json:"revision"`
-		Targets  []replayReceiver `json:"targets"`
+		Mode     string            `json:"mode"`
+		Revision string            `json:"revision"`
+		Targets  []receiverSetting `json:"targets"`
 	}{"managed", managedSettingsRevision(string(document), true), input.Targets})
 }

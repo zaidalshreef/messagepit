@@ -105,6 +105,80 @@ paths:
         '503':
           description: Settings are unavailable.
           schema: {type: string}
+  /api/v1/environments/{env}/incoming-email-receiver-settings:
+    get:
+      tags: [Scoped workspace]
+      summary: Read approved incoming email receivers
+      operationId: DevLabGetIncomingEmailReceivers
+      description: Workspace administrator only in local-account mode. Receiver URLs may contain sensitive values. An operator file takes precedence.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: Managed receiver settings or external mode.
+          schema: {$ref: '#/definitions/DevLabReceiverSettings'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '403': {description: Workspace administrator access is required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '503': {description: Receiver settings are unavailable.}
+    put:
+      tags: [Scoped workspace]
+      summary: Replace approved incoming email receivers
+      operationId: DevLabSetIncomingEmailReceivers
+      description: Supply the current revision and complete receiver list. Saving does not contact receivers; an operator file is read-only here.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: settings
+        in: body
+        required: true
+        schema: {$ref: '#/definitions/DevLabReceiverSettingsInput'}
+      responses:
+        '200':
+          description: Saved settings with a new revision.
+          schema: {$ref: '#/definitions/DevLabReceiverSettings'}
+        '400': {description: Invalid receiver settings.}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '403': {description: Workspace administrator access or valid origin required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: Stale revision or operator-managed settings.}
+        '503': {description: Receiver settings are unavailable.}
+  /api/v1/environments/{env}/incoming-sms-receiver-settings:
+    get:
+      tags: [Scoped workspace]
+      summary: Read approved incoming SMS receivers
+      operationId: DevLabGetIncomingSMSReceivers
+      description: Workspace administrator only in local-account mode. Receiver URLs may contain sensitive values. An operator file takes precedence.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: Managed receiver settings or external mode.
+          schema: {$ref: '#/definitions/DevLabReceiverSettings'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '403': {description: Workspace administrator access is required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '503': {description: Receiver settings are unavailable.}
+    put:
+      tags: [Scoped workspace]
+      summary: Replace approved incoming SMS receivers
+      operationId: DevLabSetIncomingSMSReceivers
+      description: Supply the current revision and complete receiver list. Saving does not contact receivers; an operator file is read-only here.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: settings
+        in: body
+        required: true
+        schema: {$ref: '#/definitions/DevLabReceiverSettingsInput'}
+      responses:
+        '200':
+          description: Saved settings with a new revision.
+          schema: {$ref: '#/definitions/DevLabReceiverSettings'}
+        '400': {description: Invalid receiver settings.}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '403': {description: Workspace administrator access or valid origin required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: Stale revision or operator-managed settings.}
+        '503': {description: Receiver settings are unavailable.}
   /api/v1/environments/{env}/webhooks/{record}/replay:
     post:
       tags: [Scoped workspace]
@@ -1818,6 +1892,24 @@ parameters:
     type: string
     description: Environment service-token ID, not its secret.
 definitions:
+  DevLabReceiverSettings:
+    type: object
+    properties:
+      mode: {type: string, enum: [managed, external]}
+      revision: {type: string}
+      targets:
+        type: array
+        items: {$ref: '#/definitions/DevLabReplayReceiver'}
+  DevLabReceiverSettingsInput:
+    type: object
+    additionalProperties: false
+    required: [revision, targets]
+    properties:
+      revision: {type: string}
+      targets:
+        type: array
+        maxItems: 100
+        items: {$ref: '#/definitions/DevLabReplayReceiver'}
   DevLabReplayReceiver:
     type: object
     additionalProperties: false

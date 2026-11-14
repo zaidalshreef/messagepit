@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/receiverpolicy"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/websession"
 )
@@ -33,10 +34,14 @@ func SimulateInboundSMS(ctx context.Context, environmentID string, input Simulat
 	if environmentID == "" || input.From == "" || input.To == "" || input.AccountSID == "" || strings.TrimSpace(input.Body) == "" || !utf8.ValidString(input.Body) || utf8.RuneCountInString(input.Body) > 1600 || len(input.Body) > 6400 {
 		return "", ErrInvalidInboundSMS
 	}
-	if config.ScopedInboundSMSPolicyFile == "" || input.CallbackURL == "" {
+	if input.CallbackURL == "" {
 		return "", ErrInboundSMSUnavailable
 	}
-	reservation, err := reserveCallbackForPolicy(config.ScopedInboundSMSPolicyFile, environmentID, input.CallbackURL, input.AccountSID, input.From, input.To)
+	policy, present, err := receiverpolicy.Load(ctx, storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile, environmentID)
+	if err != nil || !present {
+		return "", ErrInboundSMSUnavailable
+	}
+	reservation, err := reserveCallbackForPolicy(policy, environmentID, input.CallbackURL, input.AccountSID, input.From, input.To)
 	if errors.Is(err, errCallbackDenied) {
 		return "", ErrInboundSMSDenied
 	}

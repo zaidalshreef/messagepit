@@ -169,7 +169,7 @@ For a selected SMS, **Callback activity** shows recorded attempt outcomes and HT
 
 #### Simulated incoming SMS
 
-To test an application's incoming-message handler, an administrator can approve a receiver in a separate policy file and set `MP_SCOPED_INBOUND_SMS_POLICY_FILE` or `--scoped-inbound-sms-policy-file`:
+To test an application's incoming-message handler, a workspace administrator can approve an exact URL and its IP ranges under **Settings → Integration → Incoming SMS receivers**. The approval applies immediately to this environment and is separate from email and webhook replay approvals. Saving does not contact the receiver. In an open workspace, settings are available without sign-in. Alternatively, a server operator can set `MP_SCOPED_INBOUND_SMS_POLICY_FILE` or `--scoped-inbound-sms-policy-file` to a separate policy file:
 
 ```json
 {
@@ -183,7 +183,7 @@ To test an application's incoming-message handler, an administrator can approve 
 }
 ```
 
-The incoming policy is independent of the status-callback and email-event policies because it authorizes the receiver to obtain the message body. The same exact-URL, CIDR, DNS, redirect and TLS rules described above apply. A missing or invalid configured policy fails startup; an unavailable policy or full callback queue returns HTTP 503 without storing the simulation, and an unapproved destination returns HTTP 403. The receiver URL is resolved inside the DevLab process or container. A policy file can approve up to 100 targets, with up to 32 CIDR ranges per target.
+An operator file takes precedence over saved settings and makes that receiver list read-only. Managed receiver URLs and IP ranges are stored in the workspace database, which may contain sensitive query values; protect it and its backups. Managed settings are removed with their environment. The incoming policy is independent of the status-callback and email-event policies because it authorizes the receiver to obtain the message body. The same exact-URL, CIDR, DNS, redirect and TLS rules described above apply. A missing or invalid configured policy fails startup; an unavailable policy or full callback queue returns HTTP 503 without storing the simulation, and an unapproved destination returns HTTP 403. The receiver URL is resolved inside the DevLab process or container. A policy file can approve up to 100 targets, with up to 32 CIDR ranges per target.
 
 Project developers can use **Simulate incoming SMS** in the SMS inbox, or call `POST /api/v1/environments/{environment}/sms/incoming` with an authorized session or developer service credential:
 
@@ -270,7 +270,7 @@ An operator policy takes precedence over saved settings and makes the Settings c
 
 Choose **Replay request** in the captured webhook, or send `POST /api/v1/environments/{environment}/webhooks/{record}/replay` with `{"url":"http://127.0.0.1:9000/webhook","include_headers":false}`. A developer session or environment-scoped developer credential is required in local-account mode; an open workspace does not require sign-in. The receiver URL must exactly match the environment's policy, including its path and query. The URL resolves from the DevLab process or container. HTTP and HTTPS are supported; HTTPS uses system trust roots.
 
-Administrators can also use `GET` and `PUT /api/v1/environments/{environment}/webhook-replay-settings`. GET returns a `mode`, `revision` and, for managed settings, a `targets` array. PUT supplies the last revision and the complete target array, such as `{"revision":"0","targets":[{"url":"http://127.0.0.1:9000/webhook","allowed_ips":["127.0.0.1/32"]}]}`. Concurrent changes return 409; reload before retrying. Only workspace administrators can read or change these settings in local-account mode, and service credentials cannot manage them.
+Administrators can also use `GET` and `PUT /api/v1/environments/{environment}/webhook-replay-settings`. Incoming email and SMS use the same request format at `/api/v1/environments/{environment}/incoming-email-receiver-settings` and `/api/v1/environments/{environment}/incoming-sms-receiver-settings`; their approvals are independent. GET returns a `mode`, `revision` and, for managed settings, a `targets` array. PUT supplies the last revision and the complete target array, such as `{"revision":"0","targets":[{"url":"http://127.0.0.1:9000/webhook","allowed_ips":["127.0.0.1/32"]}]}`. Concurrent changes return 409; reload before retrying. Only workspace administrators can read or change these settings in local-account mode, and service credentials cannot manage them.
 
 The receiver gets the captured method, original body bytes and content type, with `X-MIM-DevLab-Replay: true`. The original path and query are not added. Optional captured headers are sent only when selected; `Authorization`, `Cookie`, `Proxy-Authorization`, hop-by-hop headers, and headers named by `Connection` are excluded. Other headers can contain secrets. Captured `CONNECT` requests cannot be replayed because they do not preserve the approved URL's path. Redirects are returned as receiver status codes and are not followed; the receiver's response body and headers are not returned to the user.
 
@@ -525,7 +525,7 @@ In the existing email detail, **Callback activity** shows counts and up to ten r
 
 #### Simulated incoming email
 
-To test an application's incoming-email handler, an administrator can approve a test receiver in a separate policy file and set `MP_SCOPED_INBOUND_EMAIL_POLICY_FILE` or `--scoped-inbound-email-policy-file`:
+To test an application's incoming-email handler, a workspace administrator can approve an exact URL and its IP ranges under **Settings → Integration → Incoming email receivers**. The approval applies immediately to this environment and is separate from SMS and webhook replay approvals. Saving does not contact the receiver. In an open workspace, settings are available without sign-in. Alternatively, a server operator can set `MP_SCOPED_INBOUND_EMAIL_POLICY_FILE` or `--scoped-inbound-email-policy-file` to a separate policy file:
 
 ```json
 {
@@ -539,7 +539,7 @@ To test an application's incoming-email handler, an administrator can approve a 
 }
 ```
 
-This policy is independent of the email-event, SMS-status and incoming-SMS policies because an incoming-email receiver obtains the captured email's contents. The exact-URL, CIDR, DNS, redirect and TLS rules above apply. A configured missing or invalid policy fails startup; an unavailable policy or full queue returns HTTP 503, and an unapproved receiver returns HTTP 403. The receiver URL resolves inside the DevLab process or container.
+An operator file takes precedence over saved settings and makes that receiver list read-only. Managed receiver URLs and IP ranges are stored in the workspace database, which may contain sensitive query values; protect it and its backups. Managed settings are removed with their environment. This policy is independent of the email-event, SMS-status and incoming-SMS policies because an incoming-email receiver obtains the captured email's contents. The exact-URL, CIDR, DNS, redirect and TLS rules above apply. A configured missing or invalid policy fails startup; an unavailable policy or full queue returns HTTP 503, and an unapproved receiver returns HTTP 403. The receiver URL resolves inside the DevLab process or container.
 
 Open a captured email and choose **Simulate incoming email**, or send `POST /api/v1/environments/{environment}/messages/{record}/incoming` with an authorized developer session or service credential:
 

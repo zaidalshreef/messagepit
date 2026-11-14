@@ -3,6 +3,14 @@ import { ref } from "vue";
 const storageKey = "mim-devlab-locale";
 const arabic = {
 	"Replay receivers": "مستقبلات إعادة الإرسال",
+	"Incoming email receivers": "مستقبلات البريد الوارد",
+	"Incoming SMS receivers": "مستقبلات الرسائل النصية الواردة",
+	"Replays can send captured request bodies and selected headers.":
+		"يمكن لإعادة الإرسال نقل محتوى الطلبات المحفوظة والترويسات المحددة.",
+	"Incoming email simulations send the selected email, including headers and attachments.":
+		"ترسل محاكاة البريد الوارد الرسالة المحددة، بما فيها الترويسات والمرفقات.",
+	"Incoming SMS simulations send the message body and phone numbers.":
+		"ترسل محاكاة الرسائل الواردة محتوى الرسالة وأرقام الهاتف.",
 	"Approve the exact receiver URL and its IP ranges for this environment. Saving does not contact it.":
 		"اعتمد رابط المستقبل ونطاقات عناوينه لهذه البيئة. لا يتصل الحفظ بالمستقبل.",
 	"Loading receiver settings…": "جارٍ تحميل إعدادات المستقبلات…",
@@ -15,7 +23,7 @@ const arabic = {
 	"Unable to save receiver settings. Reload before trying again.":
 		"تعذر حفظ إعدادات المستقبلات. أعد تحميلها قبل المحاولة.",
 	"These receivers are managed in server configuration.": "تُدار هذه المستقبلات في إعدادات الخادم.",
-	"No replay receivers approved yet.": "لم تُعتمد مستقبلات لإعادة الإرسال بعد.",
+	"No receivers approved yet.": "لم تُعتمد أي مستقبلات بعد.",
 	"The limit is 100 receivers per environment.": "الحد الأقصى هو 100 مستقبل لكل بيئة.",
 	"Edit receiver {url}": "تعديل المستقبل {url}",
 	"Remove receiver {url}": "إزالة المستقبل {url}",
@@ -25,8 +33,8 @@ const arabic = {
 	"Allowed IP ranges (CIDR)": "نطاقات عناوين IP المسموحة (CIDR)",
 	"Separate ranges with commas. All resolved addresses must be allowed.":
 		"افصل النطاقات بفواصل. يجب السماح بجميع العناوين الناتجة عن تحليل الاسم.",
-	"Remove this receiver? New replays to it will be blocked.":
-		"هل تريد إزالة هذا المستقبل؟ ستُمنع عمليات إعادة الإرسال الجديدة إليه.",
+	"Remove this receiver? New requests to it will be blocked.":
+		"هل تريد إزالة هذا المستقبل؟ ستُمنع الطلبات الجديدة إليه.",
 	"A workspace administrator can approve receivers for webhook replay.":
 		"يمكن لمسؤول مساحة العمل اعتماد مستقبلات لإعادة إرسال طلبات الويب هوك.",
 	"To replay captured webhooks, configure an approved receiver in DevLab's server settings.":

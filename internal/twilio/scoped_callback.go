@@ -11,6 +11,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/callbackpolicy"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/receiverpolicy"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"golang.org/x/time/rate"
 )
@@ -34,16 +35,16 @@ func reserveScopedCallback(environmentID, callbackURL, accountSID, from, to stri
 	if path == "" || callbackURL == "" {
 		return nil, nil
 	}
-	return reserveCallbackForPolicy(path, environmentID, callbackURL, accountSID, from, to)
-}
-
-func reserveCallbackForPolicy(path, environmentID, callbackURL, accountSID, from, to string) (*scopedCallbackReservation, error) {
-	if len(accountSID) > 256 || len(from) > 256 || len(to) > 256 || len(callbackURL) > 2048 {
-		return nil, errCallbackDenied
-	}
 	policy, err := callbackpolicy.Load(path)
 	if err != nil {
 		return nil, errCallbackBusy
+	}
+	return reserveCallbackForPolicy(policy, environmentID, callbackURL, accountSID, from, to)
+}
+
+func reserveCallbackForPolicy(policy callbackpolicy.Policy, environmentID, callbackURL, accountSID, from, to string) (*scopedCallbackReservation, error) {
+	if len(accountSID) > 256 || len(from) > 256 || len(to) > 256 || len(callbackURL) > 2048 {
+		return nil, errCallbackDenied
 	}
 	if _, ok := policy.Destination(environmentID, callbackURL); !ok {
 		return nil, errCallbackDenied
@@ -130,11 +131,20 @@ func scopedCallbackRecovery(ctx context.Context) {
 // Recheck the policy, capture and service token before every outbound attempt.
 func authorizeScopedCallback(ctx context.Context, job *storage.ClaimedSMSCallbackJob) (callbackpolicy.Destination, error) {
 	incoming := len(job.Events) == 1 && job.Events[0].Status == "received"
-	policyPath := config.ScopedCallbackPolicyFile
+	var policy callbackpolicy.Policy
+	var err error
 	if incoming {
-		policyPath = config.ScopedInboundSMSPolicyFile
+		var present bool
+		policy, present, err = receiverpolicy.Load(ctx, storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile, job.EnvironmentID)
+		if err != nil && config.ScopedInboundSMSPolicyFile == "" {
+			return callbackpolicy.Destination{}, errCallbackStorage
+		}
+		if !present {
+			return callbackpolicy.Destination{}, errCallbackDenied
+		}
+	} else {
+		policy, err = callbackpolicy.Load(config.ScopedCallbackPolicyFile)
 	}
-	policy, err := callbackpolicy.Load(policyPath)
 	if err != nil {
 		return callbackpolicy.Destination{}, errCallbackDenied
 	}

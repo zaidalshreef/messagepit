@@ -1,10 +1,35 @@
 <script setup>
-import { nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
-const props = defineProps({ environment: { type: String, required: true } });
+const props = defineProps({
+	environment: { type: String, required: true },
+	kind: {
+		type: String,
+		required: true,
+		validator: (value) => ["webhook-replay", "incoming-email", "incoming-sms"].includes(value),
+	},
+});
+const settings = {
+	"webhook-replay": {
+		endpoint: "webhook-replay-settings",
+		title: "Replay receivers",
+		description: "Replays can send captured request bodies and selected headers.",
+	},
+	"incoming-email": {
+		endpoint: "incoming-email-receiver-settings",
+		title: "Incoming email receivers",
+		description: "Incoming email simulations send the selected email, including headers and attachments.",
+	},
+	"incoming-sms": {
+		endpoint: "incoming-sms-receiver-settings",
+		title: "Incoming SMS receivers",
+		description: "Incoming SMS simulations send the message body and phone numbers.",
+	},
+};
+const inputPrefix = computed(() => `receiver-${props.kind}`);
 const { resolve } = useCommon();
 const mode = ref("");
 const revision = ref("");
@@ -21,7 +46,7 @@ const editing = ref(null);
 let controller = null;
 
 function endpoint() {
-	return resolve(`/api/v1/environments/${encodeURIComponent(props.environment)}/webhook-replay-settings`);
+	return resolve(`/api/v1/environments/${encodeURIComponent(props.environment)}/${settings[props.kind].endpoint}`);
 }
 
 function resetForm() {
@@ -134,26 +159,27 @@ async function edit(index) {
 	error.value = "";
 	notice.value = "";
 	await nextTick();
-	document.getElementById("replay-settings-url")?.focus();
+	document.getElementById(`${inputPrefix.value}-url`)?.focus();
 }
 
 function remove(index) {
-	if (!window.confirm(t("Remove this receiver? New replays to it will be blocked."))) return;
+	if (!window.confirm(t("Remove this receiver? New requests to it will be blocked."))) return;
 	save(targets.value.filter((_, itemIndex) => itemIndex !== index));
 }
 
-watch(() => props.environment, load, { immediate: true });
+watch(() => [props.environment, props.kind], load, { immediate: true });
 onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
 	<details class="mt-3">
-		<summary class="fw-semibold">{{ t("Replay receivers") }}</summary>
+		<summary class="fw-semibold">{{ t(settings[kind].title) }}</summary>
 		<p class="text-muted mt-2">
 			{{
 				t("Approve the exact receiver URL and its IP ranges for this environment. Saving does not contact it.")
 			}}
 		</p>
+		<p class="text-muted">{{ t(settings[kind].description) }}</p>
 		<p v-if="loading" role="status">{{ t("Loading receiver settings…") }}</p>
 		<div v-if="error" class="alert alert-danger" role="alert">
 			{{ t(error) }}
@@ -174,7 +200,7 @@ onBeforeUnmount(() => controller?.abort());
 			{{ t("These receivers are managed in server configuration.") }}
 		</p>
 		<template v-else-if="mode === 'managed'">
-			<p v-if="!targets.length" class="text-muted">{{ t("No replay receivers approved yet.") }}</p>
+			<p v-if="!targets.length" class="text-muted">{{ t("No receivers approved yet.") }}</p>
 			<ul v-else class="list-unstyled">
 				<li v-for="(target, index) in targets" :key="target.url" class="border-bottom py-2">
 					<div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
@@ -209,9 +235,9 @@ onBeforeUnmount(() => controller?.abort());
 			</ul>
 			<form v-if="editing !== null || targets.length < 100" @submit.prevent="submit">
 				<h5 class="h6 mt-3">{{ t(editing === null ? "Add receiver" : "Edit receiver") }}</h5>
-				<label class="form-label" for="replay-settings-url">{{ t("Approved receiver URL") }}</label>
+				<label class="form-label" :for="`${inputPrefix}-url`">{{ t("Approved receiver URL") }}</label>
 				<input
-					id="replay-settings-url"
+					:id="`${inputPrefix}-url`"
 					v-model="url"
 					class="form-control form-control-sm"
 					type="url"
@@ -221,19 +247,21 @@ onBeforeUnmount(() => controller?.abort());
 					:disabled="saving"
 					required
 				/>
-				<label class="form-label mt-2" for="replay-settings-ranges">{{ t("Allowed IP ranges (CIDR)") }}</label>
+				<label class="form-label mt-2" :for="`${inputPrefix}-ranges`">{{
+					t("Allowed IP ranges (CIDR)")
+				}}</label>
 				<input
-					id="replay-settings-ranges"
+					:id="`${inputPrefix}-ranges`"
 					v-model="ranges"
 					class="form-control form-control-sm"
 					dir="ltr"
 					maxlength="2048"
 					autocomplete="off"
 					:disabled="saving"
-					aria-describedby="replay-ranges-help"
+					:aria-describedby="`${inputPrefix}-help`"
 					required
 				/>
-				<p id="replay-ranges-help" class="text-muted mt-1">
+				<p :id="`${inputPrefix}-help`" class="text-muted mt-1">
 					{{ t("Separate ranges with commas. All resolved addresses must be allowed.") }}
 				</p>
 				<button

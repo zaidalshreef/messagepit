@@ -88,31 +88,28 @@ func SimulateInboundSMS(ctx context.Context, environmentID string, input Simulat
 func simulatedSMSSegments(body string) int {
 	const basic = "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
 	const extended = "\f^{}\\[~]|€"
-	var widths []int
-	gsm := true
+	total, gsm := 0, true
 	for _, char := range body {
 		switch {
 		case strings.ContainsRune(basic, char):
-			widths = append(widths, 1)
+			total++
 		case strings.ContainsRune(extended, char):
-			widths = append(widths, 2)
+			total += 2
 		default:
 			gsm = false
 		}
-	}
-	if !gsm {
-		widths = widths[:0]
-		for _, char := range body {
-			width := 1
-			if char > 0xffff {
-				width = 2
-			}
-			widths = append(widths, width)
+		if !gsm {
+			break
 		}
 	}
-	total := 0
-	for _, width := range widths {
-		total += width
+	if !gsm {
+		total = 0
+		for _, char := range body {
+			total++
+			if char > 0xffff {
+				total++
+			}
+		}
 	}
 	single, multi := 160, 153
 	if !gsm {
@@ -122,7 +119,11 @@ func simulatedSMSSegments(body string) int {
 		return 1
 	}
 	segments, used := 1, 0
-	for _, width := range widths {
+	for _, char := range body {
+		width := 1
+		if (gsm && strings.ContainsRune(extended, char)) || (!gsm && char > 0xffff) {
+			width = 2
+		}
 		if used+width > multi {
 			segments++
 			used = 0

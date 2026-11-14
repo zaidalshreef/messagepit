@@ -97,18 +97,25 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 	if step.ErrorCode != 0 {
 		errorCode, errorMessage = step.ErrorCode, step.ErrorMsg
 	}
-	direction, segments := "outbound-api", "1"
+	direction := "outbound-api"
 	if message.Direction == "inbound" {
-		direction, segments = "inbound", strconv.Itoa(simulatedSMSSegments(message.Body))
+		direction = "inbound"
 	}
 	return twilioMessageResponse{
 		SID: message.ID, AccountSID: account, From: message.From, MessagingServiceSID: message.MessagingServiceSID,
 		To: message.To, Body: message.Body, NumMedia: strconv.Itoa(len(message.MediaURLs)),
-		Status: step.Status, Direction: direction, NumSegments: segments, Price: "0", PriceUnit: "USD",
+		Status: step.Status, Direction: direction, NumSegments: smsResponseSegments(message.Body, len(message.MediaURLs)), Price: "0", PriceUnit: "USD",
 		ErrorCode: errorCode, ErrorMessage: errorMessage,
 		DateCreated: message.Created.UTC().Format(time.RFC1123Z), DateUpdated: updated.UTC().Format(time.RFC1123Z),
 		APIVersion: apiVersion, URI: fmt.Sprintf("/%s/Accounts/%s/Messages/%s.json", apiVersion, account, message.ID),
 	}
+}
+
+func smsResponseSegments(body string, mediaCount int) string {
+	if mediaCount != 0 {
+		return "1" // Media segmentation and pricing are not simulated.
+	}
+	return strconv.Itoa(simulatedSMSSegments(body))
 }
 
 // simulatedState is a time-based scenario, independent of callback delivery.

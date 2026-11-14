@@ -231,7 +231,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		NumMedia:            strconv.Itoa(len(mediaURLs)),
 		Status:              status,
 		Direction:           "outbound-api",
-		NumSegments:         "1",
+		NumSegments:         smsResponseSegments(body, len(mediaURLs)),
 		Price:               "0",
 		PriceUnit:           "USD",
 		ErrorCode:           nil,

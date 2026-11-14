@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/mailtemplate"
@@ -184,6 +185,46 @@ func EnvironmentEmailTemplate(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// EnvironmentEmailTemplateRevisions lists metadata or reads one historical version.
+func EnvironmentEmailTemplateRevisions(w http.ResponseWriter, r *http.Request) {
+	environment, ok := environmentForRequest(w, r, access.ReadMessages)
+	if !ok {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	vars := mux.Vars(r)
+	if value := vars["revision"]; value != "" {
+		revision, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || revision < 1 || strconv.FormatInt(revision, 10) != value {
+			http.NotFound(w, r)
+			return
+		}
+		item, err := storage.GetEmailTemplateRevision(r.Context(), environment.ID, vars["template"], revision)
+		if !recheckEnvironmentRead(w, r, environment.ID) {
+			return
+		}
+		if err != nil {
+			groupError(w, err)
+			return
+		}
+		groupJSON(w, http.StatusOK, struct {
+			Template storage.EmailTemplate `json:"template"`
+		}{item})
+		return
+	}
+	items, err := storage.ListEmailTemplateRevisions(r.Context(), environment.ID, vars["template"])
+	if !recheckEnvironmentRead(w, r, environment.ID) {
+		return
+	}
+	if err != nil {
+		groupError(w, err)
+		return
+	}
+	groupJSON(w, http.StatusOK, struct {
+		Revisions []storage.EmailTemplateRevision `json:"revisions"`
+	}{items})
 }
 
 // EnvironmentEmailTemplatePreview renders without storing or contacting any service.

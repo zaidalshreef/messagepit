@@ -1,0 +1,13 @@
+# Email template version history
+
+14 November 2026. Starting candidate: `3d00b45`. The shared environment template editor now lists saved versions. A reader can load and preview an older version; a writer can load it into the draft and use the existing save action to create a new current version. Saves retain the existing revision and reference conflict checks. The current version is still used for client sends; clients cannot select a historical version. Versioned template management is also described in the [reference documentation](https://documentation.mailgun.com/docs/mailgun/user-manual/sending-messages/send-templates); this is a single native DevLab workflow, not a provider management API.
+
+Each template retains its 20 most recent versions. New and updated content and the history entry commit together. Migration records the current content of an existing template only; earlier content is unavailable. Removing a template or its environment removes the associated history. Content is stored locally and in backups, so use synthetic data where appropriate. The scoped history endpoints use the existing read authorization, return `Cache-Control: no-store`, and expose content only on a request for one version.
+
+- **FAIL, then PASS:** the initial focused storage test could not compile because history was not implemented. The completed test covers creation, revision order and content, restoring via a new save, reference and stale-revision conflicts, scoped reads, retention and both deletion paths.
+- **PASS:** an injected history insertion failure rolled back both create and update; a later save recovered. An in-flight credential revocation rolled back the template and its history together.
+- **PASS:** default and prefixed SQLite migrations rolled back on an injected marker failure, then retried and backfilled the current version without inventing older versions.
+- **PASS:** focused HTTP checks covered reader access, writer restoration, rejected viewer writes, other-environment denial, invalid revisions, deleted history and `no-store` responses. The scoped OpenAPI source and published document now agree; the first check exposed pre-existing missing published receiver routes and an outdated template description, which were synchronized before the passing rerun.
+- **PASS:** focused frontend ESLint and an isolated production frontend build. No browser interaction or visual verification was performed for this follow-up. The existing shared preview was not restarted and does not yet serve this new build.
+
+The checks ran against source in the existing development container and synthetic temporary SQLite databases. No full regression, real provider, deployed consumer application or broad release acceptance was run.

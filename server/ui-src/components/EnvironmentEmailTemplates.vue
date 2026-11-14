@@ -21,6 +21,9 @@ const error = ref("");
 const notice = ref("");
 const selectedID = ref("");
 const revision = ref(0);
+const historyOpen = ref(false);
+const history = ref([]);
+const viewingRevision = ref(0);
 const editing = ref(false);
 const baseline = ref("");
 const form = reactive({ name: "", reference: "", subject: "", text: "", html: "" });
@@ -70,6 +73,9 @@ function choose(item, discard = false) {
 	if (busy.value || (!discard && dirty.value && !window.confirm(t("Discard unsaved template changes?")))) return;
 	selectedID.value = item?.id || "";
 	revision.value = item?.revision || 0;
+	historyOpen.value = false;
+	history.value = [];
+	viewingRevision.value = 0;
 	Object.assign(
 		form,
 		item
@@ -109,6 +115,9 @@ async function save() {
 		);
 		selectedID.value = item.id;
 		revision.value = item.revision;
+		historyOpen.value = false;
+		history.value = [];
+		viewingRevision.value = 0;
 		Object.assign(form, {
 			name: item.name,
 			reference: item.reference || "",
@@ -130,6 +139,58 @@ async function save() {
 						: failure.response?.status === 400 || failure.response?.status === 409
 							? "Unable to save the template. Check the fields and try again."
 							: "The save could not be confirmed. Reload templates before retrying.";
+	} finally {
+		if (!controller.signal.aborted) busy.value = false;
+	}
+}
+
+async function toggleHistory() {
+	if (busy.value || !selectedID.value) return;
+	if (historyOpen.value) {
+		historyOpen.value = false;
+		return;
+	}
+	busy.value = true;
+	error.value = "";
+	try {
+		const response = await axios.get(`${endpoint}/${encodeURIComponent(selectedID.value)}/revisions`, {
+			signal: controller.signal,
+		});
+		history.value = response.data.revisions;
+		historyOpen.value = true;
+	} catch {
+		if (!controller.signal.aborted) error.value = "Unable to load version history. Try again.";
+	} finally {
+		if (!controller.signal.aborted) busy.value = false;
+	}
+}
+
+async function loadVersion(version) {
+	if (busy.value || (dirty.value && !window.confirm(t("Discard unsaved template changes?")))) return;
+	busy.value = true;
+	error.value = "";
+	notice.value = "";
+	try {
+		const response = await axios.get(`${endpoint}/${encodeURIComponent(selectedID.value)}/revisions/${version}`, {
+			signal: controller.signal,
+		});
+		const item = response.data.template;
+		Object.assign(form, {
+			name: item.name,
+			reference: item.reference || "",
+			subject: item.subject,
+			text: item.text,
+			html: item.html,
+		});
+		viewingRevision.value = item.revision;
+		if (!props.canWrite) baseline.value = JSON.stringify(templateData());
+		notice.value = !props.canWrite
+			? "Version loaded for preview."
+			: dirty.value
+				? "Version loaded. Save the template to apply it as a new version."
+				: "This version matches the saved template.";
+	} catch {
+		if (!controller.signal.aborted) error.value = "Unable to load this version. It may no longer be available.";
 	} finally {
 		if (!controller.signal.aborted) busy.value = false;
 	}
@@ -328,6 +389,62 @@ load();
 						<p v-if="selectedID" class="small text-muted text-break">
 							{{ t("Template ID") }}: <code dir="ltr">{{ selectedID }}</code>
 						</p>
+						<div v-if="selectedID" class="mb-3">
+							<button
+								type="button"
+								class="btn btn-outline-secondary btn-sm"
+								:disabled="busy"
+								:aria-expanded="historyOpen"
+								aria-controls="template-history"
+								@click="toggleHistory"
+							>
+								{{ t("Version history") }}
+							</button>
+							<div v-if="historyOpen" id="template-history" class="border rounded p-3 mt-2">
+								<p class="small text-muted">
+									{{
+										t(
+											"The 20 most recent saved versions are kept. Earlier versions of existing templates may not be available.",
+										)
+									}}
+								</p>
+								<ul class="list-unstyled mb-0">
+									<li
+										v-for="item in history"
+										:key="item.revision"
+										class="d-flex flex-wrap align-items-center gap-2 mb-2"
+									>
+										<span>{{ t("Version") }} {{ item.revision }}</span>
+										<small class="text-muted"
+											><time :datetime="item.updated_at">{{
+												new Date(item.updated_at).toLocaleString()
+											}}</time></small
+										>
+										<span
+											v-if="item.revision === history[0].revision"
+											class="badge text-bg-secondary"
+											>{{ t("Latest saved") }}</span
+										>
+										<button
+											type="button"
+											class="btn btn-outline-primary btn-sm"
+											:disabled="busy"
+											:aria-label="
+												t(canWrite ? 'Load version {version}' : 'View version {version}', {
+													version: item.revision,
+												})
+											"
+											@click="loadVersion(item.revision)"
+										>
+											{{ t(canWrite ? "Load version" : "View version") }}
+										</button>
+									</li>
+								</ul>
+							</div>
+							<p v-if="viewingRevision" class="small text-muted mt-2">
+								{{ t("Loaded version") }}: {{ viewingRevision }}
+							</p>
+						</div>
 						<p class="small text-muted">
 							{{ t("Use variables such as") }} <code>{{ variableExample }}</code
 							>.

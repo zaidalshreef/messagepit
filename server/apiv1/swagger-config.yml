@@ -574,6 +574,64 @@ paths:
           $ref: '#/responses/DevLabNotFound'
         '500':
           $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/email-templates/{template}/revisions:
+    get:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: List saved email template versions
+      operationId: DevLabListEmailTemplateRevisions
+      description: Requires environment read access. Returns up to 20 versions, newest first. Existing templates initially contain only their current version.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailTemplateID'
+      responses:
+        '200':
+          description: Version numbers and update times without template content.
+          schema:
+            type: object
+            required: [revisions]
+            properties:
+              revisions:
+                type: array
+                items:
+                  type: object
+                  required: [revision, updated_at]
+                  properties:
+                    revision: {type: integer, format: int64}
+                    updated_at: {type: string, format: date-time}
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/email-templates/{template}/revisions/{revision}:
+    get:
+      tags: [Scoped workspace]
+      produces: [application/json, text/plain]
+      summary: Read a saved email template version
+      operationId: DevLabGetEmailTemplateRevision
+      description: Requires environment read access. Apply this content with the usual template update and the current revision; doing so creates a new version.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailTemplateID'
+      - name: revision
+        in: path
+        required: true
+        type: integer
+        format: int64
+        minimum: 1
+      responses:
+        '200':
+          description: The requested saved version.
+          schema:
+            $ref: '#/definitions/DevLabEmailTemplateResult'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
   /api/v1/environments/{env}/email-templates/{template}/preview:
     post:
       tags: [Scoped workspace]

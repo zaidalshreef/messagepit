@@ -198,8 +198,14 @@ func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailT
 		}
 		count, err := result.RowsAffected()
 		created = count == 1
-		if err != nil || created || input.Reference == "" {
+		if err != nil {
 			return err
+		}
+		if created {
+			return recordEmailTemplateRevision(ctx, tx, environmentID, input.ID)
+		}
+		if input.Reference == "" {
+			return nil
 		}
 		query = fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE EnvironmentID = ? AND Reference = ?)`, tenant("email_templates"))
 		return tx.QueryRowContext(ctx, query, environmentID, input.Reference).Scan(&duplicate)
@@ -253,8 +259,9 @@ func UpdateEmailTemplate(ctx context.Context, environmentID, id string, revision
 			} else {
 				outcome = ErrEmailTemplateChanged
 			}
+			return nil
 		}
-		return nil
+		return recordEmailTemplateRevision(ctx, tx, environmentID, id)
 	})
 	if err != nil {
 		return EmailTemplate{}, err

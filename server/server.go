@@ -413,6 +413,8 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates", middleWareFunc(auditMutation("environment.email_templates", apiv1.EnvironmentEmailTemplates))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/preview", middleWareFunc(apiv1.EnvironmentEmailTemplateDraftPreview)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/{template}", middleWareFunc(auditMutation("environment.email_template", apiv1.EnvironmentEmailTemplate))).Methods("GET", "PUT", "DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/{template}/revisions", middleWareFunc(apiv1.EnvironmentEmailTemplateRevisions)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/{template}/revisions/{revision}", middleWareFunc(apiv1.EnvironmentEmailTemplateRevisions)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/{template}/preview", middleWareFunc(apiv1.EnvironmentEmailTemplatePreview)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/scheduled-emails", middleWareFunc(apiv1.EnvironmentScheduledEmails)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/scheduled-emails/{scheduled}", middleWareFunc(auditMutation("environment.scheduled_email", apiv1.CancelEnvironmentScheduledEmail))).Methods("DELETE")

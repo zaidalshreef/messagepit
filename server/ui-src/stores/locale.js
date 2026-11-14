@@ -130,6 +130,22 @@ const arabic = {
 	"Cancel email": "إلغاء الرسالة",
 	Keep: "إبقاء",
 	"Email templates": "قوالب البريد الإلكتروني",
+	"Version history": "سجل الإصدارات",
+	Version: "الإصدار",
+	"Latest saved": "آخر إصدار محفوظ",
+	"Load version": "تحميل الإصدار",
+	"View version": "عرض الإصدار",
+	"Load version {version}": "تحميل الإصدار {version}",
+	"View version {version}": "عرض الإصدار {version}",
+	"Loaded version": "الإصدار المحمّل",
+	"The 20 most recent saved versions are kept. Earlier versions of existing templates may not be available.":
+		"يتم الاحتفاظ بآخر 20 إصدارًا محفوظًا. قد لا تتوفر الإصدارات الأقدم للقوالب الموجودة مسبقًا.",
+	"Unable to load version history. Try again.": "تعذر تحميل سجل الإصدارات. حاول مرة أخرى.",
+	"Unable to load this version. It may no longer be available.": "تعذر تحميل هذا الإصدار. ربما لم يعد متاحًا.",
+	"Version loaded. Save the template to apply it as a new version.":
+		"تم تحميل الإصدار. احفظ القالب لتطبيقه كإصدار جديد.",
+	"Version loaded for preview.": "تم تحميل الإصدار للمعاينة.",
+	"This version matches the saved template.": "يتطابق هذا الإصدار مع القالب المحفوظ.",
 	"Create reusable messages and test them in this environment.":
 		"أنشئ رسائل قابلة لإعادة الاستخدام واختبرها في هذه البيئة.",
 	"New template": "قالب جديد",

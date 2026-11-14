@@ -32,6 +32,9 @@ func TestEmailTemplateMigrationRollbackAndRetry(t *testing.T) {
 			}
 			for _, query := range []string{
 				fmt.Sprintf(`INSERT INTO %s (ID, Name, Created) VALUES ('existing', 'Preserve', 1)`, tenant("team_groups")),
+				fmt.Sprintf(`DROP TRIGGER %s`, tenant("delete_email_template_revisions")),
+				fmt.Sprintf(`DROP TABLE %s`, tenant("email_template_revisions")),
+				fmt.Sprintf(`DELETE FROM %s WHERE Version = '4.30.0'`, tenant("schemas")),
 				fmt.Sprintf(`DROP TRIGGER %s`, tenant("delete_environment_email_templates")),
 				fmt.Sprintf(`DROP TABLE %s`, tenant("email_templates")),
 				fmt.Sprintf(`DELETE FROM %s WHERE Version = '4.18.0'`, tenant("schemas")),
@@ -115,6 +118,10 @@ func TestEmailTemplatePersistenceConcurrencyAndRevocation(t *testing.T) {
 	current, err := GetEmailTemplate(ctx, env, item.ID)
 	if err != nil || current.Revision != 1 || current.Text != "Initial" || current.Reference != "original" {
 		t.Fatal("revoked update was not rolled back")
+	}
+	versions, err := ListEmailTemplateRevisions(ctx, env, item.ID)
+	if err != nil || len(versions) != 1 || versions[0].Revision != 1 {
+		t.Fatal("revoked update left a history entry")
 	}
 	if _, err := ActiveServiceToken(ctx, token.ID); err != nil {
 		t.Fatal("rollback did not restore credential state")

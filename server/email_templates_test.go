@@ -135,6 +135,40 @@ func TestEnvironmentEmailTemplateWorkflow(t *testing.T) {
 	if w := api(http.MethodPut, envs[0], "/"+id, update, writer); w.Code != http.StatusConflict {
 		t.Fatalf("stale update returned %d", w.Code)
 	}
+	historyPath := "/" + id + "/revisions"
+	w = api(http.MethodGet, envs[0], historyPath, "", viewer)
+	var history struct {
+		Revisions []struct {
+			Revision int `json:"revision"`
+		} `json:"revisions"`
+	}
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(w.Body.Bytes(), &history) != nil || len(history.Revisions) != 2 || history.Revisions[0].Revision != 2 || history.Revisions[1].Revision != 1 || strings.Contains(w.Body.String(), "Text for") {
+		t.Fatalf("history returned %d: %s", w.Code, w.Body.String())
+	}
+	w = api(http.MethodGet, envs[0], historyPath+"/1", "", viewer)
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), "Text for {{name}}") {
+		t.Fatalf("historical version returned %d: %s", w.Code, w.Body.String())
+	}
+	for _, suffix := range []string{historyPath, historyPath + "/1"} {
+		if w := api(http.MethodGet, envs[1], suffix, "", other); w.Code != http.StatusNotFound {
+			t.Fatalf("history crossed environments: %d", w.Code)
+		}
+	}
+	for _, version := range []string{"0", "01", "-1", "bad", "99999999999999999999999"} {
+		if w := api(http.MethodGet, envs[0], historyPath+"/"+version, "", viewer); w.Code != http.StatusNotFound {
+			t.Fatalf("invalid version %s returned %d", version, w.Code)
+		}
+	}
+	restore := `{"revision":2,"template":{"name":"Welcome","subject":"Hello {{name}}","text":"Text for {{name}}","html":"<p>{{name}}</p>"}}`
+	if w := api(http.MethodPut, envs[0], "/"+id, restore, viewer); w.Code != http.StatusNotFound {
+		t.Fatalf("viewer restored template: %d", w.Code)
+	}
+	if w := api(http.MethodPut, envs[0], "/"+id, restore, writer); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"revision":3`) {
+		t.Fatalf("restore returned %d: %s", w.Code, w.Body.String())
+	}
+	if w := api(http.MethodPut, envs[0], "/"+id, restore, writer); w.Code != http.StatusConflict {
+		t.Fatalf("stale restore returned %d", w.Code)
+	}
 	if w := api(http.MethodDelete, envs[1], "/"+id, "", other); w.Code != http.StatusNotFound {
 		t.Fatal("other environment deleted template")
 	}
@@ -143,5 +177,8 @@ func TestEnvironmentEmailTemplateWorkflow(t *testing.T) {
 	}
 	if w := api(http.MethodGet, envs[0], "/"+id, "", viewer); w.Code != http.StatusNotFound {
 		t.Fatal("deleted template remained visible")
+	}
+	if w := api(http.MethodGet, envs[0], historyPath+"/1", "", viewer); w.Code != http.StatusNotFound {
+		t.Fatal("deleted history remained visible")
 	}
 }

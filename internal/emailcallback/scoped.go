@@ -223,7 +223,7 @@ func post(parent context.Context, job *storage.EmailCallbackJob, event mailevent
 		metadata, _ := storage.ParseIncomingEmailCallback(job)
 		var err error
 		var release func()
-		body, release, err = buildIncomingPayload(preparation, job.EnvironmentID, job.RecordID, job.Recipient, metadata.EventID)
+		body, release, err = buildIncomingPayload(preparation, job.EnvironmentID, job.RecordID, job.Recipient, metadata.EventID, metadata.PayloadVersion)
 		cancel()
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 			return result{outcome: storage.CallbackTimeout, retry: true}

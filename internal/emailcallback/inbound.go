@@ -23,7 +23,7 @@ var (
 )
 
 // buildIncomingPayload reserves capacity until the caller releases the payload.
-func buildIncomingPayload(ctx context.Context, environmentID, recordID, recipient, eventID string) ([]byte, func(), error) {
+func buildIncomingPayload(ctx context.Context, environmentID, recordID, recipient, eventID string, version inboundemail.PayloadVersion) ([]byte, func(), error) {
 	select {
 	case emailSourceSlots <- struct{}{}:
 	case <-ctx.Done():
@@ -35,7 +35,7 @@ func buildIncomingPayload(ctx context.Context, environmentID, recordID, recipien
 		release()
 		return nil, nil, err
 	}
-	payload, err := inboundemail.Build(raw, recipient, eventID)
+	payload, err := inboundemail.BuildVersion(raw, recipient, eventID, version)
 	if err != nil {
 		release()
 		return nil, nil, err
@@ -77,7 +77,8 @@ func SimulateIncomingEmail(ctx context.Context, environmentID, recordID, callbac
 		return "", err
 	}
 	event.EventID = id.String()
-	payload, release, err := buildIncomingPayload(ctx, environmentID, recordID, recipient, event.EventID)
+	event.PayloadVersion = inboundemail.CurrentPayload
+	payload, release, err := buildIncomingPayload(ctx, environmentID, recordID, recipient, event.EventID, event.PayloadVersion)
 	if err != nil {
 		return "", err
 	}

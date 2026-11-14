@@ -11,6 +11,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
+	"github.com/coreydaley/messagepit/internal/inboundemail"
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/coreydaley/messagepit/internal/websession"
 )
@@ -27,6 +28,23 @@ func incomingEmailJob(t *testing.T, record, environment, origin, token string) E
 		ID: inboundFixtureID, RecordID: record, EnvironmentID: environment,
 		CallbackURL: "http://127.0.0.1:19081/incoming", Recipient: "person+case@example.test",
 		Events: []mailevents.PreparedEvent{{Name: IncomingEmailEventName, Body: body}},
+	}
+}
+
+func TestIncomingEmailCallbackRejectsUnknownPayloadVersion(t *testing.T) {
+	ctx, record := inboundEmailFixture(t)
+	job := incomingEmailJob(t, record, LegacyEnvironmentID, CallbackOriginOpen, "")
+	var event IncomingEmailEvent
+	if err := json.Unmarshal(job.Events[0].Body, &event); err != nil {
+		t.Fatal(err)
+	}
+	event.PayloadVersion = inboundemail.PayloadVersion(99)
+	job.Events[0].Body, _ = json.Marshal(event)
+	if _, ok := ParseIncomingEmailCallback(&job); ok {
+		t.Fatal("unknown payload version was accepted")
+	}
+	if err := QueueIncomingEmailCallback(ctx, job); err == nil {
+		t.Fatal("unknown payload version was queued")
 	}
 }
 

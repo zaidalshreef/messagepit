@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/coreydaley/messagepit/internal/inboundemail"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 	"github.com/coreydaley/messagepit/internal/websession"
 	"github.com/google/uuid"
@@ -20,10 +21,11 @@ const IncomingEmailEventName = "incoming"
 
 // IncomingEmailEvent is private queue metadata, not the email payload.
 type IncomingEmailEvent struct {
-	EventID string `json:"event_id"`
-	Digest  string `json:"digest"`
-	Origin  string `json:"origin"`
-	TokenID string `json:"token_id,omitempty"`
+	EventID        string                      `json:"event_id"`
+	Digest         string                      `json:"digest"`
+	Origin         string                      `json:"origin"`
+	TokenID        string                      `json:"token_id,omitempty"`
+	PayloadVersion inboundemail.PayloadVersion `json:"payload_version,omitempty"`
 }
 
 // ParseIncomingEmailCallback validates the authority and stable payload identity.
@@ -39,6 +41,9 @@ func ParseIncomingEmailCallback(job *EmailCallbackJob) (IncomingEmailEvent, bool
 	}
 	var extra any
 	if decoder.Decode(&extra) != io.EOF {
+		return IncomingEmailEvent{}, false
+	}
+	if !inboundemail.ValidPayloadVersion(event.PayloadVersion) {
 		return IncomingEmailEvent{}, false
 	}
 	id, err := uuid.Parse(event.EventID)

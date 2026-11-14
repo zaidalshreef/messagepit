@@ -18,6 +18,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/google/uuid"
 	"github.com/jhillyerd/enmime/v2"
+	"github.com/kvannotten/mailstrip"
 )
 
 const (
@@ -25,7 +26,23 @@ const (
 	MaxRawBytes = 35 << 20
 	// MaxPayloadBytes bounds the encoded JSON sent to the receiver.
 	MaxPayloadBytes = 48 << 20
+	// Reply parsing is best effort and separately bounded from message capture.
+	maxReplyBytes = 256 << 10
+	maxReplyLines = 10000
 )
+
+// PayloadVersion freezes the transformation used by an already queued callback.
+type PayloadVersion int
+
+const (
+	LegacyPayload PayloadVersion = iota
+	ReplyPayload
+	CurrentPayload = ReplyPayload
+)
+
+func ValidPayloadVersion(version PayloadVersion) bool {
+	return version == LegacyPayload || version == ReplyPayload
+}
 
 var (
 	ErrInvalid  = errors.New("invalid incoming email")
@@ -152,6 +169,14 @@ func decodeAttachment(part *enmime.Part) ([]byte, error) {
 // Build turns a captured MIME message into a stable parsed incoming event.
 // Callers must limit concurrent builds before loading captured message data.
 func Build(raw []byte, recipient, eventID string) ([]byte, error) {
+	return BuildVersion(raw, recipient, eventID, CurrentPayload)
+}
+
+// BuildVersion preserves the payload of events queued by older versions.
+func BuildVersion(raw []byte, recipient, eventID string, version PayloadVersion) ([]byte, error) {
+	if !ValidPayloadVersion(version) {
+		return nil, ErrInvalid
+	}
 	if len(raw) > MaxRawBytes {
 		return nil, ErrTooLarge
 	}
@@ -163,9 +188,13 @@ func Build(raw []byte, recipient, eventID string) ([]byte, error) {
 	if err != nil {
 		return nil, ErrInvalid
 	}
+	textIsGenerated := false
 	for _, problem := range env.Errors {
 		if problem != nil && problem.Severe {
 			return nil, ErrInvalid
+		}
+		if problem != nil && problem.Name == enmime.ErrorPlainTextFromHTML {
+			textIsGenerated = true
 		}
 	}
 	from, err := addressList(env, "From")
@@ -191,6 +220,9 @@ func Build(raw []byte, recipient, eventID string) ([]byte, error) {
 		Subject: env.GetHeader("Subject"), MessageID: eventID, ReplyTo: env.GetHeader("Reply-To"),
 		MailboxHash: mailboxHash(recipient), Date: env.GetHeader("Date"), TextBody: env.Text,
 		HtmlBody: env.HTML, Headers: []header{}, Attachments: []attachment{},
+	}
+	if version == ReplyPayload && !textIsGenerated && (env.GetHeader("In-Reply-To") != "" || env.GetHeader("References") != "") && len(env.Text) <= maxReplyBytes && strings.Count(env.Text, "\n") <= maxReplyLines {
+		out.StrippedTextReply = mailstrip.Parse(env.Text).String()
 	}
 	keys := env.GetHeaderKeys()
 	sort.Strings(keys)

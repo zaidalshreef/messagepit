@@ -80,10 +80,11 @@ type emailTemplateScanner interface{ Scan(...any) error }
 
 const emailTemplateColumns = `ID, Name, Reference, Subject, TextBody, HTMLBody, Revision, Created, Updated`
 
-func scanEmailTemplate(row emailTemplateScanner) (EmailTemplate, error) {
+func scanEmailTemplate(row emailTemplateScanner, extra ...any) (EmailTemplate, error) {
 	var template EmailTemplate
 	var created, updated int64
-	if err := row.Scan(&template.ID, &template.Name, &template.Reference, &template.Subject, &template.Text, &template.HTML, &template.Revision, &created, &updated); err != nil {
+	fields := []any{&template.ID, &template.Name, &template.Reference, &template.Subject, &template.Text, &template.HTML, &template.Revision, &created, &updated}
+	if err := row.Scan(append(fields, extra...)...); err != nil {
 		return EmailTemplate{}, err
 	}
 	if template.ID == "" || template.Revision < 1 || template.Revision > 1<<52 || validateEmailTemplate(&template) != nil {

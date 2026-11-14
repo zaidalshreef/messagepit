@@ -111,7 +111,7 @@ func prepareTemplate(ctx context.Context, payload []byte, environmentID, correla
 			return invalid()
 		}
 	}
-	template, err := storage.GetEmailTemplateByReference(ctx, environmentID, reference)
+	template, _, err := storage.GetEmailClientTemplate(ctx, environmentID, reference)
 	if errors.Is(err, storage.ErrEmailTemplateNotFound) {
 		return invalidTemplate(1101, "Template not found")
 	}

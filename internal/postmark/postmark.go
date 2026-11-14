@@ -275,6 +275,20 @@ func validText(s string) bool {
 	return utf8.ValidString(s) && httpguts.ValidHeaderFieldValue(s) && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
+// The email API measures these limits in UTF-16 code units.
+func fitsUTF16(s string, limit int) bool {
+	for _, r := range s {
+		limit--
+		if r > 0xffff {
+			limit--
+		}
+		if limit < 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // JSON field matching is case-insensitive in encoding/json. Reject ambiguous
 // duplicates before decoding so a later spelling cannot override a value.
 func uniqueJSONFields(data []byte) bool {
@@ -348,7 +362,7 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	invalid := func() (storage.EmailCapture, result, error) {
 		return empty, result{}, errors.New("Invalid or unsupported email fields")
 	}
-	if msg.From == "" || len(msg.From) > 255 || !validText(msg.From) || !validText(msg.Subject) || utf8.RuneCountInString(msg.Subject) > 2000 || msg.TextBody == "" && msg.HtmlBody == "" {
+	if msg.From == "" || !fitsUTF16(msg.From, 255) || !validText(msg.From) || !validText(msg.Subject) || !fitsUTF16(msg.Subject, 2000) || msg.TextBody == "" && msg.HtmlBody == "" {
 		return invalid()
 	}
 	from, err := mail.ParseAddress(msg.From)

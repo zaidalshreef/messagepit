@@ -150,7 +150,38 @@ func separatedDigitFollows(text string) bool {
 }
 
 func validLabelBoundary(text string, start, end int) bool {
-	return text[start:end] == "رمز التحقق" || englishLabelBoundary(text, start, end)
+	if text[start:end] == "رمز التحقق" {
+		return arabicLabelBoundary(text, start, end)
+	}
+	return englishLabelBoundary(text, start, end)
+}
+
+func arabicLabelBoundary(text string, start, end int) bool {
+	if !labelSuffixBoundary(text, end) {
+		return false
+	}
+	// Permit common attached Arabic prefixes without accepting an embedded label.
+	prefixStart := start
+	for count := 0; prefixStart > 0; count++ {
+		previous, size := utf8.DecodeLastRuneInString(text[:prefixStart])
+		if !isLabelWordRune(previous) {
+			break
+		}
+		if count == 4 {
+			return false
+		}
+		prefixStart -= size
+	}
+	prefix := text[prefixStart:start]
+	if first, size := utf8.DecodeRuneInString(prefix); first == 'و' || first == 'ف' {
+		prefix = prefix[size:]
+	}
+	switch prefix {
+	case "", "ب", "ل", "ك", "ال", "بال", "كال", "لل":
+		return true
+	default:
+		return false
+	}
 }
 
 func englishLabelBoundary(text string, start, end int) bool {
@@ -160,6 +191,10 @@ func englishLabelBoundary(text string, start, end int) bool {
 			return false
 		}
 	}
+	return labelSuffixBoundary(text, end)
+}
+
+func labelSuffixBoundary(text string, end int) bool {
 	if end < len(text) {
 		next, _ := utf8.DecodeRuneInString(text[end:])
 		// Compact forms such as OTP1234 remain supported.

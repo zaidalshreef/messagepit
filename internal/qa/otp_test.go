@@ -151,6 +151,33 @@ func TestVerificationCodeRequiresEnglishLabelBoundaries(t *testing.T) {
 	}
 }
 
+func TestVerificationCodeRequiresArabicLabelBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name, text, want string
+		err              error
+	}{
+		{"plain", "رمز التحقق: ٠١٢٣٤٥", "012345", nil},
+		{"attached preposition", "استخدم برمز التحقق: ٠١٢٣٤٥", "012345", nil},
+		{"attached conjunction", "ورمز التحقق: ٠١٢٣٤٥", "012345", nil},
+		{"combined prefix", "وبرمز التحقق: ٠١٢٣٤٥", "012345", nil},
+		{"compact code", "رمز التحقق٠١٢٣٤٥", "012345", nil},
+		{"embedded in Arabic word", "يرمز التحقق للطلب 123456", "", ErrNoCode},
+		{"embedded after Latin letter", "xرمز التحقق للطلب 123456", "", ErrNoCode},
+		{"embedded after digit", "7رمز التحقق للطلب 123456", "", ErrNoCode},
+		{"label suffix", "رمز التحققات للطلب 123456", "", ErrNoCode},
+		{"identifier suffix", "رمز التحقق_المرجعي 123456", "", ErrNoCode},
+		{"bad label before valid", "يرمز التحقق للطلب 123456؛ رمز التحقق: 654321", "654321", nil},
+		{"distinct valid labels", "OTP: 123456؛ ورمز التحقق: 654321", "", ErrAmbiguousCode},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := VerificationCode(tc.text)
+			if got != tc.want || !errors.Is(err, tc.err) {
+				t.Errorf("got %q, %v; want %q, %v", got, err, tc.want, tc.err)
+			}
+		})
+	}
+}
+
 func TestEmailVerificationCodeUsesSubjectContext(t *testing.T) {
 	for _, tc := range []struct {
 		name, subject, body, want string
@@ -160,6 +187,9 @@ func TestEmailVerificationCodeUsesSubjectContext(t *testing.T) {
 		{"Senaei four-digit email", "Senaei One-time Password", "Please use the following code to complete your request: 0042", "0042", nil},
 		{"one-time code subject", "Your one-time code", "Please use the following code: 004201", "004201", nil},
 		{"Arabic subject", "رمز التحقق", "Please use the following code: ٠٠٤٢٠١", "004201", nil},
+		{"Arabic subject with attached prefix", "برمز التحقق", "Please use the following code: ٠٠٤٢٠١", "004201", nil},
+		{"Arabic label inside subject word", "يرمز التحقق للطلب", "Please use the following code: 004201", "", ErrNoCode},
+		{"Arabic label with subject suffix", "رمز التحققات للطلب", "Please use the following code: 004201", "", ErrNoCode},
 		{"one-time offer is not context", "One-time offer", "Use the following code: 004201", "", ErrNoCode},
 		{"no subject context", "Order update", "Please use the following code: 004201", "", ErrNoCode},
 		{"false subject context", "Hotpot order", "Please use the following code: 004201", "", ErrNoCode},

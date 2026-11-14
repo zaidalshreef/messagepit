@@ -53,6 +53,16 @@ async function main() {
 	for (const body of ["a".repeat(1601), "م".repeat(1601), "🙂".repeat(1601)]) {
 		await assert.rejects(api.messages.create({ ...input, body }), (error) => error.status === 400 && error.code === 21617);
 	}
+	const unicodeBody = "“" + "a".repeat(100) + "”";
+	const unencoded = await api.messages.create({ ...input, body: unicodeBody, smartEncoded: false });
+	assert.equal(unencoded.body, unicodeBody);
+	assert.equal(unencoded.numSegments, "2");
+	assert.equal((await api.messages(unencoded.sid).fetch()).body, unicodeBody);
+	expected.add(unencoded.sid);
+	await assert.rejects(
+		api.messages.create({ ...input, body: unicodeBody, smartEncoded: true }),
+		(error) => error.status === 400 && error.message.includes("SmartEncoded=true is not supported"),
+	);
 	const messagingServiceSid = "MG0123456789abcdef0123456789abcdef";
 	const senderless = await api.messages.create({ to: input.to, body: "x".repeat(161), messagingServiceSid });
 	assert.equal(senderless.status, "accepted");
@@ -78,7 +88,7 @@ async function main() {
 	const updated = await api.messages([...expected][0]).update({ body: "" });
 	assertUnpriced(updated);
 	assert.equal(updated.body, "");
-	console.log("PASS: SDK body limits, unpriced responses and sender-less service response fields");
+	console.log("PASS: SDK body limits, smart encoding errors, unpriced responses and sender-less service response fields");
 }
 
 main().catch((error) => {

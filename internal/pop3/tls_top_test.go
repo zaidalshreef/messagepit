@@ -32,6 +32,15 @@ const pop3TLSHeaders = "From: sender@example.test\r\nTo: recipient@example.test\
 const pop3TLSBody = "first body line\r\nsecond body line\r\n.\r\n.leading body line\r\nlast body line\r\n"
 const pop3LFMessage = "From: sender@example.test\nTo: recipient@example.test\nSubject: POP3 LF fixture\n\nfirst body line\nsecond body line\n.\n.leading body line\nlast body line\n"
 const pop3EdgeMessage = ".X-Synthetic: preserved\r\nFrom: sender@example.test\r\nTo: recipient@example.test\r\nSubject: POP3 edge fixture\r\n\r\n\r\nsecond body line\r\n.third body line"
+const pop3TrailingMessage = "From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: POP3 trailing fixture\r\n\r\nbody\r\n\r\n"
+
+func expectedPOP3Message(raw string) string {
+	decoded := strings.ReplaceAll(raw, "\r\n", "\n")
+	if !strings.HasSuffix(decoded, "\n") {
+		decoded += "\n"
+	}
+	return decoded
+}
 
 // The subprocess uses the actual configured listener and disposable SQLite data.
 func TestPOP3TLSFixtureProcess(t *testing.T) {
@@ -66,6 +75,7 @@ func TestPOP3TLSFixtureProcess(t *testing.T) {
 		pop3TLSHeaders + "\r\n" + pop3TLSBody,
 		pop3LFMessage,
 		pop3EdgeMessage,
+		pop3TrailingMessage,
 	} {
 		body := []byte(raw)
 		id, err := storage.Store(&body, nil)
@@ -232,9 +242,9 @@ func TestPOP3TLSClientAndTOP(t *testing.T) {
 		client.command(t, "QUIT", "+OK")
 	})
 	c := connect(t)
-	c.command(t, "STAT", "+OK 3 ")
+	c.command(t, "STAT", "+OK 4 ")
 	ids := map[string]int{}
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= 4; i++ {
 		message := c.multiline(t, fmt.Sprintf("RETR %d", i))
 		var original string
 		if strings.Contains(message, "Subject: POP3 TLS fixture") {
@@ -246,27 +256,24 @@ func TestPOP3TLSClientAndTOP(t *testing.T) {
 		} else if strings.Contains(message, "Subject: POP3 edge fixture") {
 			ids["edge"] = i
 			original = pop3EdgeMessage
+		} else if strings.Contains(message, "Subject: POP3 trailing fixture") {
+			ids["trailing"] = i
+			original = pop3TrailingMessage
 		}
-		if os.Getenv("MIM_TEST_POP3_RETR_EXACT") == "1" {
-			want := strings.ReplaceAll(original, "\r\n", "\n")
-			if !strings.HasSuffix(want, "\n") {
-				want += "\n"
-			}
-			if message != want {
-				t.Error("RETR did not preserve the first dot or exact line termination")
-			}
+		if message != expectedPOP3Message(original) {
+			t.Error("RETR did not preserve the first dot or exact line termination")
 		}
-		if original != pop3EdgeMessage && !strings.Contains(message, "first body line\nsecond body line\n.\n.leading body line\nlast body line") {
+		if original != pop3EdgeMessage && original != pop3TrailingMessage && !strings.Contains(message, "first body line\nsecond body line\n.\n.leading body line\nlast body line") {
 			t.Fatal("TLS POP3 retrieval lost synthetic content")
 		}
 	}
-	if len(ids) != 3 {
+	if len(ids) != 4 {
 		t.Fatal("synthetic POP3 messages were not retrieved")
 	}
 	c.command(t, "NOOP", "+OK")
 	c.command(t, "QUIT", "+OK")
 	for mode, id := range ids {
-		if mode == "edge" {
+		if mode == "edge" || mode == "trailing" {
 			continue
 		}
 		for _, tc := range []struct {
@@ -307,6 +314,15 @@ func TestPOP3TLSClientAndTOP(t *testing.T) {
 				t.Fatal("TOP mishandled a leading dot, empty line or unterminated body")
 			}
 			c.command(t, "NOOP", "+OK")
+		}
+		c.command(t, "QUIT", "+OK")
+	})
+	t.Run("trailing-blank-line", func(t *testing.T) {
+		c := connect(t)
+		got := c.multiline(t, fmt.Sprintf("TOP %d 100", ids["trailing"]))
+		_, body, ok := strings.Cut(got, "\n\n")
+		if !ok || body != "body\n\n" {
+			t.Fatal("TOP did not preserve the trailing blank body line")
 		}
 		c.command(t, "QUIT", "+OK")
 	})
@@ -361,7 +377,7 @@ func TestPOP3PlaintextTOP(t *testing.T) {
 	c.command(t, "USER synthetic-user", "+OK")
 	c.command(t, "PASS synthetic-password", "+OK")
 	messageID := 0
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= 4; i++ {
 		if strings.Contains(c.multiline(t, fmt.Sprintf("TOP %d 0", i)), "Subject: POP3 TLS fixture") {
 			messageID = i
 		}
@@ -374,8 +390,22 @@ func TestPOP3PlaintextTOP(t *testing.T) {
 	if !ok || body != "first body line\n" {
 		t.Fatal("plaintext TOP returned the wrong body lines")
 	}
-	if message := c.multiline(t, fmt.Sprintf("RETR %d", messageID)); !strings.Contains(message, "second body line\n.\n.leading body line") {
-		t.Fatal("plaintext POP3 retrieval lost synthetic content")
+	for i := 1; i <= 4; i++ {
+		message := c.multiline(t, fmt.Sprintf("RETR %d", i))
+		original := ""
+		switch {
+		case strings.Contains(message, "Subject: POP3 TLS fixture"):
+			original = pop3TLSHeaders + "\r\n" + pop3TLSBody
+		case strings.Contains(message, "Subject: POP3 LF fixture"):
+			original = pop3LFMessage
+		case strings.Contains(message, "Subject: POP3 edge fixture"):
+			original = pop3EdgeMessage
+		case strings.Contains(message, "Subject: POP3 trailing fixture"):
+			original = pop3TrailingMessage
+		}
+		if original == "" || message != expectedPOP3Message(original) {
+			t.Error("plaintext RETR did not preserve the original message")
+		}
 	}
 	c.command(t, "NOOP", "+OK")
 	c.command(t, "QUIT", "+OK")

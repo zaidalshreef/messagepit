@@ -31,6 +31,23 @@ func sendData(c net.Conn, m string) {
 	_, _ = fmt.Fprintf(c, "%s\r\n", m)
 }
 
+// Write POP3 multiline content with one terminator-ready line ending.
+func sendMultilineData(c net.Conn, data string) {
+	if data == "" {
+		return
+	}
+	if strings.HasPrefix(data, ".") {
+		data = "." + data
+	}
+	data = strings.ReplaceAll(data, "\n.", "\n..")
+	if strings.HasSuffix(data, "\r\n") {
+		data = strings.TrimSuffix(data, "\r\n")
+	} else if strings.HasSuffix(data, "\n") {
+		data = strings.TrimSuffix(data, "\n")
+	}
+	sendData(c, data)
+}
+
 // Get the latest 100 messages
 func getMessages() ([]message, error) {
 	messages := []message{}

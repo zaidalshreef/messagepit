@@ -294,7 +294,7 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		// begins with the termination octet, the line is "byte-stuffed" by
 		// pre-pending the termination octet to that line of the response.
 		// @see: https://www.ietf.org/rfc/rfc1939.txt
-		sendData(conn, strings.ReplaceAll(string(raw), "\n.", "\n.."))
+		sendMultilineData(conn, string(raw))
 		sendResponse(conn, ".")
 	case "TOP":
 		if len(args) != 2 {
@@ -327,11 +327,7 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 
 		sendResponse(conn, "+OK top of message follows")
 		data := headers + "\r\n\r\n" + body
-		if strings.HasPrefix(data, ".") {
-			data = "." + data
-		}
-		data = strings.ReplaceAll(data, "\n.", "\n..")
-		sendData(conn, strings.TrimSuffix(data, "\r\n"))
+		sendMultilineData(conn, data)
 		sendResponse(conn, ".")
 	case "NOOP":
 		sendResponse(conn, "+OK")

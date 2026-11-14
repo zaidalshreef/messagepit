@@ -66,6 +66,7 @@ GET  /2010-04-01/Accounts/{AccountSid}/Messages.json
 GET  /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
 POST /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
 DELETE /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
+POST /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}/Feedback.json
 ```
 
 Required form fields: `To`, either `From` or `MessagingServiceSid`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
@@ -79,6 +80,8 @@ New Twilio captures receive an `SM` SMS or `MM` MMS ID followed by 32 hexadecima
 The individual-message `DELETE` removes the local capture for the same account and selected environment. Local-account workspaces require an active developer credential; open and standalone workspaces follow their configured access rules. A successful request returns HTTP 204 with no body, while a missing, already deleted or differently scoped capture returns 404. Deletion also removes the capture's stored correlation and scoped callback records. A callback already in flight, an external receiver, and existing backups are outside that deletion. This operation does not affect a real messaging account. See [local deletion checks](docs/sprints/twilio-delete-verification.md).
 
 To clear a captured SMS body while retaining the record, POST `Body=` as form data to its individual-message endpoint using the same account and a developer credential where configured. The response, later fetches and lists contain an empty body and retain the original local segment estimate. Other update fields, including scheduled-message cancellation, are not supported. For simulated incoming messages, the update also removes pending local callback work and marks a pending or running callback report as stopped. A callback already in flight, existing backups, browser state and copies already delivered elsewhere can still contain the original body. See [local update checks](docs/sprints/sms-redaction-verification.md).
+
+To test recipient-action feedback, send `ProvideFeedback=true` when creating an SMS and later POST `Outcome=confirmed` to its feedback endpoint. The capture shows whether confirmation is still awaited or was reported by the application; this does not verify delivery or a person's action. Confirmation requires the same account and environment and an active developer credential where configured. Repeating it returns the original confirmation time. Non-opted-in or missing messages return 404. See the [local feedback workflow](docs/sprints/sms-feedback-workflow.md).
 
 The SMS detail view also offers **Clear message body**, retaining the capture and its original segment estimate. In project workspaces, the action requires message-writing access. Native API clients can use `DELETE /api/v1/environments/{env}/sms/{record}/body`, or `DELETE /api/v1/sms/message/{id}/body` in standalone mode. The same limitations on previously saved or delivered copies apply.
 

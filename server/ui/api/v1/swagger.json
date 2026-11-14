@@ -6082,6 +6082,11 @@
       "description": "SMSMessage represents a stored SMS message",
       "type": "object",
       "properties": {
+        "Feedback": {
+          "description": "Local reported recipient action; it does not prove delivery.",
+          "type": "string",
+          "enum": ["unconfirmed", "confirmed"]
+        },
         "AccountSID": {
           "description": "Account identifier supplied by the client",
           "type": "string"

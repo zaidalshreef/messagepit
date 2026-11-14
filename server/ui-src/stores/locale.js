@@ -14,6 +14,13 @@ const arabic = {
 	"The captured email cannot be used for this simulation.": "لا يمكن استخدام الرسالة المحفوظة لهذه المحاكاة.",
 	"Email event simulation is unavailable. Check the receiver policy and try again.":
 		"محاكاة أحداث البريد الإلكتروني غير متاحة. تحقق من سياسة المستقبل وحاول مجددًا.",
+	Schedule: "الجدولة",
+	"Scheduled SMS": "رسالة نصية مجدولة",
+	"Canceled scheduled SMS": "رسالة نصية مجدولة ملغاة",
+	"Scheduled SMS stopped": "توقفت محاكاة الرسالة المجدولة",
+	"Simulated SMS released": "تم إصدار الرسالة النصية المحاكية",
+	"Schedule status unavailable": "حالة الجدولة غير متاحة",
+	"Scheduled time": "الوقت المجدول",
 	"Simulate SMS status": "محاكاة حالة الرسائل النصية",
 	"Send simulated status events to an approved receiver. The message ID, account and phone numbers are included; no SMS is sent.":
 		"أرسل أحداث حالة محاكاة إلى مستقبل معتمد. تتضمن الأحداث معرّف الرسالة والحساب وأرقام الهاتف؛ لا تُرسل رسالة نصية.",

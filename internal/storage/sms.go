@@ -60,7 +60,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox")+" m").
-		Select(`ID, FromNumber, ToNumber, Body, Read, Created, MediaURLs, MessagingServiceSID, Direction`).
+		Select(smsSummaryColumns()).
 		Where(condition, like, like, like, like).
 		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
@@ -79,8 +79,12 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 		var created float64
 		var read int
 		var mediaJSON string
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction); err != nil || !validSMSDirection(msg.Direction) {
+		var scheduled, canceled, released, stopped string
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped); err != nil || !validSMSDirection(msg.Direction) {
 			scanErr = unreadableCapture("SMS")
+			return
+		}
+		if msg.Schedule, scanErr = smsScheduleFromValues(scheduled, canceled, released, stopped, msg.Direction); scanErr != nil {
 			return
 		}
 		media, err := decodeSMSMedia(mediaJSON)
@@ -233,6 +237,9 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 		Read:                false,
 		Created:             created,
 	}
+	if schedule != nil {
+		c.Schedule = &SMSSchedule{State: "scheduled", Due: time.UnixMilli(schedule.due)}
+	}
 
 	broadcast("sms", c)
 	if schedule == nil {
@@ -268,7 +275,7 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox") + " m").
-		Select(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID, m.Direction`).
+		Select(smsSummaryColumns()).
 		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
 		Offset(start)
@@ -286,9 +293,13 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 		var created float64
 		var read int
 		var mediaJSON string
+		var scheduled, canceled, released, stopped string
 
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction); err != nil || !validSMSDirection(msg.Direction) {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped); err != nil || !validSMSDirection(msg.Direction) {
 			scanErr = unreadableCapture("SMS")
+			return
+		}
+		if msg.Schedule, scanErr = smsScheduleFromValues(scheduled, canceled, released, stopped, msg.Direction); scanErr != nil {
 			return
 		}
 		media, err := decodeSMSMedia(mediaJSON)
@@ -325,12 +336,12 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var created float64
 	var read int
 	var mediaJSON string
-	var feedbackTimestamp, scheduledTimestamp, canceledTimestamp string
+	var feedbackTimestamp, scheduledTimestamp, canceledTimestamp, releasedTimestamp, stoppedTimestamp string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT) FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
+		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT), %s, %s FROM %s AS m WHERE ID = ?`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp)
+	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp, &releasedTimestamp, &stoppedTimestamp)
 	if err != nil {
 		return msg, err
 	}
@@ -340,10 +351,11 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	if !validSMSDirection(msg.Direction) {
 		return SMSMessage{}, unreadableCapture("SMS")
 	}
-	msg.ScheduledAt, msg.CanceledAt, err = parseScheduledSMSTimes(scheduledTimestamp, canceledTimestamp, msg.Direction)
+	msg.ScheduledAt, msg.CanceledAt, msg.ReleasedAt, msg.StoppedAt, err = parseScheduledSMSTimes(scheduledTimestamp, canceledTimestamp, releasedTimestamp, stoppedTimestamp, msg.Direction)
 	if err != nil {
 		return SMSMessage{}, err
 	}
+	msg.Schedule = smsScheduleView(msg.ScheduledAt, msg.CanceledAt, msg.ReleasedAt, msg.StoppedAt)
 	msg.FeedbackConfirmedAt, err = strconv.ParseInt(feedbackTimestamp, 10, 64)
 	if err != nil || msg.FeedbackConfirmedAt < -1 {
 		return SMSMessage{}, unreadableCapture("SMS")
@@ -364,14 +376,50 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	return msg, nil
 }
 
-func parseScheduledSMSTimes(scheduledValue, canceledValue, direction string) (int64, int64, error) {
+func scheduledSMSStateSQL(alias, field string) string {
+	return fmt.Sprintf(`CASE WHEN %[1]s.ScheduledWork = '' THEN '0' WHEN json_valid(%[1]s.ScheduledWork) THEN COALESCE(CAST(json_extract(%[1]s.ScheduledWork, '$.%[2]s') AS TEXT), '0') END`, alias, field)
+}
+
+func smsSummaryColumns() string {
+	return fmt.Sprintf(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID, m.Direction, CAST(m.ScheduledAt AS TEXT), CAST(m.CanceledAt AS TEXT), %s, %s`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"))
+}
+
+func smsScheduleFromValues(scheduledValue, canceledValue, releasedValue, stoppedValue, direction string) (*SMSSchedule, error) {
+	scheduled, canceled, released, stopped, err := parseScheduledSMSTimes(scheduledValue, canceledValue, releasedValue, stoppedValue, direction)
+	if err != nil {
+		return nil, err
+	}
+	return smsScheduleView(scheduled, canceled, released, stopped), nil
+}
+
+func smsScheduleView(scheduled, canceled, released, stopped int64) *SMSSchedule {
+	if scheduled == 0 {
+		return nil
+	}
+	state := "scheduled"
+	switch {
+	case canceled != 0:
+		state = "canceled"
+	case stopped != 0:
+		state = "failed"
+	case released != 0:
+		state = "released"
+	}
+	return &SMSSchedule{State: state, Due: time.UnixMilli(scheduled)}
+}
+
+func parseScheduledSMSTimes(scheduledValue, canceledValue, releasedValue, stoppedValue, direction string) (int64, int64, int64, int64, error) {
 	scheduled, scheduledErr := strconv.ParseInt(scheduledValue, 10, 64)
 	canceled, canceledErr := strconv.ParseInt(canceledValue, 10, 64)
-	if scheduledErr != nil || canceledErr != nil || scheduled < 0 || canceled < 0 ||
-		scheduled != 0 && direction != "outbound" || canceled != 0 && (scheduled == 0 || canceled >= scheduled) {
-		return 0, 0, unreadableCapture("SMS")
+	released, releasedErr := strconv.ParseInt(releasedValue, 10, 64)
+	stopped, stoppedErr := strconv.ParseInt(stoppedValue, 10, 64)
+	if scheduledErr != nil || canceledErr != nil || releasedErr != nil || stoppedErr != nil || scheduled < 0 || canceled < 0 || released < 0 || stopped < 0 ||
+		scheduled == 0 && (canceled != 0 || released != 0 || stopped != 0) || scheduled != 0 && direction != "outbound" ||
+		canceled != 0 && (canceled >= scheduled || released != 0 || stopped != 0) ||
+		released != 0 && (released < scheduled || stopped != 0) || stopped != 0 && stopped < scheduled {
+		return 0, 0, 0, 0, unreadableCapture("SMS")
 	}
-	return scheduled, canceled, nil
+	return scheduled, canceled, released, stopped, nil
 }
 
 func validSMSDirection(direction string) bool {

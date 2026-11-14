@@ -77,12 +77,17 @@ func TestRedactCapturedSMS(t *testing.T) {
 			f := newSMSListFixture(t, mode)
 			body := strings.Repeat("a", 161)
 			id := f.capture(t, f.env, account, "sender", "recipient", body)
-			for _, invalid := range []string{"", "Body=not-empty", "Body=&Body=", "Status=canceled", "Body=&unknown=1"} {
+			for _, invalid := range []string{"", "Body=not-empty", "Body=&Body=", "Body=&unknown=1"} {
 				w := updateSMSRequest(account, id, f.writer, f.env, invalid)
 				var failure struct{ Code int }
 				if w.Code != http.StatusBadRequest || json.Unmarshal(w.Body.Bytes(), &failure) != nil || failure.Code != 30400 {
 					t.Fatalf("invalid update %q returned %d", invalid, w.Code)
 				}
+			}
+			notScheduled := updateSMSRequest(account, id, f.writer, f.env, "Status=canceled")
+			var cancellationError struct{ Code int }
+			if notScheduled.Code != http.StatusBadRequest || json.Unmarshal(notScheduled.Body.Bytes(), &cancellationError) != nil || cancellationError.Code != 30409 {
+				t.Fatal("non-scheduled message did not return the cancellation error")
 			}
 			r := httptest.NewRequest(http.MethodPost, "/?Body=not-empty", strings.NewReader("Body="))
 			r.RemoteAddr = "127.0.0.1:1234"

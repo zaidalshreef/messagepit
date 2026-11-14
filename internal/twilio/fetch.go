@@ -100,7 +100,10 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 	}
 	var errorCode, errorMessage any
 	if step.ErrorCode != 0 {
-		errorCode, errorMessage = step.ErrorCode, step.ErrorMsg
+		errorCode = step.ErrorCode
+	}
+	if step.ErrorMsg != "" {
+		errorMessage = step.ErrorMsg
 	}
 	direction := "outbound-api"
 	if message.Direction == "inbound" {
@@ -124,7 +127,10 @@ func simulatedSentTime(message storage.SMSMessage, status string) (time.Time, bo
 	}
 	sent := message.Created
 	if message.ScheduledAt > 0 {
-		sent = time.UnixMilli(message.ScheduledAt)
+		if message.ReleasedAt == 0 {
+			return time.Time{}, false
+		}
+		sent = time.UnixMilli(message.ReleasedAt)
 	}
 	if delay := config.TwilioCallbackDelay; delay > 0 {
 		sent = sent.Add(delay)
@@ -171,10 +177,13 @@ func simulatedState(message storage.SMSMessage, now time.Time) (statusStep, time
 		if message.CanceledAt > 0 {
 			return statusStep{Status: "canceled"}, time.UnixMilli(message.CanceledAt)
 		}
-		start = time.UnixMilli(message.ScheduledAt)
-		if now.Before(start) {
+		if message.StoppedAt > 0 {
+			return statusStep{Status: "failed", ErrorMsg: "Scheduled simulation stopped because its authorization is no longer active"}, time.UnixMilli(message.StoppedAt)
+		}
+		if message.ReleasedAt == 0 {
 			return statusStep{Status: "scheduled"}, message.Created
 		}
+		start = time.UnixMilli(message.ReleasedAt)
 	}
 	steps := progressionFor(message.To)
 	delay := config.TwilioCallbackDelay

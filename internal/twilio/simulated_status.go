@@ -71,7 +71,7 @@ func SimulateSMSStatus(ctx context.Context, environmentID, id string, input Simu
 	if err != nil {
 		return err
 	}
-	if message.Direction != "outbound" || message.To == "" || (message.AccountSID != "" && input.AccountSID != message.AccountSID) {
+	if message.Direction != "outbound" || message.ScheduledAt != 0 || message.To == "" || (message.AccountSID != "" && input.AccountSID != message.AccountSID) {
 		return ErrInvalidSMSStatus
 	}
 	policy, present, err := storage.LoadReceiverPolicy(ctx, storage.SMSStatusPolicy, config.ScopedCallbackPolicyFile, environmentID)

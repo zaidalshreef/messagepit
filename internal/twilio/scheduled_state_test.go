@@ -22,16 +22,19 @@ func TestScheduledSMSStateProjection(t *testing.T) {
 	message := storage.SMSMessage{ID: "SMsynthetic", AccountSID: "ACsynthetic", To: "+15552223333", Body: "synthetic", Direction: "outbound", MessagingServiceSID: "MGsynthetic", Created: created, ScheduledAt: due.UnixMilli()}
 	for _, test := range []struct {
 		now      time.Time
+		released int64
 		status   string
 		updated  time.Time
 		dateSent bool
 		segments string
 	}{
-		{due.Add(-time.Millisecond), "scheduled", created, false, "0"},
-		{due, "queued", due, false, "0"},
-		{due.Add(time.Second), "sent", due.Add(time.Second), true, "1"},
-		{due.Add(2 * time.Second), "delivered", due.Add(2 * time.Second), true, "1"},
+		{due.Add(-time.Millisecond), 0, "scheduled", created, false, "0"},
+		{due.Add(time.Second), 0, "scheduled", created, false, "0"},
+		{due, due.UnixMilli(), "queued", due, false, "0"},
+		{due.Add(time.Second), due.UnixMilli(), "sent", due.Add(time.Second), true, "1"},
+		{due.Add(2 * time.Second), due.UnixMilli(), "delivered", due.Add(2 * time.Second), true, "1"},
 	} {
+		message.ReleasedAt = test.released
 		step, updated := simulatedState(message, test.now)
 		response := capturedMessageResponse(message, message.AccountSID, test.now)
 		if step.Status != test.status || !updated.Equal(test.updated) || response.Status != test.status || (response.DateSent != nil) != test.dateSent || response.NumSegments != test.segments {
@@ -42,9 +45,15 @@ func TestScheduledSMSStateProjection(t *testing.T) {
 		}
 	}
 	filter, err := parseSMSListDates(url.Values{"DateSent": {"2030-01-01"}})
-	if err != nil || filter.matches(message, due.Add(-time.Millisecond)) || !filter.matches(message, due.Add(time.Second)) {
+	message.ReleasedAt = 0
+	if err != nil || filter.matches(message, due.Add(-time.Millisecond)) || filter.matches(message, due.Add(time.Second)) {
 		t.Fatal("date filter did not use the simulated scheduled send")
 	}
+	message.ReleasedAt = due.UnixMilli()
+	if !filter.matches(message, due.Add(time.Second)) {
+		t.Fatal("released message was absent from its simulated send date")
+	}
+	message.ReleasedAt = 0
 	message.CanceledAt = created.Add(time.Minute).UnixMilli()
 	for _, now := range []time.Time{created.Add(2 * time.Minute), due.Add(time.Hour)} {
 		step, updated := simulatedState(message, now)
@@ -52,6 +61,12 @@ func TestScheduledSMSStateProjection(t *testing.T) {
 		if step.Status != "canceled" || updated.UnixMilli() != message.CanceledAt || response.DateSent != nil || response.NumSegments != "0" || filter.matches(message, now) {
 			t.Fatal("canceled message advanced or reported a simulated send")
 		}
+	}
+	message.CanceledAt = 0
+	message.StoppedAt = due.UnixMilli()
+	stopped := capturedMessageResponse(message, message.AccountSID, due.Add(time.Hour))
+	if stopped.Status != "failed" || stopped.DateSent != nil || stopped.ErrorMessage == nil {
+		t.Fatal("revoked scheduled work did not report a local failure")
 	}
 }
 
@@ -63,7 +78,7 @@ func TestScheduledSMSFetchAndListProjection(t *testing.T) {
 			db := openFetchFixtureDB(t, config.Database, 5*time.Second)
 			defer db.Close()
 			due := time.Now().Add(time.Hour).UnixMilli()
-			if _, err := db.Exec(`UPDATE sms_mailbox SET ScheduledAt = ? WHERE ID = ?`, due, id); err != nil {
+			if _, err := db.Exec(`UPDATE sms_mailbox SET ScheduledAt = ?, ScheduledWork = '{"private":"private-work-marker"}' WHERE ID = ?`, due, id); err != nil {
 				t.Fatal(err)
 			}
 			for _, status := range []string{"scheduled", "canceled"} {
@@ -83,6 +98,32 @@ func TestScheduledSMSFetchAndListProjection(t *testing.T) {
 				}
 				if listed.Code != http.StatusOK || json.Unmarshal(listed.Body.Bytes(), &page) != nil || len(page.Messages) != 1 || page.Messages[0].Status != status {
 					t.Fatalf("list did not report %s: HTTP %d", status, listed.Code)
+				}
+				detail, err := storage.GetSMS(id)
+				if err != nil || detail.Schedule == nil || detail.Schedule.State != status || detail.Schedule.Due.UnixMilli() != due {
+					t.Fatalf("native detail did not expose %s and its due time", status)
+				}
+				var native []storage.SMSMessageSummary
+				if mode == "standalone" {
+					native, err = storage.ListSMS(0, 10)
+				} else {
+					native, err = storage.ListEnvironmentSMS(f.env, 0, 10)
+				}
+				if err != nil || len(native) != 1 || native[0].Schedule == nil || native[0].Schedule.State != status || native[0].Schedule.Due.UnixMilli() != due {
+					t.Fatalf("native inbox did not expose %s and its due time", status)
+				}
+				var searched []storage.SMSMessageSummary
+				if mode == "standalone" {
+					searched, _, err = storage.SearchSMS("synthetic scheduled", 0, 10)
+				} else {
+					searched, _, err = storage.SearchEnvironmentSMS(f.env, "synthetic scheduled", 0, 10)
+				}
+				if err != nil || len(searched) != 1 || searched[0].Schedule == nil || searched[0].Schedule.State != status {
+					t.Fatalf("native search did not expose %s", status)
+				}
+				encoded, err := json.Marshal(detail)
+				if err != nil || strings.Contains(string(encoded), "ScheduledWork") || strings.Contains(string(encoded), "TokenID") || strings.Contains(string(encoded), "CallbackURL") || strings.Contains(string(encoded), "private-work-marker") {
+					t.Fatal("native detail exposed private scheduled work")
 				}
 			}
 			if mode == "local" && fetchSMSBodyForLimitTest(f, id, f.foreign).Code != http.StatusNotFound {

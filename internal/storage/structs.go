@@ -157,9 +157,13 @@ type SMSMessage struct {
 	AccountSID string
 	// Messaging service identifier, if supplied; an empty From was not selected locally.
 	MessagingServiceSID string `json:",omitempty"`
-	// ScheduledAt and CanceledAt are private millisecond timestamps for local simulation.
+	// Schedule describes a locally simulated scheduled resource, when present.
+	Schedule *SMSSchedule `json:",omitempty"`
+	// Scheduled timestamps are private millisecond timestamps for local simulation.
 	ScheduledAt int64 `json:"-"`
 	CanceledAt  int64 `json:"-"`
+	ReleasedAt  int64 `json:"-"`
+	StoppedAt   int64 `json:"-"`
 	// Read status
 	Read bool
 	// Received date & time
@@ -184,10 +188,18 @@ type SMSMessageSummary struct {
 	MediaCount int `json:",omitempty"`
 	// Messaging service identifier, if supplied.
 	MessagingServiceSID string `json:",omitempty"`
+	// Schedule describes a locally simulated scheduled resource, when present.
+	Schedule *SMSSchedule `json:",omitempty"`
 	// Read status
 	Read bool
 	// Received date & time
 	Created time.Time
+}
+
+// SMSSchedule exposes only the simulation state and originally requested time.
+type SMSSchedule struct {
+	State string    `json:"state"`
+	Due   time.Time `json:"due"`
 }
 
 // SMSMailboxStats for quick SMS total/unread lookups

@@ -33,6 +33,19 @@ func simulatedStatusSetup(t *testing.T) (context.Context, string) {
 	return actor, id
 }
 
+func TestSimulatedSMSStatusRejectsScheduledCapture(t *testing.T) {
+	actor, id := simulatedStatusSetup(t)
+	db := openFetchFixtureDB(t, config.Database, 5*time.Second)
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE sms_mailbox SET ScheduledAt = ? WHERE ID = ?`, time.Now().Add(time.Hour).UnixMilli(), id); err != nil {
+		t.Fatal(err)
+	}
+	err := SimulateSMSStatus(actor, storage.LegacyEnvironmentID, id, SimulatedSMSStatus{AccountSID: "ACsynthetic", CallbackURL: "http://127.0.0.1/status", Scenario: "sent"})
+	if !errors.Is(err, ErrInvalidSMSStatus) {
+		t.Fatalf("scheduled manual simulation returned %v", err)
+	}
+}
+
 func TestSimulatedSMSStatusAllowsLocalProjectDeveloper(t *testing.T) {
 	oldDB := config.Database
 	config.Database = filepath.Join(t.TempDir(), "local-status.db")

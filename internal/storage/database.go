@@ -52,8 +52,28 @@ type databaseTasks struct {
 	mu                   sync.Mutex
 	stopped              bool
 	scheduledStarted     bool
+	scheduledSMSStarted  bool
 	callbackStarted      bool
 	emailCallbackStarted bool
+}
+
+// StartScheduledSMSRecoveryWorker starts one scheduled SMS loop for this database lifetime.
+func StartScheduledSMSRecoveryWorker(worker func(context.Context)) {
+	tasks := dbTasks
+	if tasks == nil || worker == nil {
+		return
+	}
+	tasks.mu.Lock()
+	defer tasks.mu.Unlock()
+	if tasks.stopped || tasks.scheduledSMSStarted {
+		return
+	}
+	tasks.scheduledSMSStarted = true
+	tasks.workers.Add(1)
+	go func() {
+		defer tasks.workers.Done()
+		worker(tasks.ctx)
+	}()
 }
 
 func markDatabaseAction() {

@@ -70,6 +70,10 @@ func TestRqliteScheduledSMSStoreCancelAndRestart(t *testing.T) {
 		config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages = oldDB, oldTenant, oldLocal, oldOpen, oldMax
 	})
 	config.LocalAuth, config.OpenWorkspace = false, false
+	oldWebhook := WebhookFunc
+	notifications := 0
+	WebhookFunc = func(any) { notifications++ }
+	t.Cleanup(func() { WebhookFunc = oldWebhook })
 	setup("sms_schedule_store_rqlite")
 	defer Close()
 	ctx := context.Background()
@@ -118,5 +122,41 @@ func TestRqliteScheduledSMSStoreCancelAndRestart(t *testing.T) {
 	got, err = GetSMS(id)
 	if err != nil || got.CanceledAt <= 0 || got.CanceledAt >= got.ScheduledAt {
 		t.Fatal("rqlite cancellation was not persisted")
+	}
+	canceled, err := ClaimScheduledSMSWork(ctx, time.Now().Add(time.Second))
+	if err != nil || canceled == nil || !canceled.Canceled || canceled.ReleasedNow {
+		t.Fatalf("rqlite canceled work was not recovered: %v", err)
+	}
+	if err := FinishScheduledSMSWork(ctx, canceled, time.Now()); err != nil || notifications != 0 {
+		t.Fatal("rqlite cancellation published a capture")
+	}
+	releasedID, _ := NewTwilioSMSID(false)
+	if _, err := StoreScheduledTwilioSMS(ctx, "", nil, "", message, releasedID, time.Now().Add(time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	if notifications != 0 {
+		t.Fatal("rqlite scheduled capture published before its due time")
+	}
+	past := time.Now().Add(-time.Second).UnixMilli()
+	if _, err := db.Exec(`UPDATE `+tenant("sms_mailbox")+` SET ScheduledAt = ?, ScheduledWorkNext = ? WHERE ID = ?`, past, past, releasedID); err != nil {
+		t.Fatal(err)
+	}
+	released, err := ClaimScheduledSMSWork(ctx, time.Now())
+	if err != nil || released == nil || !released.ReleasedNow || released.Canceled {
+		t.Fatalf("rqlite due work was not claimed: %v", err)
+	}
+	if err := NotifyScheduledSMSRelease(ctx, released); err != nil || notifications != 1 {
+		t.Fatal("rqlite release did not publish one local capture")
+	}
+	if err := FinishScheduledSMSWork(ctx, released, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	Close()
+	if err := InitDB(); err != nil {
+		t.Fatal(err)
+	}
+	got, err = GetSMS(releasedID)
+	if err != nil || got.ReleasedAt < past || got.StoppedAt != 0 {
+		t.Fatal("rqlite release state was not durable")
 	}
 }

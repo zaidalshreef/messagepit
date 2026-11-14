@@ -52,6 +52,20 @@ func completeStatusSimulation(t *testing.T, ctx context.Context, id string) {
 	}
 }
 
+func TestSimulatedSMSStatusRejectsScheduledRecordAtWrite(t *testing.T) {
+	ctx, stale, job := statusSimulationFixture(t)
+	if _, err := db.Exec(`UPDATE sms_mailbox SET ScheduledAt = ? WHERE ID = ?`, time.Now().Add(time.Hour).UnixMilli(), stale.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := QueueSimulatedSMSStatus(ctx, LegacyEnvironmentID, stale, job); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("stale manual status request returned %v", err)
+	}
+	var jobs int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sms_callback_jobs`).Scan(&jobs); err != nil || jobs != 0 {
+		t.Fatal("manual simulation queued work for a scheduled record")
+	}
+}
+
 func TestSimulatedSMSStatusAtomicConflictRollbackAndHistory(t *testing.T) {
 	ctx, message, job := statusSimulationFixture(t)
 	// Parallel requests serialize: only one may create the durable sequence.

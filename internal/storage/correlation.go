@@ -128,12 +128,13 @@ func CorrelatedRecordsStillOwned(ctx context.Context, environmentID, correlation
 
 // CorrelationSummary is a bounded, environment-scoped preview of a capture.
 type CorrelationSummary struct {
-	ID            string    `json:"id"`
-	Kind          string    `json:"kind"`
-	Title         string    `json:"title"`
-	Snippet       string    `json:"snippet"`
-	SnippetIsUTF8 bool      `json:"snippet_is_utf8"`
-	Created       time.Time `json:"created"`
+	ID            string       `json:"id"`
+	Kind          string       `json:"kind"`
+	Title         string       `json:"title"`
+	Snippet       string       `json:"snippet"`
+	SnippetIsUTF8 bool         `json:"snippet_is_utf8"`
+	Created       time.Time    `json:"created"`
+	Schedule      *SMSSchedule `json:"schedule,omitempty"`
 }
 
 func correlationAPIKind(kind string) string {
@@ -290,7 +291,12 @@ func listCorrelationTimeline(ctx context.Context, environmentID, correlationID s
 		SUBSTR(CASE c.Kind WHEN 'email' THEN COALESCE(NULLIF(m.Subject, ''), '(No subject)')
 			WHEN 'sms' THEN s.FromNumber || ' → ' || s.ToNumber
 			ELSE w.Method || ' ' || w.Path END, 1, 250),
-		SUBSTR(CASE c.Kind WHEN 'email' THEN m.Snippet WHEN 'sms' THEN s.Body ELSE w.Snippet END, 1, 250)` + base
+		SUBSTR(CASE c.Kind WHEN 'email' THEN m.Snippet WHEN 'sms' THEN s.Body ELSE w.Snippet END, 1, 250),
+		CASE WHEN c.Kind = 'sms' THEN CAST(s.ScheduledAt AS TEXT) ELSE '0' END,
+		CASE WHEN c.Kind = 'sms' THEN CAST(s.CanceledAt AS TEXT) ELSE '0' END,
+		CASE WHEN c.Kind = 'sms' THEN ` + scheduledSMSStateSQL("s", "released_at") + ` ELSE '0' END,
+		CASE WHEN c.Kind = 'sms' THEN ` + scheduledSMSStateSQL("s", "stopped_at") + ` ELSE '0' END,
+		CASE WHEN c.Kind = 'sms' THEN s.Direction ELSE 'outbound' END` + base
 	args := []any{environmentID, correlationID}
 	if after != nil {
 		query += ` AND (c.Created < ? OR (c.Created = ? AND c.Kind > ?) OR (c.Created = ? AND c.Kind = ? AND c.RecordID > ?))`
@@ -317,7 +323,13 @@ func listCorrelationTimeline(ctx context.Context, environmentID, correlationID s
 		}
 		var item CorrelationSummary
 		var created int64
-		if err := rows.Scan(&item.Kind, &item.ID, &created, &item.Title, &item.Snippet); err != nil {
+		var scheduled, canceled, released, stopped, direction string
+		if err := rows.Scan(&item.Kind, &item.ID, &created, &item.Title, &item.Snippet, &scheduled, &canceled, &released, &stopped, &direction); err != nil {
+			rows.Close()
+			return nil, 0, "", err
+		}
+		item.Schedule, err = smsScheduleFromValues(scheduled, canceled, released, stopped, direction)
+		if err != nil {
 			rows.Close()
 			return nil, 0, "", err
 		}

@@ -74,7 +74,7 @@ func validSMSCallbackJob(job SMSCallbackJob) bool {
 
 func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 	if job.RecordID == "" || (job.EnvironmentID == "" && (!allowStandalone || job.TokenID != "")) || job.CallbackURL == "" || len(job.CallbackURL) > 2048 ||
-		len(job.Events) == 0 || len(job.Events) > 3 || job.Delay < 0 || job.Delay > 10*time.Second {
+		len(job.Events) == 0 || len(job.Events) > 3 || job.Delay < 0 || (!allowStandalone && job.Delay > 10*time.Second) {
 		return false
 	}
 	if len(job.Events) == 1 && job.Events[0].Status == "received" {

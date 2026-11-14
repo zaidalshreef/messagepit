@@ -15,6 +15,7 @@ import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
 import SimulatedIncomingEmail from "./SimulatedIncomingEmail.vue";
 import SimulatedEmailEvents from "./SimulatedEmailEvents.vue";
 import SMSFeedback from "./SMSFeedback.vue";
+import SMSScheduleStatus from "./SMSScheduleStatus.vue";
 import SimulatedSMSStatus from "./SimulatedSMSStatus.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import ScopedWebhookReplay from "./ScopedWebhookReplay.vue";
@@ -186,6 +187,7 @@ async function load(preserveActivity = false) {
 				Subject: record.title,
 				Snippet: record.snippet,
 				SnippetIsUTF8: record.snippet_is_utf8,
+				Schedule: record.schedule,
 				Created: record.created,
 			}));
 			total.value = response.data.total;
@@ -856,6 +858,10 @@ onBeforeUnmount(() => {
 								class="d-block small text-muted"
 								>{{ t("Simulated incoming SMS") }}</span
 							>
+							<SMSScheduleStatus
+								v-if="(item._kind || kind) === 'sms'"
+								:schedule="item.Schedule || null"
+							/>
 							<span
 								v-if="
 									(item._kind || kind) === 'webhooks' &&
@@ -1098,6 +1104,7 @@ onBeforeUnmount(() => {
 							/>
 						</template>
 						<template v-else-if="detailKind === 'sms'">
+							<SMSScheduleStatus :schedule="detail.Schedule || null" />
 							<p v-if="detail.Direction === 'inbound'" class="small text-muted mb-2">
 								{{ t("Simulated incoming SMS") }}
 							</p>
@@ -1117,7 +1124,7 @@ onBeforeUnmount(() => {
 							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
 							<SMSFeedback :feedback="detail.Feedback || ''" />
 							<SimulatedSMSStatus
-								v-if="canDelete && detail.Direction !== 'inbound'"
+								v-if="canDelete && detail.Direction !== 'inbound' && !detail.Schedule"
 								:key="`${environment.id}:${detail.ID}`"
 								:environment="environment.id"
 								:message-id="detail.ID"

@@ -15,7 +15,10 @@ const api = twilio(account, secret, {
 		request(options) {
 			const target = new URL(options.uri);
 			assert.equal(target.origin, "https://api.twilio.com");
-			assert.match(target.pathname, new RegExp(`^/2010-04-01/Accounts/${account}/Messages(?:\\.json|/SM[0-9a-f]{32}\\.json)$`));
+			assert.match(
+				target.pathname,
+				new RegExp(`^/2010-04-01/Accounts/${account}/Messages(?:\\.json|/SM[0-9a-f]{32}\\.json)$`),
+			);
 			assert.ok(["get", "post"].includes(options.method.toLowerCase()));
 			options.uri = "http://127.0.0.1:8200" + target.pathname + target.search;
 			return transport.request(options);
@@ -51,7 +54,10 @@ async function main() {
 		expected.add(message.sid);
 	}
 	for (const body of ["a".repeat(1601), "م".repeat(1601), "🙂".repeat(1601)]) {
-		await assert.rejects(api.messages.create({ ...input, body }), (error) => error.status === 400 && error.code === 21617);
+		await assert.rejects(
+			api.messages.create({ ...input, body }),
+			(error) => error.status === 400 && error.code === 21617,
+		);
 	}
 	const unicodeBody = "“" + "a".repeat(100) + "”";
 	const unencoded = await api.messages.create({ ...input, body: unicodeBody, smartEncoded: false });
@@ -71,6 +77,24 @@ async function main() {
 		(error) => error.status === 400 && error.message.includes("SendAsMms=true is not supported"),
 	);
 	const messagingServiceSid = "MG0123456789abcdef0123456789abcdef";
+	const scheduled = await api.messages.create({
+		...input,
+		body: "Synthetic scheduled message",
+		messagingServiceSid,
+		scheduleType: "fixed",
+		sendAt: new Date(Date.now() + 60 * 60 * 1000),
+	});
+	assert.equal(scheduled.status, "scheduled");
+	assert.equal(scheduled.dateSent, null);
+	assert.equal((await api.messages(scheduled.sid).fetch()).status, "scheduled");
+	const canceled = await api.messages(scheduled.sid).update({ status: "canceled" });
+	assert.equal(canceled.status, "canceled");
+	assert.equal(canceled.dateSent, null);
+	await assert.rejects(
+		api.messages(scheduled.sid).update({ status: "canceled" }),
+		(error) => error.status === 400 && error.code === 30409,
+	);
+	expected.add(scheduled.sid);
 	const senderless = await api.messages.create({ to: input.to, body: "x".repeat(161), messagingServiceSid });
 	assert.equal(senderless.status, "accepted");
 	assert.equal(senderless.numSegments, "0");
@@ -95,7 +119,7 @@ async function main() {
 	const updated = await api.messages([...expected][0]).update({ body: "" });
 	assertUnpriced(updated);
 	assert.equal(updated.body, "");
-	console.log("PASS: SDK body limits, unsupported options, unpriced responses and sender-less service response fields");
+	console.log("PASS: SDK body limits, unsupported options, scheduling, cancellation and response fields");
 }
 
 main().catch((error) => {

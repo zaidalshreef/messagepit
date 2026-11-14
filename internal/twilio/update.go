@@ -11,7 +11,7 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// UpdateMessage clears a captured SMS body without deleting the capture.
+// UpdateMessage clears a captured body or cancels a pending scheduled SMS.
 func UpdateMessage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	account, id := mux.Vars(r)["AccountSid"], mux.Vars(r)["MessageSid"]
@@ -25,11 +25,37 @@ func UpdateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	if err := r.ParseForm(); err != nil || len(r.PostForm) != 1 || len(r.PostForm["Body"]) != 1 || r.PostForm["Body"][0] != "" {
+	if err := r.ParseForm(); err != nil || len(r.PostForm) != 1 {
 		twilioError(w, http.StatusBadRequest, 30400, "Invalid update parameters")
 		return
 	}
 	notFound := func() { twilioError(w, http.StatusNotFound, 20404, "The requested resource was not found") }
+	if status, present := r.PostForm["Status"]; present {
+		if len(status) != 1 || status[0] != "canceled" {
+			twilioError(w, http.StatusBadRequest, 30400, "Invalid update parameters")
+			return
+		}
+		err := storage.CancelScheduledTwilioSMS(r.Context(), token, account, id)
+		switch {
+		case errors.Is(err, storage.ErrRecordNotFound):
+			notFound()
+			return
+		case errors.Is(err, storage.ErrScheduledSMSNotPending):
+			twilioError(w, http.StatusBadRequest, 30409, "This message cannot be canceled")
+			return
+		case err != nil:
+			if r.Context().Err() == nil {
+				httpError(w, http.StatusInternalServerError, "unable to cancel message")
+			}
+			return
+		}
+		FetchMessage(w, r)
+		return
+	}
+	if len(r.PostForm["Body"]) != 1 || r.PostForm["Body"][0] != "" {
+		twilioError(w, http.StatusBadRequest, 30400, "Invalid update parameters")
+		return
+	}
 	if token.EnvironmentID != "" {
 		owned, err := storage.RecordInEnvironment(r.Context(), "sms", id, token.EnvironmentID)
 		if err != nil {

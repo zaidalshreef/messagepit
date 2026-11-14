@@ -55,7 +55,7 @@ func TestScheduledSMSStorageCancellationAndRestart(t *testing.T) {
 				t.Fatal(err)
 			}
 			message := SMSMessage{From: "a", To: "b", Body: "Synthetic code 123456", AccountSID: "account", MessagingServiceSID: "MGsynthetic"}
-			due := time.Now().Add(time.Hour).Truncate(time.Millisecond)
+			due := time.Now().Add(30 * time.Minute).Truncate(time.Millisecond)
 			stored, err := StoreScheduledTwilioSMS(ctx, environment, token, "", message, id, due, nil)
 			if err != nil || stored != id {
 				t.Fatalf("unable to save scheduled SMS: %v", err)
@@ -80,6 +80,11 @@ func TestScheduledSMSStorageCancellationAndRestart(t *testing.T) {
 				t.Fatal("scheduled state was lost on restart")
 			}
 			actor := ServiceToken{EnvironmentID: environment}
+			if environment != "" {
+				if err := CancelScheduledTwilioSMS(ctx, ServiceToken{}, "account", id); !errors.Is(err, ErrRecordNotFound) {
+					t.Fatal("a standalone identity canceled scoped work")
+				}
+			}
 			if token != nil {
 				actor = *token
 				viewer, _, err := IssueServiceToken(ctx, environment, "viewer", access.Viewer, time.Hour)
@@ -132,7 +137,7 @@ func TestScheduledSMSCallbackPersistenceAndAuthorization(t *testing.T) {
 	queued.Signature = base64.StdEncoding.EncodeToString(make([]byte, 20))
 	canceled.Signature = queued.Signature
 	callback := ScheduledSMSCallback{Job: SMSCallbackJob{RecordID: id, EnvironmentID: LegacyEnvironmentID, TokenID: token.ID, CallbackURL: "http://127.0.0.1/status", Events: []SMSCallbackEvent{queued}}, Canceled: canceled}
-	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, id, time.Now().Add(time.Hour), &callback); err != nil {
+	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, id, time.Now().Add(30*time.Minute), &callback); err != nil {
 		t.Fatal(err)
 	}
 	report, err := ReadSMSCallbackReport(ctx, LegacyEnvironmentID, id)
@@ -152,7 +157,7 @@ func TestScheduledSMSCallbackPersistenceAndAuthorization(t *testing.T) {
 	unsigned.Job.RecordID = unsignedID
 	unsigned.Job.Events = []SMSCallbackEvent{syntheticSMSCallbackEvent(unsignedID, "queued")}
 	unsigned.Canceled = syntheticSMSCallbackEvent(unsignedID, "canceled")
-	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, unsignedID, time.Now().Add(time.Hour), &unsigned); !errors.Is(err, ErrInvalidScheduledSMS) {
+	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, unsignedID, time.Now().Add(30*time.Minute), &unsigned); !errors.Is(err, ErrInvalidScheduledSMS) {
 		t.Fatalf("unsigned scheduled callback returned %v", err)
 	}
 	if _, err := GetSMS(unsignedID); err == nil {
@@ -164,11 +169,33 @@ func TestScheduledSMSCallbackPersistenceAndAuthorization(t *testing.T) {
 	}
 	revokedID, _ := NewTwilioSMSID(false)
 	message.Body = "revoke"
-	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, revokedID, time.Now().Add(time.Hour), nil); !errors.Is(err, ErrInvalidToken) {
+	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, revokedID, time.Now().Add(30*time.Minute), nil); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("in-flight revocation returned %v", err)
 	}
 	if _, err := GetSMS(revokedID); err == nil {
 		t.Fatal("in-flight revocation left a scheduled capture")
+	}
+}
+
+func TestScheduledSMSRejectsCredentialExpiryAtDue(t *testing.T) {
+	oldLocal, oldOpen := config.LocalAuth, config.OpenWorkspace
+	t.Cleanup(func() { config.LocalAuth, config.OpenWorkspace = oldLocal, oldOpen })
+	config.LocalAuth, config.OpenWorkspace = true, false
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "scheduled-expiry.db"))
+	setup("scheduled_expiry")
+	defer Close()
+	ctx := context.Background()
+	token, _, err := IssueServiceToken(ctx, LegacyEnvironmentID, "writer", access.Developer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := NewTwilioSMSID(false)
+	message := SMSMessage{From: "a", To: "b", Body: "synthetic", AccountSID: "account", MessagingServiceSID: "MGsynthetic"}
+	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, id, token.Expires, nil); !errors.Is(err, ErrScheduledSMSAfterExpiry) {
+		t.Fatalf("schedule at credential expiry returned %v", err)
+	}
+	if _, err := GetSMS(id); err == nil {
+		t.Fatal("expiry boundary left a scheduled capture")
 	}
 }
 
@@ -194,7 +221,7 @@ func TestScheduledSMSAtomicFailureAndCapacity(t *testing.T) {
 		t.Fatal(err)
 	}
 	message := SMSMessage{From: "a", To: "b", Body: "synthetic", AccountSID: "account", MessagingServiceSID: "MGsynthetic"}
-	due := time.Now().Add(time.Hour)
+	due := time.Now().Add(30 * time.Minute)
 	id, _ := NewTwilioSMSID(false)
 	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, &token, "", message, id, due, nil); err == nil {
 		t.Fatal("scheduled capture ignored an ownership failure")
@@ -232,7 +259,7 @@ func TestScheduledSMSConcurrentCancellation(t *testing.T) {
 	ctx := context.Background()
 	id, _ := NewTwilioSMSID(false)
 	message := SMSMessage{From: "a", To: "b", Body: "synthetic", AccountSID: "account", MessagingServiceSID: "MGsynthetic"}
-	if _, err := StoreScheduledTwilioSMS(ctx, "", nil, "", message, id, time.Now().Add(time.Hour), nil); err != nil {
+	if _, err := StoreScheduledTwilioSMS(ctx, "", nil, "", message, id, time.Now().Add(30*time.Minute), nil); err != nil {
 		t.Fatal(err)
 	}
 	start := make(chan struct{})
@@ -260,4 +287,32 @@ func TestScheduledSMSConcurrentCancellation(t *testing.T) {
 	if success != 1 {
 		t.Fatalf("%d competing cancellations succeeded", success)
 	}
+}
+
+func TestScheduledSMSCorrelationTimelineShowsState(t *testing.T) {
+	oldLocal, oldOpen := config.LocalAuth, config.OpenWorkspace
+	t.Cleanup(func() { config.LocalAuth, config.OpenWorkspace = oldLocal, oldOpen })
+	config.LocalAuth, config.OpenWorkspace = false, true
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "scheduled-timeline.db"))
+	setup("scheduled_timeline")
+	defer Close()
+	ctx := context.Background()
+	id, _ := NewTwilioSMSID(false)
+	due := time.Now().Add(30 * time.Minute).Truncate(time.Millisecond)
+	message := SMSMessage{From: "a", To: "b", Body: "synthetic", AccountSID: "account", MessagingServiceSID: "MGsynthetic"}
+	if _, err := StoreScheduledTwilioSMS(ctx, LegacyEnvironmentID, nil, "run-123", message, id, due, nil); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		items, total, err := ListCorrelationTimeline(ctx, LegacyEnvironmentID, "run-123", 0, 10)
+		if err != nil || total != 1 || len(items) != 1 || items[0].Schedule == nil || items[0].Schedule.State != want || items[0].Schedule.Due.UnixMilli() != due.UnixMilli() {
+			t.Fatalf("timeline did not expose %s and its due time: %v", want, err)
+		}
+	}
+	check("scheduled")
+	if err := CancelScheduledTwilioSMS(ctx, ServiceToken{EnvironmentID: LegacyEnvironmentID}, "account", id); err != nil {
+		t.Fatal(err)
+	}
+	check("canceled")
 }

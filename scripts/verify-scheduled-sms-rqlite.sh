@@ -51,3 +51,9 @@ docker run --rm --pull=never --network "container:$name" \
   -w /src -e GOPROXY=off -e GOSUMDB=off -e MP_TEST_DATABASE=http://127.0.0.1:4001 \
   -e MIM_DEVLAB_RQLITE_SMS_SCHEDULE_TEST=1 golang:1.25.14 \
   go test ./internal/storage -run '^TestRqliteScheduledSMS' -count=1
+docker run --rm --pull=never --network "container:$name" \
+  --tmpfs /tmp:rw,exec,nosuid,size=256m,mode=1777 \
+  -v "$root:/src:ro" -v "$modules:/go/pkg/mod:ro" -v "$build_cache:/root/.cache/go-build" \
+  -w /src -e GOPROXY=off -e GOSUMDB=off -e MP_TEST_DATABASE=http://127.0.0.1:4001 \
+  -e MIM_DEVLAB_RQLITE_SMS_SCHEDULE_TEST=1 golang:1.25.14 \
+  go test ./internal/twilio -run '^TestRqliteScheduledSMS' -count=1

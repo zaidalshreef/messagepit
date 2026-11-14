@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -14,6 +15,35 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/websession"
 )
+
+func TestScheduledUniquePayloadIsSafeForLegacyWorker(t *testing.T) {
+	oldDB, oldTenant, oldLocal, oldOpen := config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace
+	config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace = filepath.Join(t.TempDir(), "legacy-queue.db"), "", false, false
+	if err := InitDB(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		Close()
+		config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace = oldDB, oldTenant, oldLocal, oldOpen
+	})
+	capture := EmailCapture{Body: []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nMessage-ID: <legacy-safe@example.test>\r\nSubject: Synthetic\r\n\r\nBody")}
+	item, err := QueueStandaloneUniqueEmailCapture(context.Background(), capture, nil, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var encoded string
+	if err := db.QueryRow(`SELECT Payload FROM scheduled_emails WHERE ID = ?`, item.ID).Scan(&encoded); err != nil {
+		t.Fatal(err)
+	}
+	// The previous worker rejects an empty capture list and leaves the job
+	// queued; it must never process this job without the new duplicate policy.
+	var legacy struct {
+		Captures []EmailCapture `json:"captures"`
+	}
+	if err := json.Unmarshal([]byte(encoded), &legacy); err != nil || len(legacy.Captures) != 0 {
+		t.Fatal("the previous worker could process a duplicate-sensitive job")
+	}
+}
 
 func scheduledWorkspace(t *testing.T, local bool) (context.Context, string, ServiceToken) {
 	t.Helper()

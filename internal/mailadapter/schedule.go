@@ -1,14 +1,19 @@
-package mailgun
+package mailadapter
 
 import (
 	"errors"
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/net/http/httpguts"
 )
 
-func scheduledTime(value string, now time.Time) (time.Time, error) {
-	if len(value) == 0 || len(value) > 128 || !validHeader(value) {
+// ParseScheduledTime validates a local capture date and returns zero for past dates.
+func ParseScheduledTime(value string, now time.Time) (time.Time, error) {
+	if len(value) == 0 || len(value) > 128 || !utf8.ValidString(value) || !httpguts.ValidHeaderFieldValue(value) || strings.ContainsFunc(value, unicode.IsControl) {
 		return time.Time{}, errors.New("invalid scheduled time")
 	}
 	parts := strings.Fields(value)

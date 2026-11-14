@@ -327,7 +327,7 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	msg := &message{from: from, files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags, template: template}
 	if len(fields["o:deliverytime"]) == 1 {
-		msg.scheduled, err = scheduledTime(fields["o:deliverytime"][0], time.Now())
+		msg.scheduled, err = mailadapter.ParseScheduledTime(fields["o:deliverytime"][0], time.Now())
 		if err != nil {
 			return nil, err
 		}

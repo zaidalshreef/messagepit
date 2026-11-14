@@ -7,13 +7,16 @@ import (
 	"fmt"
 	"net"
 	"net/mail"
+	"net/textproto"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/stats"
@@ -84,6 +87,23 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		stats.LogSMTPRejected()
 		return "", err
 	}
+	var due time.Time
+	schedule := textproto.MIMEHeader(msg.Header).Values("X-Mailgun-Deliver-By")
+	if len(schedule) > 1 {
+		stats.LogSMTPRejected()
+		return "", errors.New("550 5.6.0 invalid scheduled capture time")
+	}
+	if len(schedule) == 1 {
+		due, err = mailadapter.ParseScheduledTime(schedule[0], time.Now())
+		if err != nil {
+			stats.LogSMTPRejected()
+			return "", errors.New("550 5.6.0 invalid scheduled capture time")
+		}
+	}
+	if !due.IsZero() && environmentID == "" && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
+		stats.LogSMTPRejected()
+		return "", errors.New("550 5.7.0 scheduled capture unavailable with SMTP relay or forwarding")
+	}
 
 	// check / set the Return-Path based on SMTP from
 	returnPath := strings.Trim(msg.Header.Get("Return-Path"), "<>")
@@ -102,7 +122,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		messageID = shortuuid.New() + "@messagepit"
 		// add unique ID
 		data = append([]byte("Message-ID: <"+messageID+">\r\n"), data...)
-	} else if config.IgnoreDuplicateIDs && environmentID == "" {
+	} else if due.IsZero() && config.IgnoreDuplicateIDs && environmentID == "" {
 		if storage.MessageIDExists(messageID) {
 			logger.Log().Debugf("[smtpd] duplicate message found, ignoring %s", messageID)
 			stats.LogSMTPIgnored()
@@ -203,7 +223,19 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	tags, tagsUnavailable := smtpApplicationTags(msg.Header)
 	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
 	var id string
-	if environmentID != "" {
+	if !due.IsZero() {
+		tokenID := ""
+		if captureToken != nil {
+			tokenID = captureToken.ID
+		}
+		var item storage.ScheduledEmail
+		if environmentID == "" && config.IgnoreDuplicateIDs {
+			item, err = storage.QueueStandaloneUniqueEmailCapture(context.Background(), capture, smtpUser, due)
+		} else {
+			item, err = storage.QueueEmailCaptures(context.Background(), environmentID, tokenID, []storage.EmailCapture{capture}, smtpUser, due)
+		}
+		id = item.ID
+	} else if environmentID != "" {
 		if captureToken != nil {
 			id, err = storage.StoreServiceEmailCapture(context.Background(), *captureToken, capture, smtpUser)
 		} else {
@@ -221,6 +253,12 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		}
 		if errors.Is(err, storage.ErrInvalidCorrelationID) {
 			return "", errors.New("550 5.5.0 invalid correlation ID")
+		}
+		if errors.Is(err, storage.ErrScheduledEmailLimit) {
+			return "", errors.New("452 4.3.1 scheduled capture queue is full")
+		}
+		if errors.Is(err, storage.ErrEmailBatchTooLarge) {
+			return "", errors.New("552 5.3.4 scheduled capture exceeds size limits")
 		}
 		if environmentID != "" {
 			logger.Log().Error("[db] error storing scoped message")

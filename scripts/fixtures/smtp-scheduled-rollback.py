@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Check queued SMTP work across a disposable old/new application restart."""
+import datetime
+import email.utils
+import json
+import os
+import smtplib
+import sqlite3
+import sys
+import time
+import urllib.request
+
+if (os.environ.get("MIM_DEVLAB_SMTP_ROLLBACK_FIXTURE") != "1"
+        or os.environ.get("MP_DATABASE") != "/state/devlab.db"
+        or len(sys.argv) != 2 or sys.argv[1] not in ("enqueue", "legacy", "resume")):
+    raise SystemExit("Refusing to run outside the disposable rollback fixture")
+phase = sys.argv[1]
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def get(path):
+    with opener.open("http://127.0.0.1:8025" + path, timeout=5) as response:
+        return json.load(response)
+
+
+for attempt in range(100):
+    try:
+        with opener.open("http://127.0.0.1:8025/readyz", timeout=2) as response:
+            if response.status == 200:
+                break
+    except OSError:
+        pass
+    if attempt == 99:
+        raise AssertionError("Rollback fixture did not become ready")
+    time.sleep(.25)
+
+if phase == "enqueue":
+    if get("/api/v1/messages")["messages"] or get("/api/v1/scheduled-emails")["scheduled"]:
+        raise AssertionError("Rollback fixture is not empty")
+    due = email.utils.format_datetime(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1))
+    raw = ("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Protected SMTP\r\n"
+           "Message-ID: <rollback-protected@example.test>\r\n"
+           f"X-Mailgun-Deliver-By: {due}\r\n\r\nSynthetic body\r\n").encode()
+    with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
+        for _ in range(2):
+            if smtp.sendmail("sender@example.test", ["recipient@example.test"], raw):
+                raise AssertionError("Protected SMTP message was not accepted")
+    fields = [("from", "sender@example.test"), ("to", "recipient@example.test"), ("subject", "Ordinary queued email"),
+              ("text", "Synthetic body"), ("o:deliverytime", due)]
+    boundary = "SyntheticRollbackMultipartBoundary"
+    body = ("".join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n' for key, value in fields)
+            + f"--{boundary}--\r\n").encode()
+    req = urllib.request.Request("http://127.0.0.1:8100/v3/example.test/messages", data=body,
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
+    with opener.open(req, timeout=10) as response:
+        if response.status != 200:
+            raise AssertionError("Ordinary queued email was not accepted")
+    if len(get("/api/v1/scheduled-emails")["scheduled"]) != 3:
+        raise AssertionError("Expected three queued rollback fixtures")
+elif phase == "legacy":
+    with sqlite3.connect("/state/devlab.db", timeout=10) as db:
+        db.execute("UPDATE scheduled_emails SET Due = ?", (int((time.time() - 1) * 1000),))
+    deadline = time.monotonic() + 12
+    while True:
+        pending = get("/api/v1/scheduled-emails")["scheduled"]
+        messages = get("/api/v1/messages")["messages"]
+        if len(pending) == 2 and all(item["attempts"] > 0 for item in pending) and len(messages) == 1:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("Previous worker did not retain protected jobs and capture the ordinary control")
+        time.sleep(.25)
+    if messages[0]["Subject"] != "Ordinary queued email":
+        raise AssertionError("Previous worker captured a duplicate-sensitive message")
+else:
+    with sqlite3.connect("/state/devlab.db", timeout=10) as db:
+        db.execute("UPDATE scheduled_emails SET RetryAfter = 0")
+    deadline = time.monotonic() + 12
+    while True:
+        pending = get("/api/v1/scheduled-emails")["scheduled"]
+        messages = get("/api/v1/messages")["messages"]
+        if not pending and len(messages) == 2:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("Current worker did not recover the queued jobs")
+        time.sleep(.25)
+    if {item["Subject"] for item in messages} != {"Ordinary queued email", "Protected SMTP"}:
+        raise AssertionError("Recovery lost a capture or failed duplicate suppression")
+print(json.dumps({"result": "PASS", "phase": phase}))

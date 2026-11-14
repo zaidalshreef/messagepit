@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Exercise scheduled SMTP using a disposable network-isolated workspace."""
+import datetime
+import email.utils
+import http.cookiejar
+import json
+import os
+import smtplib
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+MODE = os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_FIXTURE")
+ORIGIN = "http://127.0.0.1:8025"
+if MODE not in ("standalone", "open", "local") or os.environ.get("MP_DATABASE") != "/tmp/devlab.db":
+    raise SystemExit("Refusing to run outside the disposable scheduled SMTP fixture")
+with open("/proc/mounts", encoding="utf-8") as mounts:
+    if not any(line.split()[1:3] == ["/tmp", "tmpfs"] for line in mounts):
+        raise SystemExit("The fixture database must be on a disposable tmpfs")
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect())
+
+
+def request(method, path, body=None, expected=200):
+    public_origin = os.environ.get("MP_LOCAL_PUBLIC_URL", ORIGIN) if MODE == "local" else ORIGIN
+    headers = {"Origin": public_origin}
+    if MODE == "local":
+        headers["Host"] = urllib.parse.urlparse(public_origin).netloc
+    if isinstance(body, dict):
+        body = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    elif isinstance(body, bytes):
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    req = urllib.request.Request(ORIGIN + path, data=body, headers=headers, method=method)
+    try:
+        response = opener.open(req, timeout=15)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        data = response.read()
+        if response.status != expected:
+            raise AssertionError(f"Synthetic management request returned {response.status}, expected {expected}")
+        return json.loads(data) if data and response.headers.get_content_type() == "application/json" else data
+
+
+for attempt in range(100):
+    try:
+        request("GET", "/readyz")
+        break
+    except (OSError, AssertionError):
+        if attempt == 99:
+            raise
+        time.sleep(.25)
+
+token = None
+other = None
+if MODE == "local":
+    login = urllib.parse.urlencode({"username": "admin", "password": os.environ["MP_LOCAL_ADMIN_PASSWORD"]}).encode()
+    request("POST", "/auth/login", login, expected=303)
+    group = request("POST", "/api/v1/groups", {"name": "Scheduled SMTP fixture"}, expected=201)["id"]
+    projects = [request("POST", f"/api/v1/groups/{group}/projects", {"name": name}, expected=201)["id"]
+                for name in ("SMTP project", "Other project")]
+    environments = [request("GET", f"/api/v1/projects/{project}/environments")["environments"][0]["id"] for project in projects]
+    base = f"/api/v1/environments/{environments[0]}"
+    other = f"/api/v1/environments/{environments[1]}"
+    token = request("POST", base + "/tokens", {"name": "Scheduled SMTP", "role": "developer", "ttl_seconds": 3600}, expected=201)
+    viewer = request("POST", base + "/tokens", {"name": "Viewer", "role": "viewer", "ttl_seconds": 3600}, expected=201)
+    try:
+        with smtplib.SMTP("localhost", 1025, timeout=10) as smtp:
+            smtp.login("mpt_" + viewer["token"]["id"], viewer["secret"])
+    except smtplib.SMTPAuthenticationError:
+        pass
+    else:
+        raise AssertionError("Viewer credential authenticated for SMTP writing")
+elif MODE == "open":
+    base = "/api/v1/environments/__messagepit_legacy_environment__"
+else:
+    base = "/api/v1"
+
+
+def rfc_date(seconds):
+    return email.utils.format_datetime(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds))
+
+
+def message(subject, message_id, schedule=None):
+    header = f"X-Mailgun-Deliver-By: {schedule}\r\n" if schedule is not None else ""
+    return (f"From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: {subject}\r\n"
+            f"Message-ID: <{message_id}>\r\n{header}X-PM-Tag: smtp-schedule-runtime\r\n"
+            "X-PM-Metadata-Scenario: smtp-schedule-runtime\r\n\r\nSynthetic body\r\n").encode()
+
+
+def submit(smtp, body):
+    if smtp.mail("sender@example.test")[0] != 250:
+        raise AssertionError("SMTP sender was rejected")
+    for address in ("recipient@example.test", "blind@example.test"):
+        if smtp.rcpt(address)[0] != 250:
+            raise AssertionError("SMTP recipient was rejected")
+    status, reply = smtp.data(body)
+    if status != 250:
+        raise smtplib.SMTPDataError(status, reply)
+    return reply.decode("ascii").rsplit(" ", 1)[-1]
+
+
+def connect(tls=False):
+    smtp = smtplib.SMTP("localhost", 1025, timeout=10)
+    smtp.ehlo()
+    if tls:
+        smtp.starttls(context=ssl.create_default_context(cafile="/tmp/smtp-cert.pem"))
+        smtp.ehlo()
+    if token:
+        smtp.login("mpt_" + token["token"]["id"], token["secret"])
+    return smtp
+
+
+queue_path = base + "/scheduled-emails"
+if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
+    with connect(tls=True) as smtp:
+        job = submit(smtp, message("Scheduled SMTP browser", "browser@example.test", rfc_date(300)))
+    pending = request("GET", queue_path)["scheduled"]
+    if len(pending) != 1 or pending[0]["id"] != job or request("GET", base + "/messages")["messages"]:
+        raise AssertionError("Scheduled SMTP browser fixture was not queued")
+    print(json.dumps({"result": "PASS", "mode": MODE, "check": "SMTP browser seed"}))
+    sys.exit(0)
+with connect() as plain:
+    try:
+        submit(plain, message("Invalid scheduled date", "invalid@example.test", "tomorrow"))
+    except smtplib.SMTPDataError as error:
+        if error.smtp_code != 550:
+            raise AssertionError(f"Invalid date returned SMTP {error.smtp_code}") from error
+    else:
+        raise AssertionError("Invalid scheduled date was accepted")
+    submit(plain, message("Immediate SMTP", "immediate@example.test", rfc_date(-60)))
+    future = rfc_date(12)
+    first = submit(plain, message("Scheduled plaintext", "plain@example.test", future))
+    if MODE == "standalone":
+        submit(plain, message("Scheduled duplicate", "plain@example.test", future))
+    with connect(tls=True) as secure:
+        second = submit(secure, message("Scheduled TLS", "tls@example.test", future))
+    canceled = submit(plain, message("Scheduled canceled", "cancel@example.test", rfc_date(300)))
+    pending = request("GET", queue_path)["scheduled"]
+    if not {first, second, canceled}.issubset({item["id"] for item in pending}):
+        raise AssertionError("SMTP responses did not identify their queued jobs")
+    expected_pending = 4 if MODE == "standalone" else 3
+    if len(pending) != expected_pending or len(request("GET", base + "/messages")["messages"]) != 1:
+        raise AssertionError("Scheduled SMTP messages appeared early or queue count was incorrect")
+    request("DELETE", queue_path + "/" + canceled, expected=204)
+    if other and request("GET", other + "/scheduled-emails")["scheduled"]:
+        raise AssertionError("Scheduled SMTP crossed environments")
+    if token:
+        request("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
+        try:
+            submit(plain, message("Revoked SMTP", "revoked@example.test", future))
+        except smtplib.SMTPException:
+            pass
+        else:
+            raise AssertionError("Revoked SMTP credential queued another message")
+
+deadline = time.monotonic() + 25
+while True:
+    pending = request("GET", queue_path)["scheduled"]
+    records = request("GET", base + "/messages")["messages"]
+    if not pending and len(records) >= 3:
+        break
+    if time.monotonic() > deadline:
+        raise AssertionError("Scheduled SMTP worker did not complete")
+    time.sleep(.25)
+subjects = {record["Subject"]: record for record in records}
+if set(subjects) != {"Immediate SMTP", "Scheduled plaintext", "Scheduled TLS"}:
+    raise AssertionError("Scheduled SMTP cancellation or duplicate suppression failed")
+for subject in ("Scheduled plaintext", "Scheduled TLS"):
+    item = subjects[subject]
+    path = f"/api/v1/message/{item['ID']}" if MODE == "standalone" else f"{base}/messages/{item['ID']}"
+    detail = request("GET", path)
+    raw = request("GET", path + "/raw")
+    if (detail.get("CaptureMetadata", {}).get("scenario") != "smtp-schedule-runtime"
+            or "smtp-schedule-runtime" not in detail.get("Tags", [])
+            or not any(address["Address"] == "blind@example.test" for address in detail.get("Bcc", []))
+            or b"X-Mailgun-Deliver-By:" not in raw):
+        raise AssertionError("Scheduled SMTP lost its headers, metadata, tags or blind recipient")
+if MODE == "standalone":
+    with connect() as smtp:
+        submit(smtp, message("Earlier duplicate", "deleted-before-release@example.test"))
+        job = submit(smtp, message("Scheduled after deletion", "deleted-before-release@example.test", rfc_date(8)))
+    pending = request("GET", queue_path)["scheduled"]
+    records = request("GET", base + "/messages")["messages"]
+    earlier = next((item for item in records if item["Subject"] == "Earlier duplicate"), None)
+    if not earlier or not any(item["id"] == job for item in pending):
+        raise AssertionError("An existing duplicate prevented SMTP scheduling")
+    request("DELETE", base + "/messages", {"IDs": [earlier["ID"]]})
+    deadline = time.monotonic() + 20
+    while True:
+        pending = request("GET", queue_path)["scheduled"]
+        records = request("GET", base + "/messages")["messages"]
+        if not pending and any(item["Subject"] == "Scheduled after deletion" for item in records):
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("Scheduled SMTP did not capture after its earlier duplicate was deleted")
+        time.sleep(.25)
+checks = ["plaintext", "verified STARTTLS", "invalid and past dates", "queue and cancellation", "worker", "metadata and Bcc"]
+if MODE == "local":
+    checks.append("scope and credential revocation")
+elif MODE == "standalone":
+    checks.append("duplicate suppression at release, including an earlier deleted duplicate")
+else:
+    checks.append("open workspace routing")
+print(json.dumps({"result": "PASS", "mode": MODE, "checks": checks}))

@@ -42,13 +42,23 @@ type ScheduledEmail struct {
 }
 
 type scheduledPayload struct {
-	Captures []EmailCapture `json:"captures"`
-	Username *string        `json:"username,omitempty"`
+	Captures      []EmailCapture `json:"captures"`
+	Username      *string        `json:"username,omitempty"`
+	UniqueCapture *EmailCapture  `json:"unique_capture,omitempty"`
 }
 
 // QueueEmailCaptures validates a batch and persists it without capturing it yet.
 // tokenID is an authenticated service token, or empty for open/standalone mode.
 func QueueEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, due time.Time) (ScheduledEmail, error) {
+	return queueEmailCaptures(ctx, environmentID, tokenID, captures, username, due, false)
+}
+
+// QueueStandaloneUniqueEmailCapture preserves SMTP's configured duplicate-ID policy.
+func QueueStandaloneUniqueEmailCapture(ctx context.Context, capture EmailCapture, username *string, due time.Time) (ScheduledEmail, error) {
+	return queueEmailCaptures(ctx, "", "", []EmailCapture{capture}, username, due, true)
+}
+
+func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, due time.Time, ignoreExistingMessageID bool) (ScheduledEmail, error) {
 	var empty ScheduledEmail
 	if len(captures) == 0 || len(captures) > MaxEmailBatchMessages || due.IsZero() {
 		return empty, ErrInvalidScheduledEmail
@@ -92,7 +102,16 @@ func QueueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 			first = prepared
 		}
 	}
-	encoded, err := json.Marshal(scheduledPayload{Captures: captures, Username: username})
+	if ignoreExistingMessageID && (environmentID != "" || len(captures) != 1 || first.messageID == "") {
+		return empty, ErrInvalidScheduledEmail
+	}
+	payload := scheduledPayload{Captures: captures, Username: username}
+	if ignoreExistingMessageID {
+		// Older workers reject an empty capture list instead of bypassing this policy.
+		payload.Captures = nil
+		payload.UniqueCapture = &captures[0]
+	}
+	encoded, err := json.Marshal(payload)
 	if err != nil || len(encoded) > maxScheduledPayloadBytes {
 		return empty, ErrEmailBatchTooLarge
 	}
@@ -252,7 +271,17 @@ func processScheduledEmails(ctx context.Context, now time.Time) error {
 
 func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded string, now time.Time) error {
 	var payload scheduledPayload
-	if len(encoded) > maxScheduledPayloadBytes || json.Unmarshal([]byte(encoded), &payload) != nil || len(payload.Captures) == 0 || len(payload.Captures) > MaxEmailBatchMessages {
+	if len(encoded) > maxScheduledPayloadBytes || json.Unmarshal([]byte(encoded), &payload) != nil {
+		return ErrInvalidScheduledEmail
+	}
+	unique := payload.UniqueCapture != nil
+	if unique {
+		if environmentID != "" || len(payload.Captures) != 0 {
+			return ErrInvalidScheduledEmail
+		}
+		payload.Captures = []EmailCapture{*payload.UniqueCapture}
+	}
+	if len(payload.Captures) == 0 || len(payload.Captures) > MaxEmailBatchMessages {
 		return ErrInvalidScheduledEmail
 	}
 	prepared := make([]*preparedEmail, 0, len(payload.Captures))
@@ -272,12 +301,15 @@ func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded strin
 		}
 		prepared = append(prepared, item)
 	}
+	if unique && prepared[0].messageID == "" {
+		return ErrInvalidScheduledEmail
+	}
 	var released bool
 	var err error
 	if sqlDriver == "rqlite" {
-		released, err = releaseRqliteScheduledEmail(ctx, id, environmentID, now, prepared)
+		released, err = releaseRqliteScheduledEmail(ctx, id, environmentID, now, prepared, unique)
 	} else {
-		released, err = releaseSQLiteScheduledEmail(ctx, id, environmentID, now, prepared)
+		released, err = releaseSQLiteScheduledEmail(ctx, id, environmentID, now, prepared, unique)
 	}
 	if err != nil || !released {
 		return err
@@ -292,7 +324,7 @@ func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded strin
 	return nil
 }
 
-func releaseSQLiteScheduledEmail(ctx context.Context, id, environmentID string, now time.Time, prepared []*preparedEmail) (bool, error) {
+func releaseSQLiteScheduledEmail(ctx context.Context, id, environmentID string, now time.Time, prepared []*preparedEmail, ignoreExistingMessageID bool) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -305,6 +337,18 @@ func releaseSQLiteScheduledEmail(ctx context.Context, id, environmentID string, 
 	count, err := result.RowsAffected()
 	if err != nil || count == 0 {
 		return false, err
+	}
+	if ignoreExistingMessageID {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("mailbox")+` WHERE MessageID = ?)`, prepared[0].messageID).Scan(&exists); err != nil {
+			return false, err
+		}
+		if exists {
+			if err := tx.Commit(); err != nil {
+				return false, err
+			}
+			return false, nil
+		}
 	}
 	for _, item := range prepared {
 		if err := insertPreparedEmail(ctx, tx, environmentID, item); err != nil {

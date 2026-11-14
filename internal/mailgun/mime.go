@@ -112,7 +112,7 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 		return empty, "", errors.New("custom options too large")
 	}
 	if hasSchedule {
-		*due, err = scheduledTime(schedule, time.Now())
+		*due, err = mailadapter.ParseScheduledTime(schedule, time.Now())
 		if err != nil {
 			return empty, "", err
 		}

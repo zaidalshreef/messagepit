@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
@@ -33,7 +34,7 @@ func TestScheduledTimeValidation(t *testing.T) {
 		{"oversized", strings.Repeat("x", 129), time.Time{}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := scheduledTime(tc.value, now)
+			got, err := mailadapter.ParseScheduledTime(tc.value, now)
 			if (err != nil) != tc.invalid || (!tc.invalid && !got.Equal(tc.want)) {
 				t.Fatalf("scheduledTime(%q) = %v, %v; want %v invalid=%v", tc.value, got, err, tc.want, tc.invalid)
 			}

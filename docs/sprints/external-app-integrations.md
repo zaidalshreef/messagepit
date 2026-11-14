@@ -1,6 +1,6 @@
 # MIM DevLab: existing application integration review
 
-Inventory snapshot: 2026-11-11; local SMS drills updated 2026-11-13. This is a source inventory and bounded compatibility review, not deployment acceptance. MIM DevLab was formerly presented as MessagePit; existing protocol names and configuration identifiers remain unchanged until a compatibility-safe migration is implemented.
+Inventory snapshot: 2026-11-11; local SMS drills updated 2026-11-13 and selected client source identities checked 2026-11-14. This is a source inventory and bounded compatibility review, not deployment acceptance. MIM DevLab was formerly presented as MessagePit; existing protocol names and configuration identifiers remain unchanged until a compatibility-safe migration is implemented.
 
 ## Scope and evidence
 
@@ -29,11 +29,13 @@ The DevLab Twilio-compatible endpoint uses a different request shape. The separa
 | --- | --- | --- |
 | `Digital-Transformation/ip-platform/backend` (`c34910c5a207`) and `Digital-Transformation/mim-website/backend` (`2acada9f65dd`) | Both selected `MimSmsService` files submit `msg`, comma-separated `numbers`, and `username` with `X-API-Key`; URL and token use runtime settings. | The [local client drill](mim-sms-client-verification.md) covers their selected source with synthetic inputs, a replaced username and nonmatching dependencies. Verify the chosen deployment, lockfiles, runtime settings and TLS separately. |
 | `Digital-Transformation/senaei/shared-services` (`7c1989aaba50`) and `MIM21/appointments` (`26fdf2aab18d`) | Laravel mail configuration exists; messaging code needs targeted review. | Confirm runtime overrides, selected drivers and scoped test routes. |
-| `MIM21/tohemmona/notificationservice` (`1737c0adbc85`) | .NET source has email settings and an SMS provider that formats a request URL from settings, including credential fields. | Determine where settings are stored and whether a safe test override is supported. Avoid URL credential logging and test with synthetic credentials only. |
-| `MIM21/adaa-worker` (`943c3a41438c`) | Java SMS source uses a constant base URL and configurable credentials. | A simple endpoint environment override is not established. Assess a controlled test-only routing/proxy option and TLS trust before proposing one; do not modify the application branch or intercept real traffic. |
+| `MIM21/tohemmona/notificationservice` (`1737c0adbc85`) | The .NET SMS client formats a URL from settings, including credential fields; its batch overload expects the literal success response `100`. | Establish a disposable runtime settings override, verify encoding with synthetic values, and prevent sensitive query strings from being retained in request or proxy logs. |
+| `MIM21/adaa-worker` (`943c3a41438c`) | The Java SMS client places credentials and message fields in a query to a hard-coded HTTPS destination. | Prove isolated routing and TLS trust without changing the application, logging sensitive query strings, or intercepting real traffic. Verify encoding and response handling with synthetic values. |
 | `Digital-Transformation/compass/cms` (`2b0c87d47dc5`) | Node mailer-related source is a candidate. | Inspect its selected mail transport and environment configuration. |
 
 The abbreviated IDs above identify locally inspected commits only. Each additional app requires its own branch, transport, authentication, request/response, configuration and isolation review. No universal compatibility is implied.
+
+For reproducibility, the selected .NET client is `MIM.Notifcations.Services/SMS/RestSms.cs` (blob `c318616cfc041a0043fad6d184eabefa6665eda8`) at commit `1737c0adbc855e0bfc535a3140805947c90f6825`; its number helper and settings type are `SMSProvider.cs` (blob `541e1ee857b8a2b3493f6904e195446a936a98c6`) and `SMSSetting.cs` (blob `96dbcfd57325272d439bcac73b4a7f9426cc2a0b`). The selected Java client is `src/main/java/sa/gov/mim/adaaworker/service/SmsService.java` (blob `c3ea03bad7c2386436e0217a6a42f5752ede9ec6`) at commit `943c3a41438c5d390e62af4cec1e72cc729ec09b`. These source observations are not runtime compatibility evidence; a shared adapter and unchanged-client drills remain unverified.
 
 ## Ordered implementation and acceptance
 

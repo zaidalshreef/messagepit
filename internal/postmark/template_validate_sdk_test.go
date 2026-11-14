@@ -66,7 +66,7 @@ func TestClientTemplateValidationSDKFixture(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if validations.Load() < 4 || details.Load() < 2 {
+	if validations.Load() < 5 || details.Load() < 2 {
 		t.Fatal("SDK fixture did not exercise its required requests")
 	}
 	f.assertEmpty(t)

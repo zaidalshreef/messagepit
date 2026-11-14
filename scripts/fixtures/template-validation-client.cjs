@@ -29,13 +29,27 @@ async function main() {
 	assert.equal(result.TextBody.RenderedContent, "Team name_Value");
 	assert.equal(result.HtmlBody.RenderedContent, "<p>&lt;علي&gt;</p>");
 	assert.equal(result.SuggestedTemplateModel.team.name, "name_Value");
+	assert.equal(result.SuggestedTemplateModelComplete, true);
 	assert.deepEqual(result.Subject.ValidationErrors, []);
 	const invalid = await reader.validateTemplate({ Subject: "Hello {{broken", TextBody: "Text {{name}}" });
 	assert.equal(invalid.AllContentIsValid, false);
 	assert.equal(invalid.Subject.ContentIsValid, false);
 	assert.equal(invalid.Subject.ValidationErrors.length, 1);
 	assert.equal(invalid.TextBody.RenderedContent, "Text name_Value");
-	await assert.rejects(() => reader.validateTemplate({ TextBody: "{{#each x}}{{this}}{{/each}}" }), (error) => error.statusCode === 422);
+	const loopModel = { company: { name: "Team" }, items: [{ name: "<one>" }, { name: "two" }] };
+	const loop = await reader.validateTemplate({
+		Subject: "Receipt {{#company}}{{name}}{{/company}}",
+		TextBody: "{{#each items}}[{{@index}}={{this.name}}]{{else}}empty{{/each}}",
+		HtmlBody: "{{#each items}}<p>{{this.name}}</p>{{else}}empty{{/each}}",
+		TestRenderModel: loopModel,
+	});
+	assert.equal(loop.AllContentIsValid, true);
+	assert.equal(loop.Subject.RenderedContent, "Receipt Team");
+	assert.equal(loop.TextBody.RenderedContent, "[0=<one>][1=two]");
+	assert.equal(loop.HtmlBody.RenderedContent, "<p>&lt;one&gt;</p><p>two</p>");
+	assert.equal(loop.SuggestedTemplateModelComplete, false);
+	assert.deepEqual(loop.SuggestedTemplateModel, loopModel);
+	await assert.rejects(() => reader.validateTemplate({ TextBody: "layout", TemplateType: "Layout" }), (error) => error.statusCode === 422);
 	assert.equal((await reader.validateTemplate(options)).AllContentIsValid, true);
 	await assert.rejects(() => client(fixture.otherViewer, fixture.other).getTemplate("welcome"), (error) => error.statusCode === 404);
 	fs.writeFileSync("/exchange/done", "ok");

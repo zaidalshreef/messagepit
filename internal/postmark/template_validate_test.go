@@ -57,6 +57,10 @@ func TestClientTemplateValidationAndPreview(t *testing.T) {
 			if result.SuggestedTemplateModel["order"] != "order_Value" || result.SuggestedTemplateModel["amount"] != json.Number("9007199254740993") || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-MIM-DevLab-Simulation") != "true" {
 				t.Fatal("suggested model or response metadata changed")
 			}
+			var completeness struct{ SuggestedTemplateModelComplete *bool }
+			if json.Unmarshal(w.Body.Bytes(), &completeness) != nil || completeness.SuggestedTemplateModelComplete == nil || !*completeness.SuggestedTemplateModelComplete {
+				t.Fatal("flat-variable suggestions were not marked complete")
+			}
 			for _, section := range []clientTemplateValidationSection{result.Subject, result.TextBody, result.HtmlBody} {
 				if !section.ContentIsValid || section.ValidationErrors == nil || len(section.ValidationErrors) != 0 {
 					t.Fatal("valid section reported an error")
@@ -93,9 +97,7 @@ func TestClientTemplateValidationFailuresAndRecovery(t *testing.T) {
 		`{}`, `null`, `{"Subject":true}`, `{"Subject":"ok","extra":1}`,
 		`{"Subject":"ok","subject":"duplicate"}`, `{"Subject":"ok","TestRenderModel":[]}`,
 		`{"Subject":"ok","TestRenderModel":{"x":1,"x":2}}`, `{"Subject":"ok","TestRenderModel":{"bad":"\ud800"}}`,
-		`{"TextBody":"{{#items}}{{.}}{{/items}}"}`, `{"TextBody":"{{#each items}}{{this}}{{/each}}"}`,
-		`{"TextBody":"{{x.y}}","TestRenderModel":{"x":"not an object"}}`,
-		`{"TextBody":"{{x}} {{x.y}}"}`, `{"TextBody":"Hi","TemplateType":"Layout"}`,
+		`{"TextBody":"Hi","TemplateType":"Layout"}`,
 		`{"TextBody":"Hi","LayoutTemplate":"layout"}`,
 	} {
 		if w := validateDraftRequest(f, body, f.writer); w.Code != http.StatusUnprocessableEntity {
@@ -115,7 +117,7 @@ func TestClientTemplateValidationFailuresAndRecovery(t *testing.T) {
 	}
 	w := validateDraftRequest(f, `{"Subject":"Hello {{broken","TextBody":"Text {{name}}"}`, f.writer)
 	var result clientTemplateValidationResult
-	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.AllContentIsValid || result.Subject.ContentIsValid || len(result.Subject.ValidationErrors) != 1 || result.Subject.ValidationErrors[0].Line != nil || result.Subject.ValidationErrors[0].CharacterPosition != nil || !result.TextBody.ContentIsValid || result.TextBody.RenderedContent != "Text name_Value" {
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.AllContentIsValid || result.SuggestedTemplateModelComplete || result.Subject.ContentIsValid || len(result.Subject.ValidationErrors) != 1 || result.Subject.ValidationErrors[0].Line != nil || result.Subject.ValidationErrors[0].CharacterPosition != nil || !result.TextBody.ContentIsValid || result.TextBody.RenderedContent != "Text name_Value" {
 		t.Fatalf("field validation did not report the invalid section: %d %s", w.Code, w.Body.String())
 	}
 	if w := validateDraftRequest(f, `{"Subject":"Hello {{name}}"}`, "invalid"); w.Code != http.StatusUnauthorized {

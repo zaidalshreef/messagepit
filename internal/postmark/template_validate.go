@@ -21,7 +21,10 @@ import (
 const maxClientTemplateValidationBytes = 160 << 10
 const maxClientSuggestedFields = 1000
 
-var errUnsupportedTemplateSuggestion = errors.New("unsupported template suggestion")
+var (
+	errUnsupportedTemplateSuggestion = errors.New("unsupported template suggestion")
+	errTemplateSuggestionLimit       = errors.New("template suggestion limit exceeded")
+)
 
 type clientTemplateValidationRequest struct {
 	Subject, TextBody, HtmlBody, TemplateType, LayoutTemplate string
@@ -42,10 +45,11 @@ type clientTemplateValidationSection struct {
 }
 
 type clientTemplateValidationResult struct {
-	AllContentIsValid      bool
-	Subject, TextBody      clientTemplateValidationSection
-	HtmlBody               clientTemplateValidationSection
-	SuggestedTemplateModel map[string]any
+	AllContentIsValid              bool
+	Subject, TextBody              clientTemplateValidationSection
+	HtmlBody                       clientTemplateValidationSection
+	SuggestedTemplateModel         map[string]any
+	SuggestedTemplateModelComplete bool
 }
 
 func validationDefinition(field int, source string) mailtemplate.Definition {
@@ -78,7 +82,7 @@ func suggestVariable(model map[string]any, name string, created *int) error {
 			if !exists {
 				*created++
 				if *created > maxClientSuggestedFields {
-					return errUnsupportedTemplateSuggestion
+					return errTemplateSuggestionLimit
 				}
 				model[part] = part + "_Value"
 			} else {
@@ -92,7 +96,7 @@ func suggestVariable(model map[string]any, name string, created *int) error {
 		if !exists {
 			*created++
 			if *created > maxClientSuggestedFields {
-				return errUnsupportedTemplateSuggestion
+				return errTemplateSuggestionLimit
 			}
 			child := make(map[string]any)
 			model[part], value = child, child
@@ -190,10 +194,11 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		reject(w, http.StatusUnprocessableEntity, 1122, "Invalid template test data")
 		return
 	}
-	result := clientTemplateValidationResult{AllContentIsValid: true, SuggestedTemplateModel: model}
+	result := clientTemplateValidationResult{AllContentIsValid: true, SuggestedTemplateModelComplete: true}
 	sections := []*clientTemplateValidationSection{&result.Subject, &result.TextBody, &result.HtmlBody}
 	sources := []string{input.Subject, input.TextBody, input.HtmlBody}
-	created := 0
+	var tags [3][]mustache.Tag
+	complex := false
 	for index, source := range sources {
 		section := sections[index]
 		section.ContentIsValid, section.ValidationErrors = true, []clientTemplateValidationError{}
@@ -203,20 +208,56 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		if err := mailtemplate.Validate(validationDefinition(index, source)); err != nil {
 			invalidValidationSection(section)
 			result.AllContentIsValid = false
+			result.SuggestedTemplateModelComplete = false
 			continue
 		}
 		parsed, err := mustache.ParseStringPartialsRaw(source, &mustache.StaticProvider{}, index != 2)
 		if err != nil {
-			reject(w, http.StatusUnprocessableEntity, 1122, "Template suggestions support simple variables only")
-			return
+			// The shared renderer supports additional syntax such as #each.
+			complex = true
+			continue
 		}
-		for _, tag := range parsed.Tags() {
-			if tag.Type() != mustache.Variable || tag.Name() == "." || suggestVariable(model, tag.Name(), &created) != nil {
-				reject(w, http.StatusUnprocessableEntity, 1122, "Template suggestions support simple variables only")
-				return
+		tags[index] = parsed.Tags()
+		for _, tag := range tags[index] {
+			if tag.Type() != mustache.Variable || tag.Name() == "." {
+				complex = true
+				break
 			}
 		}
 	}
+	if complex {
+		result.SuggestedTemplateModelComplete = false
+	} else {
+		// Work on a copy so a conflicting path never changes supplied data.
+		var suggested map[string]any
+		decoder := json.NewDecoder(bytes.NewReader(modelRaw))
+		decoder.UseNumber()
+		if decoder.Decode(&suggested) != nil || suggested == nil {
+			reject(w, http.StatusUnprocessableEntity, 1122, "Invalid template test data")
+			return
+		}
+		created := 0
+		for _, fieldTags := range tags {
+			for _, tag := range fieldTags {
+				if err := suggestVariable(suggested, tag.Name(), &created); err != nil {
+					if errors.Is(err, errTemplateSuggestionLimit) {
+						reject(w, http.StatusUnprocessableEntity, 1122, "Suggested template data exceeds local limits")
+						return
+					}
+					result.SuggestedTemplateModelComplete = false
+					suggested = nil
+					break
+				}
+			}
+			if suggested == nil {
+				break
+			}
+		}
+		if suggested != nil {
+			model = suggested
+		}
+	}
+	result.SuggestedTemplateModel = model
 	modelRaw, err = json.Marshal(model)
 	if err != nil {
 		reject(w, http.StatusUnprocessableEntity, 1122, "Invalid template test data")
@@ -254,6 +295,25 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 			reject(w, http.StatusUnprocessableEntity, 1122, "Rendered content exceeds local limits")
 			return
 		}
+	}
+	// Each field has its own diagnostic, but the complete draft must also fit
+	// the shared renderer's aggregate work and output limits.
+	combined := mailtemplate.Definition{Subject: input.Subject, Text: input.TextBody, HTML: input.HtmlBody}
+	if combined.Subject == "" || !result.Subject.ContentIsValid {
+		combined.Subject = "Local preview"
+	}
+	if !result.TextBody.ContentIsValid {
+		combined.Text = ""
+	}
+	if !result.HtmlBody.ContentIsValid {
+		combined.HTML = ""
+	}
+	if combined.Text == "" && combined.HTML == "" {
+		combined.Text = "Local preview"
+	}
+	if _, err := mailtemplate.Render(combined, modelRaw); err != nil {
+		reject(w, http.StatusUnprocessableEntity, 1122, "Combined template preview exceeds local limits")
+		return
 	}
 	if templateReadStopped(w, r) {
 		return

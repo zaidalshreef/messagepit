@@ -24,6 +24,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Requested tracking settings](multipart-tracking-verification.md) from multipart clients, [JSON clients](json-email-tracking-verification.md), and [MIME headers](mime-header-tracking-verification.md) use shared capture metadata and the same detail view. They do not introduce tracking resources or establish real engagement.
 
+[Requested delivery settings](email-delivery-security-verification.md) preserve selected TLS, certificate-verification and signing requests from multipart, MIME and SMTP clients. The local capture does not perform or prove those operations; configured relay paths reject requests they cannot guarantee.
+
 [Email address format checks](../../README.md#check-email-address-formats) offer local batch syntax checks in the workspace and API without contacting domains. Focused local Go checks cover standalone, open and scoped access, malformed input, 100-address batches, isolation and token revocation; frontend lint and build pass. Browser interaction and the full regression remain unverified. The check does not establish mailbox existence or deliverability.
 
 [Unicode length checks](postmark-capture-verification.md#unicode-length-follow-up) align the selected single, batch and template email paths with the documented sender and subject limits, while preserving the existing local template-rendering bounds.

@@ -17,3 +17,7 @@ SMTP captures continue to be local in workspace modes. In standalone mode, when 
 - **PASS:** [browser evidence](email-delivery-security-ui-verification.md) covers the scoped and standalone details, ambiguous-state suppression and release behavior, including Arabic RTL dark mode, using disposable local data without screenshots.
 
 These focused checks do not establish external delivery, actual certificate verification or signing, provider defaults, production deployment, or a full regression-suite pass.
+
+Integration preserved the exact tested source tree: `be11a5d7` and the isolated candidate `b2d2153d` have the same Git tree. The frontend build passed again to refresh the ignored local bundle; the focused backend and browser checks were not repeated solely for the cherry-pick.
+
+A separate source-mounted open-workspace preview on `127.0.0.1:8071` returned HTTP 200 and served JavaScript and CSS matching that build. It uses a temporary database. This readiness check did not exercise its provider listeners.

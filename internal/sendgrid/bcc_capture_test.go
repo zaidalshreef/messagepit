@@ -148,6 +148,7 @@ func TestSendGridBlindRecipientExpansionIsBounded(t *testing.T) {
 	})
 	large, err := json.Marshal(map[string]any{
 		"from": map[string]string{"email": "sender@example.test"}, "subject": "Synthetic",
+		"content": []map[string]string{{"type": "text/plain", "value": "Synthetic"}},
 		"personalizations": []map[string]any{{
 			"to":  []map[string]string{{"email": "one@example.test"}, {"email": "two@example.test"}, {"email": "three@example.test"}},
 			"bcc": []map[string]string{{"email": "blind@example.test", "name": strings.Repeat("x", 6<<20)}},

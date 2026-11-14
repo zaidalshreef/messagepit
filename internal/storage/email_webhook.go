@@ -18,16 +18,7 @@ func fireEmailEvents(env *enmime.Envelope, to string) {
 		return
 	}
 
-	categories, uniqueArgs, scalar := mailevents.ParseSMTPAPIForEvent(env.GetHeader(mailevents.SMTPAPIHeader))
-
-	if notifID := env.GetHeader("X-Notification-Id"); notifID != "" {
-		if uniqueArgs == nil {
-			uniqueArgs = map[string]string{}
-		}
-		if _, ok := uniqueArgs["notification_id"]; !ok {
-			uniqueArgs["notification_id"] = notifID
-		}
-	}
+	categories, uniqueArgs, scalar := mailevents.EventMetadata(env.GetHeader(mailevents.SMTPAPIHeader), env.GetHeader("X-Notification-Id"))
 
 	mailevents.Fire(mailevents.Message{
 		Email:            to,

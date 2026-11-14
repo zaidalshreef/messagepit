@@ -135,15 +135,7 @@ func prepareEmailCallbackJobs(ctx context.Context, environmentID string, message
 			return ErrEmailCallbackQueueFull
 		}
 		jobs += len(recipients) * len(targets)
-		categories, arguments, scalar := mailevents.ParseSMTPAPIForEvent(source.smtpAPI)
-		if source.notification != "" {
-			if arguments == nil {
-				arguments = map[string]string{}
-			}
-			if _, exists := arguments["notification_id"]; !exists {
-				arguments["notification_id"] = source.notification
-			}
-		}
+		categories, arguments, scalar := mailevents.EventMetadata(source.smtpAPI, source.notification)
 		for _, recipient := range recipients {
 			events, err := mailevents.Prepare(mailevents.Message{Email: recipient, MessageID: source.messageID, Categories: categories, CategoryIsScalar: scalar, UniqueArgs: arguments, Scenario: source.scenario})
 			if err != nil {

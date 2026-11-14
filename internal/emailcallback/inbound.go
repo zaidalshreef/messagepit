@@ -19,17 +19,17 @@ import (
 var (
 	ErrIncomingEmailDenied      = errors.New("incoming email destination is not permitted")
 	ErrIncomingEmailUnavailable = errors.New("incoming email simulation is unavailable")
-	incomingBuildSlots          = make(chan struct{}, 2)
+	emailSourceSlots            = make(chan struct{}, 2)
 )
 
 // buildIncomingPayload reserves capacity until the caller releases the payload.
 func buildIncomingPayload(ctx context.Context, environmentID, recordID, recipient, eventID string) ([]byte, func(), error) {
 	select {
-	case incomingBuildSlots <- struct{}{}:
+	case emailSourceSlots <- struct{}{}:
 	case <-ctx.Done():
 		return nil, nil, ctx.Err()
 	}
-	release := func() { <-incomingBuildSlots }
+	release := func() { <-emailSourceSlots }
 	raw, err := storage.ReadIncomingEmailSource(ctx, environmentID, recordID)
 	if err != nil {
 		release()

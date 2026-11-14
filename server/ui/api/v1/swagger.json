@@ -20,6 +20,127 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/messages/{record}/simulate-events": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Queue a simulated email event sequence",
+        "operationId": "DevLabSimulateEmailEvents",
+        "description": "Requires environment write access and an approved email-event receiver. Uses the selected recipient, message ID and supported application event metadata; no email is sent. A 202 response confirms queueing, not receipt. Interrupted work may be replayed.",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "simulation",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "recipient",
+                "callback_url",
+                "scenario"
+              ],
+              "properties": {
+                "recipient": {
+                  "type": "string",
+                  "description": "One selected recipient address, up to 320 UTF-8 bytes."
+                },
+                "callback_url": {
+                  "type": "string",
+                  "description": "Exact HTTP or HTTPS email-event receiver URL approved for this environment."
+                },
+                "scenario": {
+                  "type": "string",
+                  "enum": [
+                    "delivered",
+                    "deferred",
+                    "bounce",
+                    "blocked",
+                    "dropped",
+                    "open",
+                    "click",
+                    "spamreport",
+                    "unsubscribe",
+                    "group_unsubscribe",
+                    "group_resubscribe"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The simulation was queued.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid recipient",
+            "scenario or request": null,
+            "schema": {
+              "type": "string"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "description": "Receiver is not approved",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "413": {
+            "description": "Captured email or event data exceeds the simulation limit",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "422": {
+            "description": "Captured headers cannot be used",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "Policy or callback capacity is unavailable",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/email-address-check": {
       "post": {
         "tags": [

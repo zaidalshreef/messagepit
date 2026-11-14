@@ -399,6 +399,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:sms}/{record}/callback", middleWareFunc(apiv1.EnvironmentSMSCallbackReport)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/callback", middleWareFunc(apiv1.EnvironmentEmailCallbackActivity)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/incoming", middleWareFunc(auditMutation("environment.email_incoming", apiv1.EnvironmentSimulatedIncomingEmail))).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/simulate-events", middleWareFunc(auditMutation("environment.email_event_simulation", apiv1.EnvironmentSimulatedEmailEvents))).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-json", middleWareFunc(apiv1.EnvironmentWebhookJSONAssertion)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-header", middleWareFunc(apiv1.EnvironmentWebhookHeaderAssertion)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/replay", middleWareFunc(auditMutation("environment.webhook_replay", apiv1.EnvironmentWebhookReplay))).Methods("POST")

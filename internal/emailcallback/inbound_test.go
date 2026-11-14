@@ -380,14 +380,14 @@ func TestIncomingEmailServiceCredentialAndDeletedCapture(t *testing.T) {
 func TestIncomingEmailCanceledWhileCapacityIsFullRecovers(t *testing.T) {
 	fixture := incomingEmailFixture(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	record := fixture.capture(t)
-	for range cap(incomingBuildSlots) {
-		incomingBuildSlots <- struct{}{}
+	for range cap(emailSourceSlots) {
+		emailSourceSlots <- struct{}{}
 	}
 	ctx, cancel := context.WithCancel(openIncomingActor())
 	cancel()
 	_, err := SimulateIncomingEmail(ctx, storage.LegacyEnvironmentID, record, fixture.server.URL, "receiver@example.test")
-	for range cap(incomingBuildSlots) {
-		<-incomingBuildSlots
+	for range cap(emailSourceSlots) {
+		<-emailSourceSlots
 	}
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled capacity wait returned %v", err)

@@ -136,6 +136,12 @@ func Sequence(scenario string) []string {
 	return sequences[ScenarioDelivered]
 }
 
+// ValidScenario reports whether a scenario has a defined lifecycle.
+func ValidScenario(scenario string) bool {
+	_, ok := sequences[scenario]
+	return ok
+}
+
 // ScenarioFor resolves the lifecycle branch for a recipient address.
 // A bare local part ("bounce@example.com") or a plus-address tag
 // ("user+bounce@example.com") selects the matching scenario.

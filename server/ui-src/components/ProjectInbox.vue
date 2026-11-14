@@ -13,6 +13,7 @@ import ScopedCallbackReport from "./ScopedCallbackReport.vue";
 import SMSMediaLinks from "./SMSMediaLinks.vue";
 import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
 import SimulatedIncomingEmail from "./SimulatedIncomingEmail.vue";
+import SimulatedEmailEvents from "./SimulatedEmailEvents.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import ScopedWebhookReplay from "./ScopedWebhookReplay.vue";
 import { locale, t } from "../stores/locale";
@@ -970,6 +971,14 @@ onBeforeUnmount(() => {
 								:unavailable="detail.CaptureMetadataUnavailable"
 							/>
 							<SimulatedIncomingEmail
+								v-if="canDelete"
+								:key="`${environment.id}:${detail.ID}`"
+								:environment="environment.id"
+								:message-id="detail.ID"
+								:initial-recipient="detail.To?.[0]?.Address || ''"
+								@queued="callbackVersion++"
+							/>
+							<SimulatedEmailEvents
 								v-if="canDelete"
 								:key="`${environment.id}:${detail.ID}`"
 								:environment="environment.id"

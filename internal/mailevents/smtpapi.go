@@ -77,3 +77,17 @@ func ParseSMTPAPIForEvent(value string) ([]string, map[string]string, bool) {
 	}
 	return categories, parsed.UniqueArgs, false
 }
+
+// EventMetadata applies the notification ID fallback used by captured events.
+func EventMetadata(smtpAPI, notification string) ([]string, map[string]string, bool) {
+	categories, arguments, scalar := ParseSMTPAPIForEvent(smtpAPI)
+	if notification != "" {
+		if arguments == nil {
+			arguments = map[string]string{}
+		}
+		if _, exists := arguments["notification_id"]; !exists {
+			arguments["notification_id"] = notification
+		}
+	}
+	return categories, arguments, scalar
+}

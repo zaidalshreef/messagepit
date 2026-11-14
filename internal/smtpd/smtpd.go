@@ -629,33 +629,13 @@ loop:
 		case "NOOP":
 			s.writef("250 2.0.0 Ok")
 		case "XCLIENT":
-			s.xClient = args
 			if s.xClientTrust {
-				xCArgs := strings.SplitSeq(args, " ")
-				for xCArg := range xCArgs {
-					xCParse := strings.Split(strings.TrimSpace(xCArg), "=")
-					if strings.ToUpper(xCParse[0]) == "ADDR" && (net.ParseIP(xCParse[1]) != nil) {
-						s.xClientADDR = xCParse[1]
-					}
-					if strings.ToUpper(xCParse[0]) == "NAME" && len(xCParse[1]) > 0 {
-						if xCParse[1] != "[UNAVAILABLE]" {
-							s.xClientNAME = xCParse[1]
-						}
-					}
+				fields, ok := parseXCLIENT(args)
+				if !ok {
+					s.writef("501 5.5.4 Invalid XCLIENT parameters")
+					break
 				}
-				if len(s.xClientADDR) > 7 {
-					s.remoteIP = s.xClientADDR
-					if len(s.xClientNAME) > 4 {
-						s.remoteHost = s.xClientNAME
-					} else {
-						names, err := net.LookupAddr(s.remoteIP)
-						if err == nil && len(names) > 0 {
-							s.remoteHost = names[0]
-						} else {
-							s.remoteHost = "unknown"
-						}
-					}
-				}
+				s.applyXCLIENT(args, fields)
 			}
 			s.writef("250 2.0.0 Ok")
 		case "HELP", "VRFY", "EXPN":

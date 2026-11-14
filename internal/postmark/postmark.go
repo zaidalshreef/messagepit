@@ -32,6 +32,8 @@ const (
 	testToken     = "POSTMARK_API_TEST"
 	maxBatch      = 500
 	maxRecipients = 50
+	maxBodyBytes  = 5 << 20
+	maxMIMEBytes  = 10 << 20
 )
 
 type header struct{ Name, Value string }
@@ -281,6 +283,15 @@ func validText(s string) bool {
 	return utf8.ValidString(s) && httpguts.ValidHeaderFieldValue(s) && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
+// Captured MIME parts are base64 encoded and wrapped at 76 characters.
+func encodedPartBytes(size int) int {
+	if size == 0 {
+		return 0
+	}
+	encoded := base64.StdEncoding.EncodedLen(size)
+	return encoded + 2*((encoded+75)/76)
+}
+
 // The email API measures these limits in UTF-16 code units.
 func fitsUTF16(s string, limit int) bool {
 	for _, r := range s {
@@ -368,8 +379,18 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	invalid := func() (storage.EmailCapture, result, error) {
 		return empty, result{}, errors.New("Invalid or unsupported email fields")
 	}
+	oversized := func() (storage.EmailCapture, result, error) {
+		return empty, result{}, errors.New("Encoded message exceeds the local 10 MiB limit")
+	}
 	if msg.From == "" || !fitsUTF16(msg.From, 255) || !validText(msg.From) || !validText(msg.Subject) || !fitsUTF16(msg.Subject, 2000) || msg.TextBody == "" && msg.HtmlBody == "" {
 		return invalid()
+	}
+	if len(msg.TextBody) > maxBodyBytes || len(msg.HtmlBody) > maxBodyBytes {
+		return empty, result{}, errors.New("TextBody or HtmlBody exceeds the local 5 MiB limit")
+	}
+	payloadBytes := encodedPartBytes(len(msg.TextBody)) + encodedPartBytes(len(msg.HtmlBody))
+	if payloadBytes > maxMIMEBytes {
+		return oversized()
 	}
 	from, err := mail.ParseAddress(msg.From)
 	if err != nil || len(from.Address) > 254 {
@@ -454,6 +475,10 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 		if err != nil || len(data) == 0 {
 			return invalid()
 		}
+		payloadBytes += encodedPartBytes(len(data))
+		if payloadBytes > maxMIMEBytes {
+			return oversized()
+		}
 		mediaType, params, err := mime.ParseMediaType(a.ContentType)
 		if err != nil || !strings.Contains(mediaType, "/") {
 			return invalid()
@@ -471,6 +496,9 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	messageID := uuid.NewString()
 	body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: from, To: to, Cc: cc, ReplyTo: reply,
 		MessageID: messageID + "@devlab.invalid", Subject: msg.Subject, Text: msg.TextBody, HTML: msg.HtmlBody, Headers: headers, Files: files})
+	if len(body) > maxMIMEBytes {
+		return oversized()
+	}
 	blind := make([]mail.Address, len(bcc))
 	for i, address := range bcc {
 		blind[i] = *address

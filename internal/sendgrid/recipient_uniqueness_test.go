@@ -3,6 +3,7 @@ package sendgrid
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -102,5 +103,76 @@ func TestMailSendRejectsDuplicateRecipientsWithinPersonalization(t *testing.T) {
 				t.Fatal("valid separate personalizations did not recover")
 			}
 		})
+	}
+}
+
+func TestMailSendRejectsUnicodeFoldDuplicateRecipients(t *testing.T) {
+	for _, mode := range []string{"standalone", "open", "local"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newScheduledJSONFixture(t, mode)
+			body := validPayload(t, map[string]any{"personalizations": []map[string]any{{
+				"to": []map[string]string{{"email": "userσ@example.test"}},
+				"cc": []map[string]string{{"email": "userς@example.test"}},
+			}}})
+			response := f.request(body)
+			if response.Code != http.StatusBadRequest || len(f.messages(t)) != 0 {
+				t.Fatalf("Unicode-fold duplicate returned %d", response.Code)
+			}
+			assertJSONError(t, response)
+			if strings.Contains(response.Body.String(), "userσ") || strings.Contains(response.Body.String(), "userς") {
+				t.Fatal("duplicate recipient leaked in the response")
+			}
+			copies := make([]map[string]string, maxRecipients-2)
+			for i := range copies {
+				copies[i] = map[string]string{"email": fmt.Sprintf("copy-%d@example.test", i)}
+			}
+			atLimit := validPayload(t, map[string]any{"personalizations": []map[string]any{{
+				"to": []map[string]string{{"email": "userσ@example.test"}}, "cc": copies,
+				"bcc": []map[string]string{{"email": "userς@example.test"}},
+			}}})
+			if response := f.request(atLimit); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "contains duplicate recipients") || len(f.messages(t)) != 0 {
+				t.Fatal("duplicate at recipient limit was not rejected")
+			}
+			separate := validPayload(t, map[string]any{"personalizations": []map[string]any{
+				{"to": []map[string]string{{"email": "userσ@example.test"}}},
+				{"to": []map[string]string{{"email": "userς@example.test"}}},
+			}})
+			if response := f.request(separate); response.Code != http.StatusAccepted || len(f.messages(t)) != 2 {
+				t.Fatal("separate personalizations should remain independent")
+			}
+		})
+	}
+}
+
+func TestMailSendRejectsUnicodeFoldDuplicateReplyAddresses(t *testing.T) {
+	for _, mode := range []string{"standalone", "open", "local"} {
+		for name, fields := range map[string]map[string]any{
+			"direct": {"reply_to_list": []map[string]string{{"email": "userσ@example.test"}, {"email": "userς@example.test"}}},
+			"after substitution": {
+				"reply_to_list": []map[string]string{{"email": "user-a-@example.test"}, {"email": "user-b-@example.test"}},
+				"personalizations": []map[string]any{{
+					"to":            []map[string]string{{"email": "recipient@example.test"}},
+					"substitutions": map[string]string{"-a-": "σ", "-b-": "ς"},
+				}},
+			},
+		} {
+			t.Run(mode+"/"+name, func(t *testing.T) {
+				f := newScheduledJSONFixture(t, mode)
+				response := f.request(validPayload(t, fields))
+				if response.Code != http.StatusBadRequest || len(f.messages(t)) != 0 {
+					t.Fatalf("Unicode-fold duplicate reply-to returned %d", response.Code)
+				}
+				assertJSONError(t, response)
+				if strings.Contains(response.Body.String(), "userσ") || strings.Contains(response.Body.String(), "userς") {
+					t.Fatal("duplicate reply address leaked in the response")
+				}
+				valid := validPayload(t, map[string]any{"reply_to_list": []map[string]string{
+					{"email": "userσ@example.test"}, {"email": "otherς@example.test"},
+				}})
+				if response := f.request(valid); response.Code != http.StatusAccepted || len(f.messages(t)) != 1 {
+					t.Fatal("distinct reply addresses should succeed after rejection")
+				}
+			})
+		}
 	}
 }

@@ -336,7 +336,7 @@ func uniqueJSONFields(data []byte) bool {
 			for decoder.More() {
 				key, err := decoder.Token()
 				name, ok := key.(string)
-				name = mailadapter.FoldJSONField(name)
+				name = mailadapter.FoldCase(name)
 				if err != nil || !ok || seen[name] {
 					return false
 				}

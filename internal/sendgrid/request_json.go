@@ -24,7 +24,7 @@ func uniqueObjectKeys(data []byte, foldCase bool) bool {
 		name, ok := field.(string)
 		key := name
 		if foldCase {
-			key = mailadapter.FoldJSONField(name)
+			key = mailadapter.FoldCase(name)
 		}
 		if err != nil || !ok || seen[key] {
 			return false

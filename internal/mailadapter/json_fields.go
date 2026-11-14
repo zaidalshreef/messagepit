@@ -5,8 +5,8 @@ import (
 	"unicode"
 )
 
-// FoldJSONField follows the Unicode simple case folding used by encoding/json.
-func FoldJSONField(name string) string {
+// FoldCase returns a Unicode simple-fold key for case-insensitive comparisons.
+func FoldCase(name string) string {
 	return strings.Map(func(r rune) rune {
 		minimum := r
 		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {

@@ -140,6 +140,10 @@ func handleClient(conn net.Conn) {
 
 		switch cmd {
 		case "CAPA":
+			if len(args) != 0 {
+				sendResponse(conn, "-ERR CAPA takes no arguments")
+				continue
+			}
 			// List our capabilities per RFC2449
 			sendResponse(conn, "+OK capability list follows")
 			sendResponse(conn, "TOP")
@@ -194,6 +198,10 @@ func handleClient(conn net.Conn) {
 				sendResponse(conn, "-ERR user not authenticated")
 			}
 		case "QUIT":
+			if len(args) != 0 {
+				sendResponse(conn, "-ERR QUIT takes no arguments")
+				continue
+			}
 			// QUIT from a transaction enters UPDATE before acknowledging the client.
 			if state == TRANSACTION && len(toDelete) > 0 {
 				if err := storage.DeleteMessages(toDelete); err != nil {
@@ -215,6 +223,23 @@ func handleClient(conn net.Conn) {
 }
 
 func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages []message, toDelete *[]string) {
+	switch cmd {
+	case "STAT", "NOOP", "RSET":
+		if len(args) != 0 {
+			sendResponse(conn, "-ERR command takes no arguments")
+			return
+		}
+	case "LIST":
+		if len(args) > 1 {
+			sendResponse(conn, "-ERR LIST takes at most one argument")
+			return
+		}
+	case "DELE":
+		if len(args) != 1 {
+			sendResponse(conn, "-ERR DELE requires one argument")
+			return
+		}
+	}
 	switch cmd {
 	case "STAT":
 		count, totalSize := visibleMessageTotals(messages, *toDelete)

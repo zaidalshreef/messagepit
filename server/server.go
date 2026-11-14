@@ -383,6 +383,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/projects/{id}/environments", middleWareFunc(auditMutation("project.environments", apiv1.ProjectEnvironments))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/projects/{id}/members", middleWareFunc(auditMutation("project.members", apiv1.ProjectMembers))).Methods("GET", "POST", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/sms/incoming", middleWareFunc(auditMutation("environment.sms_incoming", apiv1.EnvironmentSimulatedInboundSMS))).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/sms/{record}/body", middleWareFunc(auditMutation("environment.sms_body", apiv1.RedactEnvironmentSMS))).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}", middleWareFunc(apiv1.EnvironmentMessages)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}", middleWareFunc(apiv1.EnvironmentMessage)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}", middleWareFunc(auditMutation("environment.record", apiv1.DeleteEnvironmentMessage))).Methods("DELETE")
@@ -472,6 +473,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/sms/message/{id}", middleWareFunc(apiv1.GetSMSMessage)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/sms/message/{id}", middleWareFunc(apiv1.DeleteSMSMessage)).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/sms/message/{id}/read", middleWareFunc(apiv1.MarkSMSRead)).Methods("PUT")
+	r.HandleFunc(config.Webroot+"api/v1/sms/message/{id}/body", middleWareFunc(auditMutation("sms_body", apiv1.RedactStandaloneSMS))).Methods("DELETE")
 
 	// MessagePit Webhook API
 	r.HandleFunc(config.Webroot+"api/v1/webhooks/search", middleWareFunc(apiv1.SearchWebhookRequests)).Methods("GET")

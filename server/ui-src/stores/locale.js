@@ -2,6 +2,12 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Clear message body": "مسح محتوى الرسالة",
+	"Clear this message body? The record will remain. Previously saved copies are not changed.":
+		"هل تريد مسح محتوى الرسالة؟ سيبقى السجل، ولن تتغير النسخ المحفوظة مسبقًا.",
+	"Message body cleared.": "تم مسح محتوى الرسالة.",
+	"The update could not be confirmed. Refresh before trying again.":
+		"تعذر تأكيد التحديث. حدّث الصفحة قبل إعادة المحاولة.",
 	"Simulate incoming email": "محاكاة بريد إلكتروني وارد",
 	"Incoming email": "بريد إلكتروني وارد",
 	"Send this email's headers, body and attachments to an approved application receiver. No email is sent.":

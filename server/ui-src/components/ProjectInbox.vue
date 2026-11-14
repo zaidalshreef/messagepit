@@ -47,6 +47,8 @@ const errorRegion = ref(null);
 const detailOpen = ref(false);
 const code = ref("");
 const codeError = ref("");
+const bodyNotice = ref("");
+const bodyNoticeRegion = ref(null);
 const aiEnabled = ref(false);
 const aiState = ref("loading");
 const aiProviders = ref([]);
@@ -126,6 +128,7 @@ async function load(preserveActivity = false) {
 	detailOpen.value = false;
 	code.value = "";
 	codeError.value = "";
+	bodyNotice.value = "";
 	resetAIResult();
 	inspection.value = null;
 	inspectionType.value = "";
@@ -335,6 +338,7 @@ async function show(item) {
 	rawRecovery.value = "";
 	code.value = "";
 	codeError.value = "";
+	bodyNotice.value = "";
 	resetAIResult();
 	inspection.value = null;
 	inspectionType.value = "";
@@ -524,6 +528,40 @@ async function remove() {
 		if (version === requestVersion) error.value = "Unable to delete this record.";
 	} finally {
 		if (version === requestVersion) busy.value = false;
+	}
+}
+
+async function clearSMSBody() {
+	if (!detail.value?.Body || detailKind.value !== "sms" || busy.value) return;
+	if (!window.confirm(t("Clear this message body? The record will remain. Previously saved copies are not changed.")))
+		return;
+	const version = requestVersion;
+	const id = detail.value.ID;
+	busy.value = true;
+	bodyNotice.value = "";
+	try {
+		await axios.delete(path(`/${encodeURIComponent(id)}/body`, "sms"));
+		if (version !== requestVersion || detail.value?.ID !== id) return;
+		detail.value.Body = "";
+		const item = items.value.find((entry) => entry.ID === id && (!entry._kind || entry._kind === "sms"));
+		if (item) {
+			item.Body = "";
+			item.Snippet = "";
+		}
+		code.value = "";
+		codeError.value = "";
+		resetAIResult();
+		callbackVersion.value++;
+		bodyNotice.value = "Message body cleared.";
+	} catch {
+		if (version === requestVersion)
+			bodyNotice.value = "The update could not be confirmed. Refresh before trying again.";
+	} finally {
+		if (version === requestVersion) {
+			busy.value = false;
+			await nextTick();
+			bodyNoticeRegion.value?.focus({ preventScroll: true });
+		}
 	}
 }
 
@@ -1065,6 +1103,24 @@ onBeforeUnmount(() => {
 								{{ t("Messaging Service ID") }}: <bdi dir="ltr">{{ detail.MessagingServiceSID }}</bdi>
 							</p>
 							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
+							<button
+								v-if="canDelete && detail.Body"
+								type="button"
+								class="btn btn-sm btn-outline-secondary mt-2"
+								:disabled="busy"
+								@click="clearSMSBody"
+							>
+								{{ t("Clear message body") }}
+							</button>
+							<p
+								v-if="bodyNotice"
+								ref="bodyNoticeRegion"
+								class="small mt-2 mb-0"
+								role="status"
+								tabindex="-1"
+							>
+								{{ t(bodyNotice) }}
+							</p>
 							<SMSMediaLinks :urls="detail.MediaURLs || []" />
 						</template>
 						<template v-else>

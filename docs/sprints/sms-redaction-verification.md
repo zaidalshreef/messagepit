@@ -8,3 +8,11 @@ Date: 14 November 2026. Starting candidate: `32b6ba2`. The [message API](https:/
 - **PASS:** the changed Vue components compiled and passed formatting checks. Browser behavior, the full regression and upgrades of existing rqlite databases remain unverified.
 
 The saved segment count is the simulator's estimate, not carrier billing data. Existing backups, database journals, open browser state, callback work already in flight and external receivers can retain earlier content. Other message updates and scheduled-message cancellation remain unsupported.
+
+## Native inbox action
+
+Starting candidate: `9b1ebfb`. The project and standalone SMS detail views expose the same local body-clearing behavior, including confirmation and Arabic text.
+
+- **FAIL, then PASS:** focused API tests initially found the native routes missing. They now cover standalone, open and local-account workspaces, viewer denial, environment isolation, preserved segment estimates and the `no-store` response.
+- **PASS:** revoking a writer during the scoped update rolled back the body and pending callback job. The subsequent authorized update cleared the body and stopped pending callback work. Existing client update and authorization-recheck tests also passed.
+- **PASS:** both changed Vue components compiled, formatting passed, and the focused interface detector reported no findings. Browser interaction, a complete frontend build and the full regression remain unverified for this follow-up.

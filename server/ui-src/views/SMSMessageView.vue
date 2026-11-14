@@ -8,6 +8,7 @@ import SMSMediaLinks from "../components/SMSMediaLinks.vue";
 import { useCommon } from "../composables/useCommon";
 import { smsStore } from "../stores/sms";
 import { t } from "../stores/locale";
+import axios from "axios";
 import dayjs from "dayjs";
 
 const route = useRoute();
@@ -19,6 +20,9 @@ const { loading, get, del, put, resolve, formatNumber } = useCommon();
 const message = ref(false);
 const messagesList = ref([]);
 const errorMessage = ref(false);
+const bodyNotice = ref("");
+const bodyNoticeRegion = ref(null);
+const bodyPending = ref(false);
 const tick = ref(0);
 
 const previousID = computed(() => {
@@ -45,6 +49,7 @@ const nextID = computed(() => {
 
 function loadMessage() {
 	message.value = false;
+	bodyNotice.value = "";
 	const id = route.params.id;
 	get(
 		resolve(`/api/v1/sms/message/${id}`),
@@ -108,6 +113,30 @@ function deleteMessage() {
 		if (goToID) return router.push(`/sms/view/${goToID}`);
 		return router.push("/sms");
 	});
+}
+
+async function clearSMSBody() {
+	if (!message.value?.Body || bodyPending.value) return;
+	if (!window.confirm(t("Clear this message body? The record will remain. Previously saved copies are not changed.")))
+		return;
+	const id = message.value.ID;
+	bodyPending.value = true;
+	bodyNotice.value = "";
+	try {
+		await axios.delete(resolve(`/api/v1/sms/message/${encodeURIComponent(id)}/body`));
+		if (route.params.id !== id || message.value?.ID !== id) return;
+		message.value.Body = "";
+		handleSMSUpdate({ ID: id, Body: "" });
+		smsStore.messages = smsStore.messages.map((item) => (item.ID === id ? { ...item, Body: "" } : item));
+		bodyNotice.value = "Message body cleared.";
+	} catch {
+		if (route.params.id === id)
+			bodyNotice.value = "The update could not be confirmed. Refresh before trying again.";
+	} finally {
+		bodyPending.value = false;
+		await nextTick();
+		if (route.params.id === id) bodyNoticeRegion.value?.focus({ preventScroll: true });
+	}
 }
 
 function linkify(text) {
@@ -329,6 +358,18 @@ onUnmounted(() => {
 								></p>
 							</div>
 						</div>
+						<button
+							v-if="message.Body"
+							type="button"
+							class="btn btn-sm btn-outline-secondary mt-2"
+							:disabled="bodyPending"
+							@click="clearSMSBody"
+						>
+							{{ t("Clear message body") }}
+						</button>
+						<p v-if="bodyNotice" ref="bodyNoticeRegion" class="small mt-2 mb-0" role="status" tabindex="-1">
+							{{ t(bodyNotice) }}
+						</p>
 						<SMSMediaLinks :urls="message.MediaURLs || []" />
 					</div>
 				</template>

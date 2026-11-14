@@ -5,7 +5,6 @@ import (
 	"errors"
 	"mime"
 	"net/http"
-	"strconv"
 
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -67,11 +66,7 @@ func UpdateMessage(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusInternalServerError, "unable to update message")
 		return
 	}
-	segments := message.OriginalSegments
-	if segments == 0 {
-		segments, _ = strconv.Atoi(smsResponseSegments(message.Body, len(message.MediaURLs)))
-	}
-	if err := storage.RedactTwilioSMS(r.Context(), token, account, id, segments); errors.Is(err, storage.ErrRecordNotFound) {
+	if err := storage.RedactTwilioSMS(r.Context(), token, account, id, CapturedSMSSegmentCount(message)); errors.Is(err, storage.ErrRecordNotFound) {
 		notFound()
 		return
 	} else if err != nil {

@@ -101,10 +101,7 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 	if message.Direction == "inbound" {
 		direction = "inbound"
 	}
-	segments := smsResponseSegments(message.Body, len(message.MediaURLs))
-	if message.OriginalSegments > 0 {
-		segments = strconv.Itoa(message.OriginalSegments)
-	}
+	segments := strconv.Itoa(CapturedSMSSegmentCount(message))
 	return twilioMessageResponse{
 		SID: message.ID, AccountSID: account, From: message.From, MessagingServiceSID: message.MessagingServiceSID,
 		To: message.To, Body: message.Body, NumMedia: strconv.Itoa(len(message.MediaURLs)),
@@ -115,11 +112,23 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 	}
 }
 
-func smsResponseSegments(body string, mediaCount int) string {
-	if mediaCount != 0 {
-		return "1" // Media segmentation and pricing are not simulated.
+// CapturedSMSSegmentCount retains the estimate when the captured body is cleared.
+func CapturedSMSSegmentCount(message storage.SMSMessage) int {
+	if message.OriginalSegments > 0 {
+		return message.OriginalSegments
 	}
-	return strconv.Itoa(simulatedSMSSegments(body))
+	return smsSegmentCount(message.Body, len(message.MediaURLs))
+}
+
+func smsResponseSegments(body string, mediaCount int) string {
+	return strconv.Itoa(smsSegmentCount(body, mediaCount))
+}
+
+func smsSegmentCount(body string, mediaCount int) int {
+	if mediaCount != 0 {
+		return 1 // Media segmentation and pricing are not simulated.
+	}
+	return simulatedSMSSegments(body)
 }
 
 // simulatedState is a time-based scenario, independent of callback delivery.

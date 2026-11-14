@@ -13,21 +13,26 @@ if [ ! -f "$sdk/node_modules/postmark/package.json" ]; then
   echo "The SDK directory must contain the installed mail client." >&2
   exit 2
 fi
-second_sdk_args=()
 if [ "$#" -eq 4 ]; then
   second_sdk="$(cd "$4" && pwd -P)"
   if [ ! -f "$second_sdk/node_modules/@sendgrid/mail/package.json" ]; then
     echo "The second SDK directory must contain the installed JSON mail client." >&2
     exit 2
   fi
-  second_sdk_args=(-e SENDGRID_SDK_DIR=/sendgrid -v "$second_sdk:/sendgrid:ro")
+  set -- -e SENDGRID_SDK_DIR=/sendgrid -v "$second_sdk:/sendgrid:ro"
+else
+  set --
 fi
 
 name="mim-devlab-template-client-$$"
 created=0
+completed=0
 cleanup() {
   local result=$?
   trap - EXIT
+  if [ "$result" = 0 ] && [ "$completed" = 0 ]; then
+    result=1
+  fi
   if [ "$created" = 1 ] && ! docker rm -f "$name" >/dev/null 2>&1; then
     echo "Unable to clean up the isolated SDK workspace." >&2
     result=1
@@ -56,9 +61,10 @@ for mode in open local; do
     exit 1
   fi
   docker run --rm --pull=never --network "container:$name" --read-only --tmpfs /tmp:rw,nosuid,size=16m \
-    -e POSTMARK_SDK_DIR=/sdk -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
-    -v "$root:/src:ro" -v "$sdk:/sdk:ro" "${second_sdk_args[@]}" -w /src node:22-bookworm-slim \
+    -e POSTMARK_SDK_DIR=/sdk -e MIM_DEVLAB_TEMPLATE_READ_CHECK="${MIM_DEVLAB_TEMPLATE_READ_CHECK:-0}" -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
+    -v "$root:/src:ro" -v "$sdk:/sdk:ro" "$@" -w /src node:22-bookworm-slim \
     node scripts/fixtures/template-client.cjs "$mode"
   docker rm -f "$name" >/dev/null
   created=0
 done
+completed=1

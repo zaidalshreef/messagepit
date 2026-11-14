@@ -1,6 +1,6 @@
 # Template client read/list prerequisites
 
-Date: 14 November 2026. Status: **identity prerequisite implemented; client read/list remains unavailable**.
+Date: 14 November 2026. Status: **identity, numeric sends and scoped client read/list implemented; read/list routes remain disabled pending integration review**.
 
 The [published template API](https://postmarkapp.com/developer/api/templates-api) returns an integer `TemplateId` and an optional `Alias` for the same record, permits either identifier on a detail request and provides count/offset listing. The installed Node SDK's template models also declare `TemplateId` as a number. DevLab stores one opaque `d-...` ID plus one optional, mutable `Reference` that is **either** a numeric ID **or** an alias; it cannot represent both and can also have no reference. A detail response additionally describes a numeric `AssociatedServerId`, while DevLab environments have opaque IDs. Deriving transient numbers, omitting aliases, hiding templates or creating duplicate records would make the client contract misleading.
 
@@ -22,4 +22,15 @@ The existing template-send adapter can resolve an issued local numeric client ID
 
 - **FAIL, then PASS:** an issued client ID previously returned a missing-template error, while an intentionally corrupted collision selected a template. Focused reruns cover client IDs, existing references, alias rename, damaged mappings and recovery, other-environment denial, viewer denial and revoked credentials. The complete local adapter package and focused template-storage regressions passed.
 
-**Next check — storage and provider owners:** implement bounded list/detail reads over the same scoped mapping. Verify viewer/service access, revocation and ownership rechecks, count/offset with documented concurrent-change semantics, malformed storage, failure/recovery, and the existing SDK against local disposable data. Keep unsupported layout/filter behavior explicit. Do not expose the client endpoints until these checks pass; full application regression and deployed behavior remain unverified.
+## Scoped client read/list candidate
+
+The read handlers use the same local identities and shared template records as sends. A viewer or developer credential can list and read only its own environment. Detail accepts a local client ID, symbolic alias or legacy numeric reference. Symbolic references are returned as aliases; numeric and empty references return a null alias. `AssociatedServerId` is the persistent local environment ID. Templates are represented as active standard templates; layouts and layout assignment are not implemented. A layout-type filter or a valid layout-alias filter therefore returns an empty list.
+
+The local list defaults to count 100 and offset 0, accepts count 1–500 and offset 0–10000, and orders by immutable client ID. Each page and its count use one database snapshot. Separate page requests are not a shared snapshot: concurrent creation, removal or edits can change later results. The existing storage limit is 100 templates per environment. Read capacity and time are bounded, and a missing identity or invalid persisted value fails closed. Standalone mode has no scoped template store and returns an unsupported 404 after authentication.
+
+Credentials and returned ownership are rechecked after loading data, including the exact returned body for detail reads. Tests cover access revocation or expiration, credential and template environment changes, identity and body changes, cancellation, malformed identity state, bounded capacity and recovery. This avoids disclosing a loaded body after those changes are observed; it cannot make a network response atomic with later revocation.
+
+- **PASS:** the full local provider adapter package, focused template-storage tests and the concurrent read authorization test under the Go race detector, plus the official Node SDK 5.1.1 against a disposable network-isolated instance in open and local-auth modes. The disposable instance temporarily registered the routes and checked list paging, alias and numeric-ID reads, legacy references, scope denial and validation-only sending by ID. The optional second-SDK runner path also passed. The application router remains unchanged.
+- **FAIL, then PASS:** on macOS Bash 3.2 the verification script expanded an empty optional argument array under `set -u`, emitted an error and falsely returned success from its cleanup trap. The script now handles empty arguments and fails if the run did not complete. The original error and the successful reruns are retained in the local provider evidence directory; a separate injected nounset error returned nonzero.
+
+**Next check — integration owner:** review the identity and scoped handlers together before registering the routes. Full application regression and deployed behavior remain unverified.

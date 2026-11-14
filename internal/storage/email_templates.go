@@ -44,9 +44,13 @@ func (template EmailTemplate) Definition() mailtemplate.Definition {
 	return mailtemplate.Definition{Subject: template.Subject, Text: template.Text, HTML: template.HTML}
 }
 
+func validEmailTemplateName(name string) bool {
+	return name != "" && len(name) <= 256 && utf8.ValidString(name) && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
 func validateEmailTemplate(template *EmailTemplate) error {
 	template.Name = strings.TrimSpace(template.Name)
-	if template.Name == "" || len(template.Name) > 256 || !utf8.ValidString(template.Name) || strings.ContainsFunc(template.Name, unicode.IsControl) || !ValidEmailTemplateReference(template.Reference) || mailtemplate.Validate(template.Definition()) != nil {
+	if !validEmailTemplateName(template.Name) || !ValidEmailTemplateReference(template.Reference) || mailtemplate.Validate(template.Definition()) != nil {
 		return ErrInvalidEmailTemplate
 	}
 	return nil

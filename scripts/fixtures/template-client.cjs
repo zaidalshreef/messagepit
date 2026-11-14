@@ -108,6 +108,72 @@ async function main() {
 			},
 		});
 	}
+	if (process.env.MIM_DEVLAB_TEMPLATE_READ_CHECK === "1") {
+		const readClient = (secret, environment) =>
+			new ServerClient(secret || "synthetic-open-token", {
+				requestHost: "127.0.0.1:8100",
+				useHttps: false,
+				fetch: (url, options) => {
+					const target = new URL(url);
+					assert.equal(target.origin, captureOrigin, "SDK attempted a non-local host.");
+					assert.ok(
+						target.pathname === "/templates" || /^\/templates\/[A-Za-z0-9._-]+$/.test(target.pathname),
+					);
+					assert.equal(options.method, "GET");
+					return fetch(url, {
+						...options,
+						headers: { ...options.headers, "X-DevLab-Environment": environment },
+					});
+				},
+			});
+		const reader = readClient(viewer?.secret, env);
+		const first = await reader.getTemplates({ count: 1, offset: 0 });
+		const second = await reader.getTemplates({ count: 1, offset: 1 });
+		assert.equal(first.TotalCount, 2);
+		assert.equal(second.TotalCount, 2);
+		assert.equal(first.Templates.length, 1);
+		assert.equal(second.Templates.length, 1);
+		assert.notEqual(first.Templates[0].TemplateId, second.Templates[0].TemplateId);
+		const listed = (await reader.getTemplates()).Templates;
+		const welcome = listed.find((item) => item.Alias === "welcome-v1");
+		assert.ok(welcome && Number.isSafeInteger(welcome.TemplateId) && welcome.TemplateId > 0);
+		const byAlias = await reader.getTemplate("welcome-v1");
+		const byID = await reader.getTemplate(welcome.TemplateId);
+		assert.equal(byAlias.TemplateId, welcome.TemplateId);
+		assert.equal(byID.TemplateId, welcome.TemplateId);
+		assert.ok(Number.isSafeInteger(byID.AssociatedServerId) && byID.AssociatedServerId > 0);
+		assert.equal(byID.TextBody, "Text {{name}} {{#each items}}[{{.}}]{{/each}}");
+		const legacy = await reader.getTemplate(1234);
+		assert.equal(legacy.Name, "Receipt");
+		assert.equal(legacy.Alias, null);
+		assert.equal((await reader.getTemplates({ templateType: "Layout" })).TotalCount, 0);
+		await rejected(() => readClient(otherWriter?.secret, other).getTemplate("welcome-v1"), 404);
+		const validationClient = new ServerClient(writer?.secret || "synthetic-open-token", {
+			requestHost: "127.0.0.1:8100",
+			useHttps: false,
+			fetch: (url, options) => {
+				const target = new URL(url);
+				assert.equal(target.origin, captureOrigin, "SDK attempted a non-local host.");
+				assert.equal(target.pathname, "/email/withTemplate");
+				assert.equal(options.method, "POST");
+				return fetch(url, {
+					...options,
+					headers: { ...options.headers, "X-DevLab-Environment": env, "X-DevLab-Validate-Only": "true" },
+				});
+			},
+		});
+		assert.equal(
+			(
+				await validationClient.sendEmailWithTemplate({
+					From: "sender@example.test",
+					To: "test@example.test",
+					TemplateId: welcome.TemplateId,
+					TemplateModel: { name: "ID" },
+				})
+			).ErrorCode,
+			0,
+		);
+	}
 	const from = "sender@example.test";
 	const message = {
 		From: from,
@@ -273,6 +339,7 @@ async function main() {
 				"scope and credentials",
 				"attachments",
 				"array-loop rendering and invalid data",
+				...(process.env.MIM_DEVLAB_TEMPLATE_READ_CHECK === "1" ? ["scoped template list and detail"] : []),
 				"no external delivery",
 			],
 		}),

@@ -1,0 +1,15 @@
+# SMS API retention-instruction validation
+
+The SMS create adapter captures the submitted body and phone numbers. It has no account-level automatic redaction. Omitting `ContentRetention` and `AddressRetention`, or setting either to `retain`, continues to store the original data and use the existing callback behavior.
+
+The adapter now rejects `ContentRetention=discard` and `AddressRetention=obfuscate` with HTTP 400 and a clear unsupported-option message, before storing a capture or reserving or sending a callback. Empty, unknown and repeated values, including duplicates split across the form and query string, also return HTTP 400. Noncanonical casing of either field name is rejected so it cannot silently bypass the check. The response is the simulator's existing generic error shape, not a claim that the real provider returns the same code or wording. This validation does not redact historic captures, database journals, backups or data already sent elsewhere.
+
+The provider's [message redaction guidance](https://www.twilio.com/docs/messaging/guides/privacy-message-redaction) describes `discard`, `obfuscate` and `retain`, including per-account settings. DevLab deliberately does not silently promise these redaction options: implementing their full storage and callback semantics remains open. The separate [captured-body update](sms-redaction-verification.md) clears an existing local message body with its own documented limits; it is not automatic retention handling.
+
+## Focused local evidence
+
+- **FAIL, then PASS:** in standalone, open and local-account modes, both unsupported settings originally returned HTTP 201 while storing the original synthetic body and destination. The same tests now receive HTTP 400 with no capture. A later check found that a differently cased field name still produced HTTP 201; the corrected rerun rejects that ambiguity too.
+- **PASS:** omitted and explicit `retain` values preserve create, fetch and list behavior. Invalid and duplicated values fail without reflecting request content; viewer and cross-environment checks continue to enforce scope. With an injected SQLite insert failure, unsupported requests still fail before storage, accepted values return a generic storage error without a capture or callback, and after repair a valid request and three local callbacks succeed in each mode.
+- **PASS:** the official Node SDK `twilio@6.3.0` used an isolated standalone runtime to create default and `retain` messages, observe explicit 400 responses for unsupported and invalid options, and confirm that existing captures remain unchanged. Repeat with `scripts/verify-twilio-retention-sdk.sh <sdk-prefix> <go-module-cache> <go-build-cache>`; no image build is needed. Targeted existing create, body-limit, media, sender, feedback and callback checks also passed.
+
+These tests use synthetic data and local receivers. Live-provider behavior, account-level redaction, automatic discard or obfuscation, other SDKs, deployed applications and full regression remain unverified or unsupported.

@@ -92,6 +92,30 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Do not accept privacy instructions unless this simulator can honor them.
+	for _, option := range []struct{ field, unsupported string }{
+		{"ContentRetention", "discard"},
+		{"AddressRetention", "obfuscate"},
+	} {
+		for field := range r.Form {
+			if field != option.field && strings.EqualFold(field, option.field) {
+				httpError(w, http.StatusBadRequest, "Invalid "+option.field+" field name")
+				return
+			}
+		}
+		values, present := r.Form[option.field]
+		if !present {
+			continue
+		}
+		if len(values) != 1 || (values[0] != "retain" && values[0] != option.unsupported) {
+			httpError(w, http.StatusBadRequest, "Invalid "+option.field+" value")
+			return
+		}
+		if values[0] == option.unsupported {
+			httpError(w, http.StatusBadRequest, option.field+"="+option.unsupported+" is not supported")
+			return
+		}
+	}
 
 	from := strings.TrimSpace(r.FormValue("From"))
 	messagingServiceSID := strings.TrimSpace(r.FormValue("MessagingServiceSid"))

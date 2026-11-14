@@ -1,0 +1,9 @@
+# SMTP envelope command keywords
+
+Date: 14 November 2026. Starting candidate: `4531b9c`. [RFC 5321](https://datatracker.ietf.org/doc/html/rfc5321#section-3.3) specifies `MAIL FROM:` and `RCPT TO:` envelope commands. The existing argument parser trims surrounding whitespace; the address patterns now require the respective keyword at the beginning of the trimmed argument.
+
+- **FAIL, then PASS:** A local SMTP client previously received 250 for `MAIL XFROM:<...>` and `RCPT XTO:<...>`. Focused TCP checks now return 501 for embedded or prefixed keywords, leave DATA unavailable without an accepted recipient, and accept a subsequent valid transaction. A rejected replacement sender clears its uncommitted envelope; a rejected recipient does not remove a previously accepted recipient.
+- **PASS:** Mixed-case commands and keywords, spaces already tolerated after the command and colon, a null reverse path, and existing BODY/SIZE forms remain accepted. Standalone, open and local-account SQLite captures retain the correct sender and recipient, do not expose the rejected address in raw capture, and remain isolated from a second environment. A local-account session still requires authorization.
+- **PASS:** With synthetic relay and forwarding listeners configured, an invalid recipient followed by DATA makes no SMTP connection. A subsequent valid recipient follows the existing automatic paths; the listeners close immediately and do not deliver email. Focused sender-recovery, SIZE, MAIL, RCPT, 8BITMIME and scoped-auth checks pass.
+
+The existing tolerance for a space after the colon and for non-SIZE parameters remains unchanged. These are selected local protocol checks, not full SMTP conformance or provider delivery verification. Clustered rqlite and the full regression suite were not tested.

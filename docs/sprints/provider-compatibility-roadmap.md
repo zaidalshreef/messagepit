@@ -26,6 +26,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Unicode length checks](postmark-capture-verification.md#unicode-length-follow-up) align the selected single, batch and template email paths with the documented sender and subject limits, while preserving the existing local template-rendering bounds.
 
+[Email size checks](json-email-size-limits-verification.md) apply bounded local body and encoded-message limits to selected single and batch JSON requests. Exact external-provider accounting remains unverified.
+
 [Test-mode option checks](mailgun-capture-verification.md#test-mode-option-follow-up) cover both supported multipart formats through the same local capture and scheduling paths.
 
 [Text and HTML footer checks](email-footer-verification.md) cover a bounded JSON sending option through the existing inbox and scheduled queue, including selected SDK and template cases.

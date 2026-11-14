@@ -67,9 +67,9 @@ async (page) => {
 	await panel.getByRole("heading", { name: "بيانات اعتماد الخدمة", exact: true }).waitFor();
 	check(await page.locator("html").getAttribute("dir") === "rtl", "Arabic direction is missing.");
 	check(await panel.getAttribute("lang") !== "en" && await panel.evaluate((node) => getComputedStyle(node).direction) === "rtl", "Credential settings remained English/LTR.");
-	check(await page.getByText("إعداد التنظيف التلقائي متاح باللغة الإنجليزية.").isVisible(), "The remaining English-only cleanup panel is not identified.");
 	const cleanup = page.locator("#retention-title").locator("../..");
-	check(await cleanup.evaluate((node) => node.closest('[lang="en"][dir="ltr"]') !== null), "The untranslated cleanup panel lost its language marker.");
+	await cleanup.getByRole("heading", { name: "التنظيف التلقائي" }).waitFor();
+	check(await cleanup.evaluate((node) => getComputedStyle(node).direction === "rtl"), "Cleanup settings remained LTR.");
 	const longName = "synthetic-" + "x".repeat(80);
 	await panel.getByLabel("اسم بيانات الاعتماد", { exact: true }).fill(longName);
 	await panel.getByLabel("الدور", { exact: true }).selectOption("viewer");

@@ -754,7 +754,23 @@ const arabic = {
 		"تعذّر تأكيد إلغاء بيانات الاعتماد. راجع القائمة المحدّثة قبل المحاولة مجددًا.",
 	"Credential revoked, but the list could not be refreshed. Reload the list.":
 		"أُلغيت بيانات الاعتماد، لكن تعذّر تحديث القائمة. أعد تحميل القائمة.",
-	"Automatic cleanup is available in English.": "إعداد التنظيف التلقائي متاح باللغة الإنجليزية.",
+	"Automatic cleanup": "التنظيف التلقائي",
+	"Set 0 to disable cleanup, or choose an age from 1 hour to 365 days. Older email, SMS, and webhooks in this environment may be deleted within a minute.":
+		"أدخل 0 لإيقاف التنظيف، أو اختر مدة من ساعة واحدة إلى 365 يومًا. قد تُحذف رسائل البريد والرسائل النصية وإشعارات الويب الأقدم في هذه البيئة خلال دقيقة.",
+	"Keep records for (hours)": "الاحتفاظ بالسجلات لمدة (بالساعات)",
+	"Save retention": "حفظ مدة الاحتفاظ",
+	"Cleanup settings saved.": "تم حفظ إعدادات التنظيف.",
+	"Enter 0 to disable or an age from 1 to 8,760 hours.": "أدخل 0 للإيقاف أو مدة من ساعة إلى 8,760 ساعة.",
+	"Unable to save cleanup settings. Check your access and try again.":
+		"تعذّر حفظ إعدادات التنظيف. تحقّق من صلاحيتك وحاول مجددًا.",
+	"Unable to load cleanup settings.": "تعذّر تحميل إعدادات التنظيف.",
+	"Reload cleanup settings": "إعادة تحميل إعدادات التنظيف",
+	"Could not confirm whether cleanup was saved. The current setting is shown. Review it before saving again.":
+		"تعذّر تأكيد حفظ إعدادات التنظيف. يظهر الإعداد الحالي؛ راجعه قبل الحفظ مجددًا.",
+	"A save was pending while you switched environments. The current setting is shown. Review it before saving again.":
+		"كان هناك حفظ معلّق أثناء تغيير البيئة. يظهر الإعداد الحالي؛ راجعه قبل الحفظ مجددًا.",
+	"Could not confirm the current cleanup setting. Reload it before saving again.":
+		"تعذّر تأكيد إعداد التنظيف الحالي. أعد تحميله قبل الحفظ مجددًا.",
 	"Select a project": "اختر مشروعًا",
 	"Choose a project from the list to open its environments and captured data.":
 		"اختر مشروعًا من القائمة لفتح بيئاته والبيانات المستقبلة.",

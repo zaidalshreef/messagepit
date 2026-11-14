@@ -157,6 +157,9 @@ type SMSMessage struct {
 	AccountSID string
 	// Messaging service identifier, if supplied; an empty From was not selected locally.
 	MessagingServiceSID string `json:",omitempty"`
+	// ScheduledAt and CanceledAt are private millisecond timestamps for local simulation.
+	ScheduledAt int64 `json:"-"`
+	CanceledAt  int64 `json:"-"`
 	// Read status
 	Read bool
 	// Received date & time

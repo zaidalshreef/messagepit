@@ -6,6 +6,8 @@
 
 **Storage prerequisite — PASS, scheduling still rejected:** Schema 4.34.0 adds due and cancellation timestamps, bounded private pending-work data and an indexed work due time to the SMS record. This can retain the due release even without a callback, so capture and OTP notifications need not fire at submission. All defaults leave existing messages unchanged. The first focused migration check failed because these columns did not exist; the rerun passed SQLite marker-failure rollback and retry, prior-message preservation and earlier migration regressions. `scripts/verify-scheduled-sms-rqlite.sh <Go module cache> <Go build cache>` also passed the corresponding migration rollback and retry against a disposable, network-isolated single-node rqlite instance. This is storage preparation, not a scheduler or an API compatibility claim.
 
+**State projection prerequisite — PASS, scheduling still rejected:** Focused tests seed scheduled and canceled timestamps directly and verify fetch/list state, the transition at the due time, simulated send time and segment estimates, scope isolation and safe failure on corrupt timestamps in the three SQLite modes. The existing rqlite list/reconnect regression also passed. These checks do not create a scheduled request or establish queue, callback, notification, cancellation or restart behavior.
+
 The existing building blocks are not a complete scheduler:
 
 - SMS create returns an immediately stored SID, while fetch, list and date filtering derive simulated status from creation time. Scheduled and canceled states must persist and appear consistently in all these paths. The existing email queue keeps pending email outside its mailbox, so using it unchanged would not provide this resource contract.

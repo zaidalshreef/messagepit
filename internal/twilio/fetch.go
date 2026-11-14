@@ -123,9 +123,12 @@ func simulatedSentTime(message storage.SMSMessage, status string) (time.Time, bo
 		return time.Time{}, false
 	}
 	sent := message.Created
+	if message.ScheduledAt > 0 {
+		sent = time.UnixMilli(message.ScheduledAt)
+	}
 	if delay := config.TwilioCallbackDelay; delay > 0 {
 		sent = sent.Add(delay)
-		if message.From == "" && message.MessagingServiceSID != "" {
+		if message.ScheduledAt == 0 && message.From == "" && message.MessagingServiceSID != "" {
 			sent = sent.Add(delay)
 		}
 	}
@@ -141,6 +144,9 @@ func CapturedSMSSegmentCount(message storage.SMSMessage) int {
 }
 
 func smsResponseSegments(message storage.SMSMessage, simulatedSent bool) string {
+	if message.ScheduledAt > 0 && !simulatedSent {
+		return "0"
+	}
 	// A sender-less service capture has no estimate until the simulated send.
 	if message.Direction != "inbound" && message.From == "" && message.MessagingServiceSID != "" && !simulatedSent {
 		return "0"
@@ -160,17 +166,27 @@ func simulatedState(message storage.SMSMessage, now time.Time) (statusStep, time
 	if message.Direction == "inbound" {
 		return statusStep{Status: "received"}, message.Created
 	}
+	start := message.Created
+	if message.ScheduledAt > 0 {
+		if message.CanceledAt > 0 {
+			return statusStep{Status: "canceled"}, time.UnixMilli(message.CanceledAt)
+		}
+		start = time.UnixMilli(message.ScheduledAt)
+		if now.Before(start) {
+			return statusStep{Status: "scheduled"}, message.Created
+		}
+	}
 	steps := progressionFor(message.To)
 	delay := config.TwilioCallbackDelay
 	if delay <= 0 {
-		return steps[len(steps)-1], message.Created
+		return steps[len(steps)-1], start
 	}
-	elapsed := now.Sub(message.Created)
+	elapsed := now.Sub(start)
 	if elapsed < 0 {
 		elapsed = 0
 	}
-	updated := message.Created
-	if message.From == "" && message.MessagingServiceSID != "" {
+	updated := start
+	if message.ScheduledAt == 0 && message.From == "" && message.MessagingServiceSID != "" {
 		if elapsed < delay {
 			return statusStep{Status: "accepted"}, updated
 		}

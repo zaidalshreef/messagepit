@@ -323,12 +323,12 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var created float64
 	var read int
 	var mediaJSON string
-	var feedbackTimestamp string
+	var feedbackTimestamp, scheduledTimestamp, canceledTimestamp string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT) FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
+		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT) FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp)
+	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp)
 	if err != nil {
 		return msg, err
 	}
@@ -337,6 +337,10 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	}
 	if !validSMSDirection(msg.Direction) {
 		return SMSMessage{}, unreadableCapture("SMS")
+	}
+	msg.ScheduledAt, msg.CanceledAt, err = parseScheduledSMSTimes(scheduledTimestamp, canceledTimestamp, msg.Direction)
+	if err != nil {
+		return SMSMessage{}, err
 	}
 	msg.FeedbackConfirmedAt, err = strconv.ParseInt(feedbackTimestamp, 10, 64)
 	if err != nil || msg.FeedbackConfirmedAt < -1 {
@@ -356,6 +360,16 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	msg.Created = time.UnixMilli(int64(created))
 
 	return msg, nil
+}
+
+func parseScheduledSMSTimes(scheduledValue, canceledValue, direction string) (int64, int64, error) {
+	scheduled, scheduledErr := strconv.ParseInt(scheduledValue, 10, 64)
+	canceled, canceledErr := strconv.ParseInt(canceledValue, 10, 64)
+	if scheduledErr != nil || canceledErr != nil || scheduled < 0 || canceled < 0 ||
+		scheduled != 0 && direction != "outbound" || canceled != 0 && (scheduled == 0 || canceled >= scheduled) {
+		return 0, 0, unreadableCapture("SMS")
+	}
+	return scheduled, canceled, nil
 }
 
 func validSMSDirection(direction string) bool {

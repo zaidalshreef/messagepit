@@ -458,23 +458,19 @@ func TestCmdSTARTTLSFailure(t *testing.T) {
 	// When TLS is configured, STARTTLS should return 220 Ready to start TLS.
 	cmdCode(t, conn, "STARTTLS", "220")
 
-	// A failed TLS handshake should return 403 TLS handshake failed
+	// A failed TLS handshake closes the connection without resuming plaintext SMTP.
 	tlsConn := tls.Client(conn, &tls.Config{InsecureSkipVerify: true})
 	err := tlsConn.Handshake()
-	if err != nil {
-		reader := bufio.NewReader(conn)
-		resp, readErr := reader.ReadString('\n')
-		if readErr != nil {
-			t.Fatalf("Failed to read response after failed TLS handshake: %v", err)
-		}
-		if resp[0:3] != "403" {
-			t.Errorf("Failed TLS handshake response code is %s, want 403", resp[0:3])
-		}
-	} else {
-		t.Error("TLS handshake succeeded with empty tls.Config, want failure")
+	if err == nil {
+		t.Fatal("TLS handshake succeeded with empty tls.Config, want failure")
 	}
-
-	cmdCode(t, conn, "QUIT", "221")
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	var response [1]byte
+	if n, readErr := conn.Read(response[:]); n != 0 || readErr == nil {
+		t.Fatal("failed TLS session remained readable")
+	} else if netErr, ok := readErr.(net.Error); ok && netErr.Timeout() {
+		t.Fatal("failed TLS session did not close")
+	}
 	_ = tlsConn.Close()
 }
 

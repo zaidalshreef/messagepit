@@ -258,6 +258,8 @@ type session struct {
 	bw             *bufio.Writer
 	remoteIP       string // Remote IP address
 	remoteHost     string // Remote hostname according to reverse DNS lookup
+	peerIP         string // Original socket peer address, independent of XCLIENT
+	peerHost       string // Original socket peer hostname, independent of XCLIENT
 	remoteName     string // Remote hostname as supplied with EHLO
 	xClient        string // Information string as supplied with XCLIENT
 	xClientADDR    string // Information string as supplied with XCLIENT ADDR
@@ -293,6 +295,7 @@ func (srv *Server) newSession(conn net.Conn) (s *session) {
 	} else {
 		s.remoteHost = "unknown"
 	}
+	s.peerIP, s.peerHost = s.remoteIP, s.remoteHost
 
 	// Set tls = true if TLS is already in use.
 	_, s.tls = s.conn.(*tls.Conn)
@@ -683,8 +686,9 @@ loop:
 			tlsConn := tls.Server(s.conn, s.srv.TLSConfig)
 			err := tlsConn.Handshake()
 			if err != nil {
-				s.writef("403 4.7.0 TLS handshake failed")
-				break
+				// TLS bytes are already on the connection; a plaintext SMTP reply
+				// would be ambiguous and the channel cannot safely be reused.
+				break loop
 			}
 
 			// TLS handshake succeeded, switch to using the TLS connection.
@@ -693,8 +697,14 @@ loop:
 			s.bw = bufio.NewWriter(s.conn)
 			s.tls = true
 
-			// RFC 3207 specifies that the server must discard any prior knowledge obtained from the client.
+			// RFC 3207 returns the protocol to its initial state after STARTTLS.
+			gotEHLO = false
 			s.remoteName = ""
+			s.remoteIP, s.remoteHost = s.peerIP, s.peerHost
+			s.xClient, s.xClientADDR, s.xClientNAME = "", "", ""
+			s.authenticated = false
+			s.authInProgress = false
+			s.username = nil
 			resetTransaction()
 		case "AUTH":
 			if s.srv.TLSConfig != nil && s.srv.TLSRequired && !s.tls {

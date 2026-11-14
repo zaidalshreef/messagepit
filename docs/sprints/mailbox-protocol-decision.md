@@ -19,3 +19,5 @@ Decision: keep the existing standalone POP3 path and do not add a second inbox o
 - IMAP candidates were assessed from their official documentation; no candidate was installed or run. The broader Mailpit compatibility matrix, POP3 TLS and protocol coverage, and any shared IMAP implementation remain unverified. No broad regression suite was run for this decision.
 
 A later [POP3 TLS and framing follow-up](pop3-tls-top-verification.md) verifies the configured implicit-TLS listener, untrusted-certificate rejection, TOP and RETR with synthetic local clients. It does not establish the complete protocol or concurrent mailbox semantics.
+
+The [maildrop concurrency reproducer](pop3-concurrency-verification.md) shows that concurrent POP3 and HTTP deletion can invalidate an active snapshot. Storage-wide coordination and recovery remain open; a POP3-only lock would not close that gap.

@@ -46,11 +46,11 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 
 	body, readErr := io.ReadAll(io.LimitReader(r.Body, storage.MaxWebhookBodyBytes+1))
 	_ = r.Body.Close()
+	if readErr != nil {
+		http.Error(w, "unable to read request body", http.StatusBadRequest)
+		return
+	}
 	if environmentID != "" {
-		if readErr != nil {
-			http.Error(w, "unable to read request body", http.StatusBadRequest)
-			return
-		}
 		if len(body) > storage.MaxWebhookBodyBytes {
 			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 			return

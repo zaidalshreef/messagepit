@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/textproto"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,12 +22,39 @@ type sizeSMTPClient struct {
 	conn *textproto.Conn
 }
 
+type trackedSMTPListener struct {
+	net.Listener
+	sessionClosed chan struct{}
+	once          sync.Once
+}
+
+func (l *trackedSMTPListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &trackedSMTPConn{Conn: conn, closed: l.sessionClosed, once: &l.once}, nil
+}
+
+type trackedSMTPConn struct {
+	net.Conn
+	closed chan struct{}
+	once   *sync.Once
+}
+
+func (c *trackedSMTPConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(func() { close(c.closed) })
+	return err
+}
+
 func newSizeSMTPClient(t *testing.T, server *Server) *sizeSMTPClient {
 	t.Helper()
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	base, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
+	listener := &trackedSMTPListener{Listener: base, sessionClosed: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
 	conn, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second)
@@ -39,7 +67,16 @@ func newSizeSMTPClient(t *testing.T, server *Server) *sizeSMTPClient {
 		t.Fatal(err)
 	}
 	c := &sizeSMTPClient{t: t, conn: textproto.NewConn(conn)}
-	t.Cleanup(func() { _ = c.conn.Close(); _ = listener.Close(); <-done })
+	t.Cleanup(func() {
+		_ = c.conn.Close()
+		_ = listener.Close()
+		<-done
+		select {
+		case <-listener.sessionClosed:
+		case <-time.After(5 * time.Second):
+			t.Error("SMTP session did not stop")
+		}
+	})
 	if _, _, err := c.conn.ReadResponse(220); err != nil {
 		t.Fatalf("SMTP greeting failed: %v", err)
 	}

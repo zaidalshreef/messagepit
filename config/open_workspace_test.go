@@ -1,10 +1,12 @@
 package config
 
 import (
+	"strings"
 	"testing"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 	"github.com/coreydaley/messagepit/internal/ai"
+	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/push"
 )
 
@@ -40,5 +42,18 @@ func TestOpenWorkspaceConfiguration(t *testing.T) {
 	OpenWorkspace, Database, OpenCaptureEnvironment = false, "", "selected-environment"
 	if err := VerifyConfig(); err == nil {
 		t.Fatal("open capture environment was accepted outside open workspace")
+	}
+}
+
+func TestOpenWorkspaceRejectsUnscopedPOP3Credentials(t *testing.T) {
+	resetAuthentication(t)
+	oldOpen, oldLocal, oldDatabase := OpenWorkspace, LocalAuth, Database
+	t.Cleanup(func() { OpenWorkspace, LocalAuth, Database = oldOpen, oldLocal, oldDatabase })
+	OpenWorkspace, LocalAuth, Database = true, false, ""
+	if err := auth.SetPOP3Auth("synthetic:password"); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "POP3 password authentication") {
+		t.Fatalf("open workspace accepted unscoped POP3 credentials: %v", err)
 	}
 }

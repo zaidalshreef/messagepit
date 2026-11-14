@@ -31,6 +31,8 @@ The [comprehensive plan](tasks/plan.md), [AI platform plan](docs/sprints/ai-plat
 | 8201 | HTTP | Additional SMS request formats for project workspaces, loopback by default |
 | 8300 | HTTP | Webhook capture — accepts any request on any path/method |
 
+POP3 is available only in standalone mode and starts when POP3 credentials are configured with `MP_POP3_AUTH_FILE` or `MP_POP3_AUTH`. Its default bind is `[::]:1110`; set `MP_POP3_BIND_ADDR` to choose another address. Optional implicit TLS uses both `MP_POP3_TLS_CERT` and `MP_POP3_TLS_KEY`. Shared project workspaces reject these unscoped credentials; environment-scoped POP3 and IMAP are not implemented. See the [mailbox protocol decision](docs/sprints/mailbox-protocol-decision.md) for the checked behavior and remaining work.
+
 ## Quick Start
 
 ```bash

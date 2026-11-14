@@ -26,25 +26,23 @@ var (
 
 // readPOP3CommandLine discards an oversized line without buffering it in full.
 func readPOP3CommandLine(reader *bufio.Reader) (string, error) {
-	line, err := reader.ReadSlice('\n')
-	total := len(line)
-	for err == bufio.ErrBufferFull {
-		if total >= maxPOP3DrainBytes {
-			return "", errPOP3CommandDrainLimit
+	var command [maxPOP3CommandBytes]byte
+	for n := 0; n < maxPOP3DrainBytes; n++ {
+		b, err := reader.ReadByte()
+		if err != nil {
+			return "", err
 		}
-		line, err = reader.ReadSlice('\n')
-		total += len(line)
+		if n < len(command) {
+			command[n] = b
+		}
+		if b == '\n' {
+			if n >= len(command) {
+				return "", errPOP3CommandTooLong
+			}
+			return string(command[:n+1]), nil
+		}
 	}
-	if err != nil {
-		return "", err
-	}
-	if total > maxPOP3DrainBytes {
-		return "", errPOP3CommandDrainLimit
-	}
-	if total > maxPOP3CommandBytes {
-		return "", errPOP3CommandTooLong
-	}
-	return string(line), nil
+	return "", errPOP3CommandDrainLimit
 }
 
 func authUser(username, password string) bool {

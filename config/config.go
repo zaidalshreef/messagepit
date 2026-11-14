@@ -137,6 +137,8 @@ var (
 	ScopedInboundSMSPolicyFile string
 	// ScopedInboundEmailPolicyFile separately approves recipients of simulated incoming email contents.
 	ScopedInboundEmailPolicyFile string
+	// ScopedWebhookReplayPolicyFile separately approves receivers of captured webhooks.
+	ScopedWebhookReplayPolicyFile string
 
 	// Webroot to define the base path for the UI and API
 	Webroot = "/"
@@ -747,6 +749,14 @@ func VerifyConfig() error {
 		}
 		if _, err := callbackpolicy.Load(ScopedInboundEmailPolicyFile); err != nil {
 			return fmt.Errorf("invalid scoped inbound email policy: %w", err)
+		}
+	}
+	if ScopedWebhookReplayPolicyFile != "" {
+		if !WorkspaceEnabled() {
+			return errors.New("scoped webhook replay policy requires a project workspace")
+		}
+		if _, err := callbackpolicy.Load(ScopedWebhookReplayPolicyFile); err != nil {
+			return fmt.Errorf("invalid scoped webhook replay policy: %w", err)
 		}
 	}
 	if WorkspaceEnabled() && (auth.UICredentials != nil || auth.SendAPICredentials != nil || SendAPIAuthAcceptAny) {

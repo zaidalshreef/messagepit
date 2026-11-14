@@ -215,6 +215,9 @@ async function copy(value, label) {
 			<section class="devlab-connection-method" role="region" :aria-label="t('Webhooks')">
 				<h4>{{ t("Webhooks") }}</h4>
 				<p>{{ t("Send an HTTP request to any path on the webhook listener to capture it.") }}</p>
+				<p>
+					{{ t("To replay captured webhooks, configure an approved receiver in DevLab's server settings.") }}
+				</p>
 			</section>
 
 			<section class="devlab-connection-method" role="region" :aria-label="t('Read captures')">

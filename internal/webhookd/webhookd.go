@@ -15,8 +15,6 @@ import (
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
-const maxBodySize = 10 * 1024 * 1024 // 10MB
-
 // CaptureHandler is a catch-all HTTP handler that captures incoming requests.
 func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 	// Respond to CORS preflight without storing anything.
@@ -46,19 +44,19 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	body, readErr := io.ReadAll(io.LimitReader(r.Body, maxBodySize+1))
+	body, readErr := io.ReadAll(io.LimitReader(r.Body, storage.MaxWebhookBodyBytes+1))
 	_ = r.Body.Close()
 	if environmentID != "" {
 		if readErr != nil {
 			http.Error(w, "unable to read request body", http.StatusBadRequest)
 			return
 		}
-		if len(body) > maxBodySize {
+		if len(body) > storage.MaxWebhookBodyBytes {
 			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 			return
 		}
-	} else if len(body) > maxBodySize {
-		body = body[:maxBodySize]
+	} else if len(body) > storage.MaxWebhookBodyBytes {
+		body = body[:storage.MaxWebhookBodyBytes]
 	}
 
 	contentType := r.Header.Get("Content-Type")

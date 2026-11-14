@@ -14,6 +14,7 @@ import SMSMediaLinks from "./SMSMediaLinks.vue";
 import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
 import SimulatedIncomingEmail from "./SimulatedIncomingEmail.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
+import ScopedWebhookReplay from "./ScopedWebhookReplay.vue";
 import { locale, t } from "../stores/locale";
 
 const props = defineProps({
@@ -1131,6 +1132,11 @@ onBeforeUnmount(() => {
 								:header-assertion-url="
 									path(`/${encodeURIComponent(detail.ID)}/assert-header`, 'webhooks')
 								"
+							/>
+							<ScopedWebhookReplay
+								v-if="canDelete"
+								:key="`${environment.id}-${detail.ID}`"
+								:url="path(`/${encodeURIComponent(detail.ID)}/replay`, 'webhooks')"
 							/>
 						</template>
 						<div v-if="detailKind !== 'webhooks'" class="mt-3">

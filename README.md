@@ -248,7 +248,27 @@ The listener permits cross-origin capture requests from any origin. In local-acc
 
 In the project inbox, a selected webhook shows its method, path, query string, content type, body size, body and captured header values. Text previews are omitted when bytes are not valid UTF-8 or contain non-text control characters. **Download body** retrieves the original captured bytes as an attachment. The JSON detail includes `BodyIsUTF8`; webhook summaries include `SnippetIsUTF8`, which indicates whether the original snippet is valid UTF-8 and was preserved.
 
-The legacy mailbox's browser replay reads the original body for methods that permit a browser request body, including `OPTIONS`. It sends the selected method, body and content type to the entered URL; it does not replay the captured headers or query string automatically. Browsers cannot send a body with `GET` or `HEAD`, so replay is disabled for those captures when they contain a body. The default content security policy restricts browser replay connections to the application origin; scoped server-side webhook replay is not implemented.
+The legacy mailbox's browser replay reads the original body for methods that permit a browser request body, including `OPTIONS`. It sends the selected method, body and content type to the entered URL; it does not replay the captured headers or query string automatically. Browsers cannot send a body with `GET` or `HEAD`, so replay is disabled for those captures when they contain a body. The default content security policy restricts browser replay connections to the application origin.
+
+**Project webhook replay:** configure `MP_SCOPED_WEBHOOK_REPLAY_POLICY_FILE` or `--scoped-webhook-replay-policy-file` with a separate receiver policy:
+
+```json
+{
+  "targets": [
+    {
+      "environment_id": "your-test-environment-id",
+      "url": "http://127.0.0.1:9000/webhook",
+      "allowed_ips": ["127.0.0.1/32"]
+    }
+  ]
+}
+```
+
+Choose **Replay request** in the captured webhook, or send `POST /api/v1/environments/{environment}/webhooks/{record}/replay` with `{"url":"http://127.0.0.1:9000/webhook","include_headers":false}`. A developer session or environment-scoped developer credential is required in local-account mode; an open workspace does not require sign-in. The receiver URL must exactly match the environment's policy, including its path and query. The URL resolves from the DevLab process or container. HTTP and HTTPS are supported; HTTPS uses system trust roots. A missing policy disables replay, and a configured invalid policy fails startup.
+
+The receiver gets the captured method, original body bytes and content type, with `X-MIM-DevLab-Replay: true`. The original path and query are not added. Optional captured headers are sent only when selected; `Authorization`, `Cookie`, `Proxy-Authorization`, hop-by-hop headers, and headers named by `Connection` are excluded. Other headers can contain secrets. Captured `CONNECT` requests cannot be replayed because they do not preserve the approved URL's path. Redirects are returned as receiver status codes and are not followed; the receiver's response body and headers are not returned to the user.
+
+A successful API call returns `{"status":202}` with the receiver's actual HTTP status, which may be a non-2xx response. Replay is immediate and is not automatically retried or queued. A timeout or lost response does not prove that the receiver missed the request; check it before retrying. A replay reads at most 10 MiB of body and 64 KiB of stored header JSON. Up to four replays can run concurrently per process, each with a 15-second deadline. Unapproved destinations return 403, oversized captures return 413, unsupported captures return 422, and unavailable policy or capacity returns 503. Destination approval, resolved IP ranges, identity and capture ownership are rechecked before the connection; an in-flight request cannot be recalled. See [local replay verification](docs/sprints/scoped-webhook-replay-verification.md).
 
 In a project inbox, open a webhook and choose **Check a JSON value** to compare a field without contacting another service. Automation can send `POST /api/v1/environments/{environment}/webhooks/{record}/assert-json` with a JSON body such as `{"pointer":"/event/status","expected_json":"\"delivered\""}`. The pointer follows [JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901); an empty pointer selects the whole body. The expected value is JSON text, so strings need quotes while numbers, booleans and `null` do not. Objects are compared without regard to member order, arrays retain order, and numbers are compared exactly without floating-point rounding.
 
@@ -653,6 +673,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--scoped-inbound-sms-policy-file` | `MP_SCOPED_INBOUND_SMS_POLICY_FILE` | | Administrator-approved destinations for simulated incoming SMS bodies |
 | `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Callback delay and interval used for fetched simulated statuses |
 | `--webhook` | `MP_WEBHOOK_BIND_ADDR` | `[::]:8300` | HTTP webhook capture bind address (`--webhook ""` to disable) |
+| `--scoped-webhook-replay-policy-file` | `MP_SCOPED_WEBHOOK_REPLAY_POLICY_FILE` | | Administrator-approved destinations for project webhook replay |
 | `--listen` | `MP_UI_BIND_ADDR` | `0.0.0.0:8025` | HTTP UI/API bind address |
 | `--enable-prometheus` | `MP_ENABLE_PROMETHEUS` | disabled | `true` serves metrics through the UI; an address starts a separate listener |
 | `--database` | `MP_DATABASE` | *(temporary file)* | SQLite database file path, or rqlite URL in standalone mode |

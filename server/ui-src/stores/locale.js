@@ -2,6 +2,21 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"To replay captured webhooks, configure an approved receiver in DevLab's server settings.":
+		"لإعادة إرسال طلبات الويب هوك المحفوظة، اضبط مستقبلًا معتمدًا في إعدادات خادم DevLab.",
+	"Replay request": "إعادة إرسال الطلب",
+	"Replaying…": "جارٍ إعادة الإرسال…",
+	"Send the captured method, content type and body to an approved receiver. The original path and query are not added.":
+		"أرسل طريقة الطلب ونوع المحتوى ومحتواه إلى مستقبل معتمد. لا يُضاف المسار الأصلي أو معاملات الاستعلام.",
+	"Include captured headers": "تضمين ترويسات الطلب المحفوظة",
+	"Authorization, cookies and connection headers are excluded. Other headers may contain secrets.":
+		"تُستبعد ترويسات التفويض وملفات الارتباط والاتصال. قد تحتوي الترويسات الأخرى على معلومات سرية.",
+	"Receiver response: HTTP {status}.": "استجابة المستقبل: HTTP {status}.",
+	"This receiver is not approved for webhook replay in this environment.":
+		"لم يُعتمد هذا المستقبل لإعادة إرسال طلبات الويب هوك في هذه البيئة.",
+	"This captured request cannot be replayed.": "لا يمكن إعادة إرسال هذا الطلب المحفوظ.",
+	"Could not confirm the replay. Check the receiver before trying again.":
+		"تعذر تأكيد إعادة الإرسال. تحقّق من المستقبل قبل إعادة المحاولة.",
 	"Clear message body": "مسح محتوى الرسالة",
 	"Clear this message body? The record will remain. Previously saved copies are not changed.":
 		"هل تريد مسح محتوى الرسالة؟ سيبقى السجل، ولن تتغير النسخ المحفوظة مسبقًا.",

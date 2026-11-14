@@ -25,6 +25,64 @@ produces:
 tags:
 - name: Scoped workspace
 paths:
+  /api/v1/environments/{env}/webhooks/{record}/replay:
+    post:
+      tags: [Scoped workspace]
+      summary: Replay a captured webhook to an approved receiver
+      operationId: DevLabReplayWebhook
+      description: Requires environment write access and a separately approved exact receiver URL. Sends the captured method, body and content type; the original path and query are not added. Optional captured headers exclude credentials and hop-by-hop fields but may contain other sensitive values. Redirects are not followed. An uncertain response may still mean the receiver processed the request.
+      consumes: [application/json]
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabRecordID'
+      - name: replay
+        in: body
+        required: true
+        schema:
+          type: object
+          additionalProperties: false
+          required: [url]
+          properties:
+            url:
+              type: string
+              description: Exact approved HTTP or HTTPS receiver URL, up to 2048 bytes.
+            include_headers:
+              type: boolean
+              default: false
+      responses:
+        '200':
+          description: The receiver responded. Inspect status for its HTTP status code.
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: integer
+        '400':
+          description: Invalid replay request.
+          schema: {type: string}
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '403':
+          description: Receiver is not approved.
+          schema: {type: string}
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '413':
+          description: Captured body or headers exceed the replay limit.
+          schema: {type: string}
+        '422':
+          description: Captured request is malformed or unsupported for replay.
+          schema: {type: string}
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+        '502':
+          description: The receiver response could not be confirmed.
+          schema: {type: string}
+        '503':
+          description: Replay policy or capacity is unavailable.
+          schema: {type: string}
   /api/v1/environments/{env}/messages/{record}/incoming:
     post:
       tags: [Scoped workspace]

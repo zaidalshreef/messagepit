@@ -129,18 +129,44 @@ func TestScopedInboundEmailPolicyConfiguration(t *testing.T) {
 	}
 }
 
+func TestScopedWebhookReplayPolicyConfiguration(t *testing.T) {
+	resetAuthentication(t)
+	oldOpen, oldLocal, oldPolicy := OpenWorkspace, LocalAuth, ScopedWebhookReplayPolicyFile
+	t.Cleanup(func() { OpenWorkspace, LocalAuth, ScopedWebhookReplayPolicyFile = oldOpen, oldLocal, oldPolicy })
+	path := filepath.Join(t.TempDir(), "replay-policy.json")
+	if err := os.WriteFile(path, []byte(`{"targets":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	OpenWorkspace, LocalAuth, ScopedWebhookReplayPolicyFile = false, false, path
+	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "requires a project workspace") {
+		t.Fatal("standalone accepted the scoped replay policy")
+	}
+	OpenWorkspace = true
+	if err := VerifyConfig(); err != nil {
+		t.Fatalf("valid replay policy was rejected: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"targets":null}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "invalid scoped webhook replay policy") {
+		t.Fatal("invalid replay policy was accepted")
+	}
+}
+
 func TestScopedPoliciesRejectAmbiguousConfiguration(t *testing.T) {
 	resetAuthentication(t)
 	oldOpen, oldLocal := OpenWorkspace, LocalAuth
-	oldSMS, oldEmail, oldIncomingSMS, oldIncomingEmail := ScopedCallbackPolicyFile, ScopedEmailCallbackPolicyFile, ScopedInboundSMSPolicyFile, ScopedInboundEmailPolicyFile
+	oldSMS, oldEmail, oldIncomingSMS, oldIncomingEmail, oldReplay := ScopedCallbackPolicyFile, ScopedEmailCallbackPolicyFile, ScopedInboundSMSPolicyFile, ScopedInboundEmailPolicyFile, ScopedWebhookReplayPolicyFile
 	oldURL, oldSigning, oldKey := EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey
 	t.Cleanup(func() {
 		OpenWorkspace, LocalAuth = oldOpen, oldLocal
 		ScopedCallbackPolicyFile, ScopedEmailCallbackPolicyFile, ScopedInboundSMSPolicyFile, ScopedInboundEmailPolicyFile = oldSMS, oldEmail, oldIncomingSMS, oldIncomingEmail
+		ScopedWebhookReplayPolicyFile = oldReplay
 		EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = oldURL, oldSigning, oldKey
 	})
 	OpenWorkspace, LocalAuth = true, false
 	ScopedCallbackPolicyFile, ScopedEmailCallbackPolicyFile, ScopedInboundSMSPolicyFile, ScopedInboundEmailPolicyFile = "", "", "", ""
+	ScopedWebhookReplayPolicyFile = ""
 	EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = "", "", nil
 	path := filepath.Join(t.TempDir(), "policy.json")
 	for _, tc := range []struct {
@@ -151,6 +177,7 @@ func TestScopedPoliciesRejectAmbiguousConfiguration(t *testing.T) {
 		{"email events", &ScopedEmailCallbackPolicyFile},
 		{"incoming SMS", &ScopedInboundSMSPolicyFile},
 		{"incoming email", &ScopedInboundEmailPolicyFile},
+		{"webhook replay", &ScopedWebhookReplayPolicyFile},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			*tc.file = path

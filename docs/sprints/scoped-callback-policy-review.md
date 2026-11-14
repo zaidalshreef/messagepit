@@ -15,7 +15,7 @@ No scoped policy is enabled by default. With no status policy, a submitted statu
 
 The [documented policy rules and limits](../../README.md#scoped-twilio-callbacks) apply to all four categories: explicit loopback or private ranges permit local test receivers, every DNS answer must be approved, the checked address is pinned for the connection, authorization is checked again after resolution, redirects and proxy environment settings are not used, and HTTPS uses system trust roots. HTTP remains available and unencrypted. Jobs, payloads and retries follow the relevant [SMS](../../README.md#scoped-twilio-callbacks), [incoming SMS](../../README.md#simulated-incoming-sms), [email event](../../README.md#project-scoped-email-events) and [incoming email](../../README.md#simulated-incoming-email) limits. Policy and rate limits do not replace organization-specific network controls.
 
-Standalone legacy callbacks do not use these scoped files. Their existing configuration and per-request status URLs have separate behavior, and project captures do not use the standalone global callback defaults. OurSMS callbacks and scoped webhook replay remain unavailable; future callback types must use an appropriate separately approved policy before claiming this contract.
+Standalone legacy callbacks do not use these scoped files. Their existing configuration and per-request status URLs have separate behavior, and project captures do not use the standalone global callback defaults. OurSMS callbacks remain unavailable. Later [project webhook replay](scoped-webhook-replay-verification.md) uses a separate receiver policy and an immediate request rather than the callback queue; the four-type review below predates it.
 
 ## Focused verification
 

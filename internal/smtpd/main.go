@@ -131,6 +131,13 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			return "", errors.New("550 5.6.0 invalid recipient-variable container")
 		}
 	}
+	dropMessage, dropValid := smtpDropMessage(msg.Header)
+	// Ambiguous input must never reach an automatic SMTP delivery path.
+	skipAutomaticDelivery := environmentID != "" || dropMessage || !dropValid
+	if !dropValid && environmentID == "" && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
+		stats.LogSMTPRejected()
+		return "", errors.New("550 5.6.0 invalid test-mode header")
+	}
 	now := time.Now()
 	var due time.Time
 	schedule := textproto.MIMEHeader(msg.Header).Values("X-Mailgun-Deliver-By")
@@ -270,7 +277,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 
 	// if enabled, this may conditionally relay the email through to the preconfigured smtp server
 	if relayErr := func() error {
-		if environmentID != "" {
+		if skipAutomaticDelivery {
 			return nil
 		}
 		return autoRelayMessage(from, to, &data)
@@ -291,7 +298,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 
 	// if enabled, this will forward a copy to preconfigured addresses
 	if forwardErr := func() error {
-		if environmentID != "" {
+		if skipAutomaticDelivery {
 			return nil
 		}
 		return autoForwardMessage(from, &data)

@@ -75,4 +75,41 @@ func TestRqliteTwilioListAndReconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	check()
+	created := makeRequest(t, "ACsynthetic", url.Values{"From": {"sender"}, "To": {"recipient"}, "Body": {"synthetic media"}, "MediaUrl": {"https://example.test/private?token=synthetic"}}, "")
+	var message twilioMessageResponse
+	if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &message) != nil || message.SID == "" {
+		t.Fatal("rqlite media capture failed")
+	}
+	var mediaSID string
+	checkMedia := func() {
+		t.Helper()
+		w := mediaRequest(smsListFixture{}, "ACsynthetic", message.SID, "", "", "", "", "list")
+		var page struct {
+			Items []simulatedMedia `json:"media_list"`
+		}
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != 1 || page.Items[0].SourceURL != "https://example.test/private?token=synthetic" {
+			t.Fatalf("rqlite media list returned %d or incorrect metadata", w.Code)
+		}
+		if mediaSID == "" {
+			mediaSID = page.Items[0].SID
+		} else if mediaSID != page.Items[0].SID {
+			t.Fatal("rqlite media ID changed after reconnect")
+		}
+		detail := mediaRequest(smsListFixture{}, "ACsynthetic", message.SID, page.Items[0].SID, "", "", "", "detail")
+		if detail.Code != http.StatusOK {
+			t.Fatalf("rqlite media detail returned %d", detail.Code)
+		}
+	}
+	checkMedia()
+	storage.Close()
+	if err := storage.InitDB(); err != nil {
+		t.Fatal(err)
+	}
+	checkMedia()
+	if w := deleteSMSRequest("ACsynthetic", message.SID, "", "", "127.0.0.1:1234"); w.Code != http.StatusNoContent {
+		t.Fatal("rqlite media parent cleanup failed")
+	}
+	if w := mediaRequest(smsListFixture{}, "ACsynthetic", message.SID, "", "", "", "", "list"); w.Code != http.StatusNotFound {
+		t.Fatal("rqlite deletion retained media metadata")
+	}
 }

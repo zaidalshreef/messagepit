@@ -17,8 +17,8 @@ import (
 	"github.com/gorilla/mux"
 )
 
-// FetchMessage returns one captured message through the Twilio-compatible API.
-func FetchMessage(w http.ResponseWriter, r *http.Request) {
+// readCapturedSMS shares account, scope and post-read authorization checks.
+func readCapturedSMS(w http.ResponseWriter, r *http.Request) (storage.SMSMessage, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	account, id := mux.Vars(r)["AccountSid"], mux.Vars(r)["MessageSid"]
 	var token storage.ServiceToken
@@ -28,13 +28,13 @@ func FetchMessage(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			status, message := serviceauth.CaptureError(err)
 			httpError(w, status, message)
-			return
+			return storage.SMSMessage{}, false
 		}
 	} else if config.TwilioAuthToken != "" {
 		username, password, ok := r.BasicAuth()
 		if !ok || username != account || subtle.ConstantTimeCompare([]byte(password), []byte(config.TwilioAuthToken)) != 1 {
 			httpError(w, http.StatusForbidden, "invalid credentials")
-			return
+			return storage.SMSMessage{}, false
 		}
 	}
 
@@ -43,11 +43,11 @@ func FetchMessage(w http.ResponseWriter, r *http.Request) {
 		owned, err := storage.RecordInEnvironment(r.Context(), "sms", id, token.EnvironmentID)
 		if err != nil {
 			httpError(w, http.StatusInternalServerError, "unable to read message")
-			return
+			return storage.SMSMessage{}, false
 		}
 		if !owned {
 			notFound()
-			return
+			return storage.SMSMessage{}, false
 		}
 	}
 	message, err := storage.GetSMSContext(r.Context(), id)
@@ -55,36 +55,63 @@ func FetchMessage(w http.ResponseWriter, r *http.Request) {
 	if token.EnvironmentID != "" {
 		if _, err := storage.GetProjectEnvironment(r.Context(), token.EnvironmentID); err != nil {
 			notFound()
-			return
+			return storage.SMSMessage{}, false
 		}
 		if !config.OpenWorkspace {
 			active, err := storage.ActiveServiceToken(r.Context(), token.ID)
 			if err != nil || active.EnvironmentID != token.EnvironmentID || !active.Role.Allows(access.ReadMessages) {
 				notFound()
-				return
+				return storage.SMSMessage{}, false
 			}
 		}
 		owned, err := storage.RecordInEnvironment(r.Context(), "sms", id, token.EnvironmentID)
 		if err != nil {
 			httpError(w, http.StatusInternalServerError, "unable to read message")
-			return
+			return storage.SMSMessage{}, false
 		}
 		if !owned {
 			notFound()
-			return
+			return storage.SMSMessage{}, false
 		}
 	}
 	if r.Context().Err() != nil {
-		return
+		return storage.SMSMessage{}, false
+	}
+	// Recheck the current account and ownership after the potentially slow read.
+	owned, ownershipErr := storage.TwilioSMSPageStillOwned(r.Context(), token.EnvironmentID, account, []storage.SMSMessage{{ID: id}})
+	if token.EnvironmentID != "" && !currentSMSListAccess(r.Context(), token) {
+		notFound()
+		return storage.SMSMessage{}, false
+	}
+	if r.Context().Err() != nil {
+		return storage.SMSMessage{}, false
+	}
+	if ownershipErr != nil {
+		httpError(w, http.StatusInternalServerError, "unable to read message")
+		return storage.SMSMessage{}, false
+	}
+	if !owned {
+		notFound()
+		return storage.SMSMessage{}, false
 	}
 	if errors.Is(err, sql.ErrNoRows) || err == nil && message.AccountSID != account {
 		notFound()
-		return
+		return storage.SMSMessage{}, false
 	}
 	if err != nil {
 		httpError(w, http.StatusInternalServerError, "unable to read message")
+		return storage.SMSMessage{}, false
+	}
+	return message, true
+}
+
+// FetchMessage returns one captured message through the Twilio-compatible API.
+func FetchMessage(w http.ResponseWriter, r *http.Request) {
+	message, ok := readCapturedSMS(w, r)
+	if !ok {
 		return
 	}
+	account := mux.Vars(r)["AccountSid"]
 	response := capturedMessageResponse(message, account, time.Now())
 	w.Header().Set("X-MIM-DevLab-Simulation", "true")
 	w.Header().Set("Content-Type", "application/json")

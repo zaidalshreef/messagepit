@@ -21,9 +21,10 @@ function client(accountSID, password, resourceAccountSID = accountSID, injectedQ
 			request(options) {
 				const target = new URL(options.uri);
 				const collection = `/2010-04-01/Accounts/${resourceAccountSID}/Messages.json`;
+				const messagePath = new RegExp(`^/2010-04-01/Accounts/${resourceAccountSID}/Messages/(SM|MM)[0-9a-f]{32}(?:\\.json|/Media(?:\\.json|/ME[0-9a-f]{32}\\.json))$`);
 				assert.equal(target.origin, "https://api.twilio.com", "Unexpected SDK host");
-				assert.equal(target.pathname, collection, "Unexpected SDK operation");
-				assert.ok(["get", "post"].includes(options.method.toLowerCase()), "Unexpected SDK method");
+				assert.ok(target.pathname === collection || messagePath.test(target.pathname), "Unexpected SDK operation");
+				assert.ok(["get", "post", "delete"].includes(options.method.toLowerCase()), "Unexpected SDK method");
 				if (injectedQuery && options.method.toLowerCase() === "post") {
 					target.searchParams.append(injectedQuery.field, injectedQuery.value);
 				}
@@ -107,7 +108,38 @@ async function main() {
 	assert.deepEqual(new Set(inRange.map((message) => message.sid)), expectedDay, "SDK date range missed captures");
 	await assert.rejects(api.messages.list({ dateSent: "invalid-date" }), (error) => error.status === 400);
 	await assert.rejects(client(account, "wrong").messages.list({ limit: 10 }), (error) => error.status === 403);
-	console.log("PASS: SDK SMS create authentication, duplicate scalar rejection, paged list and date filters");
+	const urls = ["https://media.example.test/one?token=synthetic-one", "https://media.example.test/two"];
+	const mediaMessage = await api.messages.create({ from: sender, to: recipient, body: "Synthetic media", mediaUrl: urls });
+	const page = await api.messages(mediaMessage.sid).media.page({ pageSize: 1 });
+	assert.equal(page.instances.length, 1, "First media page was not bounded");
+	const next = await page.nextPage();
+	assert.equal(next.instances.length, 1, "Next media page was not returned");
+	const previous = await next.previousPage();
+	assert.equal(previous.instances[0].sid, page.instances[0].sid, "Previous media page changed its reference");
+	const items = await api.messages(mediaMessage.sid).media.list({ pageSize: 1, limit: 10 });
+	assert.equal(items.length, 2, "SDK did not traverse media pages");
+	assert.notEqual(items[0].sid, items[1].sid, "Distinct references share an identifier");
+	for (const item of items) {
+		assert.match(item.sid, /^ME[0-9a-f]{32}$/);
+		assert.equal(item.parentSid, mediaMessage.sid);
+		assert.equal(item.accountSid, account);
+		assert.equal(item.contentType, null, "Unknown content type should be null");
+		const detail = await api.messages(mediaMessage.sid).media(item.sid).fetch();
+		assert.equal(detail.sid, item.sid, "Media ID changed between list and fetch");
+	}
+	const authorization = "Basic " + Buffer.from(account + ":" + secret).toString("base64");
+	const detail = await fetch(captureOrigin + items[0].uri, { headers: { authorization } });
+	assert.equal(detail.status, 200);
+	assert.equal(detail.headers.get("cache-control"), "no-store");
+	assert.equal(detail.headers.get("x-mim-devlab-simulation"), "true");
+	assert.equal((await detail.json()).source_url, urls[0], "Raw metadata lost the source reference");
+	const content = await fetch(captureOrigin + items[0].uri.slice(0, -5), { headers: { authorization }, redirect: "manual" });
+	assert.equal(content.status, 501, "Unavailable content should be explicit");
+	assert.equal(content.headers.get("location"), null, "Unavailable content must not redirect");
+	await assert.rejects(otherAccount.messages(mediaMessage.sid).media.list(), (error) => error.status === 404);
+	await api.messages(mediaMessage.sid).remove();
+	await assert.rejects(api.messages(mediaMessage.sid).media.list(), (error) => error.status === 404);
+	console.log("PASS: SDK SMS list, account boundaries and local media metadata");
 }
 
 main().catch((error) => {

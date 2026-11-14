@@ -535,6 +535,9 @@ loop:
 				s.writef("503 5.5.1 Bad sequence of commands (MAIL & RCPT required before DATA)")
 				break
 			}
+			if s.rejectArguments(args) {
+				break
+			}
 
 			s.writef("354 Start mail input; end with <CR><LF>.<CR><LF>")
 
@@ -598,11 +601,17 @@ loop:
 				s.writef("250 2.0.0 Ok: queued")
 			}
 		case "QUIT":
+			if s.rejectArguments(args) {
+				break
+			}
 			s.writef("221 2.0.0 %s %s ESMTP Service closing transmission channel", s.srv.Hostname, s.srv.AppName)
 			break loop
 		case "RSET":
 			if s.srv.TLSConfig != nil && s.srv.TLSRequired && !s.tls {
 				s.writef("530 5.7.0 Must issue a STARTTLS command first")
+				break
+			}
+			if s.rejectArguments(args) {
 				break
 			}
 			s.writef("250 2.0.0 Ok")
@@ -624,8 +633,7 @@ loop:
 			s.writef("502 5.5.1 Command not implemented")
 		case "STARTTLS":
 			// Parameters are not allowed (RFC 3207 section 4).
-			if args != "" {
-				s.writef("501 5.5.2 Syntax error (no parameters allowed)")
+			if s.rejectArguments(args) {
 				break
 			}
 
@@ -748,6 +756,14 @@ loop:
 			s.writef("500 5.5.2 Syntax error, command unrecognized")
 		}
 	}
+}
+
+func (s *session) rejectArguments(args string) bool {
+	if args == "" {
+		return false
+	}
+	s.writef("501 5.5.2 Syntax error (no parameters allowed)")
+	return true
 }
 
 // Handler errors may provide a single negative SMTP reply, but never a success

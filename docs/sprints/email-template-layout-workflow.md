@@ -23,3 +23,5 @@ The workspace API adds `kind` (`Standard` or `Layout`) and `layout_id` to templa
 - **PASS:** the selected template/layout tests across renderer, storage, client adapters, SMTP and server passed. [Migration evidence](email-template-layout-migration-evidence.md) records SQLite upgrade/rollback/retry, legacy-fixture corrections, and standalone rqlite startup with the workspace-only migration skipped. [Editor evidence](email-template-layout-ui-verification.md) records build/lint and real browser flows, including Arabic RTL/dark mobile and history recovery.
 
 Focused local and SDK checks do not establish real provider parity, external delivery, production deployment or a full regression-suite pass. The combined 4.36 and 4.37 migration was verified in a disposable copy based on the integrated 4.36 commit; integrate 4.36 before 4.37.
+
+After integration as `dfe236db`, the frontend build and focused renderer, storage, client-adapter and server checks passed on the combined source. The storage check required migration 4.36 and exercised the 4.35 → 4.36 → 4.37 SQLite upgrade. These checks did not repeat the isolated rqlite, SDK or browser runs on the combined source.

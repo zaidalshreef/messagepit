@@ -173,6 +173,31 @@ async function main() {
 	assert.equal(detail.CaptureMetadata.scenario, "sdk-schedule");
 	assert.ok(detail.Bcc.some((item) => item.Address === "blind@example.test"));
 	assert.ok(detail.Tags.includes("sdk-scheduled"));
+	if (writer) {
+		writer = await api(
+			"POST",
+			`${base}/tokens`,
+			{ name: "Charset writer", role: "developer", ttl_seconds: 3600 },
+			201,
+		);
+		setLocalKey(writer.secret);
+	}
+	const charsetMessage = {
+		from: "sender@example.test",
+		to: "charset@example.test",
+		subject: "SDK charset",
+		content: [{ type: "text/plain; charset=iso-8859-1", value: "Café synthetic" }],
+	};
+	await rejected({ ...charsetMessage, content: [{ ...charsetMessage.content[0], value: "🙂" }] }, 400);
+	assert.equal((await mail.send(charsetMessage))[0].statusCode, 202, "Charset request was not accepted.");
+	const charsetRecord = (await api("GET", base + "/messages")).messages.find(
+		(item) => item.Subject === "SDK charset",
+	);
+	assert.ok(charsetRecord, "Charset capture was not found.");
+	const charsetPath =
+		mode === "standalone" ? `/api/v1/message/${charsetRecord.ID}` : `${base}/messages/${charsetRecord.ID}`;
+	const charsetDetail = await api("GET", charsetPath);
+	assert.ok(charsetDetail.Text.includes("Café synthetic"), "Charset capture corrupted its text.");
 	console.log(
 		JSON.stringify({
 			result: "PASS",
@@ -188,6 +213,7 @@ async function main() {
 				"scope",
 				"invalid and unauthorized requests",
 				"content required without a template",
+				"lossless text charset capture",
 			],
 		}),
 	);

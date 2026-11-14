@@ -40,6 +40,8 @@ type address struct {
 type content struct {
 	Type  string `json:"type"`
 	Value string `json:"value"`
+
+	transferBase64 bool
 }
 
 type attachment struct {
@@ -582,6 +584,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = applyMailFooter(&msg, prepared, footer)
 	}
+	if err == nil {
+		err = encodeTextContent(&msg, prepared)
+	}
 	if err != nil {
 		if errors.Is(err, errExpandedPersonalization) {
 			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
@@ -849,15 +854,22 @@ func writeContent(buf *bytes.Buffer, parts []content) {
 	case 0:
 		fmt.Fprintf(buf, "Content-Type: text/plain; charset=UTF-8\r\n\r\n\r\n")
 	case 1:
-		fmt.Fprintf(buf, "Content-Type: %s\r\n\r\n%s\r\n", parts[0].Type, parts[0].Value)
+		writeContentPart(buf, parts[0])
 	default:
 		boundary := "MP" + shortuuid.New()
 		fmt.Fprintf(buf, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", boundary)
 		for _, c := range parts {
 			fmt.Fprintf(buf, "--%s\r\n", boundary)
-			fmt.Fprintf(buf, "Content-Type: %s\r\n\r\n", c.Type)
-			fmt.Fprintf(buf, "%s\r\n", c.Value)
+			writeContentPart(buf, c)
 		}
 		fmt.Fprintf(buf, "--%s--\r\n", boundary)
 	}
+}
+
+func writeContentPart(buf *bytes.Buffer, part content) {
+	fmt.Fprintf(buf, "Content-Type: %s\r\n", part.Type)
+	if part.transferBase64 {
+		buf.WriteString("Content-Transfer-Encoding: base64\r\n")
+	}
+	fmt.Fprintf(buf, "\r\n%s\r\n", part.Value)
 }

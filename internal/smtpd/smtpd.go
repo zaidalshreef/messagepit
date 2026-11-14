@@ -415,18 +415,19 @@ loop:
 		verb, args := s.parseLine(line)
 
 		switch verb {
-		case "HELO":
+		case "HELO", "EHLO":
+			if args == "" {
+				s.writef("501 5.5.4 Syntax error (greeting argument required)")
+				break
+			}
 			s.remoteName = args
-			s.writef("250 %s greets %s", s.srv.Hostname, s.remoteName)
+			if verb == "HELO" {
+				s.writef("250 %s greets %s", s.srv.Hostname, s.remoteName)
+			} else {
+				s.writef("%s", s.makeEHLOResponse())
+			}
 
-			// RFC 2821 section 4.1.4 specifies that EHLO has the same effect as RSET, so reset for HELO too.
-			gotEHLO = true
-			resetTransaction()
-		case "EHLO":
-			s.remoteName = args
-			s.writef("%s", s.makeEHLOResponse())
-
-			// RFC 2821 section 4.1.4 specifies that EHLO has the same effect as RSET.
+			// A successful greeting has the same effect as RSET.
 			gotEHLO = true
 			resetTransaction()
 		case "MAIL":

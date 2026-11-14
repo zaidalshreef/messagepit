@@ -2,6 +2,8 @@
 
 This workflow lets an application discover and read email captured through the multipart or MIME email API. It uses the existing inbox records and environment permissions; it does not contact an external provider or deliver email. The adapter follows selected fields from the provider's [events](https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/events/get-v3-domain_name-events) and [stored-message retrieval](https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages/get-v3-domains--domain-name--messages--storage-key-) references.
 
+The inventory marks `GET /v3/{domain_name}/events` and `GET /v3/domains/{domain_name}/messages/{storage_key}` as partial. The corresponding resend operation remains unverified.
+
 New captures retain their request domain and actual envelope recipients in the mailbox database and its backups, including blind recipients. Each retained capture has its own storage key, even when personalized captures share a MIME Message-ID. The inbox displays the capture ID and, where known, the source domain. Historic captures without trusted provenance are not inferred from message headers. Deleting a capture removes access to its key. Scheduled messages become discoverable when they are captured, not when they are queued.
 
 On the email capture listener:

@@ -1,7 +1,7 @@
 product	method	path	operation_id	tags	state
 mailgun	POST	/v3/{domain_name}/messages	POST-v3--domain-name--messages	Messages	partial
 mailgun	POST	/v3/{domain_name}/messages.mime	POST-v3--domain-name--messages-mime	Messages	partial
-mailgun	GET	/v3/domains/{domain_name}/messages/{storage_key}	GET-v3-domains--domain-name--messages--storage-key-	Messages	unverified
+mailgun	GET	/v3/domains/{domain_name}/messages/{storage_key}	GET-v3-domains--domain-name--messages--storage-key-	Messages	partial
 mailgun	POST	/v3/domains/{domain_name}/messages/{storage_key}	POST-v3-domains--domain-name--messages--storage-key-	Messages	unverified
 mailgun	GET	/v4/domains	GET-v4-domains	Domains	unverified
 mailgun	POST	/v4/domains	POST-v4-domains	Domains	unverified
@@ -91,7 +91,7 @@ mailgun	DELETE	/v3/{domain_name}/envelopes	DELETE-v3--domain-name--envelopes	Mes
 mailgun	GET	/v2/x509/{domain}/status	GET-v2-x509--domain--status	Domain Tracking	unverified
 mailgun	PUT	/v2/x509/{domain}	PUT-v2-x509--domain-	Domain Tracking	unverified
 mailgun	POST	/v2/x509/{domain}	POST-v2-x509--domain-	Domain Tracking	unverified
-mailgun	GET	/v3/{domain_name}/events	get-v3-domain_name-events	Events	unverified
+mailgun	GET	/v3/{domain_name}/events	get-v3-domain_name-events	Events	partial
 mailgun	GET	/v3/{domain}/tags	GET-v3--domain--tags	Tags	unverified
 mailgun	GET	/v3/{domain}/tag	GET-v3--domain--tag	Tags	unverified
 mailgun	PUT	/v3/{domain}/tag	PUT-v3--domain--tag	Tags	unverified

@@ -1,5 +1,7 @@
 # Reusable email templates
 
+Update, 15 November: [shared layouts](email-template-layout-workflow.md) extend this workflow with reusable, scoped wrappers and historical layout snapshots. The earlier verification below describes the original standard-template slice.
+
 Status: **verified local workflow**, 14 November 2026. The feature is implemented in the project workspace and the selected local email API adapter. This is one bounded part of the broader provider and platform plan, not full template or provider compatibility.
 
 ## Outcome and contract

@@ -16,7 +16,7 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Template version selection](template-version-send-workflow.md) lets supported multipart and SMTP/MIME sends use a retained numeric revision from the same local template history. Arbitrary provider version tags remain unsupported.
 
-[Scoped template client reads](template-client-read-prerequisites.md) use persistent local numeric identities and the existing shared templates for bounded list, detail and send operations. Layouts, cross-page snapshots and broader template API coverage remain open.
+[Scoped template client reads](template-client-read-prerequisites.md) use persistent local numeric identities and the existing shared templates for bounded list, detail and send operations. [Shared layouts](email-template-layout-workflow.md) extend those paths; cross-page snapshots and broader template API coverage remain open.
 
 [Compressed email requests](compressed-email-request-verification.md) use the existing capture, scheduling and validation paths with separate wire and decoded size limits.
 

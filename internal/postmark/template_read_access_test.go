@@ -58,7 +58,12 @@ func TestClientTemplateReadsRecheckAccessAndOwnership(t *testing.T) {
 	if _, err := f.db.Exec(`ALTER TABLE email_templates RENAME TO email_templates_backing`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.db.Exec(`CREATE VIEW email_templates AS SELECT ID, EnvironmentID, ` + function + `(Name) AS Name, Reference, ` + function + `(Subject) AS Subject, TextBody, HTMLBody, Revision, Created, Updated FROM email_templates_backing`); err != nil {
+	// Deliberately permit a synthetic out-of-band move so the response recheck
+	// is still exercised even though normal writes now enforce environment ownership.
+	if _, err := f.db.Exec(`DROP TRIGGER validate_email_layout_update`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`CREATE VIEW email_templates AS SELECT ID, EnvironmentID, ` + function + `(Name) AS Name, Reference, ` + function + `(Subject) AS Subject, TextBody, HTMLBody, Revision, Created, Updated, Kind, LayoutID FROM email_templates_backing`); err != nil {
 		t.Fatal(err)
 	}
 	for _, endpoint := range []string{"list", "detail"} {

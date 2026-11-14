@@ -51,7 +51,7 @@ func readTemplateObject(w http.ResponseWriter, r *http.Request, allowed ...strin
 }
 
 func templateInput(fields map[string]json.RawMessage) (storage.EmailTemplate, bool) {
-	if len(fields["name"]) == 0 || len(fields["subject"]) == 0 {
+	if len(fields["name"]) == 0 {
 		return storage.EmailTemplate{}, false
 	}
 	var input storage.EmailTemplate
@@ -62,6 +62,10 @@ func templateInput(fields map[string]json.RawMessage) (storage.EmailTemplate, bo
 			target = &input.Name
 		case "reference":
 			target = &input.Reference
+		case "kind":
+			target = &input.Kind
+		case "layout_id":
+			target = &input.LayoutID
 		case "subject":
 			target = &input.Subject
 		case "text":
@@ -74,6 +78,9 @@ func templateInput(fields map[string]json.RawMessage) (storage.EmailTemplate, bo
 		if json.Unmarshal(value, target) != nil {
 			return storage.EmailTemplate{}, false
 		}
+	}
+	if len(fields["subject"]) == 0 && input.Kind != "Layout" {
+		return storage.EmailTemplate{}, false
 	}
 	return input, true
 }
@@ -103,7 +110,7 @@ func EnvironmentEmailTemplates(w http.ResponseWriter, r *http.Request) {
 		}{items})
 		return
 	}
-	fields, ok := readTemplateObject(w, r, "name", "reference", "subject", "text", "html")
+	fields, ok := readTemplateObject(w, r, "name", "reference", "kind", "layout_id", "subject", "text", "html")
 	if !ok {
 		return
 	}
@@ -153,14 +160,14 @@ func EnvironmentEmailTemplate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var revision int64
-		inputFields, inputOK := templateObject(fields["template"], "name", "reference", "subject", "text", "html")
+		inputFields, inputOK := templateObject(fields["template"], "name", "reference", "kind", "layout_id", "subject", "text", "html")
 		input, valid := templateInput(inputFields)
 		if !inputOK || !valid || len(fields["revision"]) == 0 || json.Unmarshal(fields["revision"], &revision) != nil {
 			http.Error(w, "Invalid request", http.StatusBadRequest)
 			return
 		}
-		// Older clients do not send this optional field; their update must not clear it.
-		if _, supplied := inputFields["reference"]; !supplied {
+		// Older clients do not send these fields; updates must preserve them.
+		if _, reference := inputFields["reference"]; !reference || inputFields["kind"] == nil || inputFields["layout_id"] == nil {
 			previous, err := storage.GetEmailTemplate(r.Context(), environment.ID, id)
 			if err != nil {
 				if recheckEnvironmentRead(w, r, environment.ID) {
@@ -168,7 +175,15 @@ func EnvironmentEmailTemplate(w http.ResponseWriter, r *http.Request) {
 				}
 				return
 			}
-			input.Reference = previous.Reference
+			if !reference {
+				input.Reference = previous.Reference
+			}
+			if inputFields["kind"] == nil {
+				input.Kind = previous.Kind
+			}
+			if inputFields["layout_id"] == nil {
+				input.LayoutID = previous.LayoutID
+			}
 		}
 		item, err := storage.UpdateEmailTemplate(r.Context(), environment.ID, id, revision, input)
 		if err != nil {
@@ -234,7 +249,7 @@ func EnvironmentEmailTemplatePreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	fields, ok := readTemplateObject(w, r, "data")
+	fields, ok := readTemplateObject(w, r, "data", "revision")
 	if !ok {
 		return
 	}
@@ -242,14 +257,35 @@ func EnvironmentEmailTemplatePreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
 	}
-	item, err := storage.GetEmailTemplate(r.Context(), environment.ID, mux.Vars(r)["template"])
+	var item storage.EmailTemplate
+	var err error
+	if len(fields["revision"]) != 0 {
+		var revision int64
+		if json.Unmarshal(fields["revision"], &revision) != nil || revision < 1 {
+			http.Error(w, "Invalid revision", http.StatusBadRequest)
+			return
+		}
+		item, err = storage.GetEmailTemplateRevision(r.Context(), environment.ID, mux.Vars(r)["template"], revision)
+	} else {
+		item, err = storage.GetEmailTemplate(r.Context(), environment.ID, mux.Vars(r)["template"])
+	}
 	if err != nil {
 		if recheckEnvironmentRead(w, r, environment.ID) {
 			groupError(w, err)
 		}
 		return
 	}
-	rendered, err := mailtemplate.Render(item.Definition(), fields["data"])
+	var rendered mailtemplate.Definition
+	if item.Kind == "Layout" {
+		rendered, err = mailtemplate.PreviewLayout(item.Definition(), fields["data"])
+	} else {
+		layout, layoutErr := storage.ResolveEmailTemplateLayout(r.Context(), environment.ID, item)
+		if layoutErr != nil {
+			err = layoutErr
+		} else {
+			rendered, err = mailtemplate.RenderWithLayout(item.Definition(), layout, fields["data"])
+		}
+	}
 	if !recheckEnvironmentRead(w, r, environment.ID) {
 		return
 	}
@@ -273,13 +309,36 @@ func EnvironmentEmailTemplateDraftPreview(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	inputFields, inputOK := templateObject(fields["template"], "name", "reference", "subject", "text", "html")
+	inputFields, inputOK := templateObject(fields["template"], "name", "reference", "kind", "layout_id", "subject", "text", "html")
 	input, valid := templateInput(inputFields)
 	if !inputOK || !valid || len(fields["data"]) == 0 {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
 	}
-	rendered, err := mailtemplate.Render(input.Definition(), fields["data"])
+	var rendered mailtemplate.Definition
+	var err error
+	if input.Kind == "Layout" {
+		if input.LayoutID != "" {
+			err = storage.ErrInvalidEmailTemplate
+		} else {
+			rendered, err = mailtemplate.PreviewLayout(input.Definition(), fields["data"])
+		}
+	} else if input.Kind != "" && input.Kind != "Standard" {
+		err = storage.ErrInvalidEmailTemplate
+	} else {
+		var layout *mailtemplate.Definition
+		if input.LayoutID != "" {
+			value, loadErr := storage.GetEmailLayout(r.Context(), environment.ID, input.LayoutID)
+			if loadErr != nil {
+				err = loadErr
+			} else {
+				layout = &value
+			}
+		}
+		if err == nil {
+			rendered, err = mailtemplate.RenderWithLayout(input.Definition(), layout, fields["data"])
+		}
+	}
 	if !recheckEnvironmentRead(w, r, environment.ID) {
 		return
 	}

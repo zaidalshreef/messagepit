@@ -27,6 +27,7 @@ func TestEmailTemplateHistoryMigrationRollbackAndBackfill(t *testing.T) {
 			if err := dbApplySchemas(); err != nil {
 				t.Fatal(err)
 			}
+			removeEmailTemplateLayoutSchema(t)
 			removeTemplateClientIdentitySchema(t)
 			for _, query := range []string{
 				fmt.Sprintf(`DROP TRIGGER %s`, tenant("delete_email_template_revisions")),

@@ -24,23 +24,31 @@ const revision = ref(0);
 const historyOpen = ref(false);
 const history = ref([]);
 const viewingRevision = ref(0);
+const loadedVersion = ref("");
 const editing = ref(false);
 const baseline = ref("");
-const form = reactive({ name: "", reference: "", subject: "", text: "", html: "" });
+const form = reactive({ name: "", reference: "", kind: "Standard", layout_id: "", subject: "", text: "", html: "" });
 const sample = ref('{\n  "name": "Sample user"\n}');
 const rendered = ref(null);
 const previewView = ref("preview");
 const editorHeading = ref(null);
 const variableExample = ["{{", "name", "}}"].join("");
 const loopExample = ["{{#each items}}", "{{this.name}}", "{{else}}", "{{empty_message}}", "{{/each}}"].join("");
+const contentExample = "{{{ @content }}}";
 const templateData = () => ({
 	name: form.name,
 	reference: form.reference,
-	subject: form.subject,
+	kind: form.kind,
+	layout_id: form.kind === "Layout" ? "" : form.layout_id,
+	subject: form.kind === "Layout" ? "" : form.subject,
 	text: form.text,
 	html: form.html,
 });
 const dirty = computed(() => editing.value && JSON.stringify(templateData()) !== baseline.value);
+const layouts = computed(() => items.value.filter((item) => item.kind === "Layout"));
+const missingLayout = computed(
+	() => form.kind === "Standard" && !!form.layout_id && !layouts.value.some((item) => item.id === form.layout_id),
+);
 const filteredItems = computed(() => {
 	const search = query.value.trim().toLocaleLowerCase();
 	return search
@@ -69,24 +77,27 @@ async function load() {
 	}
 }
 
-function choose(item, discard = false) {
+function choose(item, discard = false, kind = "Standard") {
 	if (busy.value || (!discard && dirty.value && !window.confirm(t("Discard unsaved template changes?")))) return;
 	selectedID.value = item?.id || "";
 	revision.value = item?.revision || 0;
 	historyOpen.value = false;
 	history.value = [];
 	viewingRevision.value = 0;
+	loadedVersion.value = "";
 	Object.assign(
 		form,
 		item
 			? {
 					name: item.name,
 					reference: item.reference || "",
+					kind: item.kind || "Standard",
+					layout_id: item.layout_id || "",
 					subject: item.subject,
 					text: item.text,
 					html: item.html,
 				}
-			: { name: "", reference: "", subject: "", text: "", html: "" },
+			: { name: "", reference: "", kind, layout_id: "", subject: "", text: "", html: "" },
 	);
 	baseline.value = JSON.stringify(templateData());
 	rendered.value = null;
@@ -97,7 +108,7 @@ function choose(item, discard = false) {
 }
 
 async function save() {
-	if (!props.canWrite || busy.value) return;
+	if (!props.canWrite || busy.value || missingLayout.value) return;
 	busy.value = true;
 	error.value = "";
 	notice.value = "";
@@ -118,27 +129,40 @@ async function save() {
 		historyOpen.value = false;
 		history.value = [];
 		viewingRevision.value = 0;
+		loadedVersion.value = "";
 		Object.assign(form, {
 			name: item.name,
 			reference: item.reference || "",
+			kind: item.kind || "Standard",
+			layout_id: item.layout_id || "",
 			subject: item.subject,
 			text: item.text,
 			html: item.html,
 		});
 		baseline.value = JSON.stringify(templateData());
-		notice.value = "Template saved. Use its ID or application reference in your test application.";
+		notice.value =
+			item.kind === "Layout"
+				? "Layout saved. Select it in a message template to reuse its content."
+				: "Template saved. Use its ID or application reference in your test application.";
 	} catch (failure) {
-		if (!controller.signal.aborted)
-			error.value =
-				failure.response?.status === 409 &&
-				typeof failure.response.data === "string" &&
-				failure.response.data.trim() === "Email template reference already used"
-					? "This reference is already used in this environment. Choose another."
-					: failure.response?.status === 409 && selectedID.value
-						? "This template changed elsewhere. Reload it before saving."
-						: failure.response?.status === 400 || failure.response?.status === 409
-							? "Unable to save the template. Check the fields and try again."
-							: "The save could not be confirmed. Reload templates before retrying.";
+		if (!controller.signal.aborted) {
+			const status = failure.response?.status;
+			const detail = typeof failure.response?.data === "string" ? failure.response.data.trim() : "";
+			if (status === 409 && detail === "Email template reference already used") {
+				error.value = "This reference is already used in this environment. Choose another.";
+			} else if (status === 409 && selectedID.value) {
+				error.value = "This template changed elsewhere. Reload it before saving.";
+			} else if (status === 400 && detail === "Email layout unavailable") {
+				error.value = "The selected layout is unavailable. Reload templates and select an available layout.";
+			} else if (status === 400 || status === 409) {
+				error.value =
+					form.kind === "Layout"
+						? "Unable to save the layout. Check its reference and content placeholders."
+						: "Unable to save the template. Check the fields and try again.";
+			} else {
+				error.value = "The save could not be confirmed. Reload templates before retrying.";
+			}
+		}
 	} finally {
 		if (!controller.signal.aborted) busy.value = false;
 	}
@@ -178,11 +202,14 @@ async function loadVersion(version) {
 		Object.assign(form, {
 			name: item.name,
 			reference: item.reference || "",
+			kind: item.kind || "Standard",
+			layout_id: item.layout_id || "",
 			subject: item.subject,
 			text: item.text,
 			html: item.html,
 		});
 		viewingRevision.value = item.revision;
+		loadedVersion.value = JSON.stringify(templateData());
 		if (!props.canWrite) baseline.value = JSON.stringify(templateData());
 		notice.value = !props.canWrite
 			? "Version loaded for preview."
@@ -216,7 +243,13 @@ async function reloadSelected() {
 }
 
 async function remove() {
-	if (!props.canWrite || !selectedID.value || busy.value || !window.confirm(t("Delete this email template?"))) return;
+	if (
+		!props.canWrite ||
+		!selectedID.value ||
+		busy.value ||
+		!window.confirm(t(form.kind === "Layout" ? "Delete this layout?" : "Delete this email template?"))
+	)
+		return;
 	busy.value = true;
 	error.value = "";
 	try {
@@ -225,10 +258,15 @@ async function remove() {
 		selectedID.value = "";
 		editing.value = false;
 		rendered.value = null;
-		notice.value = "Template deleted.";
-	} catch {
+		notice.value = form.kind === "Layout" ? "Layout deleted." : "Template deleted.";
+	} catch (failure) {
 		if (!controller.signal.aborted)
-			error.value = "The deletion could not be confirmed. Reload templates before retrying.";
+			error.value =
+				failure.response?.status === 409 &&
+				typeof failure.response.data === "string" &&
+				failure.response.data.trim() === "Email layout is in use"
+					? "This layout is used by a template. Remove the association before deleting it."
+					: "The deletion could not be confirmed. Reload templates before retrying.";
 	} finally {
 		if (!controller.signal.aborted) busy.value = false;
 	}
@@ -249,15 +287,25 @@ async function preview() {
 	busy.value = true;
 	try {
 		// Keep the original JSON text so the server can reject duplicate keys.
-		const body = `{"template":${JSON.stringify(templateData())},"data":${sample.value}}`;
-		const response = await axios.post(`${endpoint}/preview`, body, {
+		const historical =
+			selectedID.value && viewingRevision.value && JSON.stringify(templateData()) === loadedVersion.value;
+		const body = historical
+			? `{"revision":${viewingRevision.value},"data":${sample.value}}`
+			: `{"template":${JSON.stringify(templateData())},"data":${sample.value}}`;
+		const target = historical
+			? `${endpoint}/${encodeURIComponent(selectedID.value)}/preview`
+			: `${endpoint}/preview`;
+		const response = await axios.post(target, body, {
 			signal: controller.signal,
 			headers: { "Content-Type": "application/json" },
 		});
 		rendered.value = response.data.rendered;
 		previewView.value = rendered.value.html ? "preview" : "text";
 	} catch {
-		if (!controller.signal.aborted) error.value = "Unable to render this template. Check its syntax and test data.";
+		if (!controller.signal.aborted)
+			error.value = form.layout_id
+				? "Unable to render. Check the template, selected layout, and test data."
+				: "Unable to render this template. Check its syntax and test data.";
 	} finally {
 		if (!controller.signal.aborted) busy.value = false;
 	}
@@ -295,15 +343,24 @@ load();
 						{{ t("Create reusable messages and test them in this environment.") }}
 					</p>
 				</div>
-				<button
-					v-if="canWrite"
-					type="button"
-					class="btn btn-primary btn-sm"
-					:disabled="loading || busy"
-					@click="choose(null)"
-				>
-					<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("New template") }}
-				</button>
+				<div v-if="canWrite" class="d-flex flex-wrap gap-2">
+					<button
+						type="button"
+						class="btn btn-primary btn-sm"
+						:disabled="loading || busy"
+						@click="choose(null)"
+					>
+						<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("New template") }}
+					</button>
+					<button
+						type="button"
+						class="btn btn-outline-primary btn-sm"
+						:disabled="loading || busy"
+						@click="choose(null, false, 'Layout')"
+					>
+						<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("New layout") }}
+					</button>
+				</div>
 			</div>
 			<div v-if="error" class="alert alert-danger" role="alert">
 				{{ t(error) }}
@@ -334,7 +391,7 @@ load();
 			<p v-if="loading" class="text-muted" role="status">{{ t("Loading templates…") }}</p>
 			<div v-else class="row g-4">
 				<div class="col-lg-4">
-					<h3 class="h6">{{ t("Saved templates") }}</h3>
+					<h3 class="h6">{{ t("Saved templates and layouts") }}</h3>
 					<div v-if="items.length > 6" class="mb-2">
 						<label for="template-search" class="form-label small">{{ t("Find a template") }}</label>
 						<input
@@ -368,6 +425,9 @@ load();
 							@click="choose(item)"
 						>
 							<span class="fw-semibold text-break" dir="auto">{{ item.name }}</span>
+							<span class="badge text-bg-secondary ms-2">{{
+								t(item.kind === "Layout" ? "Layout" : "Message template")
+							}}</span>
 							<small
 								v-if="item.reference"
 								class="d-block text-truncate"
@@ -381,10 +441,22 @@ load();
 					</div>
 				</div>
 				<div class="col-lg-8">
-					<p v-if="!editing" class="text-muted">{{ t("Select a template to inspect and preview it.") }}</p>
+					<p v-if="!editing" class="text-muted">
+						{{ t("Select a template or layout to inspect and preview it.") }}
+					</p>
 					<template v-else>
 						<h3 ref="editorHeading" class="h6" tabindex="-1">
-							{{ t(selectedID ? "Edit template" : "New template") }}
+							{{
+								t(
+									form.kind === "Layout"
+										? selectedID
+											? "Edit layout"
+											: "New layout"
+										: selectedID
+											? "Edit template"
+											: "New template",
+								)
+							}}
 						</h3>
 						<p v-if="selectedID" class="small text-muted text-break">
 							{{ t("Template ID") }}: <code dir="ltr">{{ selectedID }}</code>
@@ -456,7 +528,25 @@ load();
 						</p>
 						<form @submit.prevent="save">
 							<div class="mb-3">
-								<label for="template-name" class="form-label">{{ t("Template name") }}</label
+								<label for="template-kind" class="form-label">{{ t("Template type") }}</label>
+								<select
+									id="template-kind"
+									v-model="form.kind"
+									class="form-select"
+									:disabled="!canWrite || busy || !!selectedID"
+									aria-describedby="template-kind-help"
+								>
+									<option value="Standard">{{ t("Message template") }}</option>
+									<option value="Layout">{{ t("Layout") }}</option>
+								</select>
+								<p id="template-kind-help" class="form-text">
+									{{ t("The type cannot be changed after creation.") }}
+								</p>
+							</div>
+							<div class="mb-3">
+								<label for="template-name" class="form-label">{{
+									t(form.kind === "Layout" ? "Layout name" : "Template name")
+								}}</label
 								><input
 									id="template-name"
 									v-model="form.name"
@@ -468,7 +558,11 @@ load();
 							</div>
 							<div class="mb-3">
 								<label for="template-reference" class="form-label">{{
-									t("Application reference (optional)")
+									t(
+										form.kind === "Layout"
+											? "Layout reference (required)"
+											: "Application reference (optional)",
+									)
 								}}</label>
 								<input
 									id="template-reference"
@@ -477,17 +571,65 @@ load();
 									maxlength="128"
 									dir="ltr"
 									aria-describedby="template-reference-help"
+									:required="form.kind === 'Layout'"
 									:disabled="!canWrite || busy"
 								/>
 								<p id="template-reference-help" class="form-text">
 									{{
 										t(
-											"Use your application's template key or positive numeric ID. Keys start with an English letter and can include digits, dots, hyphens and underscores. IDs cannot start with zero.",
+											form.kind === "Layout"
+												? "Layout references start with an English letter and can include digits, dots, hyphens and underscores."
+												: "Use your application's template key or positive numeric ID. Keys start with an English letter and can include digits, dots, hyphens and underscores. IDs cannot start with zero.",
 										)
 									}}
 								</p>
 							</div>
-							<div class="mb-3">
+							<div v-if="form.kind === 'Standard'" class="mb-3">
+								<label for="template-layout" class="form-label">{{ t("Layout") }}</label>
+								<select
+									id="template-layout"
+									v-model="form.layout_id"
+									class="form-select"
+									:disabled="!canWrite || busy"
+									aria-describedby="template-layout-help"
+								>
+									<option value="">{{ t("No layout") }}</option>
+									<option v-if="missingLayout" :value="form.layout_id" disabled>
+										{{ t("Layout unavailable in the loaded list") }}
+									</option>
+									<option v-for="layout in layouts" :key="layout.id" :value="layout.id">
+										{{ layout.name }} ({{ layout.reference }})
+									</option>
+								</select>
+								<p id="template-layout-help" class="form-text">
+									{{
+										t("A layout wraps matching text or HTML bodies; other bodies remain unchanged.")
+									}}
+								</p>
+								<p v-if="missingLayout" class="alert alert-warning small mt-2" role="alert">
+									{{
+										t(
+											"The selected layout is unavailable in the loaded list. Reload templates or choose an available layout before saving.",
+										)
+									}}
+								</p>
+								<button
+									v-if="missingLayout"
+									type="button"
+									class="btn btn-outline-secondary btn-sm"
+									:disabled="busy"
+									@click="load"
+								>
+									{{ t("Reload templates") }}
+								</button>
+							</div>
+							<div v-if="form.kind === 'Layout'" class="alert alert-info small" role="note">
+								{{ t("Include this placeholder exactly once in each body you provide:") }}
+								<code dir="ltr">{{ contentExample }}</code
+								>.
+								{{ t("The message body replaces it when a template uses this layout.") }}
+							</div>
+							<div v-if="form.kind === 'Standard'" class="mb-3">
 								<label for="template-subject" class="form-label">{{ t("Email subject") }}</label
 								><input
 									id="template-subject"
@@ -523,8 +665,12 @@ load();
 								<p class="form-text">{{ t("Provide at least a plain text or HTML body.") }}</p>
 							</div>
 							<div v-if="canWrite" class="d-flex flex-wrap gap-2 mb-4">
-								<button type="submit" class="btn btn-primary btn-sm" :disabled="busy || !dirty">
-									{{ t("Save template") }}
+								<button
+									type="submit"
+									class="btn btn-primary btn-sm"
+									:disabled="busy || !dirty || missingLayout"
+								>
+									{{ t(form.kind === "Layout" ? "Save layout" : "Save template") }}
 								</button>
 								<button
 									v-if="selectedID"
@@ -533,12 +679,15 @@ load();
 									:disabled="busy"
 									@click="remove"
 								>
-									{{ t("Delete template") }}
+									{{ t(form.kind === "Layout" ? "Delete layout" : "Delete template") }}
 								</button>
 							</div>
 						</form>
 						<div class="border-top pt-3">
 							<h4 class="h6">{{ t("Test a preview") }}</h4>
+							<p v-if="form.kind === 'Layout'" class="small text-muted">
+								{{ t("The preview shows a sample placeholder where the message body will appear.") }}
+							</p>
 							<label for="template-data" class="form-label">{{ t("Test data (JSON)") }}</label>
 							<textarea
 								id="template-data"
@@ -552,13 +701,15 @@ load();
 							<button
 								type="button"
 								class="btn btn-outline-primary btn-sm mt-2"
-								:disabled="busy || !form.name.trim() || !form.subject.trim()"
+								:disabled="
+									busy || !form.name.trim() || (form.kind === 'Standard' && !form.subject.trim())
+								"
 								@click="preview"
 							>
 								{{ t(busy ? "Working…" : "Render preview") }}
 							</button>
 							<div v-if="rendered" class="mt-3">
-								<p>
+								<p v-if="form.kind === 'Standard'">
 									<strong class="me-1">{{ t("Email subject") }}:</strong>
 									<span dir="auto">{{ rendered.subject }}</span>
 								</p>

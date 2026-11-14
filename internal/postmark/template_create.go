@@ -89,12 +89,16 @@ func CreateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		reject(w, http.StatusUnprocessableEntity, 300, "Invalid or unsupported template fields")
 		return
 	}
-	if input.TemplateType != "" && input.TemplateType != "Standard" || input.LayoutTemplate != "" {
-		reject(w, http.StatusUnprocessableEntity, 1122, "Layout templates are unavailable")
+	if input.TemplateType != "" && input.TemplateType != "Standard" && input.TemplateType != "Layout" || input.TemplateType == "Layout" && input.LayoutTemplate != "" {
+		reject(w, http.StatusUnprocessableEntity, 1122, "Invalid template type or layout")
 		return
 	}
 	if input.Alias != "" && (!storage.ValidEmailTemplateReference(input.Alias) || input.Alias[0] >= '0' && input.Alias[0] <= '9') {
 		reject(w, http.StatusUnprocessableEntity, 300, "Invalid template alias")
+		return
+	}
+	if input.LayoutTemplate != "" && (!storage.ValidEmailTemplateReference(input.LayoutTemplate) || input.LayoutTemplate[0] >= '0' && input.LayoutTemplate[0] <= '9') {
+		reject(w, http.StatusUnprocessableEntity, 300, "Invalid layout alias")
 		return
 	}
 	if config.OpenWorkspace {
@@ -103,7 +107,7 @@ func CreateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		ctx = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: token.ID, EnvironmentID: token.EnvironmentID, Role: token.Role})
 	}
 	template, identity, err := storage.CreateEmailClientTemplate(ctx, token.EnvironmentID, storage.EmailTemplate{
-		Name: input.Name, Reference: input.Alias, Subject: input.Subject, Text: input.TextBody, HTML: input.HtmlBody,
+		Name: input.Name, Reference: input.Alias, Kind: input.TemplateType, LayoutReference: input.LayoutTemplate, Subject: input.Subject, Text: input.TextBody, HTML: input.HtmlBody,
 	})
 	if err != nil {
 		if templateReadStopped(w, r) {
@@ -116,6 +120,8 @@ func CreateClientTemplate(w http.ResponseWriter, r *http.Request) {
 			reject(w, http.StatusUnprocessableEntity, 1105, "Template alias already used")
 		case errors.Is(err, storage.ErrEmailTemplateLimit):
 			reject(w, http.StatusUnprocessableEntity, 300, "Template limit reached")
+		case errors.Is(err, storage.ErrEmailTemplateLayout):
+			reject(w, http.StatusUnprocessableEntity, 1122, "Layout template unavailable")
 		case errors.Is(err, storage.ErrEnvironmentNotFound):
 			status, _ := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
 			reject(w, status, 10, "Invalid service credential or environment")
@@ -125,6 +131,6 @@ func CreateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, http.StatusOK, templateSummary(storage.EmailClientTemplateSummary{
-		ID: template.ID, Name: template.Name, Reference: template.Reference, Revision: template.Revision, ClientID: identity.ClientID,
+		ID: template.ID, Name: template.Name, Reference: template.Reference, Revision: template.Revision, ClientID: identity.ClientID, Kind: template.Kind, LayoutID: template.LayoutID, LayoutReference: input.LayoutTemplate,
 	}))
 }

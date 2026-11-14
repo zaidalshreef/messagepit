@@ -84,6 +84,10 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Email template reference already used", http.StatusConflict)
 	case errors.Is(err, storage.ErrEmailTemplateLimit):
 		http.Error(w, "Email template limit reached", http.StatusConflict)
+	case errors.Is(err, storage.ErrEmailTemplateLayout):
+		http.Error(w, "Email layout unavailable", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrEmailLayoutInUse):
+		http.Error(w, "Email layout is in use", http.StatusConflict)
 	case errors.Is(err, storage.ErrUnreadableEmailTemplate):
 		http.Error(w, "Unable to read stored email template", http.StatusInternalServerError)
 	case errors.Is(err, storage.ErrTokenNotFound):

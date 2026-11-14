@@ -1,5 +1,7 @@
 # Template client read/list prerequisites
 
+Update, 15 November: [shared layouts](email-template-layout-workflow.md) are now included in local client list, detail and filter responses. The evidence below describes the earlier standard-template-only slice.
+
 Date: 14 November 2026. Status: **identity, numeric sends and scoped client read/list integrated**.
 
 The [published template API](https://postmarkapp.com/developer/api/templates-api) returns an integer `TemplateId` and an optional `Alias` for the same record, permits either identifier on a detail request and provides count/offset listing. The installed Node SDK's template models also declare `TemplateId` as a number. DevLab stores one opaque `d-...` ID plus one optional, mutable `Reference` that is **either** a numeric ID **or** an alias; it cannot represent both and can also have no reference. A detail response additionally describes a numeric `AssociatedServerId`, while DevLab environments have opaque IDs. Deriving transient numbers, omitting aliases, hiding templates or creating duplicate records would make the client contract misleading.

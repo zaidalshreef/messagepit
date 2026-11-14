@@ -20,6 +20,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mailevents"
+	"github.com/coreydaley/messagepit/internal/mailtemplate"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -371,6 +372,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var selectedTemplate *storage.EmailTemplate
+	var selectedLayout *mailtemplate.Definition
 	if len(msg.TemplateID) != 0 {
 		var id string
 		if environmentID == "" || json.Unmarshal(msg.TemplateID, &id) != nil || !validDynamicTemplateID(id) {
@@ -387,6 +389,15 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		selectedTemplate = &item
+		selectedLayout, err = storage.ResolveEmailTemplateLayout(r.Context(), environmentID, item)
+		if err != nil {
+			if errors.Is(err, storage.ErrInvalidEmailTemplate) || errors.Is(err, storage.ErrEmailTemplateChanged) {
+				jsonError(w, http.StatusBadRequest, "template_id is invalid or unavailable")
+			} else {
+				jsonError(w, http.StatusInternalServerError, "unable to read template")
+			}
+			return
+		}
 	}
 	if selectedTemplate == nil && len(msg.Content) == 0 {
 		jsonError(w, http.StatusBadRequest, "content is required without a template")
@@ -585,7 +596,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	var prepared []preparedPersonalization
 	if selectedTemplate != nil {
-		prepared, err = prepareDynamicPersonalizations(&msg, replies, selectedTemplate)
+		prepared, err = prepareDynamicPersonalizations(&msg, replies, selectedTemplate, selectedLayout)
 	} else {
 		prepared, err = preparePersonalizations(&msg, replies)
 	}

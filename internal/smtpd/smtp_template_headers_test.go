@@ -304,7 +304,7 @@ func TestSMTPTemplateHeadersWithSMTPAPIUsesOneRevision(t *testing.T) {
 	if _, err := db.Exec(`ALTER TABLE email_templates RENAME TO email_templates_backing`); err != nil {
 		t.Fatal(err)
 	}
-	view := `CREATE VIEW email_templates AS SELECT ID, EnvironmentID, Name, Reference, Subject, TextBody, ` + function + `(HTMLBody) AS HTMLBody, Revision, Created, Updated FROM email_templates_backing`
+	view := `CREATE VIEW email_templates AS SELECT ID, EnvironmentID, Name, Reference, Subject, TextBody, ` + function + `(HTMLBody) AS HTMLBody, Revision, Created, Updated, Kind, LayoutID FROM email_templates_backing`
 	if _, err := db.Exec(view); err != nil {
 		t.Fatal(err)
 	}

@@ -97,12 +97,16 @@ func TestClientTemplateValidationFailuresAndRecovery(t *testing.T) {
 		`{}`, `null`, `{"Subject":true}`, `{"Subject":"ok","extra":1}`,
 		`{"Subject":"ok","subject":"duplicate"}`, `{"Subject":"ok","TestRenderModel":[]}`,
 		`{"Subject":"ok","TestRenderModel":{"x":1,"x":2}}`, `{"Subject":"ok","TestRenderModel":{"bad":"\ud800"}}`,
-		`{"TextBody":"Hi","TemplateType":"Layout"}`,
 		`{"TextBody":"Hi","LayoutTemplate":"layout"}`,
 	} {
 		if w := validateDraftRequest(f, body, f.writer); w.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("invalid or unsupported request returned %d", w.Code)
 		}
+	}
+	invalidLayout := validateDraftRequest(f, `{"TextBody":"Hi","TemplateType":"Layout"}`, f.writer)
+	var layoutResult clientTemplateValidationResult
+	if invalidLayout.Code != http.StatusOK || json.Unmarshal(invalidLayout.Body.Bytes(), &layoutResult) != nil || layoutResult.AllContentIsValid || layoutResult.TextBody.ContentIsValid {
+		t.Fatalf("invalid layout validation returned %d: %s", invalidLayout.Code, invalidLayout.Body.String())
 	}
 	tooLarge := `{"TextBody":"` + strings.Repeat("x", maxClientTemplateValidationBytes) + `"}`
 	if w := validateDraftRequest(f, tooLarge, f.writer); w.Code != http.StatusRequestEntityTooLarge {

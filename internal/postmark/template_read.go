@@ -30,22 +30,31 @@ func templateSummary(item storage.EmailClientTemplateSummary) clientTemplateSumm
 		value := item.Reference
 		alias = &value
 	}
-	return clientTemplateSummary{Active: true, TemplateID: item.ClientID, Name: item.Name, Alias: alias, TemplateType: "Standard"}
+	var layout *string
+	if item.LayoutReference != "" {
+		value := item.LayoutReference
+		layout = &value
+	}
+	kind := item.Kind
+	if kind == "" {
+		kind = "Standard"
+	}
+	return clientTemplateSummary{Active: true, TemplateID: item.ClientID, Name: item.Name, Alias: alias, TemplateType: kind, LayoutTemplate: layout}
 }
 
-func parseTemplateListQuery(raw string) (int, int, bool, error) {
+func parseTemplateListQuery(raw string) (int, int, string, string, error) {
 	invalid := errors.New("invalid template query")
 	values, err := url.ParseQuery(raw)
 	if err != nil {
-		return 0, 0, false, invalid
+		return 0, 0, "", "", invalid
 	}
 	count, offset := 100, 0
-	empty := false
+	kind, layout := "", ""
 	seen := make(map[string]bool)
 	for key, entries := range values {
 		name := strings.ToLower(key)
 		if seen[name] || len(entries) != 1 || len(entries[0]) > 128 || !validText(entries[0]) {
-			return 0, 0, false, invalid
+			return 0, 0, "", "", invalid
 		}
 		seen[name] = true
 		value := entries[0]
@@ -56,30 +65,30 @@ func parseTemplateListQuery(raw string) (int, int, bool, error) {
 			offset, err = strconv.Atoi(value)
 		case "templatetype":
 			switch value {
-			case "", "All", "Standard":
-			case "Layout":
-				empty = true
+			case "", "All":
+			case "Standard", "Layout":
+				kind = value
 			default:
-				return 0, 0, false, invalid
+				return 0, 0, "", "", invalid
 			}
 		case "layouttemplate":
 			if value != "" {
 				if !storage.ValidEmailTemplateReference(value) || value[0] >= '0' && value[0] <= '9' {
-					return 0, 0, false, invalid
+					return 0, 0, "", "", invalid
 				}
-				empty = true
+				layout = value
 			}
 		default:
-			return 0, 0, false, invalid
+			return 0, 0, "", "", invalid
 		}
 		if err != nil {
-			return 0, 0, false, invalid
+			return 0, 0, "", "", invalid
 		}
 	}
 	if count < 1 || count > 500 || offset < 0 || offset > 10000 {
-		return 0, 0, false, invalid
+		return 0, 0, "", "", invalid
 	}
-	return count, offset, empty, nil
+	return count, offset, kind, layout, nil
 }
 
 func templateReadStopped(w http.ResponseWriter, r *http.Request) bool {
@@ -164,15 +173,15 @@ func recheckTemplateRead(w http.ResponseWriter, r *http.Request, original storag
 	return true
 }
 
-// ListClientTemplates lists local standard templates in the authorized environment.
+// ListClientTemplates lists local templates and layouts in the authorized environment.
 func ListClientTemplates(w http.ResponseWriter, r *http.Request) {
 	withTemplateRead(w, r, func(token storage.ServiceToken, r *http.Request) {
-		count, offset, empty, err := parseTemplateListQuery(r.URL.RawQuery)
+		count, offset, kind, layout, err := parseTemplateListQuery(r.URL.RawQuery)
 		if err != nil {
 			reject(w, http.StatusBadRequest, 300, "Invalid template query")
 			return
 		}
-		items, total, serverID, err := storage.ListEmailClientTemplates(r.Context(), token.EnvironmentID, count, offset, empty)
+		items, total, serverID, err := storage.ListEmailClientTemplates(r.Context(), token.EnvironmentID, count, offset, kind, layout)
 		if !recheckTemplateRead(w, r, token, serverID, items, nil) {
 			return
 		}
@@ -199,7 +208,7 @@ func ListClientTemplates(w http.ResponseWriter, r *http.Request) {
 func GetClientTemplate(w http.ResponseWriter, r *http.Request) {
 	withTemplateRead(w, r, func(token storage.ServiceToken, r *http.Request) {
 		template, identity, err := storage.GetEmailClientTemplate(r.Context(), token.EnvironmentID, mux.Vars(r)["template"])
-		item := storage.EmailClientTemplateSummary{ID: template.ID, Name: template.Name, Reference: template.Reference, Revision: template.Revision, ClientID: identity.ClientID}
+		item := storage.EmailClientTemplateSummary{ID: template.ID, Name: template.Name, Reference: template.Reference, Revision: template.Revision, ClientID: identity.ClientID, Kind: template.Kind, LayoutID: template.LayoutID, LayoutReference: template.LayoutReference}
 		var items []storage.EmailClientTemplateSummary
 		if err == nil {
 			items = []storage.EmailClientTemplateSummary{item}

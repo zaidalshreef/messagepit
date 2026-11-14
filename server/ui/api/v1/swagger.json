@@ -5351,10 +5351,9 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "name",
-        "subject"
+        "name"
       ],
-      "description": "A subject and at least one nonempty text or HTML body. Each body is limited to 65536 UTF-8 bytes. Rendering supports bounded Mustache-style variables and sections and explicit array loops with an optional empty-list fallback. Partials and other helpers are unavailable.",
+      "description": "Standard templates require a subject and at least one body. Layouts require an empty subject, a symbolic reference and at least one body, with exactly one {{{ @content }}} in each supplied body. Each body is limited to 65536 UTF-8 bytes. Rendering uses bounded shared Mustache-style variables, sections and array loops; partials and other helpers are unavailable.",
       "properties": {
         "name": {
           "type": "string",
@@ -5364,9 +5363,18 @@
           "type": "string",
           "description": "Optional case-sensitive application key or canonical positive numeric ID, unique in the environment and at most 128 bytes. Omit on update to preserve it; an empty string clears it."
         },
+        "kind": {
+          "type": "string",
+          "enum": ["Standard", "Layout"],
+          "description": "Defaults to Standard. The kind cannot be changed after creation."
+        },
+        "layout_id": {
+          "type": "string",
+          "description": "Optional ID of one layout in the same environment; omit on update to preserve it or use an empty string to detach it. Layouts cannot have a layout."
+        },
         "subject": {
           "type": "string",
-          "description": "Nonempty subject, at most 4096 UTF-8 bytes."
+          "description": "Required and nonempty for Standard; empty for Layout. At most 4096 UTF-8 bytes."
         },
         "text": {
           "type": "string"
@@ -5382,6 +5390,8 @@
         "id",
         "name",
         "reference",
+        "kind",
+        "layout_id",
         "subject",
         "text",
         "html",
@@ -5397,6 +5407,13 @@
           "type": "string"
         },
         "reference": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["Standard", "Layout"]
+        },
+        "layout_id": {
           "type": "string"
         },
         "subject": {
@@ -5475,6 +5492,12 @@
         "data"
       ],
       "properties": {
+        "revision": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1,
+          "description": "Optional saved revision; its layout is rendered from the stored historical snapshot."
+        },
         "data": {
           "type": "object",
           "description": "Synthetic test data, at most 32768 JSON bytes, within the documented nesting and work limits."

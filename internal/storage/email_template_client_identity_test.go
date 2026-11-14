@@ -49,6 +49,7 @@ func TestTemplateClientIdentityMigrationRollbackAndRetry(t *testing.T) {
 			if err := dbApplySchemas(); err != nil {
 				t.Fatal(err)
 			}
+			removeEmailTemplateLayoutSchema(t)
 			removeTemplateClientIdentitySchema(t)
 			for _, query := range []string{
 				fmt.Sprintf(`INSERT INTO %s (ID, ProjectID, Name, Created) VALUES ('env-a', 'project', 'A', 1), ('env-b', 'project', 'B', 1), ('env-c', 'project', 'C', 1)`, tenant("project_environments")),

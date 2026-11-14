@@ -18,7 +18,7 @@ func validDynamicTemplateID(id string) bool {
 	return err == nil
 }
 
-func prepareDynamicPersonalizations(msg *mailSendRequest, replies []address, template *storage.EmailTemplate) ([]preparedPersonalization, error) {
+func prepareDynamicPersonalizations(msg *mailSendRequest, replies []address, template *storage.EmailTemplate, layout *mailtemplate.Definition) ([]preparedPersonalization, error) {
 	if err := validateReplyAddresses(replies); err != nil {
 		return nil, err
 	}
@@ -30,7 +30,7 @@ func prepareDynamicPersonalizations(msg *mailSendRequest, replies []address, tem
 	prepared := make([]preparedPersonalization, len(msg.Personalizations))
 	remaining := storage.MaxEmailBatchBytes
 	for i, p := range msg.Personalizations {
-		rendered, err := mailtemplate.Render(template.Definition(), p.DynamicTemplateData)
+		rendered, err := mailtemplate.RenderWithLayout(template.Definition(), layout, p.DynamicTemplateData)
 		if err != nil {
 			return nil, fmt.Errorf("personalizations[%d].dynamic_template_data or rendered template is invalid", i)
 		}

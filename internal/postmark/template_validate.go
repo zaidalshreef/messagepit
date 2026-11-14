@@ -16,6 +16,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/mailtemplate"
 	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
+	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 const maxClientTemplateValidationBytes = 160 << 10
@@ -175,9 +176,25 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		reject(w, http.StatusUnprocessableEntity, 1109, "No template content supplied")
 		return
 	}
-	if input.TemplateType != "" && input.TemplateType != "Standard" || input.LayoutTemplate != "" {
-		reject(w, http.StatusUnprocessableEntity, 1122, "Layout template validation is unavailable")
+	if input.TemplateType != "" && input.TemplateType != "Standard" && input.TemplateType != "Layout" || input.TemplateType == "Layout" && input.LayoutTemplate != "" {
+		reject(w, http.StatusUnprocessableEntity, 1122, "Invalid template type or layout")
 		return
+	}
+	var selectedLayout *storage.EmailTemplate
+	var layoutDefinition *mailtemplate.Definition
+	if input.LayoutTemplate != "" {
+		if !config.WorkspaceEnabled() || !storage.ValidEmailTemplateReference(input.LayoutTemplate) || input.LayoutTemplate[0] >= '0' && input.LayoutTemplate[0] <= '9' {
+			reject(w, http.StatusUnprocessableEntity, 1122, "Layout template unavailable")
+			return
+		}
+		layout, lookupErr := storage.GetEmailTemplateByReference(ctx, token.EnvironmentID, input.LayoutTemplate)
+		if lookupErr != nil || layout.Kind != "Layout" {
+			reject(w, http.StatusUnprocessableEntity, 1122, "Layout template unavailable")
+			return
+		}
+		selectedLayout = &layout
+		definition := layout.Definition()
+		layoutDefinition = &definition
 	}
 	modelRaw := input.TestRenderModel
 	if len(modelRaw) == 0 || bytes.Equal(bytes.TrimSpace(modelRaw), []byte("null")) {
@@ -194,11 +211,68 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		reject(w, http.StatusUnprocessableEntity, 1122, "Invalid template test data")
 		return
 	}
+	if input.TemplateType == "Layout" {
+		result := clientTemplateValidationResult{AllContentIsValid: true, SuggestedTemplateModel: model, SuggestedTemplateModelComplete: false}
+		sections := []*clientTemplateValidationSection{&result.Subject, &result.TextBody, &result.HtmlBody}
+		for _, section := range sections {
+			section.ContentIsValid, section.ValidationErrors = true, []clientTemplateValidationError{}
+		}
+		if input.Subject != "" {
+			invalidValidationSection(&result.Subject)
+			result.AllContentIsValid = false
+		}
+		total := 0
+		for index, source := range []string{input.TextBody, input.HtmlBody} {
+			if source == "" {
+				continue
+			}
+			definition := mailtemplate.Definition{Text: source}
+			if index == 1 {
+				definition.Text, definition.HTML = "", source
+			}
+			preview, previewErr := mailtemplate.PreviewLayout(definition, modelRaw)
+			section := sections[index+1]
+			if previewErr != nil {
+				invalidValidationSection(section)
+				result.AllContentIsValid = false
+				continue
+			}
+			section.RenderedContent = preview.Text
+			if index == 1 {
+				section.RenderedContent = preview.HTML
+				if input.InlineCssForHtmlTestRender == nil || *input.InlineCssForHtmlTestRender {
+					section.RenderedContent, previewErr = mailtemplate.InlineCSS(section.RenderedContent)
+					if previewErr != nil {
+						invalidValidationSection(section)
+						result.AllContentIsValid = false
+					}
+				}
+			}
+			total += len(section.RenderedContent)
+			if total > mailtemplate.MaxOutputBytes {
+				reject(w, http.StatusUnprocessableEntity, 1122, "Rendered content exceeds local limits")
+				return
+			}
+		}
+		if input.TextBody == "" && input.HtmlBody == "" {
+			result.AllContentIsValid = false
+		}
+		current, authErr := readCredential(r)
+		if templateReadStopped(w, r) {
+			return
+		}
+		if authErr != nil || current.ID != token.ID || current.EnvironmentID != token.EnvironmentID {
+			reject(w, http.StatusUnauthorized, 10, "Invalid service credential or environment")
+			return
+		}
+		respond(w, http.StatusOK, result)
+		return
+	}
 	result := clientTemplateValidationResult{AllContentIsValid: true, SuggestedTemplateModelComplete: true}
 	sections := []*clientTemplateValidationSection{&result.Subject, &result.TextBody, &result.HtmlBody}
 	sources := []string{input.Subject, input.TextBody, input.HtmlBody}
 	var tags [3][]mustache.Tag
-	complex := false
+	complex := layoutDefinition != nil
 	for index, source := range sources {
 		section := sections[index]
 		section.ContentIsValid, section.ValidationErrors = true, []clientTemplateValidationError{}
@@ -273,7 +347,7 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 		if source == "" || !section.ContentIsValid {
 			continue
 		}
-		rendered, err := mailtemplate.Render(validationDefinition(index, source), modelRaw)
+		rendered, err := mailtemplate.RenderWithLayout(validationDefinition(index, source), layoutDefinition, modelRaw)
 		if err == nil && index == 2 && (input.InlineCssForHtmlTestRender == nil || *input.InlineCssForHtmlTestRender) {
 			rendered.HTML, err = mailtemplate.InlineCSS(rendered.HTML)
 		}
@@ -311,7 +385,7 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 	if combined.Text == "" && combined.HTML == "" {
 		combined.Text = "Local preview"
 	}
-	if _, err := mailtemplate.Render(combined, modelRaw); err != nil {
+	if _, err := mailtemplate.RenderWithLayout(combined, layoutDefinition, modelRaw); err != nil {
 		reject(w, http.StatusUnprocessableEntity, 1122, "Combined template preview exceeds local limits")
 		return
 	}
@@ -325,6 +399,21 @@ func ValidateClientTemplate(w http.ResponseWriter, r *http.Request) {
 	if err != nil || current.ID != token.ID || current.EnvironmentID != token.EnvironmentID {
 		reject(w, http.StatusUnauthorized, 10, "Invalid service credential or environment")
 		return
+	}
+	if selectedLayout != nil {
+		currentLayout, lookupErr := storage.GetEmailTemplateByReference(ctx, token.EnvironmentID, input.LayoutTemplate)
+		current, authErr := readCredential(r)
+		if templateReadStopped(w, r) {
+			return
+		}
+		if authErr != nil || current.ID != token.ID || current.EnvironmentID != token.EnvironmentID {
+			reject(w, http.StatusUnauthorized, 10, "Invalid service credential or environment")
+			return
+		}
+		if lookupErr != nil || currentLayout.ID != selectedLayout.ID || currentLayout.Revision != selectedLayout.Revision || currentLayout.Kind != selectedLayout.Kind || currentLayout.Text != selectedLayout.Text || currentLayout.HTML != selectedLayout.HTML {
+			reject(w, http.StatusUnprocessableEntity, 1122, "Layout template changed; retry")
+			return
+		}
 	}
 	respond(w, http.StatusOK, result)
 }

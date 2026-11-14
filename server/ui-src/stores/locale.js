@@ -190,6 +190,44 @@ const arabic = {
 	"Cancel email": "إلغاء الرسالة",
 	Keep: "إبقاء",
 	"Email templates": "قوالب البريد الإلكتروني",
+	"Saved templates and layouts": "القوالب والتصاميم المحفوظة",
+	"Select a template or layout to inspect and preview it.": "اختر قالبًا أو تصميمًا لاستعراضه ومعاينته.",
+	"Message template": "قالب رسالة",
+	Layout: "تصميم",
+	"New layout": "تصميم جديد",
+	"Edit layout": "تعديل التصميم",
+	"Template type": "نوع القالب",
+	"The type cannot be changed after creation.": "لا يمكن تغيير النوع بعد الإنشاء.",
+	"Layout name": "اسم التصميم",
+	"Layout reference (required)": "مرجع التصميم (مطلوب)",
+	"Layout references start with an English letter and can include digits, dots, hyphens and underscores.":
+		"يبدأ مرجع التصميم بحرف إنجليزي ويمكن أن يتضمن أرقامًا ونقاطًا وشرطات وشرطات سفلية.",
+	"No layout": "بدون تصميم",
+	"Layout unavailable in the loaded list": "التصميم غير متاح في القائمة المحمّلة",
+	"A layout wraps matching text or HTML bodies; other bodies remain unchanged.":
+		"يحيط التصميم بالمحتوى النصي أو HTML المطابق، وتبقى المحتويات الأخرى دون تغيير.",
+	"The selected layout is unavailable in the loaded list. Reload templates or choose an available layout before saving.":
+		"التصميم المحدد غير متاح في القائمة المحمّلة. أعد تحميل القوالب أو اختر تصميمًا متاحًا قبل الحفظ.",
+	"Include this placeholder exactly once in each body you provide:":
+		"أدرج هذا العنصر النائب مرة واحدة فقط في كل محتوى تضيفه:",
+	"The message body replaces it when a template uses this layout.":
+		"يحل محتوى الرسالة محله عند استخدام القالب لهذا التصميم.",
+	"Save layout": "حفظ التصميم",
+	"Delete layout": "حذف التصميم",
+	"Delete this layout?": "هل تريد حذف هذا التصميم؟",
+	"Layout deleted.": "تم حذف التصميم.",
+	"Layout saved. Select it in a message template to reuse its content.":
+		"تم حفظ التصميم. اختره في قالب رسالة لإعادة استخدام محتواه.",
+	"Unable to save the layout. Check its reference and content placeholders.":
+		"تعذر حفظ التصميم. تحقّق من مرجعه والعناصر النائبة للمحتوى.",
+	"The selected layout is unavailable. Reload templates and select an available layout.":
+		"التصميم المحدد غير متاح. أعد تحميل القوالب واختر تصميمًا متاحًا.",
+	"This layout is used by a template. Remove the association before deleting it.":
+		"يستخدم أحد القوالب هذا التصميم. أزل الارتباط قبل حذفه.",
+	"The preview shows a sample placeholder where the message body will appear.":
+		"تُظهر المعاينة عنصرًا نائبًا في الموضع الذي سيظهر فيه محتوى الرسالة.",
+	"Unable to render. Check the template, selected layout, and test data.":
+		"تعذرت المعاينة. تحقّق من القالب والتصميم المحدد وبيانات الاختبار.",
 	"Version history": "سجل الإصدارات",
 	Version: "الإصدار",
 	"Latest saved": "آخر إصدار محفوظ",

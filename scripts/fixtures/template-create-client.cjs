@@ -44,8 +44,23 @@ async function main() {
 	stage = "send";
 	const sent = await writer.sendEmailWithTemplate({ From: "sender@example.test", To: "recipient@example.test", TemplateId: created.TemplateId, TemplateModel: { name: "SDK" } });
 	assert.equal(sent.ErrorCode, 0);
+	stage = "layout";
+	const layout = await writer.createTemplate({ Name: "SDK layout", Alias: "sdk-shell", TemplateType: "Layout", TextBody: "{{company}}: {{{ @content }}}" });
+	assert.equal(layout.TemplateType, "Layout");
+	const composed = await writer.createTemplate({ Name: "SDK composed", Alias: "sdk-composed", Subject: "Layout {{name}}", TextBody: "Dear {{name}}", LayoutTemplate: "sdk-shell" });
+	assert.equal(composed.LayoutTemplate, "sdk-shell");
+	assert.equal((await writer.getTemplate(composed.TemplateId)).LayoutTemplate, "sdk-shell");
+	const layoutPreview = await writer.validateTemplate({ TemplateType: "Layout", TextBody: "{{company}}: {{{ @content }}}", TestRenderModel: { company: "MIM" } });
+	assert.equal(layoutPreview.AllContentIsValid, true);
+	assert.equal(layoutPreview.TextBody.RenderedContent, "MIM: [Template @content goes here]");
+	const preview = await writer.validateTemplate({ Subject: "Layout {{name}}", TextBody: "Dear {{name}}", LayoutTemplate: "sdk-shell", TestRenderModel: { name: "SDK", company: "MIM" } });
+	assert.equal(preview.AllContentIsValid, true);
+	assert.equal(preview.TextBody.RenderedContent, "MIM: Dear SDK");
+	const composedSent = await writer.sendEmailWithTemplate({ From: "sender@example.test", To: "recipient@example.test", TemplateId: composed.TemplateId, TemplateModel: { name: "SDK", company: "MIM" } });
+	assert.equal(composedSent.ErrorCode, 0);
+	await assert.rejects(() => writer.sendEmailWithTemplate({ From: "sender@example.test", To: "recipient@example.test", TemplateId: layout.TemplateId, TemplateModel: {} }), (error) => error.statusCode === 422);
 	fs.writeFileSync("/exchange/done", "ok");
-	console.log("Official SDK: create, scoped read, send, failure and recovery passed");
+	console.log("Official SDK: create, scoped read, layout preview/send, failure and recovery passed");
 }
 main().catch((error) => {
 	console.error("SDK create fixture failed at " + stage + ":", error.message);

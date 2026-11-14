@@ -1,0 +1,9 @@
+# Shared template layout migration evidence
+
+Migration 4.37 adds `Kind` and `LayoutID` to templates and `Kind`, `LayoutID`, `LayoutText`, and `LayoutHTML` to revision snapshots. Existing rows default to standard templates with no layout. Its triggers reject invalid, nested, cross-environment or in-use links while allowing environment cleanup. It follows migration 4.36, which preserves declared incoming SMS media types.
+
+In the isolated layout branch, the focused migration test passed on SQLite with and without a tenant prefix. A separate disposable source copy of integrated commit `06656e00d24575bf638eb0ef682ddfe3fbc69bbe` was overlaid only with the 4.37 migration, its rqlite skip, and the migration tests. With `MIM_DEVLAB_REQUIRE_LAYOUT_436=1`, race-enabled tests confirmed 4.35 → 4.36 → 4.37 ordering, rollback on a rejected 4.37 version marker, successful retry, preserved template bodies/revisions and client IDs, preserved SMS and the 4.36 empty declaration default, trigger constraints, idempotency, and environment cleanup.
+
+The existing `TestEmailTemplateHistoryMigrationRollbackAndBackfill` initially failed with `no such column: r.Kind`: its test fixture rebuilt the older 4.30 table while leaving the 4.37 marker in place. The fixture now rewinds 4.37 before rebuilding old tables; the same test and the focused 4.18, 4.19, 4.30 and 4.35 migration tests passed on the shared branch and in the integrated copy. No migration result was changed or bypassed.
+
+An isolated rqlite 10.6.4 node passed startup, standalone SMS capture/reopen, and confirmed that 4.36 is applied while workspace migrations 4.18, 4.30, 4.35 and 4.37 are skipped. Open and local-account workspaces remain rejected on rqlite. This verifies the current standalone boundary, not rqlite support for shared templates. No live database or deployed application was used.

@@ -118,7 +118,14 @@ func prepareTemplate(ctx context.Context, payload []byte, environmentID, correla
 	if err != nil {
 		return storage.EmailCapture{}, result{}, err
 	}
-	rendered, err := mailtemplate.Render(template.Definition(), message.TemplateModel)
+	layout, err := storage.ResolveEmailTemplateLayout(ctx, environmentID, template)
+	if errors.Is(err, storage.ErrInvalidEmailTemplate) || errors.Is(err, storage.ErrEmailTemplateChanged) {
+		return invalidTemplate(1101, "Template not found")
+	}
+	if err != nil {
+		return storage.EmailCapture{}, result{}, err
+	}
+	rendered, err := mailtemplate.RenderWithLayout(template.Definition(), layout, message.TemplateModel)
 	if err != nil {
 		return invalidTemplate(1122, "Invalid template model or rendered content")
 	}

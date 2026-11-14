@@ -49,7 +49,9 @@ async function main() {
 	assert.equal(loop.HtmlBody.RenderedContent, "<p>&lt;one&gt;</p><p>two</p>");
 	assert.equal(loop.SuggestedTemplateModelComplete, false);
 	assert.deepEqual(loop.SuggestedTemplateModel, loopModel);
-	await assert.rejects(() => reader.validateTemplate({ TextBody: "layout", TemplateType: "Layout" }), (error) => error.statusCode === 422);
+	const invalidLayout = await reader.validateTemplate({ TextBody: "layout", TemplateType: "Layout" });
+	assert.equal(invalidLayout.AllContentIsValid, false);
+	assert.equal(invalidLayout.TextBody.ContentIsValid, false);
 	assert.equal((await reader.validateTemplate(options)).AllContentIsValid, true);
 	await assert.rejects(() => client(fixture.otherViewer, fixture.other).getTemplate("welcome"), (error) => error.statusCode === 404);
 	fs.writeFileSync("/exchange/done", "ok");

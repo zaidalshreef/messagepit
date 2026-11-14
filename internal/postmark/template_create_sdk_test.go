@@ -34,9 +34,10 @@ func TestClientTemplateCreateSDKFixture(t *testing.T) {
 		otherSecret = secret
 	}
 	router := mux.NewRouter()
-	var creates, details, sends atomic.Int64
+	var creates, details, sends, validations atomic.Int64
 	router.HandleFunc("/templates", func(w http.ResponseWriter, r *http.Request) { creates.Add(1); CreateClientTemplate(w, r) }).Methods("POST")
 	router.HandleFunc("/templates/", func(w http.ResponseWriter, r *http.Request) { creates.Add(1); CreateClientTemplate(w, r) }).Methods("POST")
+	router.HandleFunc("/templates/validate", func(w http.ResponseWriter, r *http.Request) { validations.Add(1); ValidateClientTemplate(w, r) }).Methods("POST")
 	router.HandleFunc("/templates/{template}", func(w http.ResponseWriter, r *http.Request) { details.Add(1); GetClientTemplate(w, r) }).Methods("GET")
 	router.HandleFunc("/email/withTemplate", func(w http.ResponseWriter, r *http.Request) { sends.Add(1); CreateTemplateMessage(w, r) }).Methods("POST")
 	server := httptest.NewServer(router)
@@ -55,16 +56,23 @@ func TestClientTemplateCreateSDKFixture(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if creates.Load() < 4 || details.Load() < 2 || sends.Load() < 1 {
+	if creates.Load() < 6 || details.Load() < 3 || sends.Load() < 2 || validations.Load() < 2 {
 		t.Fatal("SDK fixture did not exercise required requests")
 	}
 	var count int
-	if err := f.db.QueryRow(`SELECT COUNT(*) FROM email_templates`).Scan(&count); err != nil || count != 2 {
+	if err := f.db.QueryRow(`SELECT COUNT(*) FROM email_templates`).Scan(&count); err != nil || count != 4 {
 		t.Fatal("unexpected template count")
 	}
 	items, err := storage.ListEnvironmentMessages(f.env, 0, 0, 10)
-	if err != nil || len(items) != 1 || items[0].Subject != "Hello SDK" {
+	if err != nil || len(items) != 2 {
 		t.Fatal("SDK message not captured in authorized environment")
+	}
+	found := map[string]bool{}
+	for _, item := range items {
+		found[item.Subject] = true
+	}
+	if !found["Hello SDK"] || !found["Layout SDK"] {
+		t.Fatal("SDK template subjects missing")
 	}
 	other, err := storage.ListEnvironmentMessages(f.other, 0, 0, 10)
 	if err != nil || len(other) != 0 {

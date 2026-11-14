@@ -28,6 +28,7 @@ func TestTemplateReferenceMigrationRollbackAndRetry(t *testing.T) {
 			if err := dbApplySchemas(); err != nil {
 				t.Fatal(err)
 			}
+			removeEmailTemplateLayoutSchema(t)
 			removeTemplateClientIdentitySchema(t)
 			queries := []string{
 				fmt.Sprintf(`DROP INDEX %s`, tenant("idx_email_templates_reference")),

@@ -1,5 +1,7 @@
 # Local client template validation and preview
 
+Update, 15 November: [shared layout validation and composed preview](email-template-layout-workflow.md) are now supported. The contract and evidence below describe the earlier standard-template-only slice.
+
 15 November 2026. The [template validation API](https://postmarkapp.com/developer/api/templates-api#validate-a-template) accepts draft content and returns field-level validity, rendered previews and a suggested test model. DevLab now exposes a bounded local subset at `POST /templates/validate` on the existing email API listener. It uses the same template parser, renderer and CSS inliner as the shared template editor. It neither stores nor sends a template or message; a client can read an existing authorized template and submit its fields for preview. The read and preview are separate requests, so a concurrent template edit can make the submitted draft stale.
 
 ## Supported contract

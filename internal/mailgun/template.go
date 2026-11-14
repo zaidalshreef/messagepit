@@ -22,6 +22,7 @@ type templateSnapshot struct {
 	environmentID, name string
 	version             int64
 	template            storage.EmailTemplate
+	layout              *mailtemplate.Definition
 	loaded              bool
 }
 
@@ -46,12 +47,14 @@ func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *m
 		return invalid
 	}
 	var template storage.EmailTemplate
+	var layout *mailtemplate.Definition
 	var err error
 	if snapshot != nil && snapshot.loaded {
 		if snapshot.environmentID != environmentID || snapshot.name != msg.template || snapshot.version != msg.templateVersion {
 			return invalid
 		}
 		template = snapshot.template
+		layout = snapshot.layout
 	} else {
 		template, err = storage.GetEmailTemplateByReferenceOrName(ctx, environmentID, msg.template)
 		if err == nil && msg.templateVersion != 0 {
@@ -63,8 +66,15 @@ func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *m
 		if err != nil {
 			return errTemplateStorage
 		}
+		layout, err = storage.ResolveEmailTemplateLayout(ctx, environmentID, template)
+		if errors.Is(err, storage.ErrInvalidEmailTemplate) || errors.Is(err, storage.ErrEmailTemplateChanged) {
+			return invalid
+		}
+		if err != nil {
+			return errTemplateStorage
+		}
 		if snapshot != nil {
-			*snapshot = templateSnapshot{environmentID: environmentID, name: msg.template, version: msg.templateVersion, template: template, loaded: true}
+			*snapshot = templateSnapshot{environmentID: environmentID, name: msg.template, version: msg.templateVersion, template: template, layout: layout, loaded: true}
 		}
 	}
 
@@ -99,6 +109,17 @@ func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *m
 		if err != nil {
 			return err
 		}
+		if layout != nil {
+			prepared := *layout
+			prepared.Text, err = prepare(prepared.Text)
+			if err == nil {
+				prepared.HTML, err = prepare(prepared.HTML)
+			}
+			if err != nil {
+				return err
+			}
+			layout = &prepared
+		}
 	}
 	if msg.subject != "" {
 		if len(msg.subject) > 4096 {
@@ -107,7 +128,7 @@ func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *m
 		// A supplied subject is literal and overrides the saved subject.
 		definition.Subject = "Template message"
 	}
-	rendered, err := mailtemplate.Render(definition, raw)
+	rendered, err := mailtemplate.RenderWithLayout(definition, layout, raw)
 	if err != nil {
 		return invalid
 	}

@@ -30,6 +30,7 @@ func TestEmailTemplateMigrationRollbackAndRetry(t *testing.T) {
 			if err := dbApplySchemas(); err != nil {
 				t.Fatal(err)
 			}
+			removeEmailTemplateLayoutSchema(t)
 			removeTemplateClientIdentitySchema(t)
 			for _, query := range []string{
 				fmt.Sprintf(`INSERT INTO %s (ID, Name, Created) VALUES ('existing', 'Preserve', 1)`, tenant("team_groups")),

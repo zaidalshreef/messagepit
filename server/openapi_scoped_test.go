@@ -160,6 +160,12 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				if spec.Definitions[definition].Properties["reference"].Type != "string" {
 					t.Errorf("%s does not document its application reference", definition)
 				}
+				if spec.Definitions[definition].Properties["kind"].Type != "string" || spec.Definitions[definition].Properties["layout_id"].Type != "string" {
+					t.Errorf("%s does not document shared layouts", definition)
+				}
+			}
+			if spec.Definitions["DevLabEmailTemplatePreview"].Properties["revision"].Type != "integer" {
+				t.Error("saved template preview does not document historical revision selection")
 			}
 			for _, definition := range []string{"DevLabHTTPMock", "DevLabHTTPMockInput"} {
 				if spec.Definitions[definition].Properties["headers"].Type != "array" {

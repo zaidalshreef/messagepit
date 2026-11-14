@@ -93,6 +93,7 @@ func TestGroupMigrationPreservesExistingMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	removeTemplateClientIdentitySchema(t)
 	for _, query := range []string{
 		`DROP TRIGGER delete_sms_callback_report`, `DROP TABLE sms_callback_reports`,
 		`DROP TRIGGER delete_email_correlation`, `DROP TRIGGER delete_sms_correlation`, `DROP TRIGGER delete_webhook_correlation`,
@@ -134,6 +135,7 @@ func TestLegacyMigrationWithExistingGroupName(t *testing.T) {
 	if err := InitDB(); err != nil {
 		t.Fatal(err)
 	}
+	removeTemplateClientIdentitySchema(t)
 	for _, query := range []string{
 		`DROP TRIGGER delete_sms_callback_report`, `DROP TABLE sms_callback_reports`,
 		`DROP TRIGGER delete_email_correlation`, `DROP TRIGGER delete_sms_correlation`, `DROP TRIGGER delete_webhook_correlation`,

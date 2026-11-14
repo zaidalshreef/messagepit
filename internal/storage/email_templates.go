@@ -189,10 +189,20 @@ func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailT
 	input.Updated = input.Created
 	created, duplicate := false, false
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		// Numbers below the next client ID remain reserved after deletion.
 		query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Name, Reference, Subject, TextBody, HTMLBody, Revision, Created, Updated)
 			SELECT ?, ID, ?, ?, ?, ?, ?, 1, ?, ? FROM %s WHERE ID = ? AND (SELECT COUNT(*) FROM %s WHERE EnvironmentID = ?) < ?
-			AND (? = '' OR NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND Reference = ?))`, tenant("email_templates"), tenant("project_environments"), tenant("email_templates"), tenant("email_templates"))
-		result, err := tx.ExecContext(ctx, query, input.ID, input.Name, input.Reference, input.Subject, input.Text, input.HTML, input.Created.UnixMilli(), input.Updated.UnixMilli(), environmentID, environmentID, MaxEmailTemplates, input.Reference, environmentID, input.Reference)
+			AND (? = '' OR NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND Reference = ?))
+			AND (? = '' OR NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND CAST(ClientID AS TEXT) = ?))
+			AND NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND CAST(? AS INTEGER) BETWEEN 1 AND NextTemplateID - 1)`,
+			tenant("email_templates"), tenant("project_environments"), tenant("email_templates"),
+			tenant("email_templates"), tenant("template_client_identities"), tenant("template_client_environments"))
+		result, err := tx.ExecContext(ctx, query,
+			input.ID, input.Name, input.Reference, input.Subject, input.Text, input.HTML,
+			input.Created.UnixMilli(), input.Updated.UnixMilli(), environmentID, environmentID, MaxEmailTemplates,
+			input.Reference, environmentID, input.Reference,
+			input.Reference, environmentID, input.Reference,
+			environmentID, input.Reference)
 		if err != nil {
 			return err
 		}
@@ -207,8 +217,12 @@ func CreateEmailTemplate(ctx context.Context, environmentID string, input EmailT
 		if input.Reference == "" {
 			return nil
 		}
-		query = fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE EnvironmentID = ? AND Reference = ?)`, tenant("email_templates"))
-		return tx.QueryRowContext(ctx, query, environmentID, input.Reference).Scan(&duplicate)
+		query = fmt.Sprintf(`SELECT EXISTS(
+			SELECT 1 FROM %s WHERE EnvironmentID = ? AND Reference = ?
+			UNION ALL SELECT 1 FROM %s WHERE EnvironmentID = ? AND CAST(ClientID AS TEXT) = ?
+			UNION ALL SELECT 1 FROM %s WHERE EnvironmentID = ? AND CAST(? AS INTEGER) BETWEEN 1 AND NextTemplateID - 1)`,
+			tenant("email_templates"), tenant("template_client_identities"), tenant("template_client_environments"))
+		return tx.QueryRowContext(ctx, query, environmentID, input.Reference, environmentID, input.Reference, environmentID, input.Reference).Scan(&duplicate)
 	})
 	if err != nil {
 		return EmailTemplate{}, err
@@ -234,9 +248,18 @@ func UpdateEmailTemplate(ctx context.Context, environmentID, id string, revision
 	var result EmailTemplate
 	var outcome error
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		// An unchanged legacy reference or this template's own client ID is allowed.
 		query := fmt.Sprintf(`UPDATE %s SET Name = ?, Reference = ?, Subject = ?, TextBody = ?, HTMLBody = ?, Revision = Revision + 1, Updated = ? WHERE EnvironmentID = ? AND ID = ? AND Revision = ?
-			AND (? = '' OR NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND Reference = ? AND ID != ?))`, tenant("email_templates"), tenant("email_templates"))
-		write, err := tx.ExecContext(ctx, query, input.Name, input.Reference, input.Subject, input.Text, input.HTML, updated.UnixMilli(), environmentID, id, revision, input.Reference, environmentID, input.Reference, id)
+			AND (? = '' OR NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND Reference = ? AND ID != ?))
+			AND (? = '' OR NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND CAST(ClientID AS TEXT) = ? AND TemplateID != ?))
+			AND (? = Reference OR EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND TemplateID = ? AND CAST(ClientID AS TEXT) = ?) OR NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND CAST(? AS INTEGER) BETWEEN 1 AND NextTemplateID - 1))`,
+			tenant("email_templates"), tenant("email_templates"), tenant("template_client_identities"),
+			tenant("template_client_identities"), tenant("template_client_environments"))
+		write, err := tx.ExecContext(ctx, query,
+			input.Name, input.Reference, input.Subject, input.Text, input.HTML, updated.UnixMilli(), environmentID, id, revision,
+			input.Reference, environmentID, input.Reference, id,
+			input.Reference, environmentID, input.Reference, id,
+			input.Reference, environmentID, id, input.Reference, environmentID, input.Reference)
 		if err != nil {
 			return err
 		}

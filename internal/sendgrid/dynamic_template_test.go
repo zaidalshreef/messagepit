@@ -62,7 +62,7 @@ func TestScopedDynamicTemplateCapture(t *testing.T) {
 				}
 				actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writer.ID, EnvironmentID: writer.EnvironmentID, Role: writer.Role})
 			}
-			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{.}}]{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{.}}</b>{{/each}}"})
+			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{.}}]{{else}}No items{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{.}}</b>{{else}}<i>No items</i>{{/each}}"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +70,7 @@ func TestScopedDynamicTemplateCapture(t *testing.T) {
 				return map[string]any{"from": map[string]string{"email": "sender@example.test"}, "template_id": template.ID,
 					"personalizations": []map[string]any{
 						{"to": []map[string]string{{"email": "one@example.test"}}, "dynamic_template_data": map[string]any{"name": "Alice", "items": []string{"<one>", "two"}}},
-						{"to": []map[string]string{{"email": "two@example.test"}}, "dynamic_template_data": map[string]any{"name": "<بدر>", "items": []string{"<one>", "two"}}},
+						{"to": []map[string]string{{"email": "two@example.test"}}, "dynamic_template_data": map[string]any{"name": "<بدر>", "items": []string{}}},
 					},
 				}
 			}
@@ -129,11 +129,12 @@ func TestScopedDynamicTemplateCapture(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				name, escaped := "Alice", "Alice"
+				name, escaped, textItems, htmlItems := "Alice", "Alice", "[<one>][two]", "<b>&lt;one&gt;</b><b>two</b>"
 				if item.To[0].Address == "two@example.test" {
 					name, escaped = "<بدر>", "&lt;بدر&gt;"
+					textItems, htmlItems = "No items", "<i>No items</i>"
 				}
-				if item.Subject != "Hello "+name || !strings.Contains(message.Text, "Text for "+name+" [<one>][two]") || !strings.Contains(message.HTML, "<p>"+escaped+"</p><b>&lt;one&gt;</b><b>two</b>") {
+				if item.Subject != "Hello "+name || !strings.Contains(message.Text, "Text for "+name+" "+textItems) || !strings.Contains(message.HTML, "<p>"+escaped+"</p>"+htmlItems) {
 					t.Fatal("capture did not match its personalized template")
 				}
 			}

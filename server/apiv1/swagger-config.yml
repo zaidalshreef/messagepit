@@ -2003,7 +2003,7 @@ definitions:
     type: object
     additionalProperties: false
     required: [name, subject]
-    description: A subject and at least one nonempty text or HTML body. Each body is limited to 65536 UTF-8 bytes. Rendering supports bounded Mustache-style variables and sections, with no partials or custom helpers.
+    description: A subject and at least one nonempty text or HTML body. Each body is limited to 65536 UTF-8 bytes. Rendering supports bounded Mustache-style variables and sections and explicit array loops with an optional empty-list fallback. Partials and other helpers are unavailable.
     properties:
       name:
         type: string

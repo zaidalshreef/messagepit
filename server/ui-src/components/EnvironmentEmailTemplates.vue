@@ -29,7 +29,7 @@ const rendered = ref(null);
 const previewView = ref("preview");
 const editorHeading = ref(null);
 const variableExample = ["{{", "name", "}}"].join("");
-const loopExample = ["{{#each items}}", "{{.}}", "{{/each}}"].join("");
+const loopExample = ["{{#each items}}", "{{.}}", "{{else}}", "{{empty_message}}", "{{/each}}"].join("");
 const templateData = () => ({
 	name: form.name,
 	reference: form.reference,

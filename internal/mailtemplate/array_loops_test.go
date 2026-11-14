@@ -64,7 +64,7 @@ func TestExplicitArrayLoopsRejectInvalidDataAndSyntax(t *testing.T) {
 	for name, body := range map[string]string{
 		"extra argument": "{{#each items other}}x{{/each}}",
 		"wrong close":    "{{#each items}}x{{/items}}",
-		"else block":     "{{#each items}}x{{else}}y{{/each}}",
+		"duplicate else": "{{#each items}}x{{else}}y{{else}}z{{/each}}",
 		"this path":      "{{#each items}}{{this.name}}{{/each}}",
 		"this value":     "{{#each items}}{{this}}{{/each}}",
 		"index":          "{{#each items}}{{@index}}{{/each}}",

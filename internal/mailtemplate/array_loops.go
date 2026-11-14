@@ -10,9 +10,10 @@ import (
 )
 
 type templateSection struct {
-	name   string
-	path   string
-	marker string
+	name      string
+	path      string
+	marker    string
+	otherwise bool
 }
 
 // expandArrayLoops maps explicit array loops to ordinary Mustache sections.
@@ -46,6 +47,16 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 		source = source[end+len(close):]
 		if tag == "" {
 			return "", "", nil, ErrInvalid
+		}
+		if open == 2 && tag == "else" && loopDepth > 0 {
+			if len(stack) == 0 || stack[len(stack)-1].marker == "" || stack[len(stack)-1].otherwise {
+				return "", "", nil, ErrInvalid
+			}
+			section := &stack[len(stack)-1]
+			section.otherwise = true
+			rendered.WriteString("{{/" + section.path + "}}{{^" + section.path + "}}")
+			validation.WriteString("{{/" + section.marker + "}}{{^" + section.marker + "}}")
+			continue
 		}
 		if loopDepth > 0 && unsupportedLoopTag(tag) {
 			return "", "", nil, ErrInvalid
@@ -127,14 +138,19 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 		}
 		value, found := loopLookup(contexts, path)
 		if loop {
-			if !found || value == nil {
-				continue
+			var items []any
+			if found && value != nil {
+				var ok bool
+				items, ok = value.([]any)
+				if !ok {
+					return false
+				}
 			}
-			items, ok := value.([]any)
-			if !ok {
-				return false
-			}
-			if nested {
+			if tag.Type() == mustache.InvertedSection {
+				if len(items) == 0 && nested && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops) {
+					return false
+				}
+			} else if nested {
 				for _, item := range items {
 					if !validArrayLoops(children, append([]any{item}, contexts...), loops) {
 						return false

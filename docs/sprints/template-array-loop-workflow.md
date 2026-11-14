@@ -4,7 +4,7 @@
 
 Developers need to preview and capture order receipts, notifications and other messages containing lists using the existing shared email-template workflow. Support the explicit `{{#each items}}...{{/each}}` form for JSON arrays in subject, text and HTML, including nested loops and dotted array paths. Inside a loop, existing Mustache variables and `{{.}}` work as before. Missing and null arrays render no iterations; a present non-array fails instead of silently producing a different message. Existing `{{#items}}` and `{{#each}}` sections retain their behavior.
 
-Keep one renderer for draft preview, saved templates and supported application clients. Preserve existing local accounts, environment boundaries, HTML escaping, raw-value behavior, header validation and input, nesting, work and output limits. Explicit loops may not execute external code or load partials. Unsupported loop constructs, including `this` paths, index variables, parent paths and an `else` block, must fail clearly; support for other template-language features remains open. No real email is delivered.
+Keep one renderer for draft preview, saved templates and supported application clients. Preserve existing local accounts, environment boundaries, HTML escaping, raw-value behavior, header validation and input, nesting, work and output limits. Explicit loops may not execute external code or load partials. Unsupported loop constructs, including `this` paths, index variables, parent paths and `else if`, must fail clearly; support for other template-language features remains open. No real email is delivered.
 
 This selected array form is documented by [Postmark](https://postmarkapp.com/support/article/1077-template-syntax) and is also part of [SendGrid's template language](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/using-handlebars). The local renderer does not claim full compatibility with either language.
 
@@ -20,4 +20,12 @@ Acceptance requires failure-first renderer tests, nested and empty arrays, Unico
 - The local preview was refreshed after an empty pending-work check and an integrity-checked private backup. Its schema and contents of 28 tables were unchanged, and it served the updated UI assets.
 - The broad Go regression run was stopped at the user's request after the main server package completed. The remaining packages and the chained `go vet` did not finish in this run. The focused tests above passed; the full suite and release-wide acceptance are not claimed.
 
-The selected syntax covers arrays only. `this` paths, indexes, `else`, parent paths, other helpers and full provider template-language compatibility remain open. No external delivery, physical-device, multi-instance or deployed-application acceptance is implied.
+## Empty-list fallback follow-up
+
+Explicit array loops now accept an optional `{{else}}` branch for empty, missing or null arrays. A present non-array still fails. Fallback content uses the enclosing context and supports nested loops; an inactive fallback does not validate its nested data. The existing ordinary `{{#each}}` section and `{{else}}` variable outside an explicit loop retain their behavior. This follows the documented [array helper form](https://handlebarsjs.com/guide/builtin-helpers.html#each) without claiming the rest of the language.
+
+- The new renderer checks first failed because `{{else}}` was unsupported, then passed with nested scopes, escaping, invalid syntax and bounded output checks.
+- Focused Go tests passed for the renderer, saved-template preview and both local email capture adapters, including empty and populated lists, invalid data, role checks and environment isolation. The component lint, isolated frontend build and OpenAPI YAML parse also passed.
+- The running shared preview was not restarted and still serves its previously compiled version. No new browser, full regression, deployed-client or external-delivery check was performed for this follow-up.
+
+The selected syntax covers arrays only. `this` paths, indexes, `else if`, parent paths, other helpers and full provider template-language compatibility remain open. No external delivery, physical-device, multi-instance or deployed-application acceptance is implied.

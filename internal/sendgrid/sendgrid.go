@@ -72,6 +72,9 @@ func (s *optional[T]) UnmarshalJSON(data []byte) error {
 type customHeaders map[string]string
 
 func (headers *customHeaders) UnmarshalJSON(data []byte) error {
+	if !bytes.Equal(bytes.TrimSpace(data), []byte("null")) && !uniqueRequestObject(data) {
+		return errors.New("headers must contain unique string values")
+	}
 	var values map[string]*string
 	if err := json.Unmarshal(data, &values); err != nil {
 		return errors.New("headers must contain string values")

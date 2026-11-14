@@ -51,20 +51,26 @@ func getMessages() ([]message, error) {
 
 // POP3 TOP command returns the headers, followed by the next x lines
 func getTop(id string, nr int) (string, string, error) {
-	var header, body string
 	raw, err := storage.GetMessageRaw(id)
 	if err != nil {
-		return header, body, errors.New("-ERR no such message")
+		return "", "", errors.New("-ERR no such message")
 	}
 
-	parts := strings.SplitN(string(raw), "\r\n\r\n", 2)
-	header = parts[0]
-	lines := []string{}
-	if nr > 0 && len(parts) == 2 {
-		lines = strings.SplitN(parts[1], "\r\n", nr)
+	// Captures may use either CRLF or LF; POP3 responses use CRLF.
+	normalized := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	header, remaining, hasBody := strings.Cut(normalized, "\n\n")
+	var body strings.Builder
+	for hasBody && nr > 0 && remaining != "" {
+		line, rest, hasNewline := strings.Cut(remaining, "\n")
+		body.WriteString(line)
+		body.WriteString("\r\n")
+		nr--
+		if !hasNewline {
+			break
+		}
+		remaining = rest
 	}
-
-	return header, strings.Join(lines, "\r\n"), nil
+	return strings.ReplaceAll(header, "\n", "\r\n"), body.String(), nil
 }
 
 // safeCommandName returns only known command names, never client-supplied

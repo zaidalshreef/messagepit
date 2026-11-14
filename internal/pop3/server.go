@@ -297,30 +297,28 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		sendData(conn, strings.ReplaceAll(string(raw), "\n.", "\n.."))
 		sendResponse(conn, ".")
 	case "TOP":
-		arg, err := getSafeArg(args, 0)
-		if err != nil {
+		if len(args) != 2 {
 			sendResponse(conn, "-ERR TOP requires two arguments")
 			return
 		}
-		nr, err := strconv.Atoi(arg)
+		nr, err := strconv.Atoi(args[0])
 		if err != nil || nr < 1 || nr > len(messages) {
 			sendResponse(conn, "-ERR no such message")
 			return
 		}
-
-		arg2, err := getSafeArg(args, 1)
-		if err != nil {
-			sendResponse(conn, "-ERR TOP requires two arguments")
-			return
-		}
-
-		lines, err := strconv.Atoi(arg2)
-		if err != nil {
+		lines, err := strconv.Atoi(args[1])
+		if err != nil || lines < 0 {
 			sendResponse(conn, "-ERR TOP requires two arguments")
 			return
 		}
 
 		m := messages[nr-1]
+		for _, deleted := range *toDelete {
+			if deleted == m.ID {
+				sendResponse(conn, "-ERR no such message")
+				return
+			}
+		}
 		headers, body, err := getTop(m.ID, lines)
 		if err != nil {
 			sendResponse(conn, err.Error())
@@ -328,8 +326,12 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		}
 
 		sendResponse(conn, "+OK top of message follows")
-		sendData(conn, headers+"\r\n")
-		sendData(conn, body)
+		data := headers + "\r\n\r\n" + body
+		if strings.HasPrefix(data, ".") {
+			data = "." + data
+		}
+		data = strings.ReplaceAll(data, "\n.", "\n..")
+		sendData(conn, strings.TrimSuffix(data, "\r\n"))
 		sendResponse(conn, ".")
 	case "NOOP":
 		sendResponse(conn, "+OK")

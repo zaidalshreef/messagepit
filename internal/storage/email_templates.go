@@ -317,12 +317,17 @@ func createEmailTemplate(ctx context.Context, environmentID string, input EmailT
 
 // UpdateEmailTemplate requires the revision that the editor originally loaded.
 func UpdateEmailTemplate(ctx context.Context, environmentID, id string, revision int64, input EmailTemplate) (EmailTemplate, error) {
+	return updateEmailTemplate(ctx, environmentID, id, revision, input, nil)
+}
+
+func updateEmailTemplate(ctx context.Context, environmentID, id string, revision int64, input EmailTemplate, guard *emailClientMutation) (EmailTemplate, error) {
 	if environmentID == "" || id == "" {
 		return EmailTemplate{}, ErrEmailTemplateNotFound
 	}
-	// Client reads include the current alias for display; updates use the
-	// stable layout ID and must not treat that alias as a new assignment.
-	input.LayoutReference = ""
+	if guard == nil {
+		// Editor reads include a display alias; editor updates use the stable ID.
+		input.LayoutReference = ""
+	}
 	if revision < 1 || revision >= 1<<52 || validateEmailTemplate(&input) != nil {
 		return EmailTemplate{}, ErrInvalidEmailTemplate
 	}
@@ -333,12 +338,52 @@ func UpdateEmailTemplate(ctx context.Context, environmentID, id string, revision
 		if err := lockEmailTemplateWrite(ctx, tx); err != nil {
 			return err
 		}
+		if guard != nil {
+			matches, err := guard.matches(ctx, tx, environmentID)
+			if errors.Is(err, ErrUnreadableEmailTemplate) {
+				outcome = err
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if !matches {
+				outcome = ErrEmailTemplateChanged
+				return nil
+			}
+		}
+		if input.LayoutReference != "" {
+			query := fmt.Sprintf(`SELECT ID FROM %s WHERE EnvironmentID = ? AND Reference = ? AND Kind = 'Layout'`, tenant("email_templates"))
+			if err := tx.QueryRowContext(ctx, query, environmentID, input.LayoutReference).Scan(&input.LayoutID); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					outcome = ErrEmailTemplateLayout
+					return nil
+				}
+				return err
+			}
+			input.LayoutReference = ""
+		}
 		if err := checkEmailLayout(ctx, tx, environmentID, input.LayoutID); err != nil {
 			if errors.Is(err, ErrEmailTemplateLayout) || errors.Is(err, ErrUnreadableEmailTemplate) {
 				outcome = err
 				return nil
 			}
 			return err
+		}
+		if guard != nil {
+			unchanged, err := guard.unchanged(ctx, tx, environmentID, input)
+			if errors.Is(err, ErrUnreadableEmailTemplate) {
+				outcome = err
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if unchanged {
+				// withEnvironmentWrite still rechecks the writer before commit.
+				result = guard.selected
+				return nil
+			}
 		}
 		// An unchanged legacy reference or this template's own client ID is allowed.
 		query := fmt.Sprintf(`UPDATE %s SET Name = ?, Reference = ?, Subject = ?, TextBody = ?, HTMLBody = ?, LayoutID = ?, Revision = Revision + 1, Updated = ? WHERE EnvironmentID = ? AND ID = ? AND Revision = ? AND Kind = ?
@@ -378,7 +423,25 @@ func UpdateEmailTemplate(ctx context.Context, environmentID, id string, revision
 			}
 			return nil
 		}
-		return recordEmailTemplateRevision(ctx, tx, environmentID, id)
+		if err := recordEmailTemplateRevision(ctx, tx, environmentID, id); err != nil {
+			return err
+		}
+		if guard != nil {
+			var identity EmailTemplateClientIdentity
+			result, identity, err = getEmailClientTemplate(ctx, tx, environmentID, strconv.FormatInt(guard.identity.ClientID, 10))
+			if err != nil || identity != guard.identity || result.ID != id {
+				// The write has already occurred. Recheck the writer before returning
+				// a state-dependent error, then roll the whole transaction back.
+				if authErr := checkEnvironmentWriter(ctx, tx, environmentID); authErr != nil {
+					return authErr
+				}
+				if err == nil || errors.Is(err, ErrEmailTemplateNotFound) || errors.Is(err, ErrUnreadableEmailTemplate) {
+					return ErrUnreadableEmailTemplate
+				}
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return EmailTemplate{}, err
@@ -391,12 +454,33 @@ func UpdateEmailTemplate(ctx context.Context, environmentID, id string, revision
 
 // DeleteEmailTemplate removes only a template owned by this environment.
 func DeleteEmailTemplate(ctx context.Context, environmentID, id string) error {
+	return deleteEmailTemplate(ctx, environmentID, id, nil)
+}
+
+func deleteEmailTemplate(ctx context.Context, environmentID, id string, guard *emailClientMutation) error {
 	if environmentID == "" || id == "" {
 		return ErrEmailTemplateNotFound
 	}
 	deleted := false
 	var outcome error
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+		if guard != nil {
+			if err := lockEmailTemplateWrite(ctx, tx); err != nil {
+				return err
+			}
+			matches, err := guard.matches(ctx, tx, environmentID)
+			if errors.Is(err, ErrUnreadableEmailTemplate) {
+				outcome = err
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if !matches {
+				outcome = ErrEmailTemplateChanged
+				return nil
+			}
+		}
 		query := fmt.Sprintf(`DELETE FROM %s WHERE EnvironmentID = ? AND ID = ? AND NOT EXISTS (SELECT 1 FROM %s WHERE EnvironmentID = ? AND LayoutID = ?)`, tenant("email_templates"), tenant("email_templates"))
 		result, err := tx.ExecContext(ctx, query, environmentID, id, environmentID, id)
 		if err != nil {

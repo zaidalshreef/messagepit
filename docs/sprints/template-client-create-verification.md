@@ -1,6 +1,6 @@
 # Local client template creation
 
-Update, 15 November: [shared layouts](email-template-layout-workflow.md) can now be created and assigned through the client endpoint. The contract and evidence below describe the earlier standard-template-only slice.
+Update, 15 November: [shared layouts](email-template-layout-workflow.md) can now be created and assigned through the client endpoint, and [client update/delete](client-template-lifecycle-verification.md) are available. The contract and evidence below describe the earlier standard-template-only slice.
 
 15 November 2026. The [documented create-template API](https://postmarkapp.com/developer/api/templates-api#create-a-template) is available as local simulation at `POST /templates` and `POST /templates/` on the email API listener. The trailing-slash form is used by the official Node client. This creates a standard template in the selected environment's existing shared template store. It can then be read by its local numeric client ID or alias, edited in the shared editor, and rendered by the existing template-send capture path. Creation itself sends nothing and makes no external calls.
 

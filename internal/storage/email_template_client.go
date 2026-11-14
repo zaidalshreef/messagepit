@@ -137,6 +137,14 @@ func EmailClientTemplateStillCurrent(ctx context.Context, environmentID string, 
 // GetEmailClientTemplate resolves a scoped reference or issued client ID.
 // Missing or ambiguous identity mappings fail closed rather than selecting a record.
 func GetEmailClientTemplate(ctx context.Context, environmentID, identifier string) (EmailTemplate, EmailTemplateClientIdentity, error) {
+	return getEmailClientTemplate(ctx, db, environmentID, identifier)
+}
+
+type emailClientTemplateQueryer interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func getEmailClientTemplate(ctx context.Context, reader emailClientTemplateQueryer, environmentID, identifier string) (EmailTemplate, EmailTemplateClientIdentity, error) {
 	var identity EmailTemplateClientIdentity
 	if environmentID == "" || identifier == "" || !ValidEmailTemplateReference(identifier) {
 		return EmailTemplate{}, identity, ErrEmailTemplateNotFound
@@ -147,7 +155,7 @@ func GetEmailClientTemplate(ctx context.Context, environmentID, identifier strin
 		LEFT JOIN %s l ON l.ID = t.LayoutID AND l.EnvironmentID = t.EnvironmentID AND l.Kind = 'Layout'
 		WHERE t.EnvironmentID = ? AND (t.Reference = ? OR CAST(i.ClientID AS TEXT) = ?) ORDER BY t.ID LIMIT 2`,
 		tenant("email_templates"), tenant("template_client_identities"), tenant("template_client_environments"), tenant("email_templates"))
-	rows, err := db.QueryContext(ctx, query, environmentID, identifier, identifier)
+	rows, err := reader.QueryContext(ctx, query, environmentID, identifier, identifier)
 	if err != nil {
 		return EmailTemplate{}, identity, err
 	}

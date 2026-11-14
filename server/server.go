@@ -327,7 +327,14 @@ func emailCaptureRoutes() *mux.Router {
 	r.HandleFunc("/templates", postmark.CreateClientTemplate).Methods("POST")
 	r.HandleFunc("/templates/", postmark.CreateClientTemplate).Methods("POST")
 	r.HandleFunc("/templates/validate", postmark.ValidateClientTemplate).Methods("POST")
+	// Keep existing method behavior for reserved client endpoints; aliases with
+	// these names must not accidentally turn validation or push into mutations.
+	reservedTemplateMethod := func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) }
+	r.HandleFunc("/templates/validate", reservedTemplateMethod).Methods("PUT", "DELETE")
+	r.HandleFunc("/templates/push", reservedTemplateMethod).Methods("PUT", "DELETE")
 	r.HandleFunc("/templates/{template}", postmark.GetClientTemplate).Methods("GET")
+	r.HandleFunc("/templates/{template}", postmark.UpdateClientTemplate).Methods("PUT")
+	r.HandleFunc("/templates/{template}", postmark.DeleteClientTemplate).Methods("DELETE")
 	r.HandleFunc("/messages/outbound", postmark.ListOutboundMessages).Methods("GET")
 	r.HandleFunc("/messages/outbound/{messageid}/details", postmark.GetOutboundMessageDetails).Methods("GET")
 	r.HandleFunc("/messages/outbound/{messageid}/dump", postmark.GetOutboundMessageDump).Methods("GET")

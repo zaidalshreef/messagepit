@@ -13,13 +13,14 @@ const sender = "+15550001111";
 const recipient = "+15552223333";
 const captureOrigin = "http://127.0.0.1:8200";
 
-function client(accountSID, password) {
+function client(accountSID, password, resourceAccountSID = accountSID) {
 	const transport = new RequestClient({ keepAlive: false });
 	return twilio(accountSID, password, {
+		accountSid: resourceAccountSID,
 		httpClient: {
 			request(options) {
 				const target = new URL(options.uri);
-				const collection = `/2010-04-01/Accounts/${accountSID}/Messages.json`;
+				const collection = `/2010-04-01/Accounts/${resourceAccountSID}/Messages.json`;
 				assert.equal(target.origin, "https://api.twilio.com", "Unexpected SDK host");
 				assert.equal(target.pathname, collection, "Unexpected SDK operation");
 				assert.ok(["get", "post"].includes(options.method.toLowerCase()), "Unexpected SDK method");
@@ -43,6 +44,12 @@ async function ready() {
 async function main() {
 	await ready();
 	const api = client(account, secret);
+	const mismatched = client("AC00000000000000000000000000000002", secret, account);
+	await assert.rejects(
+		mismatched.messages.create({ from: sender, to: recipient, body: "Synthetic account mismatch" }),
+		(error) => error.status === 403,
+		"SDK must reject a username that differs from the request account",
+	);
 	const expected = new Set();
 	for (let i = 0; i < 5; i++) {
 		const message = await api.messages.create({ from: sender, to: recipient, body: `Synthetic list ${i}` });
@@ -91,7 +98,7 @@ async function main() {
 	assert.deepEqual(new Set(inRange.map((message) => message.sid)), expectedDay, "SDK date range missed captures");
 	await assert.rejects(api.messages.list({ dateSent: "invalid-date" }), (error) => error.status === 400);
 	await assert.rejects(client(account, "wrong").messages.list({ limit: 10 }), (error) => error.status === 403);
-	console.log("PASS: SDK paged SMS list, date filters, account boundary and invalid inputs");
+	console.log("PASS: SDK SMS create account authentication, paged list, date filters and invalid inputs");
 }
 
 main().catch((error) => {

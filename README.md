@@ -69,7 +69,7 @@ DELETE /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
 POST /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}/Feedback.json
 ```
 
-Required form fields: `To`, either `From` or `MessagingServiceSid`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`).
+Required form fields: `To`, either `From` or `MessagingServiceSid`, and either `Body` or one or more `MediaUrl` fields. When authentication is configured, it uses HTTP Basic Auth (`AccountSid`:`AuthToken`). In standalone mode, the username must match the account in the request path and the password must match `MP_TWILIO_AUTH_TOKEN`. This single token is shared across account IDs; it is not an account-specific credential. With no token, standalone requests are anonymous. Open workspaces ignore Basic credentials, while captures in local-account workspaces require a matching account username and an environment-scoped developer credential.
 
 The submitted body is captured unchanged after form decoding, including leading and trailing whitespace and line breaks; a message with no media must have a non-whitespace body. Up to ten HTTP(S) media URLs, each at most 8192 bytes, are stored in order with the message. The response reports their count as `num_media`; message lists show a count and authorized message details show the original URLs. URLs, including signed query parameters, are sensitive message data. They are displayed as text and are not fetched by the server or browser. The simulator does not validate media availability, type or size, expose Twilio media subresources, or deliver files.
 

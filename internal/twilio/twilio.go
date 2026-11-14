@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha1" // #nosec G505 -- Twilio's API uses SHA1; we have no choice
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -67,17 +66,15 @@ func optionalSMSSender(from string) *string {
 func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	vars := mux.Vars(r)
 	accountSID := vars["AccountSid"]
-	environmentID := ""
-	var captureToken storage.ServiceToken
-	if config.WorkspaceEnabled() {
-		token, err := serviceauth.Basic(r, accountSID)
-		if err != nil {
-			status, message := serviceauth.CaptureError(err)
-			httpError(w, status, message)
-			return
+	captureToken, ok := messageWriter(w, r, accountSID)
+	if !ok {
+		if !config.WorkspaceEnabled() && config.TwilioAuthToken != "" {
+			logger.Log().Warnf("[twilio] invalid credentials from %s", r.RemoteAddr)
 		}
-		captureToken = token
-		environmentID = token.EnvironmentID
+		return
+	}
+	environmentID := captureToken.EnvironmentID
+	if config.WorkspaceEnabled() {
 		if !storage.ValidCorrelationID(r.Header.Get(storage.CorrelationHeader)) {
 			httpError(w, http.StatusBadRequest, "invalid correlation ID")
 			return
@@ -90,16 +87,6 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate using HTTP Basic Auth (username=AccountSID, password=AuthToken) —
-	// the pattern the Twilio Messages API uses for outbound sends.
-	if environmentID == "" && config.TwilioAuthToken != "" {
-		_, password, ok := r.BasicAuth()
-		if !ok || subtle.ConstantTimeCompare([]byte(password), []byte(config.TwilioAuthToken)) != 1 {
-			logger.Log().Warnf("[twilio] invalid credentials from %s", r.RemoteAddr)
-			httpError(w, http.StatusForbidden, "invalid credentials")
-			return
-		}
-	}
 	// Do not accept privacy instructions unless this simulator can honor them.
 	for _, option := range []struct{ field, unsupported string }{
 		{"ContentRetention", "discard"},

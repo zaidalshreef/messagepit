@@ -106,7 +106,7 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 	if message.Direction == "inbound" {
 		direction = "inbound"
 	}
-	segments := strconv.Itoa(CapturedSMSSegmentCount(message))
+	segments := smsResponseSegments(message, sentAt != nil)
 	return twilioMessageResponse{
 		SID: message.ID, AccountSID: account, From: message.From, MessagingServiceSID: message.MessagingServiceSID,
 		To: message.To, Body: message.Body, NumMedia: strconv.Itoa(len(message.MediaURLs)),
@@ -140,8 +140,12 @@ func CapturedSMSSegmentCount(message storage.SMSMessage) int {
 	return smsSegmentCount(message.Body, len(message.MediaURLs))
 }
 
-func smsResponseSegments(body string, mediaCount int) string {
-	return strconv.Itoa(smsSegmentCount(body, mediaCount))
+func smsResponseSegments(message storage.SMSMessage, simulatedSent bool) string {
+	// A sender-less service capture has no estimate until the simulated send.
+	if message.Direction != "inbound" && message.From == "" && message.MessagingServiceSID != "" && !simulatedSent {
+		return "0"
+	}
+	return strconv.Itoa(CapturedSMSSegmentCount(message))
 }
 
 func smsSegmentCount(body string, mediaCount int) int {

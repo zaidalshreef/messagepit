@@ -53,13 +53,25 @@ async function main() {
 	for (const body of ["a".repeat(1601), "م".repeat(1601), "🙂".repeat(1601)]) {
 		await assert.rejects(api.messages.create({ ...input, body }), (error) => error.status === 400 && error.code === 21617);
 	}
+	const messagingServiceSid = "MG0123456789abcdef0123456789abcdef";
+	const senderless = await api.messages.create({ to: input.to, body: "x".repeat(161), messagingServiceSid });
+	assert.equal(senderless.status, "accepted");
+	assert.equal(senderless.numSegments, "0");
+	const senderlessAfter = await api.messages(senderless.sid).fetch();
+	assert.equal(senderlessAfter.status, "delivered");
+	assert.equal(senderlessAfter.numSegments, "2");
+	assert.equal(senderlessAfter.from, "");
+	expected.add(senderless.sid);
+	const explicit = await api.messages.create({ ...input, body: "x".repeat(161), messagingServiceSid });
+	assert.equal(explicit.numSegments, "2");
+	expected.add(explicit.sid);
 	const captures = await api.messages.list({ limit: 10 });
 	assert.deepEqual(new Set(captures.map((message) => message.sid)), expected);
 	for (const message of captures) assertUnpriced(message);
 	const updated = await api.messages([...expected][0]).update({ body: "" });
 	assertUnpriced(updated);
 	assert.equal(updated.body, "");
-	console.log("PASS: SDK boundary, Unicode approximation, error shape and unpriced create/fetch/list/update");
+	console.log("PASS: SDK body limits, unpriced responses and sender-less service segment timing");
 }
 
 main().catch((error) => {

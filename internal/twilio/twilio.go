@@ -297,7 +297,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		NumMedia:            strconv.Itoa(len(mediaURLs)),
 		Status:              status,
 		Direction:           "outbound-api",
-		NumSegments:         smsResponseSegments(body, len(mediaURLs)),
+		NumSegments:         smsResponseSegments(message, false),
 		ErrorCode:           nil,
 		ErrorMessage:        nil,
 		DateCreated:         now,

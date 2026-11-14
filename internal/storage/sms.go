@@ -118,7 +118,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 // StoreSMS saves an inbound SMS message to the database.
 // Returns the database ID of the saved message.
 func StoreSMS(from, to, body, accountSID string, mediaURLs ...string) (string, error) {
-	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, mediaURLs, "")
+	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, mediaURLs, "", nil)
 }
 
 // StoreSMSInEnvironment atomically saves an SMS and its environment ownership.
@@ -126,7 +126,7 @@ func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, a
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, mediaURLs, "")
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, mediaURLs, "", nil)
 }
 
 // StoreSMSWithCallbackInEnvironment atomically saves a capture and its pending callback report.
@@ -134,7 +134,7 @@ func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, mediaURLs, "")
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, mediaURLs, "", nil)
 }
 
 // StoreServiceSMS saves using a previously authenticated service identity.
@@ -143,12 +143,41 @@ func StoreServiceSMS(ctx context.Context, token ServiceToken, from, to, body, ac
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, mediaURLs, "")
+	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, mediaURLs, "", nil)
+}
+
+// NewTwilioSMSID makes the ID available before signing its callback events.
+func NewTwilioSMSID(hasMedia bool) (string, error) {
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", err
+	}
+	prefix := "SM"
+	if hasMedia {
+		prefix = "MM"
+	}
+	return prefix + hex.EncodeToString(random[:]), nil
 }
 
 // StoreTwilioSMS saves the submitted provider fields without choosing a sender.
 // A service identity, when present, is rechecked inside the capture transaction.
 func StoreTwilioSMS(ctx context.Context, environmentID string, token *ServiceToken, correlationID string, callback bool, message SMSMessage) (string, error) {
+	id, err := NewTwilioSMSID(len(message.MediaURLs) != 0)
+	if err != nil {
+		return "", err
+	}
+	return storeTwilioSMS(ctx, environmentID, token, correlationID, callback, message, id, nil)
+}
+
+// StoreTwilioSMSWithCallback commits a capture and its prepared callback together.
+func StoreTwilioSMSWithCallback(ctx context.Context, environmentID string, token *ServiceToken, correlationID string, message SMSMessage, job SMSCallbackJob) (string, error) {
+	if environmentID == "" || job.RecordID == "" || job.EnvironmentID != environmentID {
+		return "", ErrInvalidSMSCallbackJob
+	}
+	return storeTwilioSMS(ctx, environmentID, token, correlationID, true, message, job.RecordID, &job)
+}
+
+func storeTwilioSMS(ctx context.Context, environmentID string, token *ServiceToken, correlationID string, callback bool, message SMSMessage, id string, job *SMSCallbackJob) (string, error) {
 	tokenID := ""
 	if token != nil {
 		if token.ID == "" || token.EnvironmentID == "" || token.EnvironmentID != environmentID {
@@ -156,19 +185,13 @@ func StoreTwilioSMS(ctx context.Context, environmentID string, token *ServiceTok
 		}
 		tokenID = token.ID
 	}
-	var random [16]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return "", err
+	if job != nil && job.TokenID != tokenID {
+		return "", ErrInvalidSMSCallbackJob
 	}
-	prefix := "SM"
-	if len(message.MediaURLs) > 0 {
-		prefix = "MM"
-	}
-	id := prefix + hex.EncodeToString(random[:])
-	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.MediaURLs, id)
+	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.MediaURLs, id, job)
 }
 
-func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback bool, mediaURLs []string, id string) (string, error) {
+func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback bool, mediaURLs []string, id string, job *SMSCallbackJob) (string, error) {
 	if id == "" {
 		id = shortuuid.New()
 	}
@@ -179,7 +202,12 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 			return err
 		}
 		if callback {
-			return insertSMSCallbackReport(ctx, execer, environmentID, id, created)
+			if err := insertSMSCallbackReport(ctx, execer, environmentID, id, created); err != nil {
+				return err
+			}
+			if job != nil {
+				return insertSMSCallbackJob(ctx, execer, *job, created)
+			}
 		}
 		return nil
 	})

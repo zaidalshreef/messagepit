@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "$#" -ne 2 ]; then
+  echo "Usage: $0 <Go module cache> <Go build cache>" >&2
+  exit 2
+fi
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+modules="$(cd "$1" && pwd -P)"
+build_cache="$(cd "$2" && pwd -P)"
+name="mim-devlab-durable-callback-$$"
+created=0
+cleanup() {
+  local result=$?
+  trap - EXIT
+  if [ "$created" = 1 ] && ! docker rm -f "$name" >/dev/null 2>&1; then result=1; fi
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+for mode in open local; do
+  envs=(-e GOPROXY=off -e GOSUMDB=off -e MP_DATABASE=/tmp/devlab.db -e MP_DISABLE_VERSION_CHECK=1 -e "DEVLAB_CALLBACK_RESTART_FIXTURE=$mode")
+  if [ "$mode" = open ]; then
+    envs+=(-e MP_OPEN_WORKSPACE=true -e MP_TWILIO_AUTH_TOKEN=synthetic-open-callback-key)
+  else
+    envs+=(-e MP_LOCAL_AUTH=true -e MP_LOCAL_ADMIN_PASSWORD=synthetic-callback-admin-password -e MP_LOCAL_PUBLIC_URL=http://127.0.0.1:8025 -e MP_ALLOW_INSECURE_HTTP=true)
+  fi
+  docker run -d --pull=never --name "$name" --network none \
+    --tmpfs /tmp:rw,exec,nosuid,size=256m,mode=1777 "${envs[@]}" \
+    -v "$root:/src:ro" -v "$modules:/go/pkg/mod:ro" -v "$build_cache:/root/.cache/go-build" \
+    -w /src golang:1.25.14 \
+    sh -c 'go build -o /tmp/devlab . && exec python3 /src/scripts/fixtures/durable-sms-callback-runtime.py' >/dev/null
+  created=1
+  if [ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$name")" != none ]; then
+    echo "The callback fixture is not network-isolated." >&2
+    exit 1
+  fi
+  status="$(docker wait "$name")"
+  docker logs "$name"
+  if [ "$status" != 0 ]; then
+    echo "The $mode callback restart fixture failed." >&2
+    exit 1
+  fi
+  docker rm "$name" >/dev/null
+  created=0
+done

@@ -52,6 +52,7 @@ type databaseTasks struct {
 	mu               sync.Mutex
 	stopped          bool
 	scheduledStarted bool
+	callbackStarted  bool
 }
 
 func markDatabaseAction() {
@@ -217,6 +218,44 @@ func StartScheduledEmailWorker() {
 		defer tasks.workers.Done()
 		scheduledEmailWorker(tasks.ctx)
 	}()
+}
+
+// StartSMSCallbackRecoveryWorker starts one recovery loop for this database lifetime.
+func StartSMSCallbackRecoveryWorker(worker func(context.Context)) {
+	tasks := dbTasks
+	if tasks == nil || worker == nil {
+		return
+	}
+	tasks.mu.Lock()
+	defer tasks.mu.Unlock()
+	if tasks.stopped || tasks.callbackStarted {
+		return
+	}
+	tasks.callbackStarted = true
+	tasks.workers.Add(1)
+	go func() {
+		defer tasks.workers.Done()
+		worker(tasks.ctx)
+	}()
+}
+
+// RunSMSCallbackTask ties one callback sequence to the database lifecycle.
+func RunSMSCallbackTask(worker func(context.Context)) bool {
+	tasks := dbTasks
+	if tasks == nil || worker == nil {
+		return false
+	}
+	tasks.mu.Lock()
+	defer tasks.mu.Unlock()
+	if tasks.stopped {
+		return false
+	}
+	tasks.workers.Add(1)
+	go func() {
+		defer tasks.workers.Done()
+		worker(tasks.ctx)
+	}()
+	return true
 }
 
 // Tenant applies an optional prefix to the table name

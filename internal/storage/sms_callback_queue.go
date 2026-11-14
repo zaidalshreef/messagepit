@@ -1,0 +1,309 @@
+package storage
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"time"
+
+	"github.com/coreydaley/messagepit/internal/scopedevents"
+)
+
+const MaxSMSCallbackJobs = 16
+
+const smsCallbackLeaseDuration = 30 * time.Second
+
+var (
+	ErrSMSCallbackQueueFull  = errors.New("SMS callback queue is full")
+	ErrInvalidSMSCallbackJob = errors.New("invalid SMS callback job")
+	ErrSMSCallbackLeaseLost  = errors.New("SMS callback lease lost")
+)
+
+// SMSCallbackEvent is the immutable form and signature for one callback.
+type SMSCallbackEvent struct {
+	Status    string `json:"status"`
+	Body      string `json:"body"`
+	Signature string `json:"signature"`
+}
+
+// SMSCallbackJob contains private delivery data and is never an API response.
+type SMSCallbackJob struct {
+	RecordID      string
+	EnvironmentID string
+	TokenID       string
+	CallbackURL   string
+	Events        []SMSCallbackEvent
+	Delay         time.Duration
+}
+
+// ClaimedSMSCallbackJob is private worker state for one leased sequence.
+type ClaimedSMSCallbackJob struct {
+	SMSCallbackJob
+	Step       int
+	Attempt    int
+	NextAt     time.Time
+	LeaseToken string
+}
+
+func validSMSCallbackJob(job SMSCallbackJob) bool {
+	if job.RecordID == "" || job.EnvironmentID == "" || job.CallbackURL == "" || len(job.CallbackURL) > 2048 ||
+		len(job.Events) == 0 || len(job.Events) > 3 || job.Delay < 0 || job.Delay > 10*time.Second {
+		return false
+	}
+	for _, event := range job.Events {
+		switch event.Status {
+		case "queued", "sent", "delivered", "failed", "undelivered":
+		default:
+			return false
+		}
+		if len(event.Body) == 0 || len(event.Body) > 4096 || len(event.Signature) > 128 || (job.TokenID != "" && event.Signature == "") {
+			return false
+		}
+		params, err := url.ParseQuery(event.Body)
+		if err != nil {
+			return false
+		}
+		for key, values := range params {
+			switch key {
+			case "MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion", "ErrorCode", "ErrorMessage":
+			default:
+				return false
+			}
+			if len(values) != 1 {
+				return false
+			}
+		}
+		for _, key := range []string{"MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion"} {
+			if len(params[key]) != 1 {
+				return false
+			}
+		}
+		if params.Get("MessageSid") != job.RecordID || params.Get("SmsSid") != job.RecordID || params.Get("MessageStatus") != event.Status || params.Get("SmsStatus") != event.Status || params.Get("ApiVersion") != "2010-04-01" {
+			return false
+		}
+		if event.Signature != "" {
+			signature, err := base64.StdEncoding.Strict().DecodeString(event.Signature)
+			if err != nil || len(signature) != 20 { // HMAC-SHA1 is the callback protocol's signature format.
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func insertSMSCallbackJob(ctx context.Context, execer recordExecer, job SMSCallbackJob, created time.Time) error {
+	if !validSMSCallbackJob(job) {
+		return ErrInvalidSMSCallbackJob
+	}
+	encoded, err := json.Marshal(job.Events)
+	if err != nil || len(encoded) > 32768 {
+		return ErrInvalidSMSCallbackJob
+	}
+	query := fmt.Sprintf(`INSERT INTO %s (RecordID, EnvironmentID, TokenID, CallbackURL, Events, Step, Attempt, DelayMS, NextAt)
+		SELECT ?, ?, ?, ?, ?, 0, 0, ?, ? WHERE (SELECT COUNT(*) FROM %s) < ?`, tenant("sms_callback_jobs"), tenant("sms_callback_jobs"))
+	result, err := execer.ExecContext(ctx, query, job.RecordID, job.EnvironmentID, job.TokenID, job.CallbackURL, string(encoded), job.Delay.Milliseconds(), created.UnixMilli(), MaxSMSCallbackJobs)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrSMSCallbackQueueFull
+	}
+	return nil
+}
+
+// ClaimSMSCallbackJob leases a ready job; an empty ID chooses the next one.
+// A lease can be recovered after a worker dies, so receiver delivery is at least once.
+func ClaimSMSCallbackJob(ctx context.Context, id string, now time.Time) (*ClaimedSMSCallbackJob, error) {
+	if id == "" {
+		query := fmt.Sprintf(`SELECT RecordID FROM %s WHERE NextAt <= ? AND LeaseUntil <= ? ORDER BY NextAt, RecordID LIMIT 1`, tenant("sms_callback_jobs"))
+		if err := db.QueryRowContext(ctx, query, now.UnixMilli(), now.UnixMilli()).Scan(&id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, nil
+			}
+			return nil, err
+		}
+	}
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return nil, err
+	}
+	lease := hex.EncodeToString(random[:])
+	query := fmt.Sprintf(`UPDATE %s SET LeaseToken = ?, LeaseUntil = ? WHERE RecordID = ? AND NextAt <= ? AND LeaseUntil <= ?`, tenant("sms_callback_jobs"))
+	result, err := db.ExecContext(ctx, query, lease, now.Add(smsCallbackLeaseDuration).UnixMilli(), id, now.UnixMilli(), now.UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	count, err := result.RowsAffected()
+	if err != nil || count == 0 {
+		return nil, err
+	}
+	var job ClaimedSMSCallbackJob
+	var encoded string
+	var delay, next int64
+	query = fmt.Sprintf(`SELECT RecordID, EnvironmentID, TokenID, CallbackURL, Events, Step, Attempt, DelayMS, NextAt FROM %s WHERE RecordID = ? AND LeaseToken = ?`, tenant("sms_callback_jobs"))
+	err = db.QueryRowContext(ctx, query, id, lease).Scan(&job.RecordID, &job.EnvironmentID, &job.TokenID, &job.CallbackURL, &encoded, &job.Step, &job.Attempt, &delay, &next)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	job.Delay, job.NextAt, job.LeaseToken = time.Duration(delay)*time.Millisecond, time.UnixMilli(next), lease
+	if len(encoded) > 32768 || json.Unmarshal([]byte(encoded), &job.Events) != nil || !validSMSCallbackJob(job.SMSCallbackJob) || job.Step < 0 || job.Step >= len(job.Events) || job.Attempt < 0 || job.Attempt > 1 {
+		return nil, ErrInvalidSMSCallbackJob
+	}
+	return &job, nil
+}
+
+// RenewSMSCallbackLease keeps a live sequence from being claimed by another worker.
+func RenewSMSCallbackLease(ctx context.Context, job *ClaimedSMSCallbackJob, now time.Time) error {
+	query := fmt.Sprintf(`UPDATE %s SET LeaseUntil = ? WHERE RecordID = ? AND LeaseToken = ?`, tenant("sms_callback_jobs"))
+	result, err := db.ExecContext(ctx, query, now.Add(smsCallbackLeaseDuration).UnixMilli(), job.RecordID, job.LeaseToken)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrSMSCallbackLeaseLost
+	}
+	return nil
+}
+
+// SMSCallbackLeaseActive verifies ownership immediately before a network attempt.
+func SMSCallbackLeaseActive(ctx context.Context, job *ClaimedSMSCallbackJob, now time.Time) (bool, error) {
+	query := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s WHERE RecordID = ? AND EnvironmentID = ? AND LeaseToken = ? AND LeaseUntil > ? AND Step = ? AND Attempt = ?)`, tenant("sms_callback_jobs"))
+	var active bool
+	err := db.QueryRowContext(ctx, query, job.RecordID, job.EnvironmentID, job.LeaseToken, now.UnixMilli(), job.Step, job.Attempt).Scan(&active)
+	return active, err
+}
+
+// ReleaseSMSCallbackLease makes unfinished work available after retryAt.
+func ReleaseSMSCallbackLease(ctx context.Context, job *ClaimedSMSCallbackJob, retryAt time.Time) error {
+	query := fmt.Sprintf(`UPDATE %s SET LeaseToken = '', LeaseUntil = 0, NextAt = MAX(NextAt, ?) WHERE RecordID = ? AND LeaseToken = ?`, tenant("sms_callback_jobs"))
+	_, err := db.ExecContext(ctx, query, retryAt.UnixMilli(), job.RecordID, job.LeaseToken)
+	return err
+}
+
+// MarkSMSCallbackRunning updates the report only while this worker owns the job.
+func MarkSMSCallbackRunning(ctx context.Context, job *ClaimedSMSCallbackJob) error {
+	query := fmt.Sprintf(`UPDATE %s SET State = ?, Updated = ? WHERE RecordID = ? AND EnvironmentID = ? AND State IN (?, ?) AND EXISTS (SELECT 1 FROM %s j WHERE j.RecordID = ? AND j.EnvironmentID = ? AND j.LeaseToken = ?)`, tenant("sms_callback_reports"), tenant("sms_callback_jobs"))
+	result, err := db.ExecContext(ctx, query, CallbackRunning, time.Now().UnixMilli(), job.RecordID, job.EnvironmentID, CallbackPending, CallbackRunning, job.RecordID, job.EnvironmentID, job.LeaseToken)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrSMSCallbackLeaseLost
+	}
+	scopedevents.Notify(job.EnvironmentID)
+	return nil
+}
+
+// RecordSMSCallbackAttempt atomically advances the job and its content-free report.
+func RecordSMSCallbackAttempt(ctx context.Context, job *ClaimedSMSCallbackJob, attempt SMSCallbackAttempt, retry bool, now time.Time) (bool, error) {
+	if job == nil || job.Step < 0 || job.Step >= len(job.Events) || attempt.Status != job.Events[job.Step].Status || attempt.Attempt != job.Attempt+1 {
+		return false, ErrInvalidSMSCallbackJob
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var storedStep, storedAttempt int
+	query := fmt.Sprintf(`SELECT Step, Attempt FROM %s WHERE RecordID = ? AND EnvironmentID = ? AND LeaseToken = ?`, tenant("sms_callback_jobs"))
+	err = tx.QueryRowContext(ctx, query, job.RecordID, job.EnvironmentID, job.LeaseToken).Scan(&storedStep, &storedAttempt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrSMSCallbackLeaseLost
+	}
+	if err != nil {
+		return false, err
+	}
+	if storedStep != job.Step || storedAttempt != job.Attempt {
+		return false, ErrSMSCallbackLeaseLost
+	}
+	var state CallbackState
+	var encoded string
+	query = fmt.Sprintf(`SELECT State, Attempts FROM %s WHERE RecordID = ? AND EnvironmentID = ?`, tenant("sms_callback_reports"))
+	if err := tx.QueryRowContext(ctx, query, job.RecordID, job.EnvironmentID).Scan(&state, &encoded); err != nil {
+		return false, err
+	}
+	var attempts []SMSCallbackAttempt
+	if json.Unmarshal([]byte(encoded), &attempts) != nil || attempts == nil || !validSMSCallbackReport(state, attempts) {
+		return false, ErrInvalidSMSCallbackJob
+	}
+	attempts = append(attempts, attempt)
+	nextStep, nextAttempt := job.Step, job.Attempt
+	nextAt := now
+	state = CallbackRunning
+	finished := false
+	switch {
+	case attempt.Outcome == CallbackBlocked:
+		state, finished = CallbackStopped, true
+	case attempt.Outcome == CallbackAccepted && job.Step == len(job.Events)-1:
+		state, finished = CallbackCompleted, true
+	case attempt.Outcome == CallbackAccepted:
+		nextStep, nextAttempt, nextAt = job.Step+1, 0, now.Add(job.Delay)
+	case !retry || attempt.Attempt >= 2:
+		state, finished = CallbackFailed, true
+	default:
+		nextAttempt, nextAt = job.Attempt+1, now.Add(150*time.Millisecond)
+	}
+	if !validSMSCallbackReport(state, attempts) {
+		return false, ErrInvalidSMSCallbackJob
+	}
+	data, err := json.Marshal(attempts)
+	if err != nil {
+		return false, err
+	}
+	query = fmt.Sprintf(`UPDATE %s SET State = ?, Attempts = ?, Updated = ? WHERE RecordID = ? AND EnvironmentID = ?`, tenant("sms_callback_reports"))
+	result, err := tx.ExecContext(ctx, query, state, string(data), now.UnixMilli(), job.RecordID, job.EnvironmentID)
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if count != 1 {
+		return false, ErrSMSCallbackLeaseLost
+	}
+	if finished {
+		query = fmt.Sprintf(`DELETE FROM %s WHERE RecordID = ? AND EnvironmentID = ? AND LeaseToken = ?`, tenant("sms_callback_jobs"))
+		result, err = tx.ExecContext(ctx, query, job.RecordID, job.EnvironmentID, job.LeaseToken)
+	} else {
+		query = fmt.Sprintf(`UPDATE %s SET Step = ?, Attempt = ?, NextAt = ? WHERE RecordID = ? AND EnvironmentID = ? AND LeaseToken = ?`, tenant("sms_callback_jobs"))
+		result, err = tx.ExecContext(ctx, query, nextStep, nextAttempt, nextAt.UnixMilli(), job.RecordID, job.EnvironmentID, job.LeaseToken)
+	}
+	if err != nil {
+		return false, err
+	}
+	count, err = result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if count != 1 {
+		return false, ErrSMSCallbackLeaseLost
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	job.Step, job.Attempt, job.NextAt = nextStep, nextAttempt, nextAt
+	scopedevents.Notify(job.EnvironmentID)
+	return finished, nil
+}

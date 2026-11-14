@@ -107,6 +107,7 @@ func Listen() {
 
 	go websockets.MessageHub.Run()
 	storage.StartScheduledEmailWorker()
+	twilio.StartScopedCallbackWorker()
 
 	go pop3.Run()
 

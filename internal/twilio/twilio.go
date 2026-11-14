@@ -155,16 +155,52 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	if environmentID == "" {
 		ctx, correlationID = context.Background(), ""
 	}
-	id, err := storage.StoreTwilioSMS(ctx, environmentID, token, correlationID, reservation != nil, storage.SMSMessage{
+	message := storage.SMSMessage{
 		From: from, To: to, Body: body, AccountSID: accountSID, MessagingServiceSID: messagingServiceSID, MediaURLs: mediaURLs,
-	})
+	}
+	var id string
+	var err error
+	if reservation == nil {
+		id, err = storage.StoreTwilioSMS(ctx, environmentID, token, correlationID, false, message)
+	} else {
+		id, err = storage.NewTwilioSMSID(len(mediaURLs) != 0)
+		if err == nil {
+			signingKey := config.TwilioAuthToken
+			if !config.OpenWorkspace {
+				_, signingKey, _ = r.BasicAuth()
+			}
+			steps := progressionFor(to)
+			events := make([]storage.SMSCallbackEvent, 0, len(steps))
+			for _, step := range steps {
+				params := smsCallbackParams(id, accountSID, to, from, step)
+				event := storage.SMSCallbackEvent{Status: step.Status, Body: params.Encode()}
+				if signingKey != "" {
+					event.Signature = smsCallbackSignature(callbackURL, params, signingKey)
+				}
+				events = append(events, event)
+			}
+			job := storage.SMSCallbackJob{
+				RecordID: id, EnvironmentID: environmentID, TokenID: captureToken.ID,
+				CallbackURL: callbackURL, Events: events, Delay: min(config.TwilioCallbackDelay, 10*time.Second),
+			}
+			id, err = storage.StoreTwilioSMSWithCallback(ctx, environmentID, token, correlationID, message, job)
+		}
+	}
 	if err != nil {
 		if errors.Is(err, storage.ErrInvalidToken) {
 			status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
 			httpError(w, status, message)
 			return
 		}
-		logger.Log().Errorf("[twilio] failed to store SMS: %s", err.Error())
+		if errors.Is(err, storage.ErrSMSCallbackQueueFull) {
+			httpError(w, http.StatusServiceUnavailable, "callback service is unavailable")
+			return
+		}
+		if environmentID != "" {
+			logger.Log().Error("[twilio] failed to store scoped SMS")
+		} else {
+			logger.Log().Errorf("[twilio] failed to store SMS: %s", err.Error())
+		}
 		httpError(w, http.StatusInternalServerError, "failed to store message")
 		return
 	}
@@ -177,15 +213,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		fireSMSCallback(id, accountSID, to, from, callbackURL)
 	} else if reservation != nil {
-		signingKey := config.TwilioAuthToken
-		if !config.OpenWorkspace {
-			_, signingKey, _ = r.BasicAuth()
-		}
-		reservation.start(scopedCallbackJob{
-			environmentID: environmentID, recordID: id, tokenID: captureToken.ID,
-			callbackURL: callbackURL, accountSID: accountSID, from: from, to: to,
-			signingKey: signingKey, openWorkspace: config.OpenWorkspace,
-		})
+		reservation.start(id)
 	}
 
 	now := time.Now().UTC().Format(time.RFC1123Z)

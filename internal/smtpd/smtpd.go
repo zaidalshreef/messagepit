@@ -447,6 +447,7 @@ loop:
 			}
 			match, err := extractAndValidateAddress(mailFromRE, args)
 			if match == nil {
+				resetTransaction()
 				if err != nil {
 					s.writef("%s", err.Error())
 				} else {
@@ -455,6 +456,7 @@ loop:
 			} else {
 				// MessagePit Chaos
 				if fail, code := chaos.Config.Sender.Trigger(); fail {
+					resetTransaction()
 					s.writef("%d Chaos sender error", code)
 					break
 				}

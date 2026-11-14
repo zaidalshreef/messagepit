@@ -32,6 +32,8 @@ At this checkpoint the feature did not receive real mail, automatically route in
 
 **FAIL, then PASS:** The first focused test found that the reply field was always empty for English and Unicode reply fixtures. After adding parsing, an HTML-only fixture incorrectly produced a reply from automatically generated text; checking parser provenance fixed it. Focused tests cover both reply headers, unchanged original text, HTML-only and non-reply inputs, selected Unicode and multipart bodies, limits, unsupported payload versions and recovery.
 
+An additional non-plain MIME fixture initially failed because its test incorrectly expected a calendar attachment to appear in `TextBody`. The corrected assertion verifies that it produces no stripped reply.
+
 **PASS:** Versioned queue metadata preserves the original no-stripping transformation for already queued work and uses the new transformation for new work. A synthetic legacy payload matches SHA-256 `9c01d6186ee3509a80aa208e284dcebd71a82741fbdb7b8596f6ab1f17b3c451` generated independently from the starting candidate. A local receiver returned 503 then 200 to both legacy and new callbacks; each retry retained exactly the same body. Selected scope, source-change and retry checks passed under the Go race detector. No external receiver was contacted and no full regression was run.
 
 **FAIL, then PASS:** The OpenAPI overlay was updated without its published JSON, so `TestScopedOpenAPIRegenerationInput` failed for the incoming-email route. Updating the published description and rerunning the same check restored agreement.

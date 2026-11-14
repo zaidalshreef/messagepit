@@ -29,6 +29,10 @@ func TestBuildExtractsIncomingReply(t *testing.T) {
 			body: "<p>Thanks!</p>",
 		},
 		{
+			name: "non-plain text", headers: "References: <previous@example.test>\r\n", contentType: "text/calendar; charset=utf-8",
+			body: "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n",
+		},
+		{
 			name: "oversized reply", headers: "In-Reply-To: <previous@example.test>\r\n", contentType: "text/plain; charset=utf-8",
 			body: strings.Repeat("a", (256<<10)+1),
 		},
@@ -51,7 +55,7 @@ func TestBuildExtractsIncomingReply(t *testing.T) {
 			if message.StrippedTextReply != tt.want {
 				t.Fatalf("reply = %q, want %q", message.StrippedTextReply, tt.want)
 			}
-			if tt.contentType != "text/html; charset=utf-8" && !strings.Contains(message.TextBody, strings.TrimSpace(tt.body)) {
+			if strings.HasPrefix(tt.contentType, "text/plain") && !strings.Contains(message.TextBody, strings.TrimSpace(tt.body)) {
 				t.Fatal("the original text body was changed")
 			}
 		})

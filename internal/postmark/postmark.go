@@ -310,19 +310,6 @@ func fitsUTF16(s string, limit int) bool {
 	return true
 }
 
-// foldJSONField uses the Unicode simple case folding used by encoding/json.
-func foldJSONField(name string) string {
-	return strings.Map(func(r rune) rune {
-		minimum := r
-		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-			if next < minimum {
-				minimum = next
-			}
-		}
-		return minimum
-	}, name)
-}
-
 // JSON field matching is case-insensitive in encoding/json. Reject ambiguous
 // duplicates before decoding so a later spelling cannot override a value.
 func uniqueJSONFields(data []byte) bool {
@@ -349,7 +336,7 @@ func uniqueJSONFields(data []byte) bool {
 			for decoder.More() {
 				key, err := decoder.Token()
 				name, ok := key.(string)
-				name = foldJSONField(name)
+				name = mailadapter.FoldJSONField(name)
 				if err != nil || !ok || seen[name] {
 					return false
 				}

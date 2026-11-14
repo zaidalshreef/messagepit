@@ -3,7 +3,8 @@ package sendgrid
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
+
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 )
 
 // Go's JSON decoder accepts case variants of struct fields. Reject ambiguous
@@ -17,7 +18,7 @@ func uniqueRequestObject(data []byte) bool {
 	for decoder.More() {
 		field, err := decoder.Token()
 		name, ok := field.(string)
-		key := strings.ToLower(name)
+		key := mailadapter.FoldJSONField(name)
 		if err != nil || !ok || seen[key] {
 			return false
 		}

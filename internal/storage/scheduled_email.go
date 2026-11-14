@@ -42,9 +42,22 @@ type ScheduledEmail struct {
 }
 
 type scheduledPayload struct {
-	Captures      []EmailCapture `json:"captures"`
-	Username      *string        `json:"username,omitempty"`
-	UniqueCapture *EmailCapture  `json:"unique_capture,omitempty"`
+	Captures      []EmailCapture      `json:"captures"`
+	Username      *string             `json:"username,omitempty"`
+	UniqueCapture *EmailCapture       `json:"unique_capture,omitempty"`
+	SMTPTimed     *scheduledSMTPTimed `json:"smtp_timed,omitempty"`
+}
+
+type scheduledSMTPTimed struct {
+	Items            []scheduledSMTPItem `json:"items"`
+	MessageID        string              `json:"message_id,omitempty"`
+	IgnoreDuplicate  bool                `json:"ignore_duplicate,omitempty"`
+	DuplicateChecked bool                `json:"duplicate_checked,omitempty"`
+}
+
+type scheduledSMTPItem struct {
+	Capture EmailCapture `json:"capture"`
+	Due     int64        `json:"due"`
 }
 
 type scheduledEmailInsert struct {
@@ -179,11 +192,19 @@ func newScheduledEmailInsert(environmentID string, captures []EmailCapture, firs
 	if err != nil || len(encoded) > maxScheduledPayloadBytes {
 		return empty, ErrEmailBatchTooLarge
 	}
+	return scheduledEmailInsertFromPayload(environmentID, first, len(captures), encoded, due, now)
+}
+
+func scheduledEmailInsertFromPayload(environmentID string, first *preparedEmail, count int, encoded []byte, due, now time.Time) (scheduledEmailInsert, error) {
+	var empty scheduledEmailInsert
+	if first == nil || count == 0 || count > MaxEmailBatchMessages || len(encoded) > maxScheduledPayloadBytes || !validScheduledEmailDue(due, now) {
+		return empty, ErrInvalidScheduledEmail
+	}
 	subject := strings.ToValidUTF8(first.subject, "�")
 	if utf8.RuneCountInString(subject) > 256 {
 		subject = string([]rune(subject)[:256])
 	}
-	item := ScheduledEmail{ID: shortuuid.New(), Subject: subject, MessageID: first.messageID, Count: len(captures), Created: now.Truncate(time.Millisecond), Due: due.UTC().Truncate(time.Millisecond)}
+	item := ScheduledEmail{ID: shortuuid.New(), Subject: subject, MessageID: first.messageID, Count: count, Created: now.Truncate(time.Millisecond), Due: due.UTC().Truncate(time.Millisecond)}
 	query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Created, Due, Subject, MessageID, Count, Payload, Size)
 		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE
 		(SELECT COUNT(*) FROM %s WHERE EnvironmentID = ?) < ? AND
@@ -293,6 +314,9 @@ func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded strin
 	var payload scheduledPayload
 	if len(encoded) > maxScheduledPayloadBytes || json.Unmarshal([]byte(encoded), &payload) != nil {
 		return ErrInvalidScheduledEmail
+	}
+	if payload.SMTPTimed != nil {
+		return releaseSMTPTimedEmail(ctx, id, environmentID, encoded, now, payload)
 	}
 	unique := payload.UniqueCapture != nil
 	if unique {

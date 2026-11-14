@@ -27,18 +27,8 @@ type timedEmailGroup struct {
 // StoreTimedEmailCaptures commits immediate captures and future queue entries
 // together. tokenID is required for local-account workspaces.
 func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string) error {
-	if config.WorkspaceEnabled() {
-		if environmentID == "" {
-			return ErrEnvironmentNotFound
-		}
-		if !config.OpenWorkspace && tokenID == "" {
-			return ErrInvalidToken
-		}
-	} else if environmentID != "" || tokenID != "" {
-		return ErrEnvironmentNotFound
-	}
-	if sqlDriver == "rqlite" && environmentID != "" {
-		return errors.New("scoped capture requires transactional SQLite")
+	if err := validateTimedEmailScope(environmentID, tokenID); err != nil {
+		return err
 	}
 	if len(captures) == 0 || len(captures) > MaxEmailBatchMessages {
 		return ErrEmailBatchTooLarge
@@ -98,13 +88,35 @@ func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 
 	var err error
 	if sqlDriver == "rqlite" {
-		err = storeRqliteTimedEmailBatch(ctx, immediate, queued)
+		_, err = storeRqliteTimedEmailBatch(ctx, immediate, queued, "")
 	} else {
-		err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued)
+		_, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, "")
 	}
 	if err != nil {
 		return err
 	}
+	finishTimedEmailCaptures(ctx, environmentID, immediate, immediateCaptures, username)
+	return nil
+}
+
+func validateTimedEmailScope(environmentID, tokenID string) error {
+	if config.WorkspaceEnabled() {
+		if environmentID == "" {
+			return ErrEnvironmentNotFound
+		}
+		if !config.OpenWorkspace && tokenID == "" {
+			return ErrInvalidToken
+		}
+	} else if environmentID != "" || tokenID != "" {
+		return ErrEnvironmentNotFound
+	}
+	if sqlDriver == "rqlite" && environmentID != "" {
+		return errors.New("scoped capture requires transactional SQLite")
+	}
+	return nil
+}
+
+func finishTimedEmailCaptures(ctx context.Context, environmentID string, immediate []*preparedEmail, immediateCaptures []EmailCapture, username *string) {
 	for i, item := range immediate {
 		if environmentID != "" {
 			scopedevents.NotifyCapture(environmentID, "email", item.id)
@@ -113,54 +125,72 @@ func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 			logger.Log().Warn("[db] email post-capture action failed")
 		}
 	}
-	return nil
 }
 
-func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID string, immediate []*preparedEmail, queued []scheduledEmailInsert) error {
+// duplicateMessageID is used only for standalone SMTP batches with an immediate capture.
+func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID string, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID string) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if duplicateMessageID != "" {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("mailbox")+` WHERE MessageID = ?)`, duplicateMessageID).Scan(&exists); err != nil {
+			return false, err
+		}
+		if exists {
+			return false, nil
+		}
+	}
 	for _, item := range immediate {
 		if err := insertPreparedEmail(ctx, tx, environmentID, item); err != nil {
-			return err
+			return false, err
 		}
 	}
 	for _, entry := range queued {
 		result, err := tx.ExecContext(ctx, entry.query, entry.args...)
 		if err != nil {
-			return err
+			return false, err
 		}
 		count, err := result.RowsAffected()
 		if err != nil {
-			return err
+			return false, err
 		}
 		if count != 1 {
-			return ErrScheduledEmailLimit
+			return false, ErrScheduledEmailLimit
 		}
 	}
 	if environmentID != "" {
 		var exists bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("project_environments")+` WHERE ID = ?)`, environmentID).Scan(&exists); err != nil {
-			return err
+			return false, err
 		}
 		if !exists {
-			return ErrEnvironmentNotFound
+			return false, ErrEnvironmentNotFound
 		}
 		if err := checkCaptureToken(ctx, tx, environmentID, tokenID); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return false, err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
-func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail, queued []scheduledEmailInsert) error {
+func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID string) (bool, error) {
 	statements := make([]gorqlite.ParameterizedStatement, 0, 2*(len(immediate)+len(queued)))
 	guards := make(map[int]bool, len(queued))
+	if duplicateMessageID != "" {
+		statements = append(statements, gorqlite.ParameterizedStatement{
+			Query:     `SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ` + tenant("mailbox") + ` WHERE MessageID = ?) THEN 1 ELSE json('duplicate smtp batch') END`,
+			Arguments: []any{duplicateMessageID},
+		})
+	}
 	insertTag, insertLink := capturedEmailTagSQL("")
 	for _, item := range immediate {
 		statements = append(statements,
@@ -181,23 +211,36 @@ func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail,
 	}
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
+		if duplicateMessageID != "" && len(results) > 0 && results[0].Err != nil {
+			var exists float64 // rqlite returns numeric query results as float64.
+			if queryErr := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("mailbox")+` WHERE MessageID = ?)`, duplicateMessageID).Scan(&exists); queryErr != nil {
+				return false, queryErr
+			}
+			if exists == 1 {
+				return false, nil
+			}
+			if exists != 0 {
+				return false, errors.New("invalid timed email storage response")
+			}
+		}
 		for i, result := range results {
 			if result.Err != nil {
 				if guards[i] {
-					return ErrScheduledEmailLimit
+					return false, ErrScheduledEmailLimit
 				}
 				break
 			}
 		}
-		return err
+		return false, err
 	}
 	if len(results) != len(statements) {
-		return errors.New("invalid timed email storage response")
+		return false, errors.New("invalid timed email storage response")
 	}
 	for i, result := range results {
-		if guards[i] && result.Query == nil || !guards[i] && result.Write == nil {
-			return errors.New("invalid timed email storage response")
+		query := guards[i] || duplicateMessageID != "" && i == 0
+		if query && result.Query == nil || !query && result.Write == nil {
+			return false, errors.New("invalid timed email storage response")
 		}
 	}
-	return nil
+	return true, nil
 }

@@ -5,12 +5,18 @@ const arabic = {
 	"Replay receivers": "مستقبلات إعادة الإرسال",
 	"Incoming email receivers": "مستقبلات البريد الوارد",
 	"Incoming SMS receivers": "مستقبلات الرسائل النصية الواردة",
+	"SMS status receivers": "مستقبلات حالة الرسائل النصية",
 	"Replays can send captured request bodies and selected headers.":
 		"يمكن لإعادة الإرسال نقل محتوى الطلبات المحفوظة والترويسات المحددة.",
 	"Incoming email simulations send the selected email, including headers and attachments.":
 		"ترسل محاكاة البريد الوارد الرسالة المحددة، بما فيها الترويسات والمرفقات.",
 	"Incoming SMS simulations send the message body and phone numbers.":
 		"ترسل محاكاة الرسائل الواردة محتوى الرسالة وأرقام الهاتف.",
+	"Status callbacks send message IDs and phone numbers, but not the message body.":
+		"ترسل إشعارات الحالة معرّفات الرسائل وأرقام الهاتف دون محتوى الرسالة.",
+	"For simulated status events, send form fields to:": "لاستقبال أحداث الحالة المحاكاة، أرسل حقول النموذج إلى:",
+	"Include the approved receiver URL as StatusCallback along with the message fields.":
+		"أدرج رابط المستقبل المعتمد في حقل StatusCallback مع حقول الرسالة.",
 	"Approve the exact receiver URL and its IP ranges for this environment. Saving does not contact it.":
 		"اعتمد رابط المستقبل ونطاقات عناوينه لهذه البيئة. لا يتصل الحفظ بالمستقبل.",
 	"Loading receiver settings…": "جارٍ تحميل إعدادات المستقبلات…",

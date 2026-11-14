@@ -30,14 +30,16 @@ type scopedCallbackReservation struct {
 }
 
 // Reserve before storing so an explicitly requested callback is not silently dropped under load.
-func reserveScopedCallback(environmentID, callbackURL, accountSID, from, to string) (*scopedCallbackReservation, error) {
-	path := config.ScopedCallbackPolicyFile
-	if path == "" || callbackURL == "" {
+func reserveScopedCallback(ctx context.Context, environmentID, callbackURL, accountSID, from, to string) (*scopedCallbackReservation, error) {
+	if callbackURL == "" {
 		return nil, nil
 	}
-	policy, err := callbackpolicy.Load(path)
+	policy, present, err := receiverpolicy.Load(ctx, storage.SMSStatusPolicy, config.ScopedCallbackPolicyFile, environmentID)
 	if err != nil {
 		return nil, errCallbackBusy
+	}
+	if !present {
+		return nil, nil
 	}
 	return reserveCallbackForPolicy(policy, environmentID, callbackURL, accountSID, from, to)
 }
@@ -131,21 +133,15 @@ func scopedCallbackRecovery(ctx context.Context) {
 // Recheck the policy, capture and service token before every outbound attempt.
 func authorizeScopedCallback(ctx context.Context, job *storage.ClaimedSMSCallbackJob) (callbackpolicy.Destination, error) {
 	incoming := len(job.Events) == 1 && job.Events[0].Status == "received"
-	var policy callbackpolicy.Policy
-	var err error
+	kind, policyFile := storage.SMSStatusPolicy, config.ScopedCallbackPolicyFile
 	if incoming {
-		var present bool
-		policy, present, err = receiverpolicy.Load(ctx, storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile, job.EnvironmentID)
-		if err != nil && config.ScopedInboundSMSPolicyFile == "" {
-			return callbackpolicy.Destination{}, errCallbackStorage
-		}
-		if !present {
-			return callbackpolicy.Destination{}, errCallbackDenied
-		}
-	} else {
-		policy, err = callbackpolicy.Load(config.ScopedCallbackPolicyFile)
+		kind, policyFile = storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile
 	}
-	if err != nil {
+	policy, present, err := receiverpolicy.Load(ctx, kind, policyFile, job.EnvironmentID)
+	if err != nil && policyFile == "" {
+		return callbackpolicy.Destination{}, errCallbackStorage
+	}
+	if err != nil || !present {
 		return callbackpolicy.Destination{}, errCallbackDenied
 	}
 	destination, ok := policy.Destination(job.EnvironmentID, job.CallbackURL)

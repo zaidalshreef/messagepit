@@ -9,7 +9,7 @@ const props = defineProps({
 	kind: {
 		type: String,
 		required: true,
-		validator: (value) => ["webhook-replay", "incoming-email", "incoming-sms"].includes(value),
+		validator: (value) => ["webhook-replay", "incoming-email", "incoming-sms", "sms-status"].includes(value),
 	},
 });
 const settings = {
@@ -27,6 +27,11 @@ const settings = {
 		endpoint: "incoming-sms-receiver-settings",
 		title: "Incoming SMS receivers",
 		description: "Incoming SMS simulations send the message body and phone numbers.",
+	},
+	"sms-status": {
+		endpoint: "sms-status-receiver-settings",
+		title: "SMS status receivers",
+		description: "Status callbacks send message IDs and phone numbers, but not the message body.",
 	},
 };
 const inputPrefix = computed(() => `receiver-${props.kind}`);

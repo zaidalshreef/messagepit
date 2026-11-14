@@ -16,6 +16,7 @@ const (
 	WebhookReplayPolicy ReceiverPolicyKind = "webhook-replay"
 	IncomingEmailPolicy ReceiverPolicyKind = "incoming-email"
 	IncomingSMSPolicy   ReceiverPolicyKind = "incoming-sms"
+	SMSStatusPolicy     ReceiverPolicyKind = "sms-status"
 )
 
 // ErrInvalidReceiverSettings marks an oversized or invalid stored policy.
@@ -33,6 +34,8 @@ func managedReceiverPolicyKey(kind ReceiverPolicyKind, environmentID string) (st
 		prefix = "ManagedIncomingEmailPolicyV1:"
 	case IncomingSMSPolicy:
 		prefix = "ManagedIncomingSMSPolicyV1:"
+	case SMSStatusPolicy:
+		prefix = "ManagedSMSStatusPolicyV1:"
 	default:
 		return "", ErrInvalidReceiverSettings
 	}

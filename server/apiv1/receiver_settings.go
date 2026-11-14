@@ -77,6 +77,11 @@ func IncomingSMSReceiverSettings(w http.ResponseWriter, r *http.Request) {
 	receiverSettings(w, r, storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile)
 }
 
+// SMSStatusReceiverSettings manages approved SMS status receivers.
+func SMSStatusReceiverSettings(w http.ResponseWriter, r *http.Request) {
+	receiverSettings(w, r, storage.SMSStatusPolicy, config.ScopedCallbackPolicyFile)
+}
+
 func receiverSettings(w http.ResponseWriter, r *http.Request, kind storage.ReceiverPolicyKind, operatorFile string) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !config.WorkspaceEnabled() {

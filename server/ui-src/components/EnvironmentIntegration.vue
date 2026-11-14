@@ -219,6 +219,13 @@ async function copy(value, label) {
 					}}
 				</p>
 				<ReceiverSettings v-if="canManageReceivers" :environment="environment.id" kind="incoming-sms" />
+				<p class="mt-3">
+					{{ t("For simulated status events, send form fields to:") }}
+					<bdi dir="ltr">POST <code>/2010-04-01/Accounts/{account-id}/Messages.json</code></bdi
+					>.
+					{{ t("Include the approved receiver URL as StatusCallback along with the message fields.") }}
+				</p>
+				<ReceiverSettings v-if="canManageReceivers" :environment="environment.id" kind="sms-status" />
 			</section>
 
 			<section class="devlab-connection-method" role="region" :aria-label="t('Webhooks')">

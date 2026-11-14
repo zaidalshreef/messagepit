@@ -179,6 +179,43 @@ paths:
         '404': {$ref: '#/responses/DevLabNotFound'}
         '409': {description: Stale revision or operator-managed settings.}
         '503': {description: Receiver settings are unavailable.}
+  /api/v1/environments/{env}/sms-status-receiver-settings:
+    get:
+      tags: [Scoped workspace]
+      summary: Read approved SMS status receivers
+      operationId: DevLabGetSMSStatusReceivers
+      description: Workspace administrator only in local-account mode. Receiver URLs may contain sensitive values. An operator file takes precedence.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: Managed receiver settings or external mode.
+          schema: {$ref: '#/definitions/DevLabReceiverSettings'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '403': {description: Workspace administrator access is required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '503': {description: Receiver settings are unavailable.}
+    put:
+      tags: [Scoped workspace]
+      summary: Replace approved SMS status receivers
+      operationId: DevLabSetSMSStatusReceivers
+      description: Supply the current revision and complete receiver list. Saving does not contact receivers; an operator file is read-only here.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: settings
+        in: body
+        required: true
+        schema: {$ref: '#/definitions/DevLabReceiverSettingsInput'}
+      responses:
+        '200':
+          description: Saved settings with a new revision.
+          schema: {$ref: '#/definitions/DevLabReceiverSettings'}
+        '400': {description: Invalid receiver settings.}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '403': {description: Workspace administrator access or valid origin required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: Stale revision or operator-managed settings.}
+        '503': {description: Receiver settings are unavailable.}
   /api/v1/environments/{env}/webhooks/{record}/replay:
     post:
       tags: [Scoped workspace]

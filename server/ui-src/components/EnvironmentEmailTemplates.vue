@@ -29,6 +29,7 @@ const rendered = ref(null);
 const previewView = ref("preview");
 const editorHeading = ref(null);
 const variableExample = ["{{", "name", "}}"].join("");
+const loopExample = ["{{#each items}}", "{{.}}", "{{/each}}"].join("");
 const templateData = () => ({
 	name: form.name,
 	reference: form.reference,
@@ -331,6 +332,10 @@ load();
 							{{ t("Use variables such as") }} <code>{{ variableExample }}</code
 							>.
 							{{ t("Test data is used only for this preview.") }}
+						</p>
+						<p class="small text-muted">
+							{{ t("For a list, repeat content with:") }}
+							<code class="text-break" dir="ltr">{{ loopExample }}</code>
 						</p>
 						<form @submit.prevent="save">
 							<div class="mb-3">

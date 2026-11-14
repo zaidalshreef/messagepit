@@ -75,6 +75,31 @@ func TestEnvironmentEmailTemplateWorkflow(t *testing.T) {
 		t.Fatalf("create returned %d: %s", w.Code, w.Body.String())
 	}
 	id := created.Template.ID
+	loopInput := `{"name":"Items","subject":"Receipt","text":"Items {{#each items}}[{{.}}]{{/each}}","html":"{{#each items}}<b>{{.}}</b>{{/each}}"}`
+	if w := api(http.MethodPost, envs[0], "", loopInput, viewer); w.Code != http.StatusNotFound {
+		t.Fatal("viewer created a loop template")
+	}
+	w = api(http.MethodPost, envs[0], "", loopInput, writer)
+	var loopTemplate struct {
+		Template struct{ ID string }
+	}
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &loopTemplate) != nil || loopTemplate.Template.ID == "" {
+		t.Fatalf("loop template creation returned %d", w.Code)
+	}
+	loopPreview := "/" + loopTemplate.Template.ID + "/preview"
+	if w := api(http.MethodPost, envs[0], loopPreview, `{"data":{"items":"invalid"}}`, viewer); w.Code != http.StatusBadRequest {
+		t.Fatalf("invalid loop preview returned %d", w.Code)
+	}
+	w = api(http.MethodPost, envs[0], loopPreview, `{"data":{"items":["<علي>","tea"]}}`, viewer)
+	var loopResult struct {
+		Rendered struct{ Text, HTML string }
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &loopResult) != nil || loopResult.Rendered.Text != "Items [<علي>][tea]" || loopResult.Rendered.HTML != "<b>&lt;علي&gt;</b><b>tea</b>" {
+		t.Fatalf("loop preview did not recover: %d", w.Code)
+	}
+	if w := api(http.MethodPost, envs[1], loopPreview, `{"data":{"items":["wrong"]}}`, other); w.Code != http.StatusNotFound {
+		t.Fatal("loop preview crossed environments")
+	}
 	if w := api(http.MethodGet, envs[0], "", "", viewer); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), id) {
 		t.Fatal("viewer could not list template")
 	}

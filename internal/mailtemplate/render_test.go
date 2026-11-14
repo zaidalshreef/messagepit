@@ -46,7 +46,7 @@ func TestRejectUnsafeTemplatesAndModels(t *testing.T) {
 		"unclosed section":   {Subject: "hello", Text: "{{#name}}"},
 		"partial":            {Subject: "hello", Text: "{{>../../private}}"},
 		"delimiter":          {Subject: "hello", Text: "{{=<% %>=}}<%name%>"},
-		"unsupported helper": {Subject: "hello", Text: "{{#each items}}{{.}}{{/each}}"},
+		"unsupported helper": {Subject: "hello", Text: "{{#if items}}{{.}}{{/if}}"},
 		"deep nesting":       {Subject: "hello", Text: strings.Repeat("{{#x}}", 5) + "x" + strings.Repeat("{{/x}}", 5)},
 		"deep path":          {Subject: "hello", Text: "{{" + strings.Repeat("a.", 17) + "a}}"},
 		"long path":          {Subject: "hello", Text: "{{" + strings.Repeat("a", 257) + "}}"},

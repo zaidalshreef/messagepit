@@ -2,6 +2,8 @@
 
 Reviewed 2026-11-11 against the current source and the linked primary project descriptions. This is a working inventory of representative tools, not a claim to have surveyed every project or verified each product end to end. Check licenses, maintenance and deployment constraints before integrating anything.
 
+The [package and component research](component-reuse-research.md) records the 14 November reuse decision, Vue UI candidates and a local template-library comparison. Additional AI workflows, background PWA push and broader developer-tool integrations are deferred to later releases; messaging and provider compatibility remain active.
+
 | Area | Reference capabilities | MIM DevLab evidence and next gap |
 | --- | --- | --- |
 | Email capture | [Mailpit](https://github.com/axllent/mailpit) provides SMTP, message inspection, API, POP3, search, TLS and SMTP chaos. [Mailtrap Local](https://github.com/mailtrap/mailtrap-local) adds a local sandbox and API. | The fork has SMTP, SendGrid capture, inspection and search. The local smoke covers one scoped workflow; broader protocol, MIME, failure and upstream compatibility tests remain. |

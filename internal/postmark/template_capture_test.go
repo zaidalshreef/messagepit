@@ -70,7 +70,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 					actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writerToken.ID, EnvironmentID: env, Role: writerToken.Role})
 				}
 				for _, template := range []storage.EmailTemplate{
-					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>`},
+					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}} {{#each items}}[{{.}}]{{/each}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>{{#each items}}<b>{{.}}</b>{{/each}}`},
 					{Name: "Receipt", Reference: "1234", Subject: "Receipt {{name}}", Text: "Receipt text"},
 				} {
 					if _, err := storage.CreateEmailTemplate(actor, env, template); err != nil {
@@ -99,7 +99,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 				}
 				return w
 			}
-			single := `{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"<علي>"},"Tag":"synthetic","Metadata":{"scenario":"reference"},"Attachments":[{"Name":"note.txt","Content":"dGVzdA==","ContentType":"text/plain"}]}`
+			single := `{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"<علي>","items":["<one>","two"]},"Tag":"synthetic","Metadata":{"scenario":"reference"},"Attachments":[{"Name":"note.txt","Content":"dGVzdA==","ContentType":"text/plain"}]}`
 			if mode == "standalone" {
 				if w := request(false, single, "", writer); w.Code != http.StatusUnprocessableEntity {
 					t.Fatalf("standalone template returned %d", w.Code)
@@ -126,7 +126,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 				t.Fatalf("single count %d: %v", len(items), err)
 			}
 			captured, err := storage.GetMessage(items[0].ID)
-			if err != nil || captured.Subject != "Hello <علي>" || !strings.Contains(captured.HTML, "&lt;علي&gt;") || !strings.Contains(strings.ReplaceAll(captured.HTML, " ", ""), `style="color:red`) || len(captured.Attachments) != 1 {
+			if err != nil || captured.Subject != "Hello <علي>" || !strings.Contains(captured.Text, "[<one>][two]") || !strings.Contains(captured.HTML, "&lt;علي&gt;") || !strings.Contains(captured.HTML, "<b>&lt;one&gt;</b><b>two</b>") || !strings.Contains(strings.ReplaceAll(captured.HTML, " ", ""), `style="color:red`) || len(captured.Attachments) != 1 {
 				t.Fatal("rendered single did not match")
 			}
 			batch := `{"Messages":[{"From":"sender@example.test","To":"two@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"Two"},"InlineCss":false},{"From":"sender@example.test","To":"missing@example.test","TemplateAlias":"missing","TemplateModel":{}},{"From":"sender@example.test","To":"three@example.test","TemplateId":1234,"TemplateAlias":"missing","TemplateModel":{"name":"Three"}},{"From":"sender@example.test","To":"bad@example.test","TemplateAlias":"welcome-v1","TemplateModel":null}]}`
@@ -156,6 +156,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 				t.Fatal("CSS opt-out or numeric ID precedence failed")
 			}
 			for _, invalid := range []string{
+				`{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"x","items":false}}`,
 				`{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"x\r\nBcc: bad"}}`,
 				`{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{},"Headers":[{"Name":"Bcc","Value":"hidden@example.test"}]}`,
 				`{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{},"Subject":"override"}`,

@@ -44,22 +44,39 @@ func Validate(definition Definition) error {
 	return err
 }
 
-func compile(definition Definition) ([]*mustache.Template, error) {
+type compiledTemplate struct {
+	render     *mustache.Template
+	validation *mustache.Template
+	loops      map[string]string
+}
+
+func compile(definition Definition) ([]compiledTemplate, error) {
 	if definition.Subject == "" || len(definition.Subject) > 4096 || !httpguts.ValidHeaderFieldValue(definition.Subject) ||
 		(definition.Text == "" && definition.HTML == "") || len(definition.Text) > maxBodyBytes || len(definition.HTML) > maxBodyBytes {
 		return nil, ErrInvalid
 	}
-	compiled := make([]*mustache.Template, 0, 3)
+	compiled := make([]compiledTemplate, 0, 3)
 	for index, source := range []string{definition.Subject, definition.Text, definition.HTML} {
 		if !utf8.ValidString(source) || !safeSyntax(source) {
 			return nil, ErrInvalid
 		}
+		renderSource, validationSource, loops, err := expandArrayLoops(source)
+		if err != nil {
+			return nil, ErrInvalid
+		}
 		// Never use the library's default file-backed partial provider.
-		template, err := mustache.ParseStringPartialsRaw(source, &mustache.StaticProvider{}, index != 2)
+		template, err := mustache.ParseStringPartialsRaw(renderSource, &mustache.StaticProvider{}, index != 2)
 		if err != nil || !validTags(template.Tags(), 0) {
 			return nil, ErrInvalid
 		}
-		compiled = append(compiled, template)
+		item := compiledTemplate{render: template, loops: loops}
+		if len(loops) != 0 {
+			item.validation, err = mustache.ParseStringPartialsRaw(validationSource, &mustache.StaticProvider{}, index != 2)
+			if err != nil {
+				return nil, ErrInvalid
+			}
+		}
+		compiled = append(compiled, item)
 	}
 	return compiled, nil
 }
@@ -155,14 +172,17 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 	if !validModel(model, 0, &nodes, &largestArray) {
 		return Definition{}, ErrInvalid
 	}
-	// The renderer prints Go's <nil> for JSON null; Mustache treats it as empty.
-	model = emptyNulls(model)
 	work := 0
 	for _, template := range compiled {
-		if !boundedWork(template.Tags(), 1, largestArray, &work) {
+		if !boundedWork(template.render.Tags(), 1, largestArray, &work) {
+			return Definition{}, ErrInvalid
+		}
+		if template.validation != nil && !validArrayLoops(template.validation.Tags(), []any{model}, template.loops) {
 			return Definition{}, ErrInvalid
 		}
 	}
+	// The renderer prints Go's <nil> for JSON null; Mustache treats it as empty.
+	model = emptyNulls(model)
 	remaining := MaxOutputBytes
 	render := func(template *mustache.Template) (string, error) {
 		out := limitedWriter{remaining: remaining}
@@ -174,13 +194,13 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 		return out.String(), nil
 	}
 	var result Definition
-	if result.Subject, err = render(compiled[0]); err != nil {
+	if result.Subject, err = render(compiled[0].render); err != nil {
 		return Definition{}, err
 	}
-	if result.Text, err = render(compiled[1]); err != nil {
+	if result.Text, err = render(compiled[1].render); err != nil {
 		return Definition{}, err
 	}
-	if result.HTML, err = render(compiled[2]); err != nil {
+	if result.HTML, err = render(compiled[2].render); err != nil {
 		return Definition{}, err
 	}
 	if result.Subject == "" || len(result.Subject) > 4096 || !httpguts.ValidHeaderFieldValue(result.Subject) {

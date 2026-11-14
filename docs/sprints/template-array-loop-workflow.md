@@ -1,0 +1,23 @@
+# Array loops in shared email templates
+
+**Status: implemented with focused local checks.** Owner: messaging. Starting candidate: `42256ae`. Full regression and release acceptance remain unverified.
+
+Developers need to preview and capture order receipts, notifications and other messages containing lists using the existing shared email-template workflow. Support the explicit `{{#each items}}...{{/each}}` form for JSON arrays in subject, text and HTML, including nested loops and dotted array paths. Inside a loop, existing Mustache variables and `{{.}}` work as before. Missing and null arrays render no iterations; a present non-array fails instead of silently producing a different message. Existing `{{#items}}` and `{{#each}}` sections retain their behavior.
+
+Keep one renderer for draft preview, saved templates and supported application clients. Preserve existing local accounts, environment boundaries, HTML escaping, raw-value behavior, header validation and input, nesting, work and output limits. Explicit loops may not execute external code or load partials. Unsupported loop constructs, including `this` paths, index variables, parent paths and an `else` block, must fail clearly; support for other template-language features remains open. No real email is delivered.
+
+This selected array form is documented by [Postmark](https://postmarkapp.com/support/article/1077-template-syntax) and is also part of [SendGrid's template language](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/using-handlebars). The local renderer does not claim full compatibility with either language.
+
+Acceptance requires failure-first renderer tests, nested and empty arrays, Unicode and escaping, non-array and unsupported syntax errors, existing-section regression, resource limits, real local preview and application-client capture, environment and role denial, and documentation of the supported syntax. Retain the original failures and focused reruns. Exercise the existing workspace in a browser using synthetic data and preserve independent broader provider and redesign tasks.
+
+## Local evidence
+
+- Initial renderer tests failed because explicit loops were rejected. The same tests now pass for nested lists, missing and null lists, scoped lookup, Unicode, HTML escaping, invalid data, inactive branches and rendering limits. Existing ordinary `{{#each}}` sections retain their behavior. The prior test that classified explicit `each` as unsupported was changed to keep checking an actually unsupported helper.
+- Race-enabled renderer, template API and two email-client handler tests passed. The API checks cover saved preview, invalid-data recovery, viewer denial and cross-environment isolation. Both selected clients reject a non-array without partial capture.
+- Official Postmark Node SDK 5.1.1 and SendGrid Node SDK 8.1.6 exercised synthetic captures in isolated open and local-account workspaces. Both rendered list content and rejected invalid data, wrong environments and viewer credentials; no real email was sent. The local synthetic service credentials produced the expected SDK-format warnings.
+- Chromium exercised the editor, saved template, escaping, invalid-data recovery, viewer access and cross-project denial in both workspace modes. English desktop and Arabic dark 320px layouts passed. The first fixture mistakenly parsed a plain-text 404 as JSON; a second used an exact-text locator on a paragraph containing an example. Both fixture errors and the passing rerun were retained. The deliberate invalid preview produced an expected HTTP 400 console entry.
+- Frontend lint/build, shellcheck, fixture syntax and Go formatting passed. [Package research](component-reuse-research.md) records why this change reuses the existing bounded renderer and why a separate candidate was not adopted without further compatibility and resource checks.
+- The local preview was refreshed after an empty pending-work check and an integrity-checked private backup. Its schema and contents of 28 tables were unchanged, and it served the updated UI assets.
+- The broad Go regression run was stopped at the user's request after the main server package completed. The remaining packages and the chained `go vet` did not finish in this run. The focused tests above passed; the full suite and release-wide acceptance are not claimed.
+
+The selected syntax covers arrays only. `this` paths, indexes, `else`, parent paths, other helpers and full provider template-language compatibility remain open. No external delivery, physical-device, multi-instance or deployed-application acceptance is implied.

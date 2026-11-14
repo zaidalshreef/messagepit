@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -ne 3 ]; then
-  echo "Usage: $0 <SDK directory> <Go module cache> <Go build cache>" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+  echo "Usage: $0 <SDK directory> <Go module cache> <Go build cache> [second SDK directory]" >&2
   exit 2
 fi
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -12,6 +12,15 @@ build_cache="$(cd "$3" && pwd -P)"
 if [ ! -f "$sdk/node_modules/postmark/package.json" ]; then
   echo "The SDK directory must contain the installed mail client." >&2
   exit 2
+fi
+second_sdk_args=()
+if [ "$#" -eq 4 ]; then
+  second_sdk="$(cd "$4" && pwd -P)"
+  if [ ! -f "$second_sdk/node_modules/@sendgrid/mail/package.json" ]; then
+    echo "The second SDK directory must contain the installed JSON mail client." >&2
+    exit 2
+  fi
+  second_sdk_args=(-e SENDGRID_SDK_DIR=/sendgrid -v "$second_sdk:/sendgrid:ro")
 fi
 
 name="mim-devlab-template-client-$$"
@@ -48,7 +57,7 @@ for mode in open local; do
   fi
   docker run --rm --pull=never --network "container:$name" --read-only --tmpfs /tmp:rw,nosuid,size=16m \
     -e POSTMARK_SDK_DIR=/sdk -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
-    -v "$root:/src:ro" -v "$sdk:/sdk:ro" -w /src node:22-bookworm-slim \
+    -v "$root:/src:ro" -v "$sdk:/sdk:ro" "${second_sdk_args[@]}" -w /src node:22-bookworm-slim \
     node scripts/fixtures/template-client.cjs "$mode"
   docker rm -f "$name" >/dev/null
   created=0

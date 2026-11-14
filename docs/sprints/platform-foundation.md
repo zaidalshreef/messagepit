@@ -1,5 +1,7 @@
 # Developer and QA platform roadmap
 
+**Release scope decision, 14 November 2026:** the current [task tracker](platform-foundation-tasks.md) defers additional AI workflows and real-model evaluation, background PWA notification verification, and broader developer-tool and testing integrations to later releases. Historical checkpoints below retain their original intent and evidence; they do not override that scope decision or establish completion.
+
 Updated: 2026-11-11. This plan incorporates the supplied comprehensive plan and subsequent decisions. The [tool comparison](feature-comparison.md) records the external references and gaps that inform it.
 
 The detailed [implementation plan](../../tasks/plan.md) defines the current target and release gates. The [implementation backlog](platform-foundation-tasks.md) is the source of truth for individual task status; this document remains the high-level roadmap.
@@ -30,10 +32,10 @@ Build a secure, MIM-branded developer and QA workspace. Its built-in core captur
 
 - [ ] Audit every read, write, export, attachment, search, live update and automation path against user, project, environment and token scope. Include guessed IDs and two or more users and projects. Verify session and token expiry, revocation and existing connections.
 - [ ] Verify request limits, safe rendering, secret handling, callback destinations, logs and audit events. Preserve failures and missing evidence; do not weaken checks to obtain a pass.
-- [ ] Make container and GitLab builds reproducible with pinned toolchains and lockfile-based installs. Run frontend, Go, shell, security and binary checks, then record the actual pipeline result when a permitted GitLab target exists.
+- [ ] Make the applicable local builds reproducible with pinned toolchains and lockfile-based installs. Run frontend, Go, shell, security and binary checks. Expanded GitLab workflow integration is deferred.
 - [ ] Demonstrate SQLite migrations from supported older schemas, backup and restore, rollback limits, retention and recovery. Keep standalone rqlite behavior and require transactional storage for shared mode.
 
-**Checkpoint:** a clean local and container baseline, a documented pipeline result or explicit missing evidence, and cross-project denial for every released access path.
+**Checkpoint:** a clean local and container baseline and cross-project denial for every released access path. GitLab workflow evidence remains deferred and unverified.
 
 ### 2. Approved AI provider and model selection
 
@@ -41,9 +43,9 @@ The active interface and verification contract is in [AI provider selection](ai-
 
 - [ ] Provide administrator-managed approved API and local inference providers and models. Keep provider credentials on the server, validate destinations, and expose only safe labels and model choices to authorized users.
 - [ ] Let a user select a model for an explicit summary request. Show the destination and the data sent, enforce project access and input limits, reject unapproved selections and incomplete responses, and keep ordinary workflows usable without AI.
-- [ ] Support the MIM vLLM model through an explicit provider option where needed; verify with synthetic data against that endpoint and with isolated mock providers. Cover timeouts, errors, redirects, secret handling and cross-project denial.
+- [ ] Preserve the existing provider option and verify existing optional AI failure, redirect, secret-handling and cross-project boundaries with isolated synthetic providers. Additional MIM model verification and evaluation are deferred.
 
-**Checkpoint:** two approved providers or models can be selected independently, unapproved choices cannot receive data, and a real approved model returns a complete useful result.
+**Checkpoint:** existing approved choices remain safe and unapproved choices cannot receive data. Real-model evaluation is deferred and is not a current-release acceptance claim.
 
 ### 3. Messaging and workflow simulation
 
@@ -52,9 +54,11 @@ The active interface and verification contract is in [AI provider selection](ai-
 - [ ] Add inbound SMS and verification scenarios, additional provider adapters where justified, and webhook contract checks and safe replay. Avoid claiming full provider compatibility without contract evidence.
 - [ ] Remove the current correlation and absence-check limitations: pagination beyond 100 records and a reliable way to detect captures that are created and deleted during a negative assertion window.
 
-**Checkpoint:** a CI workflow captures, inspects, asserts and cleans up all supported channels with scoped credentials, including success and failure paths.
+**Checkpoint:** locally verified messaging workflows capture, inspect, assert and clean up supported channels with scoped credentials. The expanded CI workflow is deferred.
 
 ### 4. Broader developer tools
+
+**Deferred to later releases.** Retain the following candidate work and prior evidence without treating it as complete.
 
 - [ ] Design project-scoped API collections, OpenAPI import/export and request assertions; integrate established clients and mock servers before duplicating their full feature sets. Bound destinations, secrets, request sizes and execution time.
 - [ ] Add controlled mock and test-data workflows: reproducible fixtures, environment variables, contract/schema validation, deterministic faults and isolated ephemeral dependencies. Never use real application datasets as test fixtures without authorization.
@@ -70,4 +74,4 @@ The active interface and verification contract is in [AI provider selection](ai-
 - [ ] Verify monitoring, audit coverage, storage limits, representative load, upgrades, backup/restore, recovery and supported standalone/container distributions.
 - [ ] Review licenses and maintenance of integrations; document network, resource, privacy and operational boundaries.
 
-**Release gate:** all applicable scope and security tests pass; local and CI workflows, upgrades and recovery are demonstrated; UI and accessibility checks are complete; operational limits and remaining gaps are documented. Do not mark the platform complete while any required evidence is missing.
+**Release gate:** all applicable current-scope and security tests pass; local workflows, upgrades and recovery are demonstrated; UI and accessibility checks are complete; operational limits and deferred or unverified gaps are documented. Do not mark the platform complete while any required evidence is missing.

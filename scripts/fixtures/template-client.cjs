@@ -78,17 +78,20 @@ async function main() {
 			201,
 		);
 	}
+	let welcomeID = "";
 	for (const template of [
 		{
 			name: "Welcome",
 			reference: "welcome-v1",
 			subject: "Welcome {{name}}",
-			text: "Text {{name}}",
-			html: "<STYLE/>p{color:red}</STYLE><p>{{name}}</p>",
+			text: "Text {{name}} {{#each items}}[{{.}}]{{/each}}",
+			html: "<STYLE/>p{color:red}</STYLE><p>{{name}}</p>{{#each items}}<b>{{.}}</b>{{/each}}",
 		},
 		{ name: "Receipt", reference: "1234", subject: "Receipt {{name}}", text: "Receipt body" },
-	])
-		await api("POST", `/api/v1/environments/${env}/email-templates`, template, 201);
+	]) {
+		const created = await api("POST", `/api/v1/environments/${env}/email-templates`, template, 201);
+		if (template.reference === "welcome-v1") welcomeID = created.template.id;
+	}
 	function client(secret, environment) {
 		return new ServerClient(secret || "synthetic-open-token", {
 			requestHost: "127.0.0.1:8100",
@@ -110,7 +113,7 @@ async function main() {
 		From: from,
 		To: "alice@example.test",
 		TemplateAlias: "welcome-v1",
-		TemplateModel: { name: "<علي>" },
+		TemplateModel: { name: "<علي>", items: ["<one>", "two"] },
 		Tag: "sdk-template",
 		Metadata: { scenario: "reference" },
 		Attachments: [{ Name: "note.txt", Content: "dGVzdA==", ContentType: "text/plain" }],
@@ -148,6 +151,8 @@ async function main() {
 		if (email === "alice@example.test") {
 			assert.match(detail.HTML.replaceAll(" ", ""), /style="color:red/);
 			assert.match(detail.HTML, /&lt;علي&gt;/);
+			assert.match(detail.Text, /\[<one>\]\[two\]/);
+			assert.match(detail.HTML, /<b>&lt;one&gt;<\/b><b>two<\/b>/);
 			assert.equal(detail.Attachments.length, 1);
 		}
 		if (email === "two@example.test") assert.match(detail.HTML, /<style\s*\/>/i);
@@ -178,6 +183,73 @@ async function main() {
 	assert.equal(trailing.status, 422, "Documented trailing-slash path was not routed.");
 	assert.equal((await trailing.json()).ErrorCode, 1101, "Trailing-slash path returned an unexpected error.");
 	await rejected(() => client(otherWriter?.secret, other).sendEmailWithTemplate(message), 422);
+	await rejected(
+		() =>
+			client(writer?.secret, env).sendEmailWithTemplate({
+				...message,
+				TemplateModel: { name: "Invalid", items: false },
+			}),
+		422,
+	);
+	let secondVersion = "";
+	if (process.env.SENDGRID_SDK_DIR) {
+		const secondPrefix = process.env.SENDGRID_SDK_DIR;
+		assert.ok(path.isAbsolute(secondPrefix), "Second SDK path must be absolute.");
+		const mail = require(path.join(secondPrefix, "node_modules", "@sendgrid", "mail"));
+		const { Client } = require(path.join(secondPrefix, "node_modules", "@sendgrid", "client"));
+		secondVersion = require(path.join(secondPrefix, "node_modules", "@sendgrid", "mail", "package.json")).version;
+		const second = new Client();
+		const setKey = (secret) => {
+			second.setApiKey(secret || "SG.synthetic-test-key");
+			second.setDefaultRequest("baseUrl", captureOrigin + "/");
+		};
+		setKey(writer?.secret);
+		if (mode === "open") second.setDefaultHeader("X-DevLab-Environment", env);
+		const rawRequest = second.request.bind(second);
+		second.request = (options, ...args) => {
+			const target = new URL(options.url, second.defaultRequest.baseUrl);
+			assert.equal(target.origin, captureOrigin, "JSON client attempted a non-local host.");
+			assert.equal(target.pathname, "/v3/mail/send", "JSON client attempted an unexpected endpoint.");
+			assert.equal(options.method, "POST", "JSON client attempted an unexpected method.");
+			return rawRequest(options, ...args);
+		};
+		mail.setClient(second);
+		const jsonMessage = {
+			from,
+			to: "json-sdk@example.test",
+			templateId: welcomeID,
+			dynamicTemplateData: { name: "JSON SDK", items: ["<one>", "two"] },
+		};
+		const rejectJSON = async (candidate, expected) => {
+			let status;
+			try {
+				await mail.send(candidate);
+			} catch (error) {
+				status = error.code;
+			}
+			assert.equal(status, expected, "Invalid or unauthorized JSON client request was not rejected.");
+		};
+		await rejectJSON({ ...jsonMessage, dynamicTemplateData: { name: "Invalid", items: "wrong" } }, 400);
+		const [accepted] = await mail.send(jsonMessage);
+		assert.equal(accepted.statusCode, 202, "JSON client loop request was not accepted.");
+		const found = (await api("GET", `/api/v1/environments/${env}/messages`)).messages.find(
+			(item) => item.Subject === "Welcome JSON SDK",
+		);
+		assert.ok(found, "JSON client loop capture is missing.");
+		const detail = await api("GET", `/api/v1/environments/${env}/messages/${found.ID}`);
+		assert.match(detail.Text, /\[<one>\]\[two\]/);
+		assert.match(detail.HTML, /<b>&lt;one&gt;<\/b><b>two<\/b>/);
+		if (mode === "open") {
+			second.setDefaultHeader("X-DevLab-Environment", other);
+		} else {
+			setKey(otherWriter.secret);
+		}
+		await rejectJSON(jsonMessage, 400);
+		if (mode === "local") {
+			setKey(viewer.secret);
+			await rejectJSON(jsonMessage, 401);
+		}
+	}
 	if (mode === "local") {
 		await rejected(() => client(viewer.secret, env).sendEmailWithTemplate(message), 401);
 		await api("DELETE", `/api/v1/environments/${env}/tokens/${writer.token.id}`, undefined, 204);
@@ -185,7 +257,7 @@ async function main() {
 	}
 	assert.equal(
 		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
-		3,
+		secondVersion ? 4 : 3,
 		"Denied SDK request captured a message.",
 	);
 	console.log(
@@ -193,12 +265,14 @@ async function main() {
 			result: "PASS",
 			mode,
 			sdkVersion: version,
+			secondSdkVersion: secondVersion || undefined,
 			checks: [
 				"single and mixed batch",
 				"named and numeric references",
 				"local CSS and opt-out",
 				"scope and credentials",
 				"attachments",
+				"array-loop rendering and invalid data",
 				"no external delivery",
 			],
 		}),

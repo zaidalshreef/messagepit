@@ -2,6 +2,8 @@
 
 Updated 2026-11-11. This is a capability plan, not a claim that the listed features are implemented. The goal is broad coverage of useful AI workflows throughout the platform and testing of applications that themselves use AI. No finite list can guarantee every future use case; keep the catalog extensible and add an item when a real workflow and owner are identified.
 
+**Release scope decision, 14 November 2026:** additional AI workflows, expanded model support and repeatable real-model evaluation are on hold for a later release. Existing optional AI functionality and its security, privacy, authorization and failure behavior remain in scope if exposed; the live MIM endpoint is not a current-release acceptance claim. The [implementation backlog](platform-foundation-tasks.md) records individual deferred tasks.
+
 ## Current baseline
 
 - Administrators configure an approved catalog of OpenAI-compatible providers and model IDs in workspace settings or an operator-managed file; authorized users select an approved provider and model for an explicit summary request. Remote HTTP requires an explicit allowance. The current implementation does not support every vendor's native API.

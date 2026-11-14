@@ -12,3 +12,5 @@ The existing inbox and message ownership rules apply, including rechecks after r
 - **NOT VERIFIED:** a browser/device interaction, full application regression, WCAG conformance, or any real email client's rendering.
 
 The API documentation follow-up first reproduced a failure because the served Swagger JSON omitted the image inspection operation. A source-mounted run of the repository's go-swagger v0.36.6 generation command produced both scoped and standalone operations and their shared schema. Those three generated entries were added to the served JSON without changing other existing bytes; the generator also reported reference-description and model-name warnings, and its unrelated output differences were not applied. The regeneration-input comparison and served-route checks passed afterward for root and nested webroots, including the documented retry header.
+
+After integration, the focused HTML inspection and API handler tests passed, and the server integration checks passed on rerun. The first server test process's final output was unavailable, so its result is not counted.

@@ -39,16 +39,20 @@ func TestStandaloneEmailReader(t *testing.T) {
 			if err != nil || id == "" {
 				t.Fatal("synthetic message could not be stored")
 			}
-			r, err := OpenStandaloneEmailReader(context.Background(), id)
+			r, stored, err := OpenStandaloneEmailReader(context.Background(), id)
 			if err != nil {
 				t.Fatal(err)
+			}
+			var expectedStored int64
+			if err := db.QueryRow(fmt.Sprintf(`SELECT length(CAST(Email AS BLOB)) FROM %s WHERE ID = ?`, tenant("mailbox_data")), id).Scan(&expectedStored); err != nil || stored != expectedStored {
+				t.Fatal("reader returned an incorrect stored length")
 			}
 			got, err := io.ReadAll(r)
 			if closeErr := r.Close(); err != nil || closeErr != nil || !bytes.Equal(got, body) {
 				t.Fatalf("chunked reader did not reproduce stored MIME: read=%d want=%d error=%v close=%v", len(got), len(body), err, closeErr)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
-			r, err = OpenStandaloneEmailReader(ctx, id)
+			r, _, err = OpenStandaloneEmailReader(ctx, id)
 			if err != nil {
 				cancel()
 				t.Fatal(err)
@@ -63,14 +67,14 @@ func TestStandaloneEmailReader(t *testing.T) {
 			if !errors.Is(err, context.Canceled) {
 				t.Fatalf("reader did not preserve cancellation: %v", err)
 			}
-			if _, err := OpenStandaloneEmailReader(context.Background(), "missing-message"); err == nil {
+			if _, _, err := OpenStandaloneEmailReader(context.Background(), "missing-message"); err == nil {
 				t.Fatal("reader opened a missing message")
 			}
 			if compression == 1 {
 				if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET Email = ? WHERE ID = ?`, tenant("mailbox_data")), []byte("invalid compressed data"), id); err != nil {
 					t.Fatal(err)
 				}
-				r, err := OpenStandaloneEmailReader(context.Background(), id)
+				r, _, err := OpenStandaloneEmailReader(context.Background(), id)
 				if err == nil {
 					_, err = io.Copy(io.Discard, r)
 					_ = r.Close()
@@ -95,7 +99,7 @@ func TestStandaloneEmailReaderRejectsSharedModes(t *testing.T) {
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			config.OpenWorkspace, config.LocalAuth = mode.open, mode.local
-			if _, err := OpenStandaloneEmailReader(context.Background(), "synthetic"); err == nil {
+			if _, _, err := OpenStandaloneEmailReader(context.Background(), "synthetic"); err == nil {
 				t.Fatal("unscoped reader was available in a shared workspace")
 			}
 		})

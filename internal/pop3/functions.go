@@ -17,11 +17,15 @@ import (
 const (
 	maxPOP3CommandBytes = 255
 	maxPOP3DrainBytes   = 64 << 10
+	maxPOP3Messages     = 1000
+	maxPOP3ScanBytes    = 128 << 20
 )
 
 var (
 	errPOP3CommandTooLong    = errors.New("POP3 command line too long")
 	errPOP3CommandDrainLimit = errors.New("POP3 command drain limit exceeded")
+	errPOP3MessageLimit      = errors.New("POP3 maildrop exceeds message limit")
+	errPOP3ScanLimit         = errors.New("POP3 maildrop exceeds login scan limit")
 )
 
 // readPOP3CommandLine discards an oversized line without buffering it in full.
@@ -99,16 +103,27 @@ func sendMultilineReader(dst io.Writer, src io.Reader) error {
 	return w.Flush()
 }
 
-// Get the latest 100 messages
+// getMessages opens the entire bounded maildrop or fails without a partial view.
 func getMessages() ([]message, error) {
-	messages := []message{}
-	list, err := storage.List(0, 0, 100)
+	list, err := storage.List(0, 0, maxPOP3Messages+1)
 	if err != nil {
-		return messages, err
+		return nil, err
+	}
+	if len(list) > maxPOP3Messages {
+		return nil, errPOP3MessageLimit
+	}
+	remaining := uint64(maxPOP3ScanBytes)
+	for _, m := range list {
+		if m.Size > remaining {
+			return nil, errPOP3ScanLimit
+		}
+		remaining -= m.Size
 	}
 
+	messages := make([]message, 0, len(list))
+	budget := &pop3ScanBudget{stored: maxPOP3ScanBytes, decoded: maxPOP3ScanBytes}
 	for _, m := range list {
-		size, err := getMessageWireSize(m.ID)
+		size, err := getMessageWireSize(m.ID, budget)
 		if err != nil {
 			return nil, err
 		}
@@ -118,18 +133,39 @@ func getMessages() ([]message, error) {
 	return messages, nil
 }
 
-func getMessageWireSize(id string) (uint64, error) {
-	r, err := storage.OpenStandaloneEmailReader(context.Background(), id)
+type pop3ScanBudget struct {
+	stored  int64
+	decoded int64
+}
+
+func getMessageWireSize(id string, budget *pop3ScanBudget) (uint64, error) {
+	r, stored, err := storage.OpenStandaloneEmailReader(context.Background(), id)
 	if err != nil {
 		return 0, err
 	}
+	if budget != nil && stored > budget.stored {
+		_ = r.Close()
+		return 0, errPOP3ScanLimit
+	}
+	var source io.Reader = r
+	if budget != nil {
+		budget.stored -= stored
+		// Read one extra byte to detect a capture whose metadata understates it.
+		source = io.LimitReader(r, budget.decoded+1)
+	}
 	var size wireSizeCounter
-	_, err = io.Copy(&size, r)
+	n, err := io.Copy(&size, source)
 	if closeErr := r.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
 		return 0, err
+	}
+	if budget != nil {
+		if n > budget.decoded {
+			return 0, errPOP3ScanLimit
+		}
+		budget.decoded -= n
 	}
 	return size.total(), nil
 }

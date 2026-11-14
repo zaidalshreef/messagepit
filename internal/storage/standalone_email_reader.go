@@ -14,31 +14,31 @@ import (
 const standaloneEmailChunkSize = 64 << 10
 const standaloneEmailMaxZstdWindow = 64 << 20
 
-// OpenStandaloneEmailReader reads one captured MIME message in bounded chunks.
-// It is unscoped and therefore available only to the standalone mailbox.
-func OpenStandaloneEmailReader(ctx context.Context, id string) (io.ReadCloser, error) {
+// OpenStandaloneEmailReader reads one captured MIME message in bounded chunks
+// and returns its stored byte length. It is available only to standalone mailboxes.
+func OpenStandaloneEmailReader(ctx context.Context, id string) (io.ReadCloser, int64, error) {
 	if config.WorkspaceEnabled() || id == "" {
-		return nil, errors.New("standalone mailbox unavailable")
+		return nil, 0, errors.New("standalone mailbox unavailable")
 	}
 	var length int64
 	var compressed int
 	query := fmt.Sprintf(`SELECT length(CAST(Email AS BLOB)), Compressed FROM %s WHERE ID = ?`, tenant("mailbox_data"))
 	if err := db.QueryRowContext(ctx, query, id).Scan(&length, &compressed); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if length < 0 {
-		return nil, errors.New("invalid stored message length")
+		return nil, 0, errors.New("invalid stored message length")
 	}
 	chunks := &standaloneEmailChunks{ctx: ctx, id: id, offset: 1, remaining: length}
 	markDatabaseAction()
 	if compressed != 1 {
-		return io.NopCloser(chunks), nil
+		return io.NopCloser(chunks), length, nil
 	}
 	decoder, err := zstd.NewReader(chunks, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true), zstd.WithDecoderMaxMemory(standaloneEmailMaxZstdWindow))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return &standaloneCompressedEmailReader{ctx: ctx, decoder: decoder}, nil
+	return &standaloneCompressedEmailReader{ctx: ctx, decoder: decoder}, length, nil
 }
 
 type standaloneCompressedEmailReader struct {

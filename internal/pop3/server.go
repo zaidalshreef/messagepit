@@ -183,7 +183,14 @@ func handleClient(conn net.Conn) {
 					messages, err = getMessages()
 					if err != nil {
 						logger.Log().Errorf("[pop3] %s", err.Error())
-						sendResponse(conn, "-ERR unable to open maildrop")
+						switch err {
+						case errPOP3MessageLimit:
+							sendResponse(conn, fmt.Sprintf("-ERR maildrop exceeds %d messages", maxPOP3Messages))
+						case errPOP3ScanLimit:
+							sendResponse(conn, "-ERR maildrop exceeds login scan limit")
+						default:
+							sendResponse(conn, "-ERR unable to open maildrop")
+						}
 						continue
 					}
 					state = TRANSACTION
@@ -311,12 +318,12 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		}
 
 		m := messages[nr-1]
-		size, err := getMessageWireSize(m.ID)
+		size, err := getMessageWireSize(m.ID, nil)
 		if err != nil {
 			sendResponse(conn, "-ERR no such message")
 			return
 		}
-		r, err := storage.OpenStandaloneEmailReader(context.Background(), m.ID)
+		r, _, err := storage.OpenStandaloneEmailReader(context.Background(), m.ID)
 		if err != nil {
 			sendResponse(conn, "-ERR no such message")
 			return

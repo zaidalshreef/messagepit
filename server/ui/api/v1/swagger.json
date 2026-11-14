@@ -2089,6 +2089,53 @@
         }
       }
     },
+    "/api/v1/environments/{env}/messages/{record}/image-alternatives": {
+      "get": {
+        "description": "Requires read access to the selected environment. Examines up to 200 parsed HTML images without loading external resources. HTML over 1 MiB is skipped; truncated means results are incomplete. Empty alt is reported separately and is not automatically a failure. This does not assess accessibility conformance or alternative-text quality. Access and ownership are rechecked before returning.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Inspect email image alternative attributes",
+        "operationId": "DevLabInspectEmailImageAlternatives",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inspected image count and one-based positions with missing or empty alt attributes.",
+            "schema": {
+              "$ref": "#/definitions/DevLabImageAlternatives"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "Inspection capacity is busy; Retry-After indicates when to retry.",
+            "headers": {
+              "Retry-After": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/messages/{record}/links": {
       "get": {
         "tags": [
@@ -3716,6 +3763,54 @@
           },
           "404": {
             "$ref": "#/responses/NotFoundResponse"
+          }
+        }
+      }
+    },
+    "/api/v1/message/{id}/image-alternatives": {
+      "get": {
+        "description": "Uses the legacy mailbox API; local-account mode requires a system administrator. The id may be latest. Examines up to 200 parsed HTML images without loading external resources. HTML over 1 MiB is skipped; truncated means results are incomplete. Empty alt is reported separately and is not automatically a failure. This does not assess accessibility conformance or alternative-text quality.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "tags": [
+          "message"
+        ],
+        "summary": "Inspect standalone email image alternative attributes",
+        "operationId": "DevLabInspectStandaloneEmailImageAlternatives",
+        "parameters": [
+          {
+            "type": "string",
+            "description": "Message database ID or latest.",
+            "name": "id",
+            "in": "path",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Inspected image count and one-based positions with missing or empty alt attributes.",
+            "schema": {
+              "$ref": "#/definitions/DevLabImageAlternatives"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "Inspection capacity is busy; Retry-After indicates when to retry.",
+            "headers": {
+              "Retry-After": {
+                "type": "string"
+              }
+            }
           }
         }
       }
@@ -5418,6 +5513,35 @@
           "items": {
             "type": "string"
           }
+        }
+      }
+    },
+    "DevLabImageAlternatives": {
+      "type": "object",
+      "required": [
+        "images",
+        "missing_alt",
+        "empty_alt",
+        "truncated"
+      ],
+      "properties": {
+        "empty_alt": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "images": {
+          "type": "integer"
+        },
+        "missing_alt": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
         }
       }
     },

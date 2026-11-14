@@ -1421,14 +1421,7 @@ paths:
       responses:
         '200':
           description: Inspected image count and one-based positions with missing or empty alt attributes.
-          schema:
-            type: object
-            required: [images, missing_alt, empty_alt, truncated]
-            properties:
-              images: {type: integer}
-              missing_alt: {type: array, items: {type: integer}}
-              empty_alt: {type: array, items: {type: integer}}
-              truncated: {type: boolean}
+          schema: {$ref: '#/definitions/DevLabImageAlternatives'}
         '401':
           $ref: '#/responses/DevLabUnauthorized'
         '404':
@@ -1442,6 +1435,30 @@ paths:
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - $ref: '#/parameters/DevLabRecordID'
+  /api/v1/message/{id}/image-alternatives:
+    get:
+      tags: [message]
+      summary: Inspect standalone email image alternative attributes
+      operationId: DevLabInspectStandaloneEmailImageAlternatives
+      description: Uses the legacy mailbox API; local-account mode requires a system administrator. The id may be latest. Examines up to 200 parsed HTML images without loading external resources. HTML over 1 MiB is skipped; truncated means results are incomplete. Empty alt is reported separately and is not automatically a failure. This does not assess accessibility conformance or alternative-text quality.
+      produces: [application/json, text/plain]
+      parameters:
+      - name: id
+        in: path
+        required: true
+        type: string
+        description: Message database ID or latest.
+      responses:
+        '200':
+          description: Inspected image count and one-based positions with missing or empty alt attributes.
+          schema: {$ref: '#/definitions/DevLabImageAlternatives'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+        '503':
+          description: Inspection capacity is busy; Retry-After indicates when to retry.
+          headers:
+            Retry-After: {type: string}
   /api/v1/environments/{env}/webhooks/{record}/body:
     get:
       tags:
@@ -2204,6 +2221,14 @@ parameters:
     type: string
     description: Environment service-token ID, not its secret.
 definitions:
+  DevLabImageAlternatives:
+    type: object
+    required: [images, missing_alt, empty_alt, truncated]
+    properties:
+      images: {type: integer}
+      missing_alt: {type: array, items: {type: integer}}
+      empty_alt: {type: array, items: {type: integer}}
+      truncated: {type: boolean}
   DevLabSMSCallbackSequence:
     type: object
     required: [state, attempts]

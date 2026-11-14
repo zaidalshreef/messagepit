@@ -143,6 +143,10 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["Message"].Properties["CaptureTagsUnavailable"].Type != "boolean" {
 				t.Error("email detail schema lacks tag availability status")
 			}
+			imageReport := spec.Definitions["DevLabImageAlternatives"].Properties
+			if imageReport["images"].Type != "integer" || imageReport["missing_alt"].Type != "array" || imageReport["empty_alt"].Type != "array" || imageReport["truncated"].Type != "boolean" {
+				t.Error("image inspection report lacks its count, positions or truncation status")
+			}
 			if spec.Definitions["WebhookRequestSummary"].Properties["SnippetIsUTF8"].Type != "boolean" {
 				t.Error("webhook summary schema lacks its UTF-8 status")
 			}
@@ -218,6 +222,8 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				"/api/v1/environments/{env}/{kind}/{record}/summary":             {"post": "200"},
 				"/api/v1/environments/{env}/{kind}/{record}/test-ideas":          {"post": "200"},
 			}
+			want["/api/v1/environments/{env}/messages/{record}/image-alternatives"] = map[string]string{"get": "200"}
+			want["/api/v1/message/{id}/image-alternatives"] = map[string]string{"get": "200"}
 			router := apiRoutes()
 			placeholders := regexp.MustCompile(`\{([^{}]+)\}`)
 			for path, methods := range want {
@@ -261,6 +267,25 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			} {
 				if spec.Paths[path]["get"].Responses["500"] == nil {
 					t.Errorf("GET %s does not document unreadable capture failures", path)
+				}
+			}
+			for _, path := range []string{"/api/v1/environments/{env}/messages/{record}/image-alternatives", "/api/v1/message/{id}/image-alternatives"} {
+				op := spec.Paths[path]["get"]
+				var response struct {
+					Schema struct {
+						Ref string `json:"$ref"`
+					} `json:"schema"`
+				}
+				var busy struct {
+					Headers map[string]struct {
+						Type string `json:"type"`
+					} `json:"headers"`
+				}
+				if err := json.Unmarshal(op.Responses["200"], &response); err != nil || response.Schema.Ref != "#/definitions/DevLabImageAlternatives" {
+					t.Errorf("GET %s lacks its image report schema", path)
+				}
+				if err := json.Unmarshal(op.Responses["503"], &busy); err != nil || busy.Headers["Retry-After"].Type != "string" {
+					t.Errorf("GET %s lacks the retryable busy response header", path)
 				}
 			}
 			for path, methods := range spec.Paths {

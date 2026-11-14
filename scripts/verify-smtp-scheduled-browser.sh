@@ -12,9 +12,10 @@ evidence="../smtp-scheduled-capture-evidence"
 if [ "${4:-}" = smtpapi ]; then evidence="../smtp-api-scheduling-evidence"; fi
 browser_fixture="$root/scripts/fixtures/smtp-scheduled.browser.js"
 if [ "${4:-}" = substitutions ]; then
-  evidence="../smtp-substitution-evidence"
+  evidence="../smtp-event-metadata-evidence"
   browser_fixture="$root/scripts/fixtures/smtp-substitutions.browser.js"
 fi
+mkdir -p "$evidence"
 name="mim-devlab-smtp-browser-$$"
 session="mim-devlab-smtp-browser-$$"
 created=0

@@ -65,6 +65,7 @@ def api(opener, method, path, body=None, token=None, expected=200):
 
 admin = client()
 token = None
+viewer = None
 other = None
 if MODE == "local":
     login = urllib.parse.urlencode({"username": "admin", "password": os.environ["MP_LOCAL_ADMIN_PASSWORD"]}).encode()
@@ -101,12 +102,13 @@ valid_headers = ("X-PM-Tag: smtp-browser-tag\r\n"
                  "X-PM-Metadata-Scenario: smtp-browser-metadata\r\n"
                  "X-Mailgun-Variables: {\"campaign\":\"smtp-header-browser\",\r\n \"count\":123}\r\n"
                  "X-Mailgun-Variables: {\"active\":true}\r\n"
+                 "X-SMTPAPI: {\"unique_args\":{\"event\":\"smtp-event-browser\"}}\r\n"
                  "X-PM-Metadata-Unsafe: <img src=x onerror=alert(1)>\r\n"
                  "X-PM-Metadata-Arabic: =?UTF-8?B?2YXYsdit2KjYpw==?=\r\n"
                  "X-PM-Metadata-Trace: first\r\nX-PM-Metadata-TRACE: second\r\n"
                  "X-PM-Metadata-Trace1: existing\r\n")
 invalid_headers = ("X-PM-Tag: first\r\nX-PM-Tag: second\r\n"
-                   "X-PM-Metadata-Valid: omitted-marker\r\nX-Mailgun-Variables: {\"dup\":1,\"dup\":2}\r\n")
+                   "X-PM-Metadata-Valid: omitted-marker\r\nX-SMTPAPI: {\"unique_args\":{\"valid\":\"collision\"}}\r\n")
 with smtplib.SMTP("127.0.0.1", 1025, timeout=15) as smtp:
     if token:
         smtp.login("mpt_" + token["token"]["id"], token["secret"])
@@ -135,7 +137,7 @@ for subject, record in by_subject.items():
     if status != 200 or b"X-PM-Metadata-" not in raw or b"X-PM-Tag:" not in raw:
         raise AssertionError("Original application headers were not preserved")
     if subject.endswith("metadata"):
-        expected = {"scenario": "smtp-browser-metadata", "campaign": "smtp-header-browser", "count": "123", "active": "true", "unsafe": "<img src=x onerror=alert(1)>",
+        expected = {"scenario": "smtp-browser-metadata", "campaign": "smtp-header-browser", "count": "123", "active": "true", "event": "smtp-event-browser", "unsafe": "<img src=x onerror=alert(1)>",
                     "arabic": "مرحبا", "trace": "first", "trace1": "existing", "trace2": "second"}
         if detail.get("CaptureMetadata") != expected or detail.get("CaptureMetadataUnavailable"):
             raise AssertionError("SMTP metadata did not reach the shared detail")
@@ -145,10 +147,25 @@ for subject, record in by_subject.items():
           or detail.get("Tags") or not detail.get("CaptureTagsUnavailable")):
         raise AssertionError("Invalid SMTP metadata or tags were partially displayed")
 
-query = urllib.parse.urlencode({"query": "smtp-browser-metadata"})
+query = urllib.parse.urlencode({"query": "smtp-event-browser"})
 if MODE != "standalone":
     found = api(admin, "GET", base + "/messages?" + query)["messages"]
     if len(found) != 1 or found[0]["Subject"] != "Synthetic SMTP metadata":
         raise AssertionError("SMTP metadata was not searchable")
+if viewer:
+    reader = client()
+    found = api(reader, "GET", base + "/messages?" + query, token=viewer["secret"])["messages"]
+    if len(found) != 1 or found[0]["ID"] != by_subject["Synthetic SMTP metadata"]["ID"]:
+        raise AssertionError("Authorized viewer could not search event metadata")
+    detail = api(reader, "GET", base + "/messages/" + found[0]["ID"], token=viewer["secret"])
+    if detail.get("CaptureMetadata", {}).get("event") != "smtp-event-browser":
+        raise AssertionError("Authorized viewer could not inspect event metadata")
+    status, _ = request(reader, "GET", other + "/messages?" + query, token=viewer["secret"])
+    if status != 404:
+        raise AssertionError("Viewer searched event metadata in another environment")
+    api(admin, "DELETE", base + "/tokens/" + viewer["token"]["id"], expected=204)
+    status, _ = request(reader, "GET", base + "/messages?" + query, token=viewer["secret"])
+    if status != 401:
+        raise AssertionError("Revoked viewer could still search event metadata")
 print(f"PASS: {MODE} socket SMTP metadata and tags, search, original headers, invalid fallback" +
       (", viewer and revoked credentials, environment isolation" if MODE == "local" else ""))

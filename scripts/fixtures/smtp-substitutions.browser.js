@@ -52,7 +52,7 @@ async (page) => {
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Arabic dark mobile layout is incorrect.");
 	await queue.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../smtp-substitution-evidence/${mode}-mobile.png` });
+	await page.screenshot({ path: `../smtp-event-metadata-evidence/${mode}-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
 	await queue.getByRole("button", { name: "Cancel scheduled email: Welcome Badr" }).click();
 	await queue.getByRole("button", { name: "Cancel email", exact: true }).click();
@@ -70,7 +70,12 @@ async (page) => {
 		await detail.getByText("Hello Alice", { exact: true }).waitFor();
 		check(await detail.getByText("badr@example.test").count() === 0, "Other recipient appeared in the details.");
 	}
+	const metadata = page.locator(".devlab-capture-metadata");
+	await metadata.getByText("browser-id-Alice", { exact: true }).waitFor();
+	await metadata.getByText("<img src=x onerror=alert(1)>", { exact: true }).waitFor();
+	check(await metadata.getByText("browser-id-Badr", { exact: true }).count() === 0, "Another recipient's metadata appeared in the details.");
+	check(await metadata.locator("img").count() === 0, "Event metadata was interpreted as markup.");
 	check((await api(base + "/scheduled-emails")).scheduled.length === 0, "Cancellation did not remove pending work.");
 	check(errors.length === 0, `Browser exception: ${errors.join(", ")}`);
-	return { result: "PASS", mode, checks: ["personalized inbox", "pending recipient", "cancel", "Arabic dark mobile"] };
+	return { result: "PASS", mode, checks: ["personalized inbox and metadata", "safe rendering", "pending recipient", "cancel", "Arabic dark mobile"] };
 }

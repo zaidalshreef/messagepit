@@ -47,7 +47,7 @@ func TestRqliteSMTPAPISubstitutionRecovery(t *testing.T) {
 	}
 	header := smtpAPIHeader(t, map[string]any{
 		"to": []string{"alice@example.test", "badr@example.test"}, "sub": map[string][]string{"-name-": {"Alice", "Badr"}, "-nested-": {"one", "two"}},
-		"send_each_at": []int64{0, time.Now().Add(8 * time.Second).Unix()}, "unique_args": map[string]string{"client": "-name-"},
+		"send_each_at": []int64{0, time.Now().Add(8 * time.Second).Unix()}, "unique_args": map[string]string{"client": "rqlitemeta-name-"},
 	})
 	trigger := fmt.Sprintf(`CREATE TRIGGER reject_smtp_substitution_queue BEFORE INSERT ON %s BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, queue)
 	if _, err := db.Exec(trigger); err != nil {
@@ -123,6 +123,13 @@ func TestRqliteSMTPAPISubstitutionRecovery(t *testing.T) {
 		raw, err := storage.GetMessageRaw(item.ID)
 		if err != nil || !strings.Contains(message.Text, "Hello "+name) || strings.Contains(string(raw), other) || strings.Contains(string(raw), `"sub"`) {
 			t.Fatal("rqlite personalized message was incorrect or leaked recipient routing")
+		}
+		if message.CaptureMetadataUnavailable || message.CaptureMetadata["client"] != "rqlitemeta"+name {
+			t.Fatal("rqlite recipient metadata did not recover with the capture")
+		}
+		found, _, err := storage.Search("rqlitemeta"+name, "", 0, 0, 10)
+		if err != nil || len(found) != 1 || found[0].ID != item.ID {
+			t.Fatal("rqlite recovered recipient metadata was not searchable")
 		}
 	}
 }

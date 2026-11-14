@@ -159,6 +159,7 @@ if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ
         encoded = json.dumps(options, separators=(",", ":"))
         return ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Hello -name-\r\n"
                 f"Message-ID: <{message_id}>\r\nX-SMTPAPI: {encoded}\r\n"
+                "X-PM-Metadata-Team: transport\r\nX-Mailgun-Variables: {\"run\":\"smtp\"}\r\n"
                 "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=outer\r\n\r\n"
                 "--outer\r\nContent-Type: multipart/alternative; boundary=inner\r\n\r\n"
                 "--inner\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello -name-\r\n"
@@ -182,7 +183,7 @@ if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ
     with connect(tls=True) as secure:
         submit(secure, substitution_message("tls-substitution@example.test", {
             "to": ["tls-one@example.test", "tls-two@example.test"],
-            "sub": {"-name-": ["TLS One", "TLS Two"], "-id-": ["tls-one", "tls-two"]},
+            "sub": {"-name-": ["TLS One", "TLS Two"], "-id-": ["tlsone", "tlstwo"]},
             "unique_args": {"flow": "-id-"},
         }))
     pending = request("GET", queue_path)["scheduled"]
@@ -202,7 +203,7 @@ if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ
         time.sleep(.25)
     request("DELETE", queue_path + "/" + job, expected=204)
     expected = {"alice@example.test": ("Alice", "alpha"), "badr@example.test": ("Badr", "beta"),
-                "tls-one@example.test": ("TLS One", "tls-one"), "tls-two@example.test": ("TLS Two", "tls-two")}
+                "tls-one@example.test": ("TLS One", "tlsone"), "tls-two@example.test": ("TLS Two", "tlstwo")}
     seen = set()
     for item in records:
         path = f"/api/v1/message/{item['ID']}" if MODE == "standalone" else f"{base}/messages/{item['ID']}"
@@ -224,12 +225,20 @@ if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ
         attachments = [part.get_payload(decode=True) for part in parsed.walk() if part.get_content_disposition() == "attachment"]
         if header["unique_args"]["flow"] != flow or attachments != [b"Attachment -name-"]:
             raise AssertionError("Personalized event argument or attachment was incorrect")
+        if detail.get("CaptureMetadata") != {"team": "transport", "run": "smtp", "flow": flow} or detail.get("CaptureMetadataUnavailable"):
+            raise AssertionError("Personalized event argument did not reach shared metadata")
+        search_path = "/api/v1/search" if MODE == "standalone" else base + "/messages"
+        found = request("GET", search_path + "?" + urllib.parse.urlencode({"query": flow}))["messages"]
+        if len(found) != 1 or found[0]["ID"] != item["ID"]:
+            raise AssertionError("Personalized event argument search found the wrong capture")
+        if other and request("GET", other + "/messages?" + urllib.parse.urlencode({"query": flow}))["messages"]:
+            raise AssertionError("Personalized event argument search crossed environments")
     if seen != set(expected) or request("GET", queue_path)["scheduled"]:
         raise AssertionError("Personalized cancellation or capture count was incorrect")
     if receiver:
         try:
             received = [events.get(timeout=10) for _ in range(8)]
-            for flow in ("alpha", "beta", "tls-one", "tls-two"):
+            for flow in ("alpha", "beta", "tlsone", "tlstwo"):
                 if len([event for event in received if event.get("flow") == flow]) != 2:
                     raise AssertionError("Standalone simulated events lost personalized arguments")
         finally:
@@ -244,7 +253,7 @@ if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ
             pass
         else:
             raise AssertionError("Revoked SMTP credential submitted a personalized capture")
-    checks = ["plaintext", "verified STARTTLS", "MIME and attachments", "private substitutions", "mixed times", "cancellation", "event argument headers"]
+    checks = ["plaintext", "verified STARTTLS", "MIME and attachments", "private substitutions", "mixed times", "cancellation", "event argument metadata and search"]
     checks.append("simulated loopback events" if MODE == "standalone" else "workspace isolation")
     print(json.dumps({"result": "PASS", "mode": MODE, "checks": checks}))
     sys.exit(0)
@@ -324,7 +333,8 @@ if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
     with connect(tls=True) as smtp:
         if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1":
             options = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},
-                                  "send_each_at": [0, int(time.time()) + 3600]})
+                                  "send_each_at": [0, int(time.time()) + 3600],
+                                  "unique_args": {"identity": "browser-id--name-", "unsafe": "<img src=x onerror=alert(1)>"}})
             raw = ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Welcome -name-\r\n"
                    "Message-ID: <browser-substitution@example.test>\r\n"
                    f"X-SMTPAPI: {options}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello -name-\r\n").encode()

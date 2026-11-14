@@ -17,6 +17,35 @@ import (
 // smtpApplicationMetadata extracts bounded sender-supplied metadata without
 // rejecting or altering the original SMTP message when it cannot be represented.
 func smtpApplicationMetadata(headers mail.Header) (map[string]string, bool) {
+	fields, unavailable := smtpBaseApplicationMetadata(headers)
+	if unavailable {
+		return nil, true
+	}
+	args, unavailable := smtpEventArguments(headers)
+	if unavailable {
+		return nil, true
+	}
+	if len(args) == 0 {
+		return fields, false
+	}
+	if fields == nil {
+		fields = make(map[string]string, len(args))
+	}
+	for name, value := range args {
+		if _, exists := fields[name]; exists {
+			return nil, true
+		}
+		fields[name] = value
+	}
+	if !storage.ValidCaptureMetadata(fields) {
+		return nil, true
+	}
+	return fields, false
+}
+
+// smtpBaseApplicationMetadata is the existing metadata weight reserved before
+// adding optional SMTP event arguments to an expanded batch.
+func smtpBaseApplicationMetadata(headers mail.Header) (map[string]string, bool) {
 	fields, unavailable := smtpPMApplicationMetadata(headers)
 	if unavailable {
 		return nil, true
@@ -41,6 +70,19 @@ func smtpApplicationMetadata(headers mail.Header) (map[string]string, bool) {
 		return nil, true
 	}
 	return fields, false
+}
+
+func smtpEventArguments(headers mail.Header) (map[string]string, bool) {
+	fields, err := smtpAPIFields(headers)
+	if err != nil {
+		return nil, true
+	}
+	raw, ok := fields["unique_args"]
+	if !ok {
+		return nil, false
+	}
+	args, err := smtpAPIStringArguments(raw)
+	return args, err != nil
 }
 
 func smtpPMApplicationMetadata(headers mail.Header) (map[string]string, bool) {

@@ -34,24 +34,9 @@ type smtpAPIOptions struct {
 // parseSMTPAPI keeps category-only headers on their existing capture path.
 func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAPIOptions, error) {
 	var options smtpAPIOptions
-	values := textproto.MIMEHeader(headers).Values(mailevents.SMTPAPIHeader)
-	if len(values) == 0 || len(values) == 1 && strings.TrimSpace(values[0]) == "" {
-		return options, nil
-	}
-	if len(values) != 1 || qa.ValidateStrictJSON(context.Background(), []byte(values[0]), maxSMTPAPIHeaderBytes) != nil {
-		return options, errSMTPAPI
-	}
-	var raw map[string]json.RawMessage
-	if json.Unmarshal([]byte(values[0]), &raw) != nil || raw == nil {
-		return options, errSMTPAPI
-	}
-	fields := make(map[string]json.RawMessage, len(raw))
-	for name, value := range raw {
-		key := strings.ToLower(name)
-		if _, exists := fields[key]; exists {
-			return options, errSMTPAPI
-		}
-		fields[key] = value
+	fields, err := smtpAPIFields(headers)
+	if err != nil {
+		return options, err
 	}
 	if len(fields["batch_id"]) != 0 {
 		return options, errSMTPAPI
@@ -153,17 +138,11 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 			options.replacers[i] = mailadapter.LiteralReplacer(values)
 		}
 		if rawArgs, ok := fields["unique_args"]; ok {
-			var args map[string]*string
-			if json.Unmarshal(rawArgs, &args) != nil || args == nil {
+			args, err := smtpAPIStringArguments(rawArgs)
+			if err != nil {
 				return smtpAPIOptions{}, errSMTPAPI
 			}
-			options.uniqueArgs = make(map[string]string, len(args))
-			for key, value := range args {
-				if value == nil {
-					return smtpAPIOptions{}, errSMTPAPI
-				}
-				options.uniqueArgs[key] = *value
-			}
+			options.uniqueArgs = args
 		}
 	}
 	options.metadata = make(map[string]json.RawMessage, 2)
@@ -173,4 +152,43 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 		}
 	}
 	return options, nil
+}
+
+// smtpAPIFields applies the same strict header rules to routing and metadata.
+func smtpAPIFields(headers mail.Header) (map[string]json.RawMessage, error) {
+	values := textproto.MIMEHeader(headers).Values(mailevents.SMTPAPIHeader)
+	if len(values) == 0 || len(values) == 1 && strings.TrimSpace(values[0]) == "" {
+		return nil, nil
+	}
+	if len(values) != 1 || qa.ValidateStrictJSON(context.Background(), []byte(values[0]), maxSMTPAPIHeaderBytes) != nil {
+		return nil, errSMTPAPI
+	}
+	var raw map[string]json.RawMessage
+	if json.Unmarshal([]byte(values[0]), &raw) != nil || raw == nil {
+		return nil, errSMTPAPI
+	}
+	fields := make(map[string]json.RawMessage, len(raw))
+	for name, value := range raw {
+		key := strings.ToLower(name)
+		if _, exists := fields[key]; exists {
+			return nil, errSMTPAPI
+		}
+		fields[key] = value
+	}
+	return fields, nil
+}
+
+func smtpAPIStringArguments(raw json.RawMessage) (map[string]string, error) {
+	var input map[string]*string
+	if json.Unmarshal(raw, &input) != nil || input == nil {
+		return nil, errSMTPAPI
+	}
+	args := make(map[string]string, len(input))
+	for name, value := range input {
+		if value == nil {
+			return nil, errSMTPAPI
+		}
+		args[name] = *value
+	}
+	return args, nil
 }

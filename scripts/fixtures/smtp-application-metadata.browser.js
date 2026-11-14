@@ -39,6 +39,7 @@ async (page) => {
 	let metadata = page.locator(".devlab-capture-metadata");
 	await metadata.getByText("smtp-browser-metadata", { exact: true }).waitFor();
 	await metadata.getByText("smtp-header-browser", { exact: true }).waitFor();
+	await metadata.getByText("smtp-event-browser", { exact: true }).waitFor();
 	await metadata.getByText("مرحبا", { exact: true }).waitFor();
 	await metadata.getByText("<img src=x onerror=alert(1)>", { exact: true }).waitFor();
 	await metadata.getByText("trace2", { exact: true }).waitFor();

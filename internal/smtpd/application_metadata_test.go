@@ -393,7 +393,7 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			if err := storage.DeleteAllMessages(); err != nil {
 				t.Fatal(err)
 			}
-			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: smtp-rqlite-tag\r\nX-SMTPAPI: {\"category\":[\"smtp-rqlite-tag\",\"smtp-rqlite-category\"]}\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\nX-Mailgun-Variables: {\"header\":\"smtp-rqlite-header\"}\r\n\r\nSynthetic body\r\n")
+			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: smtp-rqlite-tag\r\nX-SMTPAPI: {\"category\":[\"smtp-rqlite-tag\",\"smtp-rqlite-category\"],\"unique_args\":{\"event\":\"rqliteeventmarker\"}}\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\nX-Mailgun-Variables: {\"header\":\"smtp-rqlite-header\"}\r\n\r\nSynthetic body\r\n")
 			send := func() (string, error) {
 				return saveToDatabase(&net.TCPAddr{}, "sender@example.test", []string{"recipient@example.test"}, body, nil, "", nil)
 			}
@@ -404,12 +404,16 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			verify := func() {
 				t.Helper()
 				message, err := storage.ReadMessage(id)
-				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" || message.CaptureMetadata["header"] != "smtp-rqlite-header" || !slices.Contains(message.Tags, "smtp-rqlite-tag") || !slices.Contains(message.Tags, "smtp-rqlite-category") {
+				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" || message.CaptureMetadata["header"] != "smtp-rqlite-header" || message.CaptureMetadata["event"] != "rqliteeventmarker" || !slices.Contains(message.Tags, "smtp-rqlite-tag") || !slices.Contains(message.Tags, "smtp-rqlite-category") {
 					t.Fatalf("rqlite lost SMTP metadata or tags: %v", err)
 				}
 				items, _, err := storage.Search("smtp-rqlite-metadata", "UTC", 0, 0, 10)
 				if err != nil || len(items) != 1 || items[0].ID != id {
 					t.Fatal("rqlite SMTP metadata search failed")
+				}
+				items, _, err = storage.Search("rqliteeventmarker", "UTC", 0, 0, 10)
+				if err != nil || len(items) != 1 || items[0].ID != id {
+					t.Fatal("rqlite SMTP event argument search failed")
 				}
 			}
 			verify()

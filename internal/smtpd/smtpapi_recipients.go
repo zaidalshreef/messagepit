@@ -1,6 +1,7 @@
 package smtpd
 
 import (
+	"bytes"
 	"context"
 	"net/mail"
 	"strings"
@@ -59,9 +60,14 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 	if len(options.recipients) == 0 || options.replacers == nil && len(base) > storage.MaxEmailBatchBytes/len(options.recipients) {
 		return nil, storage.ErrEmailBatchTooLarge
 	}
-	metadata, unavailable := smtpApplicationMetadata(headers)
+	metadata, unavailable := smtpBaseApplicationMetadata(headers)
 	tags, tagsUnavailable := smtpApplicationTags(headers)
 	captures := make([]storage.TimedEmailCapture, 0, len(options.recipients))
+	type metadataResult struct {
+		fields      map[string]string
+		unavailable bool
+	}
+	results := make([]metadataResult, 0, len(options.recipients))
 	total, remaining := 0, storage.MaxEmailBatchBytes
 	for i, recipient := range options.recipients {
 		body, err := smtpAPIPersonalize(context.Background(), base, headers, options, i, &remaining, storage.MaxEmailBatchBytes-total)
@@ -79,6 +85,39 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 		}
 		total += weight
 		captures = append(captures, storage.TimedEmailCapture{Capture: capture, Due: options.due[i]})
+		parsed, err := mail.ReadMessage(bytes.NewReader(body))
+		if err != nil {
+			results = append(results, metadataResult{unavailable: true})
+		} else {
+			fields, missing := smtpApplicationMetadata(parsed.Header)
+			results = append(results, metadataResult{fields: fields, unavailable: missing})
+		}
+	}
+	// Clear incomplete maps first, then allocate any remaining capacity to
+	// optional event arguments without displacing an existing capture.
+	for i, result := range results {
+		if result.unavailable {
+			capture := &captures[i].Capture
+			before := storage.EmailCaptureWeight(*capture)
+			capture.CaptureMetadata, capture.CaptureMetadataUnavailable = nil, true
+			total += storage.EmailCaptureWeight(*capture) - before
+		}
+	}
+	for i, result := range results {
+		if result.unavailable {
+			continue
+		}
+		capture := &captures[i].Capture
+		before := storage.EmailCaptureWeight(*capture)
+		candidate := *capture
+		candidate.CaptureMetadata, candidate.CaptureMetadataUnavailable = result.fields, false
+		after := storage.EmailCaptureWeight(candidate)
+		if after-before > storage.MaxEmailBatchBytes-total {
+			candidate.CaptureMetadata, candidate.CaptureMetadataUnavailable = nil, true
+			after = storage.EmailCaptureWeight(candidate)
+		}
+		*capture = candidate
+		total += after - before
 	}
 	return captures, nil
 }

@@ -325,7 +325,7 @@ func TestSMTPAPISubstitutionsStorageFailureAndRevocation(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer db.Close()
-			header := smtpAPIHeader(t, map[string]any{"to": []string{"one@example.test", "two@example.test"}, "sub": map[string][]string{"-name-": {"Alice", "Badr"}}})
+			header := smtpAPIHeader(t, map[string]any{"to": []string{"one@example.test", "two@example.test"}, "sub": map[string][]string{"-name-": {"Alice", "Badr"}}, "unique_args": map[string]string{"recipient": "-name-"}})
 			if _, err := db.Exec(`CREATE TRIGGER reject_second_smtp_substitution BEFORE INSERT ON mailbox_data WHEN (SELECT COUNT(*) FROM mailbox_data) >= 1 BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
 				t.Fatal(err)
 			}
@@ -337,7 +337,7 @@ func TestSMTPAPISubstitutionsStorageFailureAndRevocation(t *testing.T) {
 			}
 			if mode == "local" {
 				mixed := smtpAPIHeader(t, map[string]any{
-					"to": []string{"one@example.test", "two@example.test"}, "sub": map[string][]string{"-name-": {"Alice", "Badr"}},
+					"to": []string{"one@example.test", "two@example.test"}, "sub": map[string][]string{"-name-": {"Alice", "Badr"}}, "unique_args": map[string]string{"recipient": "-name-"},
 					"send_each_at": []int64{0, time.Now().Add(time.Hour).Unix()},
 				})
 				trigger := fmt.Sprintf(`CREATE TRIGGER revoke_smtp_substitution AFTER INSERT ON scheduled_emails BEGIN UPDATE service_tokens SET Revoked=1 WHERE ID='%s'; END`, fixture.token.ID)
@@ -362,6 +362,19 @@ func TestSMTPAPISubstitutionsStorageFailureAndRevocation(t *testing.T) {
 			}
 			if _, err := smtpSubstitutionMessage(t, fixture, []string{"placeholder@example.test"}, header); err != nil || len(smtpAPIMessages(t, fixture.environment)) != 2 {
 				t.Fatalf("SMTP substitutions did not recover after failure: %v", err)
+			}
+			for _, item := range smtpAPIMessages(t, fixture.environment) {
+				message, err := storage.ReadMessage(item.ID)
+				if err != nil || len(message.To) != 1 {
+					t.Fatal("recovered capture could not be read")
+				}
+				want := "Alice"
+				if message.To[0].Address == "two@example.test" {
+					want = "Badr"
+				}
+				if message.CaptureMetadataUnavailable || message.CaptureMetadata["recipient"] != want {
+					t.Fatal("recipient metadata did not recover with the batch")
+				}
 			}
 		})
 	}

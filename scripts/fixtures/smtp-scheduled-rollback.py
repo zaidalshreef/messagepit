@@ -79,6 +79,8 @@ if substitutions:
             expected = "Alice" if detail["To"][0]["Address"] == "alice@example.test" else "Badr"
             if detail["Subject"] != "Welcome " + expected or "Hello " + expected not in detail["Text"]:
                 raise AssertionError("Previous worker lost personalized content")
+            if detail.get("CaptureMetadata") != {"flow": expected} or detail.get("CaptureMetadataUnavailable"):
+                raise AssertionError("Previous worker lost personalized event metadata")
     else:
         time.sleep(2)
         pending = get("/api/v1/scheduled-emails")["scheduled"]

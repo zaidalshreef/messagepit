@@ -18,13 +18,17 @@ import (
 
 var errSMTPAPI = errors.New("invalid SMTP API header")
 
+const maxSMTPAPIHeaderBytes = 32 << 10
+
 type smtpAPIOptions struct {
 	scheduled  bool
 	globalDue  time.Time
 	expanded   bool
 	recipients []*mail.Address
 	due        []time.Time
-	metadata   string
+	metadata   map[string]json.RawMessage
+	replacers  []*strings.Replacer
+	uniqueArgs map[string]string
 }
 
 // parseSMTPAPI keeps category-only headers on their existing capture path.
@@ -34,7 +38,7 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 	if len(values) == 0 || len(values) == 1 && strings.TrimSpace(values[0]) == "" {
 		return options, nil
 	}
-	if len(values) != 1 || qa.ValidateStrictJSON(context.Background(), []byte(values[0]), 32<<10) != nil {
+	if len(values) != 1 || qa.ValidateStrictJSON(context.Background(), []byte(values[0]), maxSMTPAPIHeaderBytes) != nil {
 		return options, errSMTPAPI
 	}
 	var raw map[string]json.RawMessage
@@ -58,10 +62,11 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 	}
 	each, hasEach := fields["send_each_at"]
 	_, hasTo := fields["to"]
+	substitutions, hasSubstitutions := fields["sub"]
 	if hasGlobal && hasEach {
 		return options, errSMTPAPI
 	}
-	options.scheduled, options.globalDue, options.expanded = hasGlobal || hasEach, global, hasTo || hasEach
+	options.scheduled, options.globalDue, options.expanded = hasGlobal || hasEach, global, hasTo || hasEach || hasSubstitutions
 	if !options.scheduled && !options.expanded {
 		return options, nil
 	}
@@ -69,7 +74,7 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 	// silently passed through as if the simulator applied them.
 	for name := range fields {
 		switch name {
-		case "to", "send_at", "send_each_at", "category", "unique_args":
+		case "to", "send_at", "send_each_at", "category", "unique_args", "sub":
 		default:
 			return options, errSMTPAPI
 		}
@@ -123,18 +128,49 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 			options.due[i] = due
 		}
 	}
-	retained := make(map[string]json.RawMessage, 2)
-	for _, name := range []string{"category", "unique_args"} {
-		if value, ok := fields[name]; ok {
-			retained[name] = value
-		}
-	}
-	if len(retained) != 0 {
-		encoded, err := json.Marshal(retained)
-		if err != nil {
+	if hasSubstitutions {
+		var input map[string][]*string
+		if json.Unmarshal(substitutions, &input) != nil || input == nil || len(input) > mailadapter.MaxSubstitutions {
 			return smtpAPIOptions{}, errSMTPAPI
 		}
-		options.metadata = string(encoded)
+		perRecipient := make([]map[string]string, len(recipients))
+		for i := range perRecipient {
+			perRecipient[i] = make(map[string]string, len(input))
+		}
+		for tag, values := range input {
+			if tag == "" || len(values) != len(recipients) {
+				return smtpAPIOptions{}, errSMTPAPI
+			}
+			for i, value := range values {
+				if value == nil {
+					return smtpAPIOptions{}, errSMTPAPI
+				}
+				perRecipient[i][tag] = *value
+			}
+		}
+		options.replacers = make([]*strings.Replacer, len(recipients))
+		for i, values := range perRecipient {
+			options.replacers[i] = mailadapter.LiteralReplacer(values)
+		}
+		if rawArgs, ok := fields["unique_args"]; ok {
+			var args map[string]*string
+			if json.Unmarshal(rawArgs, &args) != nil || args == nil {
+				return smtpAPIOptions{}, errSMTPAPI
+			}
+			options.uniqueArgs = make(map[string]string, len(args))
+			for key, value := range args {
+				if value == nil {
+					return smtpAPIOptions{}, errSMTPAPI
+				}
+				options.uniqueArgs[key] = *value
+			}
+		}
+	}
+	options.metadata = make(map[string]json.RawMessage, 2)
+	for _, name := range []string{"category", "unique_args"} {
+		if value, ok := fields[name]; ok {
+			options.metadata[name] = value
+		}
 	}
 	return options, nil
 }

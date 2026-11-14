@@ -16,6 +16,7 @@ if (os.environ.get("MIM_DEVLAB_SMTP_ROLLBACK_FIXTURE") != "1"
     raise SystemExit("Refusing to run outside the disposable rollback fixture")
 phase = sys.argv[1]
 smtp_api = os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1"
+substitutions = os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -34,6 +35,58 @@ for attempt in range(100):
     if attempt == 99:
         raise AssertionError("Rollback fixture did not become ready")
     time.sleep(.25)
+
+if substitutions:
+    if phase == "enqueue":
+        if get("/api/v1/messages")["messages"] or get("/api/v1/scheduled-emails")["scheduled"]:
+            raise AssertionError("Rollback fixture is not empty")
+        due = int(time.time()) + 3600
+        header = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},
+                             "send_each_at": [due, due], "unique_args": {"flow": "-name-"}})
+        raw = ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Welcome -name-\r\n"
+               "Message-ID: <substitution-rollback@example.test>\r\n"
+               f"X-SMTPAPI: {header}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello -name-\r\n").encode()
+        with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
+            if smtp.sendmail("sender@example.test", ["placeholder@example.test"], raw):
+                raise AssertionError("Personalized rollback message was not accepted")
+        pending = get("/api/v1/scheduled-emails")["scheduled"]
+        if len(pending) != 1 or pending[0]["count"] != 2 or get("/api/v1/messages")["messages"]:
+            raise AssertionError("Personalized rollback batch was not queued")
+    elif phase == "legacy":
+        with sqlite3.connect("/state/devlab.db", timeout=10) as db:
+            rows = db.execute("SELECT ID, Payload FROM scheduled_emails").fetchall()
+            if len(rows) != 1:
+                raise AssertionError("Expected one personalized rollback batch")
+            item_id, encoded = rows[0]
+            payload = json.loads(encoded)
+            past = int((time.time() - 1) * 1000)
+            for item in payload["smtp_timed"]["items"]:
+                item["due"] = past
+            updated = json.dumps(payload, separators=(",", ":"))
+            db.execute("UPDATE scheduled_emails SET Payload = ?, Size = ?, Due = ?, RetryAfter = 0 WHERE ID = ?",
+                       (updated, len(updated.encode()), past, item_id))
+        deadline = time.monotonic() + 15
+        while True:
+            pending = get("/api/v1/scheduled-emails")["scheduled"]
+            messages = get("/api/v1/messages")["messages"]
+            if not pending and len(messages) == 2:
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError("Previous worker did not release the personalized batch")
+            time.sleep(.25)
+        for item in messages:
+            detail = get("/api/v1/message/" + item["ID"])
+            expected = "Alice" if detail["To"][0]["Address"] == "alice@example.test" else "Badr"
+            if detail["Subject"] != "Welcome " + expected or "Hello " + expected not in detail["Text"]:
+                raise AssertionError("Previous worker lost personalized content")
+    else:
+        time.sleep(2)
+        pending = get("/api/v1/scheduled-emails")["scheduled"]
+        messages = get("/api/v1/messages")["messages"]
+        if pending or {item["Subject"] for item in messages} != {"Welcome Alice", "Welcome Badr"} or len(messages) != 2:
+            raise AssertionError("Resuming the current worker duplicated or lost personalized captures")
+    print(json.dumps({"result": "PASS", "phase": phase, "check": "personalized rollback"}))
+    sys.exit(0)
 
 if phase == "enqueue":
     if get("/api/v1/messages")["messages"] or get("/api/v1/scheduled-emails")["scheduled"]:

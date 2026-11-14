@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != smtpapi ]; }; then
-  echo "Usage: $0 <Go module cache> <Go build cache> [smtpapi]" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != smtpapi ] && [ "$3" != substitutions ]; }; then
+  echo "Usage: $0 <Go module cache> <Go build cache> [smtpapi|substitutions]" >&2
   exit 2
 fi
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -25,12 +25,14 @@ trap 'exit 143' TERM
 for mode in standalone open local; do
   envs=(-e MP_DATABASE=/tmp/devlab.db -e MP_DISABLE_VERSION_CHECK=1 -e GOPROXY=off -e GOSUMDB=off -e "MIM_DEVLAB_SMTP_SCHEDULE_FIXTURE=$mode")
   if [ "${3:-}" = smtpapi ]; then envs+=(-e MIM_DEVLAB_SMTP_API_FIXTURE=1); fi
+  if [ "${3:-}" = substitutions ]; then envs+=(-e MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE=1); fi
   if [ "$mode" = open ]; then
     envs+=(-e MP_OPEN_WORKSPACE=true)
   elif [ "$mode" = local ]; then
     envs+=(-e MP_LOCAL_AUTH=true -e MP_LOCAL_ADMIN_PASSWORD=synthetic-scheduled-smtp-admin-password -e MP_LOCAL_PUBLIC_URL=http://127.0.0.1:8025 -e MP_ALLOW_INSECURE_HTTP=true)
   else
     envs+=(-e MP_IGNORE_DUPLICATE_IDS=true)
+    if [ "${3:-}" = substitutions ]; then envs+=(-e MP_EMAIL_WEBHOOK_URL=http://127.0.0.1:19090/events); fi
   fi
   docker run -d --pull=never --name "$name" --network none \
     --tmpfs /tmp:rw,exec,nosuid,size=256m,mode=1777 "${envs[@]}" \

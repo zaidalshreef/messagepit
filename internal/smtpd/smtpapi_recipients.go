@@ -1,6 +1,7 @@
 package smtpd
 
 import (
+	"context"
 	"net/mail"
 	"strings"
 
@@ -55,21 +56,19 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 	if err != nil {
 		return nil, errSMTPAPI
 	}
-	if options.metadata != "" {
-		base, err = tools.SetMessageHeader(base, mailevents.SMTPAPIHeader, options.metadata)
-		if err != nil {
-			return nil, errSMTPAPI
-		}
-	}
-	if len(options.recipients) == 0 || len(base) > storage.MaxEmailBatchBytes/len(options.recipients) {
+	if len(options.recipients) == 0 || options.replacers == nil && len(base) > storage.MaxEmailBatchBytes/len(options.recipients) {
 		return nil, storage.ErrEmailBatchTooLarge
 	}
 	metadata, unavailable := smtpApplicationMetadata(headers)
 	tags, tagsUnavailable := smtpApplicationTags(headers)
 	captures := make([]storage.TimedEmailCapture, 0, len(options.recipients))
-	total := 0
+	total, remaining := 0, storage.MaxEmailBatchBytes
 	for i, recipient := range options.recipients {
-		body, err := tools.SetMessageHeader(base, "To", recipient.String())
+		body, err := smtpAPIPersonalize(context.Background(), base, headers, options, i, &remaining, storage.MaxEmailBatchBytes-total)
+		if err != nil {
+			return nil, err
+		}
+		body, err = tools.SetMessageHeader(body, "To", recipient.String())
 		if err != nil {
 			return nil, errSMTPAPI
 		}

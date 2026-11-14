@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" -eq 4 ] && [ "$4" != smtpapi ]; }; then
-  echo "Usage: $0 <Playwright CLI wrapper> <Go module cache> <Go build cache> [smtpapi]" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" -eq 4 ] && [ "$4" != smtpapi ] && [ "$4" != substitutions ]; }; then
+  echo "Usage: $0 <Playwright CLI wrapper> <Go module cache> <Go build cache> [smtpapi|substitutions]" >&2
   exit 2
 fi
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -10,6 +10,11 @@ modules="$(cd "$2" && pwd -P)"
 build_cache="$(cd "$3" && pwd -P)"
 evidence="../smtp-scheduled-capture-evidence"
 if [ "${4:-}" = smtpapi ]; then evidence="../smtp-api-scheduling-evidence"; fi
+browser_fixture="$root/scripts/fixtures/smtp-scheduled.browser.js"
+if [ "${4:-}" = substitutions ]; then
+  evidence="../smtp-substitution-evidence"
+  browser_fixture="$root/scripts/fixtures/smtp-substitutions.browser.js"
+fi
 name="mim-devlab-smtp-browser-$$"
 session="mim-devlab-smtp-browser-$$"
 created=0
@@ -34,6 +39,7 @@ for mode in open local standalone; do
   case "$mode" in open) port=8077 ;; local) port=8078 ;; standalone) port=8079 ;; esac
   envs=(-e MP_DATABASE=/tmp/devlab.db -e MP_DISABLE_VERSION_CHECK=1 -e GOPROXY=off -e GOSUMDB=off -e "MIM_DEVLAB_SMTP_SCHEDULE_FIXTURE=$mode" -e MIM_DEVLAB_SMTP_SCHEDULE_BROWSER=1)
   if [ "${4:-}" = smtpapi ]; then envs+=(-e MIM_DEVLAB_SMTP_API_FIXTURE=1); fi
+  if [ "${4:-}" = substitutions ]; then envs+=(-e MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE=1); fi
   if [ "$mode" = open ]; then
     envs+=(-e MP_OPEN_WORKSPACE=true)
   elif [ "$mode" = local ]; then
@@ -46,7 +52,7 @@ for mode in open local standalone; do
   created=1
   docker exec "$name" python3 /src/scripts/fixtures/smtp-scheduled-runtime.py
   "$cli" -s="$session" open "http://127.0.0.1:$port" >"$evidence/browser-$mode.log" 2>&1
-  "$cli" -s="$session" run-code --filename "$root/scripts/fixtures/smtp-scheduled.browser.js" >>"$evidence/browser-$mode.log" 2>&1
+  "$cli" -s="$session" run-code --filename "$browser_fixture" >>"$evidence/browser-$mode.log" 2>&1
   if ! rg -q '"result":"PASS"' "$evidence/browser-$mode.log"; then
     echo "Browser $mode did not report PASS; inspect its evidence log." >&2
     exit 1

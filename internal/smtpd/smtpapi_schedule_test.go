@@ -157,7 +157,7 @@ func TestSMTPAPIHeaderRejectsInvalidRoutingAndScheduling(t *testing.T) {
 		"wrong recipient count":      smtpAPIHeader(t, map[string]any{"to": []string{"one@example.test", "two@example.test"}, "send_each_at": []int64{now + 10}}),
 		"invalid recipient":          smtpAPIHeader(t, map[string]any{"to": []string{"not an address"}}),
 		"duplicate recipient":        smtpAPIHeader(t, map[string]any{"to": []string{"one@example.test", "ONE@example.test"}}),
-		"unsupported substitutions":  smtpAPIHeader(t, map[string]any{"to": []string{"one@example.test"}, "sub": map[string][]string{"name": {"private"}}}),
+		"unsupported filters":        smtpAPIHeader(t, map[string]any{"to": []string{"one@example.test"}, "filters": map[string]any{"footer": "unsupported"}}),
 		"provider batch ID":          smtpAPIHeader(t, map[string]any{"to": []string{"one@example.test"}, "batch_id": "synthetic"}),
 		"conflicting provider dates": smtpAPIHeader(t, map[string]any{"send_at": now + 10}) + "X-Mailgun-Deliver-By: " + time.Now().Add(time.Hour).UTC().Format(time.RFC1123Z) + "\r\n",
 	} {

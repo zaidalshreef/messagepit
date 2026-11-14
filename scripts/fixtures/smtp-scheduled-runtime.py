@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Exercise scheduled SMTP using a disposable network-isolated workspace."""
 import datetime
+import email
+import email.policy
 import email.utils
+import http.server
 import http.cookiejar
 import json
 import os
+import queue
 import smtplib
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -122,6 +127,127 @@ def connect(tls=False):
 
 
 queue_path = base + "/scheduled-emails"
+if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") != "1":
+    if MODE == "open":
+        group = request("POST", "/api/v1/groups", {"name": "Other substitution fixture"}, expected=201)["id"]
+        project = request("POST", f"/api/v1/groups/{group}/projects", {"name": "Other project"}, expected=201)["id"]
+        other = "/api/v1/environments/" + request("GET", f"/api/v1/projects/{project}/environments")["environments"][0]["id"]
+
+    events = queue.Queue()
+    receiver = None
+    if MODE == "standalone":
+        if os.environ.get("MP_EMAIL_WEBHOOK_URL") != "http://127.0.0.1:19090/events":
+            raise AssertionError("The event receiver must be the isolated loopback fixture")
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                if self.path != "/events":
+                    self.send_error(404)
+                    return
+                for event in json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0")))):
+                    events.put(event)
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_args):
+                pass
+
+        receiver = http.server.ThreadingHTTPServer(("127.0.0.1", 19090), Handler)
+        threading.Thread(target=receiver.serve_forever, daemon=True).start()
+
+    def substitution_message(message_id, options):
+        encoded = json.dumps(options, separators=(",", ":"))
+        return ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Hello -name-\r\n"
+                f"Message-ID: <{message_id}>\r\nX-SMTPAPI: {encoded}\r\n"
+                "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=outer\r\n\r\n"
+                "--outer\r\nContent-Type: multipart/alternative; boundary=inner\r\n\r\n"
+                "--inner\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello -name-\r\n"
+                "--inner\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello -name-</p>\r\n--inner--\r\n"
+                "--outer\r\nContent-Type: text/plain; name=fixture.txt\r\nContent-Disposition: attachment; filename=fixture.txt\r\n"
+                "Content-Transfer-Encoding: base64\r\n\r\nQXR0YWNobWVudCAtbmFtZS0=\r\n--outer--\r\n").encode()
+
+    now = int(time.time())
+    options = {"to": ["alice@example.test", "badr@example.test", "carol@example.test"],
+               "sub": {"-name-": ["Alice", "Badr", "Carol"], "-id-": ["alpha", "beta", "gamma"]},
+               "send_each_at": [now - 1, now + 8, now + 120], "unique_args": {"flow": "-id-"}}
+    with connect() as plain:
+        try:
+            submit(plain, substitution_message("invalid@example.test", {"sub": {"-name-": [None]}}))
+        except smtplib.SMTPDataError as error:
+            if error.smtp_code != 550:
+                raise AssertionError("Invalid substitutions did not return 550") from error
+        else:
+            raise AssertionError("Invalid substitutions were accepted")
+        job = submit(plain, substitution_message("mixed-substitution@example.test", options))
+    with connect(tls=True) as secure:
+        submit(secure, substitution_message("tls-substitution@example.test", {
+            "to": ["tls-one@example.test", "tls-two@example.test"],
+            "sub": {"-name-": ["TLS One", "TLS Two"], "-id-": ["tls-one", "tls-two"]},
+            "unique_args": {"flow": "-id-"},
+        }))
+    pending = request("GET", queue_path)["scheduled"]
+    records = request("GET", base + "/messages")["messages"]
+    if len(pending) != 1 or pending[0]["id"] != job or pending[0]["count"] != 2 or len(records) != 3:
+        raise AssertionError("Personalized mixed-time batch was not accepted atomically")
+    if other and (request("GET", other + "/scheduled-emails")["scheduled"] or request("GET", other + "/messages")["messages"]):
+        raise AssertionError("Personalized SMTP crossed environments")
+    deadline = time.monotonic() + 20
+    while True:
+        pending = request("GET", queue_path)["scheduled"]
+        records = request("GET", base + "/messages")["messages"]
+        if len(pending) == 1 and pending[0]["count"] == 1 and len(records) == 4:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("Personalized pending batch did not advance")
+        time.sleep(.25)
+    request("DELETE", queue_path + "/" + job, expected=204)
+    expected = {"alice@example.test": ("Alice", "alpha"), "badr@example.test": ("Badr", "beta"),
+                "tls-one@example.test": ("TLS One", "tls-one"), "tls-two@example.test": ("TLS Two", "tls-two")}
+    seen = set()
+    for item in records:
+        path = f"/api/v1/message/{item['ID']}" if MODE == "standalone" else f"{base}/messages/{item['ID']}"
+        detail = request("GET", path)
+        raw = request("GET", path + "/raw")
+        if len(detail.get("To", [])) != 1:
+            raise AssertionError("Personalized capture did not isolate its recipient")
+        address = detail["To"][0]["Address"]
+        if address not in expected:
+            raise AssertionError("Canceled or unknown recipient appeared")
+        name, flow = expected[address]
+        seen.add(address)
+        if detail["Subject"] != "Hello " + name or "Hello " + name not in detail["Text"] or "Hello " + name not in detail["HTML"]:
+            raise AssertionError("Personalized subject or MIME body was incorrect")
+        if b'"sub"' in raw or b"placeholder@example.test" in raw or b"carol@example.test" in raw:
+            raise AssertionError("Private routing data leaked into a capture")
+        parsed = email.message_from_bytes(raw, policy=email.policy.default)
+        header = json.loads(str(parsed["X-SMTPAPI"]))
+        attachments = [part.get_payload(decode=True) for part in parsed.walk() if part.get_content_disposition() == "attachment"]
+        if header["unique_args"]["flow"] != flow or attachments != [b"Attachment -name-"]:
+            raise AssertionError("Personalized event argument or attachment was incorrect")
+    if seen != set(expected) or request("GET", queue_path)["scheduled"]:
+        raise AssertionError("Personalized cancellation or capture count was incorrect")
+    if receiver:
+        try:
+            received = [events.get(timeout=10) for _ in range(8)]
+            for flow in ("alpha", "beta", "tls-one", "tls-two"):
+                if len([event for event in received if event.get("flow") == flow]) != 2:
+                    raise AssertionError("Standalone simulated events lost personalized arguments")
+        finally:
+            receiver.shutdown()
+            receiver.server_close()
+    if token:
+        request("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
+        try:
+            with connect() as denied:
+                submit(denied, substitution_message("revoked@example.test", options))
+        except smtplib.SMTPException:
+            pass
+        else:
+            raise AssertionError("Revoked SMTP credential submitted a personalized capture")
+    checks = ["plaintext", "verified STARTTLS", "MIME and attachments", "private substitutions", "mixed times", "cancellation", "event argument headers"]
+    checks.append("simulated loopback events" if MODE == "standalone" else "workspace isolation")
+    print(json.dumps({"result": "PASS", "mode": MODE, "checks": checks}))
+    sys.exit(0)
 if os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1" and os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") != "1":
     now = int(time.time())
     targets = ["alice@example.test", "badr@example.test", "carol@example.test"]
@@ -196,7 +322,14 @@ if os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1" and os.environ.get("MIM_
     sys.exit(0)
 if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
     with connect(tls=True) as smtp:
-        if os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1":
+        if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1":
+            options = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},
+                                  "send_each_at": [0, int(time.time()) + 3600]})
+            raw = ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Welcome -name-\r\n"
+                   "Message-ID: <browser-substitution@example.test>\r\n"
+                   f"X-SMTPAPI: {options}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello -name-\r\n").encode()
+            job = submit(smtp, raw)
+        elif os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1":
             now = int(time.time())
             options = json.dumps({"to": ["one@example.test", "two@example.test"], "send_each_at": [now + 3600, now + 7200]})
             raw = ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Scheduled SMTP browser\r\n"
@@ -206,7 +339,8 @@ if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
         else:
             job = submit(smtp, message("Scheduled SMTP browser", "browser@example.test", rfc_date(300)))
     pending = request("GET", queue_path)["scheduled"]
-    if len(pending) != 1 or pending[0]["id"] != job or request("GET", base + "/messages")["messages"]:
+    expected_messages = 1 if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" else 0
+    if len(pending) != 1 or pending[0]["id"] != job or len(request("GET", base + "/messages")["messages"]) != expected_messages:
         raise AssertionError("Scheduled SMTP browser fixture was not queued")
     print(json.dumps({"result": "PASS", "mode": MODE, "check": "SMTP browser seed"}))
     sys.exit(0)

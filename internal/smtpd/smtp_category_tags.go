@@ -41,7 +41,7 @@ func smtpCategoryTags(headers mail.Header) ([]string, bool) {
 	if len(values) == 0 || len(values) == 1 && strings.TrimSpace(values[0]) == "" {
 		return nil, false
 	}
-	if len(values) != 1 || len(values[0]) > 32<<10 || !utf8.ValidString(values[0]) || !qa.ValidJSONSurrogates([]byte(values[0])) {
+	if len(values) != 1 || len(values[0]) > maxSMTPAPIHeaderBytes || !utf8.ValidString(values[0]) || !qa.ValidJSONSurrogates([]byte(values[0])) {
 		return nil, true
 	}
 	decoder := json.NewDecoder(strings.NewReader(values[0]))

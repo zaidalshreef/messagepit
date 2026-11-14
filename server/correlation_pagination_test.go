@@ -85,10 +85,40 @@ func TestCorrelationIDPagesAreCompleteAndScoped(t *testing.T) {
 	}
 	legacy := request(environments[0], "")
 	var legacyBody struct {
-		Records []storage.CorrelatedRecord `json:"records"`
+		Records    []storage.CorrelatedRecord `json:"records"`
+		NextCursor string                     `json:"next_cursor"`
 	}
 	if err := json.Unmarshal(legacy.Body.Bytes(), &legacyBody); err != nil || legacy.Code != http.StatusOK || len(legacyBody.Records) != 100 {
 		t.Fatal("legacy correlation response changed")
+	}
+	if legacyBody.NextCursor == "" {
+		t.Fatal("default correlation response hides additional records")
+	}
+	defaultSeen := make(map[string]bool)
+	for _, record := range legacyBody.Records {
+		key := record.Kind + "/" + record.ID
+		if !want[key] || defaultSeen[key] {
+			t.Fatal("default page crossed scope or repeated a record")
+		}
+		defaultSeen[key] = true
+	}
+	defaultNext := request(environments[0], "?cursor="+url.QueryEscape(legacyBody.NextCursor))
+	var defaultPage struct {
+		Records    []storage.CorrelatedRecord `json:"records"`
+		NextCursor string                     `json:"next_cursor"`
+	}
+	if err := json.Unmarshal(defaultNext.Body.Bytes(), &defaultPage); err != nil || defaultNext.Code != http.StatusOK || defaultPage.NextCursor != "" {
+		t.Fatalf("default continuation failed: status=%d error=%v", defaultNext.Code, err)
+	}
+	for _, record := range defaultPage.Records {
+		key := record.Kind + "/" + record.ID
+		if !want[key] || defaultSeen[key] {
+			t.Fatal("default continuation crossed scope or repeated a record")
+		}
+		defaultSeen[key] = true
+	}
+	if len(defaultSeen) != len(want) {
+		t.Fatalf("default pagination returned %d of %d records", len(defaultSeen), len(want))
 	}
 	seen := make(map[string]bool)
 	cursor := ""

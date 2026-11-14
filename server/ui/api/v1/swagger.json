@@ -2547,7 +2547,7 @@
         ],
         "summary": "List captures for a test run",
         "operationId": "DevLabListCorrelatedCaptures",
-        "description": "Requires read access to the selected environment. Without pagination parameters this returns up to 100 IDs. Supplying `limit` or `cursor` enables ID-only pagination with an opaque `next_cursor`. Pages are not a snapshot.",
+        "description": "Requires read access to the selected environment. Each response contains up to 100 IDs and an opaque `next_cursor`; pass a nonempty cursor to retrieve the next page. Pages are not a snapshot.",
         "produces": [
           "application/json",
           "text/plain"
@@ -6286,7 +6286,7 @@
         },
         "next_cursor": {
           "type": "string",
-          "description": "Present in paginated responses; empty at the end."
+          "description": "Empty at the end; otherwise pass it as the cursor for the next page."
         }
       },
       "required": [

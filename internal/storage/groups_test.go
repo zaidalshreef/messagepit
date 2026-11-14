@@ -99,7 +99,7 @@ func TestGroupMigrationPreservesExistingMail(t *testing.T) {
 		`DROP TRIGGER delete_email_ownership`, `DROP TRIGGER delete_sms_ownership`, `DROP TRIGGER delete_webhook_ownership`,
 		`DROP TABLE correlation_observations`, `DROP TABLE capture_correlations`, `DROP TABLE audit_events`, `DROP TABLE environment_retention`, `DROP TABLE service_tokens`, `DROP TABLE message_ownership`, `DROP TABLE project_memberships`, `DROP TABLE project_environments`,
 		`DROP TABLE team_projects`, `DROP TABLE group_memberships`, `DROP TABLE team_groups`,
-		`DELETE FROM schemas WHERE Version IN ('4.0.0', '4.1.0', '4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0', '4.9.0', '4.10.0')`,
+		`DELETE FROM schemas WHERE Version IN ('4.0.0', '4.1.0', '4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0', '4.9.0', '4.10.0', '4.31.0')`,
 	} {
 		if _, err := db.Exec(query); err != nil {
 			t.Fatal(err)
@@ -143,7 +143,7 @@ func TestLegacyMigrationWithExistingGroupName(t *testing.T) {
 		`DELETE FROM team_projects WHERE ID = '__messagepit_legacy_project__'`,
 		`DELETE FROM team_groups WHERE ID = '__messagepit_legacy_group__'`,
 		`INSERT INTO team_groups (ID, Name, Created) VALUES ('existing', 'Legacy data', 1)`,
-		`DELETE FROM schemas WHERE Version IN ('4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0', '4.9.0', '4.10.0')`,
+		`DELETE FROM schemas WHERE Version IN ('4.2.0', '4.3.0', '4.4.0', '4.5.0', '4.6.0', '4.7.0', '4.9.0', '4.10.0', '4.31.0')`,
 	} {
 		if _, err := db.Exec(query); err != nil {
 			t.Fatal(err)

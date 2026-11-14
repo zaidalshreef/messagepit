@@ -143,6 +143,14 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["Message"].Properties["CaptureTagsUnavailable"].Type != "boolean" {
 				t.Error("email detail schema lacks tag availability status")
 			}
+			if _, ok := spec.Definitions["Message"].Properties["DeliverySecurity"]; !ok || spec.Definitions["Message"].Properties["DeliverySecurityUnavailable"].Type != "boolean" {
+				t.Error("email detail schema lacks requested delivery security status")
+			}
+			for _, field := range []string{"require_tls", "skip_tls_verification", "dkim"} {
+				if spec.Definitions["EmailDeliverySecurity"].Properties[field].Type != "boolean" {
+					t.Errorf("delivery security schema lacks %s", field)
+				}
+			}
 			imageReport := spec.Definitions["DevLabImageAlternatives"].Properties
 			if imageReport["images"].Type != "integer" || imageReport["missing_alt"].Type != "array" || imageReport["empty_alt"].Type != "array" || imageReport["truncated"].Type != "boolean" {
 				t.Error("image inspection report lacks its count, positions or truncation status")

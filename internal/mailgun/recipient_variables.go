@@ -273,7 +273,7 @@ func buildMessageCapture(msg *message, correlation, messageID string) storage.Em
 	}
 	body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
 		MessageID: messageID, Subject: msg.subject, Text: msg.text, AMPHTML: msg.ampHTML, HTML: msg.html, Headers: headers, Files: msg.files})
-	capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags, Tracking: msg.tracking}
+	capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags, Tracking: msg.tracking, DeliverySecurity: msg.deliverySecurity}
 	if config.WorkspaceEnabled() {
 		for _, group := range [][]*mail.Address{msg.to, msg.cc, msg.bcc} {
 			for _, address := range group {

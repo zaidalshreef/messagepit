@@ -35,6 +35,7 @@ func smtpVariableRecipientCaptures(environmentID string, raw []byte, envelope []
 		capture.CaptureMetadata, capture.CaptureMetadataUnavailable = smtpApplicationMetadata(message.Header)
 		capture.Tags, capture.CaptureTagsUnavailable = smtpApplicationTags(message.Header)
 		capture.Tracking, capture.TrackingUnavailable = smtpTracking(message.Header)
+		capture.DeliverySecurity, capture.DeliverySecurityUnavailable = mailgun.MIMEHeaderDeliverySecurity(message.Header)
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, storage.ErrEmailBatchTooLarge

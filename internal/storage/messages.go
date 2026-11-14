@@ -93,7 +93,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !ValidCaptureMetadata(capture.CaptureMetadata) || !ValidEmailTracking(capture.Tracking) {
+	if !ValidCaptureMetadata(capture.CaptureMetadata) || !ValidEmailTracking(capture.Tracking) || !ValidEmailDeliverySecurity(capture.DeliverySecurity) || capture.DeliverySecurityUnavailable && capture.DeliverySecurity != nil {
 		return nil, errors.New("invalid capture metadata")
 	}
 	if !ValidEmailCaptureTags(capture.Tags) {
@@ -125,16 +125,18 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 	}
 
 	obj := Metadata{
-		From:                       from,
-		To:                         addressToSlice(env, "To"),
-		Cc:                         addressToSlice(env, "Cc"),
-		Bcc:                        addressToSlice(env, "Bcc"),
-		ReplyTo:                    addressToSlice(env, "Reply-To"),
-		CaptureMetadata:            maps.Clone(capture.CaptureMetadata),
-		CaptureMetadataUnavailable: capture.CaptureMetadataUnavailable,
-		CaptureTagsUnavailable:     capture.CaptureTagsUnavailable,
-		Tracking:                   capture.Tracking,
-		TrackingUnavailable:        capture.TrackingUnavailable,
+		From:                        from,
+		To:                          addressToSlice(env, "To"),
+		Cc:                          addressToSlice(env, "Cc"),
+		Bcc:                         addressToSlice(env, "Bcc"),
+		ReplyTo:                     addressToSlice(env, "Reply-To"),
+		CaptureMetadata:             maps.Clone(capture.CaptureMetadata),
+		CaptureMetadataUnavailable:  capture.CaptureMetadataUnavailable,
+		CaptureTagsUnavailable:      capture.CaptureTagsUnavailable,
+		Tracking:                    capture.Tracking,
+		TrackingUnavailable:         capture.TrackingUnavailable,
+		DeliverySecurity:            capture.DeliverySecurity,
+		DeliverySecurityUnavailable: capture.DeliverySecurityUnavailable,
 	}
 	if len(capture.BlindCopies) > 0 {
 		obj.BccFromEnvelope = true
@@ -600,26 +602,28 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		}
 	}
 	obj := Message{
-		ID:                         id,
-		MessageID:                  messageID,
-		From:                       from,
-		Date:                       date,
-		To:                         addressToSlice(env, "To"),
-		Cc:                         addressToSlice(env, "Cc"),
-		Bcc:                        addressToSlice(env, "Bcc"),
-		ReplyTo:                    addressToSlice(env, "Reply-To"),
-		ReturnPath:                 returnPath,
-		Subject:                    env.GetHeader("Subject"),
-		Tags:                       tags,
-		Size:                       uint64(len(raw)),
-		Text:                       env.Text,
-		TextIsGenerated:            textIsGenerated,
-		Username:                   meta.Username,
-		CaptureMetadata:            meta.CaptureMetadata,
-		CaptureMetadataUnavailable: meta.CaptureMetadataUnavailable,
-		CaptureTagsUnavailable:     meta.CaptureTagsUnavailable,
-		Tracking:                   meta.Tracking,
-		TrackingUnavailable:        meta.TrackingUnavailable,
+		ID:                          id,
+		MessageID:                   messageID,
+		From:                        from,
+		Date:                        date,
+		To:                          addressToSlice(env, "To"),
+		Cc:                          addressToSlice(env, "Cc"),
+		Bcc:                         addressToSlice(env, "Bcc"),
+		ReplyTo:                     addressToSlice(env, "Reply-To"),
+		ReturnPath:                  returnPath,
+		Subject:                     env.GetHeader("Subject"),
+		Tags:                        tags,
+		Size:                        uint64(len(raw)),
+		Text:                        env.Text,
+		TextIsGenerated:             textIsGenerated,
+		Username:                    meta.Username,
+		CaptureMetadata:             meta.CaptureMetadata,
+		CaptureMetadataUnavailable:  meta.CaptureMetadataUnavailable,
+		CaptureTagsUnavailable:      meta.CaptureTagsUnavailable,
+		Tracking:                    meta.Tracking,
+		TrackingUnavailable:         meta.TrackingUnavailable,
+		DeliverySecurity:            meta.DeliverySecurity,
+		DeliverySecurityUnavailable: meta.DeliverySecurityUnavailable,
 	}
 	if meta.CapturedAt != nil {
 		capturedAt := time.UnixMilli(*meta.CapturedAt).UTC()
@@ -1142,10 +1146,13 @@ func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 		return Metadata{}, err
 	}
 	var meta Metadata
+	if !validDeliverySecurityEnvelope([]byte(metadataJSON)) {
+		return Metadata{}, unreadableCapture("email")
+	}
 	if err := json.Unmarshal([]byte(metadataJSON), &meta); err != nil {
 		return Metadata{}, err
 	}
-	if !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) {
+	if !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) || !ValidEmailDeliverySecurity(meta.DeliverySecurity) || meta.DeliverySecurityUnavailable && meta.DeliverySecurity != nil {
 		return Metadata{}, unreadableCapture("email")
 	}
 	if meta.CapturedAt != nil && (*meta.CapturedAt < minEmailCaptureUnixMillis || *meta.CapturedAt > maxEmailCaptureUnixMillis) {

@@ -4,6 +4,7 @@ import Attachments from "./MessageAttachments.vue";
 import EmailCaptureMetadata from "../EmailCaptureMetadata.vue";
 import EmailTagWarning from "../EmailTagWarning.vue";
 import EmailTrackingSettings from "../EmailTrackingSettings.vue";
+import EmailDeliverySecurity from "../EmailDeliverySecurity.vue";
 import Headers from "./MessageHeaders.vue";
 import HTMLCheck from "./HTMLCheck.vue";
 import ImageAlternativesCheck from "./ImageAlternativesCheck.vue";
@@ -452,6 +453,10 @@ onMounted(() => {
 					:unavailable="message.CaptureMetadataUnavailable"
 				/>
 				<EmailTrackingSettings :tracking="message.Tracking" :unavailable="message.TrackingUnavailable" />
+				<EmailDeliverySecurity
+					:settings="message.DeliverySecurity"
+					:unavailable="message.DeliverySecurityUnavailable"
+				/>
 			</div>
 			<div
 				v-if="(message.Attachments && message.Attachments.length) || (message.Inline && message.Inline.length)"

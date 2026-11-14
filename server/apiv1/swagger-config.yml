@@ -2272,6 +2272,14 @@ definitions:
       clicks: {type: boolean}
       text_clicks: {type: boolean}
     x-go-package: github.com/coreydaley/messagepit/internal/storage
+  EmailDeliverySecurity:
+    description: Application-requested delivery security settings; no delivery, TLS verification or signing is implied.
+    type: object
+    properties:
+      require_tls: {type: boolean}
+      skip_tls_verification: {type: boolean}
+      dkim: {type: boolean}
+    x-go-package: github.com/coreydaley/messagepit/internal/storage
   DevLabEmailAddressCheck:
     type: object
     additionalProperties: false

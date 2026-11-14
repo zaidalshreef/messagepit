@@ -182,6 +182,12 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			}
 		}
 	}
+	deliverySecurity, deliverySecurityUnavailable := mailgun.MIMEHeaderDeliverySecurity(msg.Header)
+	// The local relay and forwarder cannot guarantee these per-message policies.
+	if !skipAutomaticDelivery && (deliverySecurity != nil || deliverySecurityUnavailable) && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
+		stats.LogSMTPRejected()
+		return "", errors.New("550 5.7.0 requested delivery security is unavailable with SMTP relay or forwarding")
+	}
 	if options.scheduled && !options.expanded {
 		due = options.globalDue
 	}
@@ -359,7 +365,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	metadata, unavailable := smtpApplicationMetadata(msg.Header)
 	tags, tagsUnavailable := smtpApplicationTags(msg.Header)
 	tracking, trackingUnavailable := smtpTracking(msg.Header)
-	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking, TrackingUnavailable: trackingUnavailable}
+	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking, TrackingUnavailable: trackingUnavailable, DeliverySecurity: deliverySecurity, DeliverySecurityUnavailable: deliverySecurityUnavailable}
 	if environmentID != "" {
 		capture.CallbackRecipients = make([]string, 0, len(to))
 		for _, value := range to {

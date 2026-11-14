@@ -110,6 +110,19 @@ func ReleaseMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A generic SMTP relay cannot guarantee the remote delivery or signing
+	// requested by a client. HTTP options may exist only in stored metadata;
+	// older captures may contain the corresponding headers in raw MIME only.
+	metadata, err := storage.GetMetadata(id)
+	if err != nil {
+		httpError(w, "Unable to inspect requested delivery settings; message was not released.")
+		return
+	}
+	if metadata.DeliverySecurity != nil || metadata.DeliverySecurityUnavailable || smtpd.HasDeliverySecurityHeaders(m.Header) {
+		httpError(w, "Requested delivery settings cannot be enforced by this relay.")
+		return
+	}
+
 	fromAddresses, err := m.Header.AddressList("From")
 	if err != nil {
 		httpError(w, "Failed: unable to parse From header: "+err.Error())

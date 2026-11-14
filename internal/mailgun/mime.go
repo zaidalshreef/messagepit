@@ -40,6 +40,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	var tagValues []string
 	var testMode []string
 	trackingFields := make(map[string][]string)
+	securityFields := make(map[string][]string)
 	var optionBytes int
 	var schedule string
 	var hasSchedule bool
@@ -99,6 +100,12 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 			}
 			trackingFields[name] = append(trackingFields[name], string(data))
 			optionBytes += len(name) + len(data)
+		case "o:dkim", "o:require-tls", "o:skip-verification":
+			if part.FileName() != "" || !utf8.Valid(data) {
+				return empty, "", errors.New("invalid delivery security option")
+			}
+			securityFields[name] = append(securityFields[name], string(data))
+			optionBytes += len(name) + len(data)
 		default:
 			if strings.HasPrefix(name, "v:") {
 				key := strings.TrimPrefix(name, "v:")
@@ -134,6 +141,11 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		return empty, "", err
 	}
 	formTracking := len(trackingFields) > 0
+	security, err := CaptureDeliverySecurityOptions(securityFields)
+	if err != nil {
+		return empty, "", err
+	}
+	formSecurity := len(securityFields) > 0
 	if hasSchedule {
 		*due, err = mailadapter.ParseScheduledTime(schedule, time.Now())
 		if err != nil {
@@ -192,15 +204,24 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		remaining := storage.MaxEmailBatchBytes
 		for i := range captures {
 			captures[i].Tracking = tracking
-			if !formTracking {
-				message, err := mail.ReadMessage(bytes.NewReader(captures[i].Body))
-				if err != nil {
+			captures[i].DeliverySecurity = security
+			message, err := mail.ReadMessage(bytes.NewReader(captures[i].Body))
+			if err != nil {
+				if !formTracking {
 					captures[i].TrackingUnavailable = true
-				} else {
+				}
+				captures[i].DeliverySecurity, captures[i].DeliverySecurityUnavailable = nil, true
+			} else {
+				if !formTracking {
 					captures[i].Tracking, captures[i].TrackingUnavailable = MIMEHeaderTracking(message.Header)
 				}
+				captures[i].DeliverySecurity, captures[i].DeliverySecurityUnavailable = mergeDeliverySecurity(message.Header, security)
 			}
 			weight := storage.EmailCaptureWeight(captures[i])
+			if !formSecurity && weight > remaining && captures[i].DeliverySecurity != nil {
+				captures[i].DeliverySecurity, captures[i].DeliverySecurityUnavailable = nil, true
+				weight = storage.EmailCaptureWeight(captures[i])
+			}
 			if !formTracking && weight > remaining && captures[i].Tracking != nil {
 				captures[i].Tracking, captures[i].TrackingUnavailable = nil, true
 				weight = storage.EmailCaptureWeight(captures[i])
@@ -292,7 +313,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		return empty, "", err
 	}
 	metadata, metadataErr := mailadapter.VariableMetadata(r.Context(), updated.Header["X-Mailgun-Variables"])
-	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags, Tracking: tracking}
+	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags, Tracking: tracking, DeliverySecurity: security}
 	if config.WorkspaceEnabled() {
 		capture.CallbackRecipients = envelope
 	}
@@ -301,6 +322,10 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		if storage.EmailCaptureWeight(capture) > storage.MaxEmailBatchBytes && capture.Tracking != nil {
 			capture.Tracking, capture.TrackingUnavailable = nil, true
 		}
+	}
+	capture.DeliverySecurity, capture.DeliverySecurityUnavailable = mergeDeliverySecurity(updated.Header, security)
+	if !formSecurity && storage.EmailCaptureWeight(capture) > storage.MaxEmailBatchBytes && capture.DeliverySecurity != nil {
+		capture.DeliverySecurity, capture.DeliverySecurityUnavailable = nil, true
 	}
 	addMIMEHeaderTags(&capture, updated.Header, storage.MaxEmailBatchBytes)
 	return []storage.EmailCapture{capture}, messageID, nil

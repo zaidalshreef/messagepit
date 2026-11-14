@@ -52,6 +52,7 @@ type message struct {
 	recipients          map[string]recipientVariables
 	scheduled           time.Time
 	tracking            *storage.EmailTracking
+	deliverySecurity    *storage.EmailDeliverySecurity
 }
 
 func jsonError(w http.ResponseWriter, code int, message string) {
@@ -303,13 +304,13 @@ func readMessage(r *http.Request) (*message, error) {
 		if part.FileName() != "" || !utf8.Valid(data) {
 			return nil, errors.New("invalid form field")
 		}
-		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || strings.HasPrefix(name, "t:") || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "o:tracking" || name == "o:tracking-opens" || name == "o:tracking-clicks" {
+		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || strings.HasPrefix(name, "t:") || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "o:tracking" || name == "o:tracking-opens" || name == "o:tracking-clicks" || name == "o:dkim" || name == "o:require-tls" || name == "o:skip-verification" {
 			optionBytes += len(name) + len(data)
 		}
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "amp-html" || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "o:tracking" || name == "o:tracking-opens" || name == "o:tracking-clicks" || name == "template" || name == "t:variables" || name == "t:text" || name == "t:version" || name == "recipient-variables":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "amp-html" || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "o:tracking" || name == "o:tracking-opens" || name == "o:tracking-clicks" || name == "o:dkim" || name == "o:require-tls" || name == "o:skip-verification" || name == "template" || name == "t:variables" || name == "t:text" || name == "t:version" || name == "recipient-variables":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -332,13 +333,17 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	// Preserve the existing variable-only and Reply-To behavior. Requests using
 	// custom headers or tags must also fit the combined option budget.
-	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["o:deliverytime"]) > 0 || len(fields["o:testmode"]) > 0 || len(fields["o:tracking"]) > 0 || len(fields["o:tracking-opens"]) > 0 || len(fields["o:tracking-clicks"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0 || len(fields["t:version"]) > 0) && optionBytes > maxCustomHeaderBytes {
+	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["o:deliverytime"]) > 0 || len(fields["o:testmode"]) > 0 || len(fields["o:tracking"]) > 0 || len(fields["o:tracking-opens"]) > 0 || len(fields["o:tracking-clicks"]) > 0 || len(fields["o:dkim"]) > 0 || len(fields["o:require-tls"]) > 0 || len(fields["o:skip-verification"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0 || len(fields["t:version"]) > 0) && optionBytes > maxCustomHeaderBytes {
 		return nil, errors.New("custom options too large")
 	}
 	if !validTestMode(fields["o:testmode"]) {
 		return nil, errors.New("invalid test mode option")
 	}
 	tracking, err := CaptureTrackingOptions(fields)
+	if err != nil {
+		return nil, err
+	}
+	deliverySecurity, err := CaptureDeliverySecurityOptions(fields)
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +389,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
-	msg := &message{from: from, files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags, template: template, tracking: tracking}
+	msg := &message{from: from, files: files, variables: variables, variablesHeader: variableHeader, headers: headers.items, tags: tags, template: template, tracking: tracking, deliverySecurity: deliverySecurity}
 	if len(fields["t:version"]) == 1 {
 		msg.templateVersion, err = parseTemplateVersion(fields["t:version"][0])
 		if err != nil {

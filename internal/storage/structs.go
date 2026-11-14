@@ -48,6 +48,10 @@ type Message struct {
 	Tracking *EmailTracking `json:",omitempty"`
 	// TrackingUnavailable indicates ambiguous or unsupported requested settings.
 	TrackingUnavailable bool `json:",omitempty"`
+	// DeliverySecurity records requested settings, not a transport outcome.
+	DeliverySecurity *EmailDeliverySecurity `json:",omitempty"`
+	// DeliverySecurityUnavailable indicates ambiguous or unrepresentable requests.
+	DeliverySecurityUnavailable bool `json:",omitempty"`
 	// Message body text
 	Text string
 	// TextIsGenerated indicates that the parser generated Text from HTML.
@@ -278,19 +282,36 @@ type WebhookMailboxStats struct {
 
 // Metadata struct for storing message metadata
 type Metadata struct {
-	From                       *mail.Address     `json:"From,omitempty"`
-	To                         []*mail.Address   `json:"To,omitempty"`
-	Cc                         []*mail.Address   `json:"Cc,omitempty"`
-	Bcc                        []*mail.Address   `json:"Bcc,omitempty"`
-	BccFromEnvelope            bool              `json:"BccFromEnvelope,omitempty"`
-	ReplyTo                    []*mail.Address   `json:"ReplyTo,omitempty"`
-	Username                   string            `json:"Username,omitempty"`
-	CapturedAt                 *int64            `json:"CapturedAt,omitempty"`
-	CaptureMetadata            map[string]string `json:"CaptureMetadata,omitempty"`
-	CaptureMetadataUnavailable bool              `json:"CaptureMetadataUnavailable,omitempty"`
-	CaptureTagsUnavailable     bool              `json:"CaptureTagsUnavailable,omitempty"`
-	Tracking                   *EmailTracking    `json:"Tracking,omitempty"`
-	TrackingUnavailable        bool              `json:"TrackingUnavailable,omitempty"`
+	From                        *mail.Address          `json:"From,omitempty"`
+	To                          []*mail.Address        `json:"To,omitempty"`
+	Cc                          []*mail.Address        `json:"Cc,omitempty"`
+	Bcc                         []*mail.Address        `json:"Bcc,omitempty"`
+	BccFromEnvelope             bool                   `json:"BccFromEnvelope,omitempty"`
+	ReplyTo                     []*mail.Address        `json:"ReplyTo,omitempty"`
+	Username                    string                 `json:"Username,omitempty"`
+	CapturedAt                  *int64                 `json:"CapturedAt,omitempty"`
+	CaptureMetadata             map[string]string      `json:"CaptureMetadata,omitempty"`
+	CaptureMetadataUnavailable  bool                   `json:"CaptureMetadataUnavailable,omitempty"`
+	CaptureTagsUnavailable      bool                   `json:"CaptureTagsUnavailable,omitempty"`
+	Tracking                    *EmailTracking         `json:"Tracking,omitempty"`
+	TrackingUnavailable         bool                   `json:"TrackingUnavailable,omitempty"`
+	DeliverySecurity            *EmailDeliverySecurity `json:"DeliverySecurity,omitempty"`
+	DeliverySecurityUnavailable bool                   `json:"DeliverySecurityUnavailable,omitempty"`
+}
+
+// EmailDeliverySecurity stores application-requested settings only.
+// It does not report actual transport, certificate verification or signing.
+//
+// swagger:model EmailDeliverySecurity
+type EmailDeliverySecurity struct {
+	RequireTLS          *bool `json:"require_tls,omitempty"`
+	SkipTLSVerification *bool `json:"skip_tls_verification,omitempty"`
+	DKIM                *bool `json:"dkim,omitempty"`
+}
+
+// ValidEmailDeliverySecurity rejects an explicitly empty object.
+func ValidEmailDeliverySecurity(settings *EmailDeliverySecurity) bool {
+	return settings == nil || settings.RequireTLS != nil || settings.SkipTLSVerification != nil || settings.DKIM != nil
 }
 
 // EmailTracking stores the application's requested engagement settings.

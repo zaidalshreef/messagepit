@@ -97,11 +97,13 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 		}
 		parsed, err := mail.ReadMessage(bytes.NewReader(body))
 		var tracking *storage.EmailTracking
-		trackingUnavailable := true
+		var security *storage.EmailDeliverySecurity
+		trackingUnavailable, securityUnavailable := true, true
 		if err == nil {
 			tracking, trackingUnavailable = smtpTracking(parsed.Header)
+			security, securityUnavailable = mailgun.MIMEHeaderDeliverySecurity(parsed.Header)
 		}
-		capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking, TrackingUnavailable: trackingUnavailable}
+		capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking, TrackingUnavailable: trackingUnavailable, DeliverySecurity: security, DeliverySecurityUnavailable: securityUnavailable}
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, storage.ErrEmailBatchTooLarge

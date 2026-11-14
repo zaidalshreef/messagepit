@@ -1,9 +1,10 @@
 <script setup>
 import AjaxLoader from "../AjaxLoader.vue";
 import Tags from "bootstrap5-tags";
-import { ref, onMounted } from "vue";
+import { computed, nextTick, ref, onMounted } from "vue";
 import { mailbox } from "../../stores/mailbox";
 import { useCommon } from "../../composables/useCommon";
+import { t as translate } from "../../stores/locale";
 
 const props = defineProps({
 	message: {
@@ -19,10 +20,14 @@ const { loading, post, resolve, modal } = useCommon();
 const addresses = ref([]);
 const deleteAfterRelease = ref(false);
 const allAddresses = ref([]);
+const releaseUnavailable = computed(
+	() => !!props.message.DeliverySecurity || props.message.DeliverySecurityUnavailable === true,
+);
 
 function releaseMessage() {
+	if (releaseUnavailable.value) return;
 	window.setTimeout(() => {
-		if (!addresses.value.length) {
+		if (!addresses.value.length || releaseUnavailable.value) {
 			return false;
 		}
 
@@ -39,7 +44,12 @@ function releaseMessage() {
 	}, 100);
 }
 
-onMounted(() => {
+function initTags() {
+	Tags.init("#ReleaseModal select[multiple]");
+}
+defineExpose({ initTags });
+
+onMounted(async () => {
 	const a = [];
 	for (const i in props.message.To) {
 		a.push(props.message.To[i].Address);
@@ -66,7 +76,8 @@ onMounted(() => {
 		addresses.value = defaultAddr;
 	}
 
-	Tags.init("select[multiple]");
+	await nextTick();
+	initTags();
 });
 </script>
 
@@ -79,6 +90,13 @@ onMounted(() => {
 					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 				</div>
 				<div class="modal-body">
+					<p v-if="releaseUnavailable" class="alert alert-warning" role="alert">
+						{{
+							translate(
+								"Release is unavailable because the configured relay cannot guarantee this message's requested delivery settings.",
+							)
+						}}
+					</p>
 					<h6>Send this message to one or more addresses specified below.</h6>
 					<div class="row">
 						<label class="col-sm-2 col-form-label text-body-secondary">From</label>
@@ -194,7 +212,12 @@ onMounted(() => {
 				</div>
 				<div class="modal-footer">
 					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-					<button type="button" class="btn btn-primary" :disabled="!addresses.length" @click="releaseMessage">
+					<button
+						type="button"
+						class="btn btn-primary"
+						:disabled="!addresses.length || releaseUnavailable"
+						@click="releaseMessage"
+					>
 						Release
 					</button>
 				</div>

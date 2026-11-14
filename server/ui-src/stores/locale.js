@@ -386,6 +386,16 @@ const arabic = {
 	"API mocks": "محاكاة واجهات البرمجة",
 	"Application metadata": "بيانات التطبيق الوصفية",
 	"Requested engagement settings": "إعدادات التفاعل المطلوبة",
+	"Requested delivery settings": "إعدادات التسليم المطلوبة",
+	"Release is unavailable because the configured relay cannot guarantee this message's requested delivery settings.":
+		"لا يمكن إعادة إرسال هذه الرسالة لأن وسيط الإرسال المُعدّ لا يضمن إعدادات التسليم المطلوبة لها.",
+	"These are application requests only. They do not confirm delivery over TLS, certificate verification, or DKIM signing.":
+		"هذه إعدادات طلبها التطبيق فقط. لا تؤكد تسليم الرسالة عبر TLS أو التحقق من الشهادة أو إجراء توقيع DKIM.",
+	"The requested delivery settings could not be interpreted for this message.":
+		"تعذّر تفسير إعدادات التسليم المطلوبة لهذه الرسالة.",
+	"Require TLS": "اشتراط TLS",
+	"Skip TLS certificate verification": "تخطي التحقق من شهادة TLS",
+	"DKIM signing": "توقيع DKIM",
 	"The application requested these settings. DevLab does not add tracking pixels or rewrite links.":
 		"طلب التطبيق هذه الإعدادات. لا يضيف DevLab وحدات تتبع ولا يعيد كتابة الروابط.",
 	"Some requested tracking settings could not be interpreted. Check the original email headers.":

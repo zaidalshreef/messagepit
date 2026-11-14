@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -213,29 +214,25 @@ func handleClient(conn net.Conn) {
 func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages []message, toDelete *[]string) {
 	switch cmd {
 	case "STAT":
-		totalSize := uint64(0)
-		for _, m := range messages {
-			totalSize += m.Size
-		}
-		sendResponse(conn, fmt.Sprintf("+OK %d %d", len(messages), totalSize))
+		count, totalSize := visibleMessageTotals(messages, *toDelete)
+		sendResponse(conn, fmt.Sprintf("+OK %d %d", count, totalSize))
 	case "LIST":
-		totalSize := uint64(0)
-		for _, m := range messages {
-			totalSize += m.Size
-		}
-
 		if len(args) > 0 {
 			arg, _ := getSafeArg(args, 0)
 			nr, err := strconv.Atoi(arg)
-			if err != nil || nr < 1 || nr > len(messages) {
+			if err != nil || nr < 1 || nr > len(messages) || slices.Contains(*toDelete, messages[nr-1].ID) {
 				sendResponse(conn, "-ERR no such message")
 				return
 			}
 			sendResponse(conn, fmt.Sprintf("+OK %d %d", nr, messages[nr-1].Size))
 		} else {
-			sendResponse(conn, fmt.Sprintf("+OK %d messages (%d octets)", len(messages), totalSize))
+			count, totalSize := visibleMessageTotals(messages, *toDelete)
+			sendResponse(conn, fmt.Sprintf("+OK %d messages (%d octets)", count, totalSize))
 
 			for row, m := range messages {
+				if slices.Contains(*toDelete, m.ID) {
+					continue
+				}
 				sendResponse(conn, fmt.Sprintf("%d %d", row+1, m.Size))
 			}
 			sendResponse(conn, ".")
@@ -250,7 +247,7 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 				return
 			}
 
-			if nr < 1 || nr > len(messages) {
+			if nr < 1 || nr > len(messages) || slices.Contains(*toDelete, messages[nr-1].ID) {
 				sendResponse(conn, "-ERR no such message")
 				return
 			}
@@ -261,6 +258,9 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		} else {
 			sendResponse(conn, "+OK unique-id listing follows")
 			for row, m := range messages {
+				if slices.Contains(*toDelete, m.ID) {
+					continue
+				}
 				sendResponse(conn, fmt.Sprintf("%d %s", row+1, m.ID))
 			}
 			sendResponse(conn, ".")
@@ -273,7 +273,7 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		}
 
 		nr, err := strconv.Atoi(args[0])
-		if err != nil || nr < 1 || nr > len(messages) {
+		if err != nil || nr < 1 || nr > len(messages) || slices.Contains(*toDelete, messages[nr-1].ID) {
 			sendResponse(conn, "-ERR no such message")
 			return
 		}
@@ -312,11 +312,9 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		}
 
 		m := messages[nr-1]
-		for _, deleted := range *toDelete {
-			if deleted == m.ID {
-				sendResponse(conn, "-ERR no such message")
-				return
-			}
+		if slices.Contains(*toDelete, m.ID) {
+			sendResponse(conn, "-ERR no such message")
+			return
 		}
 		headers, body, err := getTop(m.ID, lines)
 		if err != nil {
@@ -333,7 +331,7 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 	case "DELE":
 		arg, _ := getSafeArg(args, 0)
 		nr, err := strconv.Atoi(arg)
-		if err != nil || nr < 1 || nr > len(messages) {
+		if err != nil || nr < 1 || nr > len(messages) || slices.Contains(*toDelete, messages[nr-1].ID) {
 			sendResponse(conn, "-ERR no such message")
 			return
 		}
@@ -347,4 +345,16 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 	default:
 		sendResponse(conn, "-ERR unknown command")
 	}
+}
+
+func visibleMessageTotals(messages []message, marked []string) (int, uint64) {
+	var count int
+	var size uint64
+	for _, m := range messages {
+		if !slices.Contains(marked, m.ID) {
+			count++
+			size += m.Size
+		}
+	}
+	return count, size
 }

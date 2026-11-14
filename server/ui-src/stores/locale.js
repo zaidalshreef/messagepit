@@ -553,6 +553,11 @@ const arabic = {
 	"Sign out": "تسجيل الخروج",
 	"Unable to sign out. Please try again.": "تعذر تسجيل الخروج. حاول مرة أخرى.",
 	"About MIM DevLab": "حول MIM DevLab",
+	"Database size": "حجم قاعدة البيانات",
+	"RAM usage": "استخدام الذاكرة",
+	"Up since": "مدة التشغيل",
+	"Simulate random SMTP failures and response codes to test application recovery.":
+		"حاكِ أخطاء SMTP العشوائية ورموز الاستجابة لاختبار تعافي التطبيق.",
 	"API documentation": "توثيق واجهة البرمجة",
 	"Enable browser notifications": "تفعيل إشعارات المتصفح",
 	"Disable mailbox notifications": "إيقاف إشعارات صندوق الوارد",

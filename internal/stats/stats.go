@@ -7,32 +7,15 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
-	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
 )
 
-// Stores cached version  along with its expiry time and error count.
-// Used to minimize repeated version lookups and track consecutive errors.
-type versionCache struct {
-	// github version string
-	value string
-	// time to expire the cache
-	expiry time.Time
-	// count of consecutive errors
-	errCount int
-}
-
 var (
-	// Version cache storing the latest GitHub version
-	vCache versionCache
-
 	// StartedAt is set to the current time when MessagePit starts
 	startedAt time.Time
 
-	// sync mutex to prevent race condition with simultaneous requests
-	mu sync.RWMutex
-	// Runtime counters are independent of the potentially slow version lookup.
+	// Runtime counters are protected during concurrent updates.
 	runtimeMu sync.RWMutex
 
 	smtpAccepted     uint64
@@ -46,7 +29,7 @@ var (
 type AppInformation struct {
 	// Current MIM DevLab version
 	Version string
-	// Latest MIM DevLab version
+	// LatestVersion is disabled in the MIM DevLab information API.
 	LatestVersion string
 	// Database path
 	Database string
@@ -77,16 +60,9 @@ type AppInformation struct {
 	}
 }
 
-// Calculates exponential backoff duration based on the error count.
-func getBackoff(errCount int) time.Duration {
-	backoff := min(time.Duration(1<<errCount)*time.Minute, 30*time.Minute)
-	return backoff
-}
-
 // Load the current statistics
-func Load(detectLatestVersion bool) AppInformation {
-	info := AppInformation{}
-	info.Version = config.Version
+func Load(_ bool) AppInformation {
+	info := AppInformation{Version: config.Version, LatestVersion: "disabled"}
 
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
@@ -103,38 +79,6 @@ func Load(detectLatestVersion bool) AppInformation {
 		info.RuntimeStats.Uptime = uint64(time.Since(start).Seconds())
 	}
 	info.RuntimeStats.MessagesDeleted = storage.DeletedCount()
-
-	if config.DisableVersionCheck {
-		info.LatestVersion = "disabled"
-	} else if detectLatestVersion {
-		mu.RLock()
-		cacheValid := time.Now().Before(vCache.expiry)
-		cacheValue := vCache.value
-		mu.RUnlock()
-
-		if cacheValid {
-			info.LatestVersion = cacheValue
-		} else {
-			mu.Lock()
-			// Re-check after acquiring write lock in case another goroutine refreshed it
-			if time.Now().Before(vCache.expiry) {
-				info.LatestVersion = vCache.value
-			} else {
-				latest, err := config.GHRUConfig.Latest()
-				if err == nil {
-					vCache = versionCache{value: latest.Tag, expiry: time.Now().Add(15 * time.Minute)}
-					info.LatestVersion = latest.Tag
-				} else {
-					logger.Log().Errorf("Failed to fetch latest version: %v", err)
-					vCache.errCount++
-					vCache.value = ""
-					vCache.expiry = time.Now().Add(getBackoff(vCache.errCount))
-					info.LatestVersion = ""
-				}
-			}
-			mu.Unlock()
-		}
-	}
 
 	info.Database = config.Database
 	info.DatabaseSize = storage.DbSize()

@@ -55,11 +55,6 @@ defineProps({
 	},
 });
 
-const isEdgeBuild = computed(() => {
-	const re = /^(v\d+.\d+.\d+-)/i;
-	return re.test(mailbox.appInfo.Version);
-});
-
 function loadInfo() {
 	get(resolve("/api/v1/info"), false, (response) => {
 		mailbox.appInfo = response.data;
@@ -198,58 +193,25 @@ function requestNotifications() {
 						<h5 id="AppInfoModalLabel" class="modal-title">
 							MIM DevLab
 							<code>({{ mailbox.appInfo.Version }})</code>
-							<span v-if="isEdgeBuild" class="badge bg-info text-dark ms-2">edge build</span>
 						</h5>
 						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 					</div>
 					<div class="modal-body">
 						<div class="row g-3">
-							<div v-if="mailbox.appInfo.LatestVersion != 'disabled'" class="col-12">
-								<div v-if="mailbox.appInfo.LatestVersion == ''">
-									<div class="alert alert-warning mb-0">
-										There might be a newer version available. The check failed.
-									</div>
-								</div>
-								<div v-else-if="mailbox.appInfo.Version != mailbox.appInfo.LatestVersion">
-									<a
-										class="btn btn-warning d-block"
-										:href="
-											'https://github.com/coreydaley/messagepit/releases/tag/' +
-											mailbox.appInfo.LatestVersion
-										"
-									>
-										A newer upstream version ({{ mailbox.appInfo.LatestVersion }}) is available.
-									</a>
-								</div>
-							</div>
 							<div class="col-12">
-								<RouterLink to="/api/v1/" class="btn btn-primary w-100" target="_blank">
-									<i class="bi bi-braces"></i>
-									OpenAPI / Swagger API documentation
-								</RouterLink>
-							</div>
-							<div class="col-sm-6">
 								<a
+									:href="resolve('/api/v1/')"
 									class="btn btn-primary w-100"
-									href="https://github.com/coreydaley/messagepit"
 									target="_blank"
+									rel="noopener noreferrer"
 								>
-									<i class="bi bi-github"></i>
-									Github
-								</a>
-							</div>
-							<div class="col-sm-6">
-								<a
-									class="btn btn-primary w-100"
-									href="https://github.com/coreydaley/messagepit#readme"
-									target="_blank"
-								>
-									Documentation
+									<i class="bi bi-braces" aria-hidden="true"></i>
+									{{ t("API documentation") }}
 								</a>
 							</div>
 							<div class="col-4">
 								<div class="card border-secondary text-center h-100">
-									<div class="card-header small">Database size</div>
+									<div class="card-header small">{{ t("Database size") }}</div>
 									<div class="card-body text-muted d-flex align-items-center justify-content-center">
 										<h5 class="card-title mb-0">
 											{{ getFileSize(mailbox.appInfo.DatabaseSize) }}
@@ -259,7 +221,7 @@ function requestNotifications() {
 							</div>
 							<div class="col-4">
 								<div class="card border-secondary text-center h-100">
-									<div class="card-header small">RAM usage</div>
+									<div class="card-header small">{{ t("RAM usage") }}</div>
 									<div class="card-body text-muted d-flex align-items-center justify-content-center">
 										<h5 class="card-title mb-0">
 											{{ getFileSize(mailbox.appInfo.RuntimeStats.Memory) }}
@@ -269,7 +231,7 @@ function requestNotifications() {
 							</div>
 							<div class="col-4">
 								<div class="card border-secondary text-center h-100">
-									<div class="card-header small">Up since</div>
+									<div class="card-header small">{{ t("Up since") }}</div>
 									<div class="card-body text-muted d-flex align-items-center justify-content-center">
 										<h5 class="card-title mb-0">
 											{{ secondsToRelative(mailbox.appInfo.RuntimeStats.Uptime) }}

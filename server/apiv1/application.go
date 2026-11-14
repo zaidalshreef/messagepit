@@ -11,13 +11,13 @@ import (
 	"github.com/coreydaley/messagepit/internal/stats"
 )
 
-// AppInfo returns some basic details about the running app including the latest release (unless disabled).
+// AppInfo returns local runtime details without checking an unrelated release feed.
 func AppInfo(w http.ResponseWriter, _ *http.Request) {
 	// swagger:route GET /api/v1/info application AppInformation
 	//
 	// # Get application information
 	//
-	// Returns basic runtime information, message totals and latest release version.
+	// Returns basic runtime information and message totals. Release checks are disabled.
 	//
 	//	Produces:
 	//	- application/json
@@ -27,7 +27,7 @@ func AppInfo(w http.ResponseWriter, _ *http.Request) {
 	//		400: ErrorResponse
 
 	w.Header().Add("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(stats.Load(true)); err != nil {
+	if err := json.NewEncoder(w).Encode(stats.Load(false)); err != nil {
 		httpError(w, err.Error())
 	}
 }

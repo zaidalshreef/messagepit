@@ -5,6 +5,7 @@ import timezones from "timezones-list";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
 import { setThemePreference, themePreference } from "../stores/theme";
+import { t as translate } from "../stores/locale";
 
 const { get, put, resolve } = useCommon();
 
@@ -283,13 +284,11 @@ onMounted(() => {
 							tabindex="0"
 						>
 							<p class="my-3">
-								<b>Chaos</b> allows you to set random SMTP failures and response codes at various stages
-								in a SMTP transaction to test application resilience (<a
-									href="https://github.com/coreydaley/messagepit#readme"
-									target="_blank"
-								>
-									see documentation </a
-								>).
+								{{
+									translate(
+										"Simulate random SMTP failures and response codes to test application recovery.",
+									)
+								}}
 							</p>
 
 							<ul>

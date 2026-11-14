@@ -30,8 +30,7 @@ var rootCmd = &cobra.Command{
 
 It acts as an SMTP server, and provides a web interface to view all captured emails.
 
-Documentation:
-  https://github.com/coreydaley/messagepit`,
+Documentation: see the local README and built-in API documentation.`,
 	Run: func(_ *cobra.Command, _ []string) {
 		if err := rejectUnsupportedOIDCEnv(); err != nil {
 			logger.Log().Error(err.Error())
@@ -116,7 +115,7 @@ func init() {
 
 	rootCmd.Flags().StringVarP(&config.Database, "database", "d", config.Database, "Database to store persistent data")
 	rootCmd.Flags().BoolVar(&config.DisableWAL, "disable-wal", config.DisableWAL, "Disable WAL for local database (allows NFS mounted DBs)")
-	rootCmd.Flags().BoolVar(&config.DisableVersionCheck, "disable-version-check", config.DisableVersionCheck, "Disable version update checking")
+	rootCmd.Flags().BoolVar(&config.DisableVersionCheck, "disable-version-check", config.DisableVersionCheck, "Accepted for compatibility; automatic release checks are unavailable")
 	rootCmd.Flags().BoolVar(&config.DisableAutoVACUUM, "disable-auto-vacuum", config.DisableAutoVACUUM, "Disable auto-VACUUM for the database")
 	rootCmd.Flags().IntVar(&config.Compression, "compression", config.Compression, "Compression level to store raw messages (0-3)")
 	rootCmd.Flags().StringVar(&config.Label, "label", config.Label, "Optional label identify this MIM DevLab instance")

@@ -9,13 +9,8 @@
   "info": {
     "description": "Use the scoped workspace routes for projects, captures and AI.\n\n**Local accounts:** Sign in with a project grant. Environment routes may also accept an appropriately scoped service token; group and project management and token administration require a user session.\n\n**Open workspace:** No sign-in. **Standalone:** Use the legacy mailbox API. In local account mode, legacy instance-wide mailbox routes require a system administrator.\n\n**Authentication indicator:** This OpenAPI 2 document describes both authenticated and open modes. The viewer may display \"Authentication Not Required\"; that label does not override the server's access checks. For service tokens, send `Authorization: Bearer \u003ctoken\u003e` over the configured transport and avoid exposing it in screens or logs.\n\n**Coverage:** Some administrative and advanced scoped routes are not yet included; consult the project README for those workflows.",
     "title": "MIM DevLab API",
-    "contact": {
-      "name": "GitHub",
-      "url": "https://github.com/coreydaley/messagepit"
-    },
     "license": {
-      "name": "MIT license",
-      "url": "https://github.com/coreydaley/messagepit/blob/main/LICENSE"
+      "name": "MIT license"
     },
     "version": "v1"
   },
@@ -3265,7 +3260,7 @@
     },
     "/api/v1/info": {
       "get": {
-        "description": "Returns basic runtime information, message totals and latest release version.",
+        "description": "Returns basic runtime information and message totals. Release checks are disabled.",
         "produces": [
           "application/json"
         ],
@@ -5140,7 +5135,7 @@
           "format": "uint64"
         },
         "LatestVersion": {
-          "description": "Latest MIM DevLab version",
+          "description": "LatestVersion is disabled in the MIM DevLab information API.",
           "type": "string"
         },
         "Messages": {

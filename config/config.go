@@ -35,8 +35,7 @@ var (
 	// Version is the MessagePit version, updated with every release
 	Version = "dev"
 
-	// GHRUConfig is the configuration for the GitHub Release Updater
-	// used to check for updates and self-update
+	// GHRUConfig is retained for compatibility; DevLab does not use it to update itself.
 	GHRUConfig = ghru.Config{
 		Repo:           "coreydaley/messagepit",
 		ArchiveName:    "messagepit-{{.OS}}-{{.Arch}}",

@@ -48,6 +48,8 @@ make run
 
 Open [http://localhost:8025](http://localhost:8025) in your browser. This example is a local standalone instance; configure shared accounts and a suitable TLS proxy before providing remote access.
 
+The `version` command shows the installed build. Automatic release checks and `version --update` are unavailable because no MIM DevLab release channel is configured; use your normal installation process to update. The legacy `--disable-version-check` option remains accepted for compatibility. API documentation is served locally from the application's `/api/v1/` path.
+
 ## SMS Integration
 
 Point your application's Twilio SDK at the SMS ingest server instead of `api.twilio.com`:

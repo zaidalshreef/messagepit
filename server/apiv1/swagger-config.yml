@@ -11,12 +11,8 @@ info:
 
     **Coverage:** Some administrative and advanced scoped routes are not yet included; consult the project README for those workflows.
   title: MIM DevLab API
-  contact:
-    name: GitHub
-    url: https://github.com/coreydaley/messagepit
   license:
     name: MIT license
-    url: https://github.com/coreydaley/messagepit/blob/main/LICENSE
   version: v1
 consumes:
 - application/json

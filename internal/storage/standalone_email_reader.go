@@ -29,6 +29,9 @@ func OpenStandaloneEmailReader(ctx context.Context, id string) (io.ReadCloser, i
 	if length < 0 {
 		return nil, 0, errors.New("invalid stored message length")
 	}
+	if compressed != 0 && compressed != 1 {
+		return nil, 0, errors.New("invalid stored message compression")
+	}
 	chunks := &standaloneEmailChunks{ctx: ctx, id: id, offset: 1, remaining: length}
 	markDatabaseAction()
 	if compressed != 1 {

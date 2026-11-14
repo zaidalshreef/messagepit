@@ -40,6 +40,8 @@ type Message struct {
 	CaptureTagsUnavailable bool `json:",omitempty"`
 	// Username used for authentication (if provided) with the SMTP or Send API
 	Username string
+	// SourceDomain identifies the declared capture domain, when known.
+	SourceDomain string `json:",omitempty"`
 	// Application-supplied capture metadata, when present.
 	CaptureMetadata map[string]string `json:",omitempty"`
 	// CaptureMetadataUnavailable indicates that metadata could not be represented in the shared view.
@@ -289,6 +291,7 @@ type Metadata struct {
 	BccFromEnvelope             bool                   `json:"BccFromEnvelope,omitempty"`
 	ReplyTo                     []*mail.Address        `json:"ReplyTo,omitempty"`
 	Username                    string                 `json:"Username,omitempty"`
+	Source                      *EmailCaptureSource    `json:"Source,omitempty"`
 	CapturedAt                  *int64                 `json:"CapturedAt,omitempty"`
 	CaptureMetadata             map[string]string      `json:"CaptureMetadata,omitempty"`
 	CaptureMetadataUnavailable  bool                   `json:"CaptureMetadataUnavailable,omitempty"`

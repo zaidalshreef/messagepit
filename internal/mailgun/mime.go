@@ -20,7 +20,7 @@ import (
 	"github.com/lithammer/shortuuid/v4"
 )
 
-func readMIMEMessage(r *http.Request, correlation, environmentID string, due *time.Time) ([]storage.EmailCapture, string, error) {
+func readMIMEMessage(r *http.Request, correlation, environmentID, domain string, due *time.Time) ([]storage.EmailCapture, string, error) {
 	var empty []storage.EmailCapture
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" {
@@ -197,7 +197,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	}
 	variableHeaders := message.Header[http.CanonicalHeaderKey("X-Mailgun-Recipient-Variables")]
 	if recipientDataPresent || len(variableHeaders) > 0 || containerPresent {
-		captures, messageID, err := buildPersonalizedMIMECaptures(r.Context(), environmentID, raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders, containerData)
+		captures, messageID, err := buildPersonalizedMIMECaptures(r.Context(), environmentID, raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders, containerData, domain)
 		if err != nil {
 			return empty, "", err
 		}
@@ -314,6 +314,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	}
 	metadata, metadataErr := mailadapter.VariableMetadata(r.Context(), updated.Header["X-Mailgun-Variables"])
 	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags, Tracking: tracking, DeliverySecurity: security}
+	capture.Source = captureSource(domain, envelope)
 	if config.WorkspaceEnabled() {
 		capture.CallbackRecipients = envelope
 	}

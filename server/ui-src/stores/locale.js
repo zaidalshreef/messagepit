@@ -513,6 +513,10 @@ const arabic = {
 		"تم تحديث المحاكاة. ستستخدم الطلبات المطابقة الاستجابة الجديدة.",
 	"Mock deleted. Matching requests now receive the default response.":
 		"تم حذف المحاكاة. تتلقى الطلبات المطابقة الآن الاستجابة الافتراضية.",
+	"Capture ID": "معرّف السجل",
+	"Source domain": "نطاق المصدر",
+	"Copy capture ID": "نسخ معرّف السجل",
+	"Copy source domain": "نسخ نطاق المصدر",
 	"Environment ID": "معرّف البيئة",
 	"Copy environment ID": "نسخ معرّف البيئة",
 	"Environment API base": "عنوان واجهة برمجة البيئة",

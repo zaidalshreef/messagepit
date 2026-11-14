@@ -24,6 +24,7 @@ var ErrEmailBatchTooLarge = errors.New("email batch exceeds capture limits")
 type EmailCapture struct {
 	Body        []byte
 	BlindCopies []mail.Address
+	Source      *EmailCaptureSource `json:",omitempty"`
 	// CallbackRecipients records the actual envelope when available; nil uses message headers.
 	CallbackRecipients []string
 	// Scheduled captures record that recipient selection was available at acceptance.
@@ -56,6 +57,10 @@ func EmailCaptureWeight(capture EmailCapture) int {
 	if len(capture.CallbackRecipients) > 0 {
 		recipients, _ := json.Marshal(capture.CallbackRecipients)
 		weight += 2 * len(recipients)
+	}
+	if capture.Source != nil {
+		source, _ := json.Marshal(capture.Source)
+		weight += 2 * len(source)
 	}
 	if capture.Tracking != nil {
 		tracking, _ := json.Marshal(capture.Tracking)

@@ -104,7 +104,7 @@ func TestMailgunApplicationTagBoundaries(t *testing.T) {
 			send := func(options []testField) *httptest.ResponseRecorder {
 				t.Helper()
 				body, contentType := testMultipart(t, append(append([]testField{}, base...), options...))
-				r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+				r := httptest.NewRequest(http.MethodPost, "/v3/example.test/messages", bytes.NewReader(body))
 				r.Header.Set("Content-Type", contentType)
 				w := httptest.NewRecorder()
 				handler(w, r)

@@ -123,6 +123,10 @@ func TestMailboxIdentityScheduledMultipartCapture(t *testing.T) {
 				if err := json.Unmarshal([]byte(payload), &decoded); err != nil || len(decoded.Captures) != 1 {
 					t.Fatal("invalid queued capture")
 				}
+				source := decoded.Captures[0].Source
+				if source == nil || source.Domain != "example.test" || !reflect.DeepEqual(source.Recipients, []string{"User@example.test", "user@example.test"}) {
+					t.Fatal("scheduled capture lost its exact source domain or envelope")
+				}
 				var blind []string
 				for _, recipient := range decoded.Captures[0].BlindCopies {
 					blind = append(blind, recipient.Address)

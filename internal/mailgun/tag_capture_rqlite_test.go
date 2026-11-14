@@ -50,7 +50,7 @@ func TestRqliteMailgunApplicationTags(t *testing.T) {
 			fields = append(fields, textField("o:tag", tag))
 		}
 		body, contentType := testMultipart(t, fields)
-		r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+		r := httptest.NewRequest(http.MethodPost, "/v3/example.test/messages", bytes.NewReader(body))
 		r.Header.Set("Content-Type", contentType)
 		w := httptest.NewRecorder()
 		handler(w, r)
@@ -107,7 +107,7 @@ func TestRqliteMailgunApplicationTags(t *testing.T) {
 		}
 		batch := func() *httptest.ResponseRecorder {
 			body, contentType := testMultipart(t, fields)
-			r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+			r := httptest.NewRequest(http.MethodPost, "/v3/example.test/messages", bytes.NewReader(body))
 			r.Header.Set("Content-Type", contentType)
 			w := httptest.NewRecorder()
 			CreateMessage(w, r)
@@ -157,7 +157,7 @@ func TestRqliteMailgunApplicationTags(t *testing.T) {
 		}
 		batch := func() *httptest.ResponseRecorder {
 			body, contentType := testMultipart(t, fields)
-			r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+			r := httptest.NewRequest(http.MethodPost, "/v3/example.test/messages.mime", bytes.NewReader(body))
 			r.Header.Set("Content-Type", contentType)
 			w := httptest.NewRecorder()
 			CreateMIMEMessage(w, r)

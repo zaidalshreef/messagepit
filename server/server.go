@@ -318,6 +318,8 @@ func emailCaptureRoutes() *mux.Router {
 	r.HandleFunc("/v3/mail/send", sendgrid.CreateMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/messages", mailgun.CreateMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/messages.mime", mailgun.CreateMIMEMessage).Methods("POST")
+	r.HandleFunc("/v3/{domain}/events", mailgun.ListSourceEvents).Methods("GET")
+	r.HandleFunc("/v3/domains/{domain}/messages/{storage_key}", mailgun.GetStoredSourceMessage).Methods("GET")
 	r.HandleFunc("/email", postmark.CreateMessage).Methods("POST")
 	r.HandleFunc("/email/batch", postmark.CreateBatch).Methods("POST")
 	r.HandleFunc("/email/withTemplate", postmark.CreateTemplateMessage).Methods("POST")

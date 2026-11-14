@@ -93,7 +93,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !ValidCaptureMetadata(capture.CaptureMetadata) || !ValidEmailTracking(capture.Tracking) || !ValidEmailDeliverySecurity(capture.DeliverySecurity) || capture.DeliverySecurityUnavailable && capture.DeliverySecurity != nil {
+	if !ValidEmailCaptureSource(capture.Source) || !ValidCaptureMetadata(capture.CaptureMetadata) || !ValidEmailTracking(capture.Tracking) || !ValidEmailDeliverySecurity(capture.DeliverySecurity) || capture.DeliverySecurityUnavailable && capture.DeliverySecurity != nil {
 		return nil, errors.New("invalid capture metadata")
 	}
 	if !ValidEmailCaptureTags(capture.Tags) {
@@ -137,6 +137,9 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		TrackingUnavailable:         capture.TrackingUnavailable,
 		DeliverySecurity:            capture.DeliverySecurity,
 		DeliverySecurityUnavailable: capture.DeliverySecurityUnavailable,
+	}
+	if capture.Source != nil {
+		obj.Source = &EmailCaptureSource{Domain: capture.Source.Domain, Recipients: append([]string(nil), capture.Source.Recipients...)}
 	}
 	if len(capture.BlindCopies) > 0 {
 		obj.BccFromEnvelope = true
@@ -628,6 +631,9 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 	if meta.CapturedAt != nil {
 		capturedAt := time.UnixMilli(*meta.CapturedAt).UTC()
 		obj.CapturedAt = &capturedAt
+	}
+	if meta.Source != nil {
+		obj.SourceDomain = meta.Source.Domain
 	}
 	if meta.BccFromEnvelope {
 		obj.Bcc = meta.Bcc
@@ -1152,10 +1158,10 @@ func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 	if err := json.Unmarshal([]byte(metadataJSON), &meta); err != nil {
 		return Metadata{}, err
 	}
-	if !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) || !ValidEmailDeliverySecurity(meta.DeliverySecurity) || meta.DeliverySecurityUnavailable && meta.DeliverySecurity != nil {
+	if !ValidEmailCaptureSource(meta.Source) || !validEmailSourceEnvelope([]byte(metadataJSON)) || !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) || !ValidEmailDeliverySecurity(meta.DeliverySecurity) || meta.DeliverySecurityUnavailable && meta.DeliverySecurity != nil {
 		return Metadata{}, unreadableCapture("email")
 	}
-	if meta.CapturedAt != nil && (*meta.CapturedAt < minEmailCaptureUnixMillis || *meta.CapturedAt > maxEmailCaptureUnixMillis) {
+	if meta.Source != nil && meta.CapturedAt == nil || meta.CapturedAt != nil && (*meta.CapturedAt < minEmailCaptureUnixMillis || *meta.CapturedAt > maxEmailCaptureUnixMillis) {
 		return Metadata{}, unreadableCapture("email")
 	}
 	return meta, nil

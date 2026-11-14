@@ -20,6 +20,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Scoped template client updates and deletions](client-template-lifecycle-verification.md) reuse that store and its revision, authorization and layout-use rules. Unchanged retries avoid duplicate revisions when their layout snapshot is also unchanged. The client contract remains a local subset.
 
+[Stored-email discovery and retrieval](stored-email-retrieval-workflow.md) use capture-bound keys, source domains and actual envelope recipients from the existing inbox. The event and detail endpoints are a bounded local subset; replay, other event types and full provider pagination remain open.
+
 [Compressed email requests](compressed-email-request-verification.md) use the existing capture, scheduling and validation paths with separate wire and decoded size limits.
 
 [Validation-only email requests](email-validation-only-verification.md#shared-email-api-follow-up) share one option across the supported email API formats without creating inbox, scheduled or callback records. An existing client test token also selects this behavior where workspace authentication permits it.

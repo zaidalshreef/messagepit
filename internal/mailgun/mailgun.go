@@ -21,6 +21,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/gorilla/mux"
 	"github.com/lithammer/shortuuid/v4"
 	"golang.org/x/net/http/httpguts"
 )
@@ -68,7 +69,7 @@ func validTestMode(values []string) bool {
 
 // CreateMessage captures the supported multipart Mailgun send fields.
 func CreateMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) ([]storage.EmailCapture, string, time.Time, error) {
+	captureMessage(w, r, func(r *http.Request, correlation, environmentID, domain string) ([]storage.EmailCapture, string, time.Time, error) {
 		msg, err := readMessage(r)
 		if err != nil {
 			return nil, "", time.Time{}, err
@@ -84,21 +85,21 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			msg.generateText = generateText
 		}
 		messageID := shortuuid.New() + "@devlab.invalid"
-		captures, err := buildMessageCaptures(r.Context(), msg, correlation, messageID)
+		captures, err := buildMessageCaptures(r.Context(), msg, correlation, messageID, domain)
 		return captures, messageID, msg.scheduled, err
 	})
 }
 
 // CreateMIMEMessage captures a prebuilt MIME message and its envelope recipients.
 func CreateMIMEMessage(w http.ResponseWriter, r *http.Request) {
-	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) ([]storage.EmailCapture, string, time.Time, error) {
+	captureMessage(w, r, func(r *http.Request, correlation, environmentID, domain string) ([]storage.EmailCapture, string, time.Time, error) {
 		var due time.Time
-		captures, id, err := readMIMEMessage(r, correlation, environmentID, &due)
+		captures, id, err := readMIMEMessage(r, correlation, environmentID, domain, &due)
 		return captures, id, due, err
 	})
 }
 
-func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string, string) ([]storage.EmailCapture, string, time.Time, error)) {
+func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Request, string, string, string) ([]storage.EmailCapture, string, time.Time, error)) {
 	if r.Method != http.MethodPost {
 		jsonError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -123,6 +124,19 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 			return
 		}
 	}
+	domain := mux.Vars(r)["domain"]
+	if domain == "" {
+		// Direct handler fixtures do not pass through the router.
+		parts := strings.Split(r.URL.Path, "/")
+		if len(parts) == 4 && parts[1] == "v3" && (parts[3] == "messages" || parts[3] == "messages.mime") {
+			domain = parts[2]
+		}
+	}
+	domain, validDomain := normalizeSourceDomain(domain)
+	if !validDomain {
+		jsonError(w, http.StatusBadRequest, "invalid source domain")
+		return
+	}
 	validationOnly, err := mailadapter.ValidationOnly(r)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -137,7 +151,7 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		}
 	}
 	mailadapter.LimitBody(w, r)
-	captures, messageID, due, err := read(r, correlation, token.EnvironmentID)
+	captures, messageID, due, err := read(r, correlation, token.EnvironmentID, domain)
 	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.Is(err, errTemplateStorage) {
@@ -150,6 +164,12 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 			jsonError(w, http.StatusBadRequest, "invalid or unsupported message")
 		}
 		return
+	}
+	for _, capture := range captures {
+		if capture.Source == nil || !storage.ValidEmailCaptureSource(capture.Source) {
+			jsonError(w, http.StatusBadRequest, "invalid source recipients")
+			return
+		}
 	}
 	username := "mailgun"
 	scheduledID := ""

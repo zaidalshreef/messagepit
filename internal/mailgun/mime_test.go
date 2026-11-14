@@ -190,8 +190,19 @@ func TestMailgunMIMECaptureAndRecovery(t *testing.T) {
 				t.Fatalf("stored %d messages", len(items))
 			}
 			message, err := storage.ReadMessage(items[0].ID)
-			if err != nil || message.MessageID != "synthetic@example.test" || message.Subject != "Synthetic MIME" || len(message.To) != 1 || len(message.Cc) != 1 || len(message.Bcc) != 4 || len(message.ReplyTo) != 1 || message.ReplyTo[0].Address != "reply@example.test" || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا") {
-				t.Fatal("MIME content, recipients or attachment was lost")
+			if err != nil {
+				t.Fatalf("MIME capture could not be read: %v", err)
+			}
+			if message.MessageID != "synthetic@example.test" || message.Subject != "Synthetic MIME" || len(message.To) != 1 || len(message.Cc) != 1 || len(message.ReplyTo) != 1 || message.ReplyTo[0].Address != "reply@example.test" || len(message.Attachments) != 1 || !strings.Contains(message.Text, "مرحبا") {
+				t.Fatalf("MIME content, recipients or attachment was lost: To=%d Cc=%d Bcc=%d ReplyTo=%d attachments=%d", len(message.To), len(message.Cc), len(message.Bcc), len(message.ReplyTo), len(message.Attachments))
+			}
+			var blind []string
+			for _, address := range message.Bcc {
+				blind = append(blind, address.Address)
+			}
+			slices.Sort(blind)
+			if !reflect.DeepEqual(blind, []string{"VISIBLE@example.test", "envelope@example.test", "first@example.test", "resent@example.test", "second@example.test"}) {
+				t.Fatalf("unexpected blind recipient identities: %v", blind)
 			}
 			if len(message.Tags) != 3 || !slices.Contains(message.Tags, "QA stage") || !slices.Contains(message.Tags, "qa stage") || !slices.Contains(message.Tags, "مرحبا / <literal>") {
 				t.Fatal("MIME application tags were not preserved literally")

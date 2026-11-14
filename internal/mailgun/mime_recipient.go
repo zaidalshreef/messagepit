@@ -31,7 +31,7 @@ func PrepareSMTPRecipientMIME(ctx context.Context, environmentID string, raw []b
 	if len(headers) > 1 || len(headers) == 0 && containerData == nil {
 		return nil, errPersonalizedMIME
 	}
-	captures, _, err := buildPersonalizedMIMECaptures(ctx, environmentID, raw, message, recipients, nil, "", nil, false, headers, containerData)
+	captures, _, err := buildPersonalizedMIMECaptures(ctx, environmentID, raw, message, recipients, nil, "", nil, false, headers, containerData, "")
 	if err != nil {
 		if errors.Is(err, errTemplateStorage) || errors.Is(err, storage.ErrEmailBatchTooLarge) || mimeparser.IsPartLimitError(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
@@ -41,7 +41,7 @@ func PrepareSMTPRecipientMIME(ctx context.Context, environmentID string, raw []b
 	return captures, nil
 }
 
-func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string, containerData []byte) ([]storage.EmailCapture, string, error) {
+func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string, containerData []byte, domain string) ([]storage.EmailCapture, string, error) {
 	if len(headerData) > 1 {
 		return nil, "", errPersonalizedMIME
 	}
@@ -203,6 +203,9 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		}
 		metadata, metadataErr := mailadapter.VariableMetadata(ctx, parsed.Header["X-Mailgun-Variables"])
 		capture := storage.EmailCapture{Body: rendered, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}
+		if domain != "" {
+			capture.Source = captureSource(domain, []string{mailaddress.Spec(recipient.Address)})
+		}
 		if config.WorkspaceEnabled() {
 			capture.CallbackRecipients = []string{mailaddress.Spec(recipient.Address)}
 		}

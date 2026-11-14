@@ -259,7 +259,7 @@ func personalizeAddress(original, recipient *mail.Address, values map[string]str
 	return &mail.Address{Name: name, Address: address}, nil
 }
 
-func buildMessageCapture(msg *message, correlation, messageID string) storage.EmailCapture {
+func buildMessageCapture(msg *message, correlation, messageID, domain string) storage.EmailCapture {
 	blind := make([]mail.Address, len(msg.bcc))
 	for i, address := range msg.bcc {
 		blind[i] = *address
@@ -274,19 +274,22 @@ func buildMessageCapture(msg *message, correlation, messageID string) storage.Em
 	body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
 		MessageID: messageID, Subject: msg.subject, Text: msg.text, AMPHTML: msg.ampHTML, HTML: msg.html, Headers: headers, Files: msg.files})
 	capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags, Tracking: msg.tracking, DeliverySecurity: msg.deliverySecurity}
-	if config.WorkspaceEnabled() {
-		for _, group := range [][]*mail.Address{msg.to, msg.cc, msg.bcc} {
-			for _, address := range group {
-				capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(address.Address))
-			}
+	var envelope []string
+	for _, group := range [][]*mail.Address{msg.to, msg.cc, msg.bcc} {
+		for _, address := range group {
+			envelope = append(envelope, mailaddress.Spec(address.Address))
 		}
+	}
+	capture.Source = captureSource(domain, envelope)
+	if config.WorkspaceEnabled() {
+		capture.CallbackRecipients = envelope
 	}
 	return capture
 }
 
-func buildMessageCaptures(ctx context.Context, msg *message, correlation, messageID string) ([]storage.EmailCapture, error) {
+func buildMessageCaptures(ctx context.Context, msg *message, correlation, messageID, domain string) ([]storage.EmailCapture, error) {
 	if msg.recipients == nil {
-		return []storage.EmailCapture{buildMessageCapture(msg, correlation, messageID)}, nil
+		return []storage.EmailCapture{buildMessageCapture(msg, correlation, messageID, domain)}, nil
 	}
 	captures := make([]storage.EmailCapture, 0, len(msg.to))
 	primary := make(map[string]bool, len(msg.to))
@@ -304,18 +307,20 @@ func buildMessageCaptures(ctx context.Context, msg *message, correlation, messag
 		if err != nil {
 			return nil, err
 		}
-		capture := buildMessageCapture(item, correlation, messageID)
-		if config.WorkspaceEnabled() {
-			capture.CallbackRecipients = []string{mailaddress.Spec(address.Address)}
-			for _, addresses := range [][]*mail.Address{item.cc, item.bcc} {
-				for _, copy := range addresses {
-					key := mailaddress.Key(copy.Address)
-					if !primary[key] && !copiesSeen[key] {
-						copiesSeen[key] = true
-						capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(copy.Address))
-					}
+		capture := buildMessageCapture(item, correlation, messageID, domain)
+		envelope := []string{mailaddress.Spec(address.Address)}
+		for _, addresses := range [][]*mail.Address{item.cc, item.bcc} {
+			for _, copy := range addresses {
+				key := mailaddress.Key(copy.Address)
+				if !primary[key] && !copiesSeen[key] {
+					copiesSeen[key] = true
+					envelope = append(envelope, mailaddress.Spec(copy.Address))
 				}
 			}
+		}
+		capture.Source = captureSource(domain, envelope)
+		if config.WorkspaceEnabled() {
+			capture.CallbackRecipients = envelope
 		}
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {

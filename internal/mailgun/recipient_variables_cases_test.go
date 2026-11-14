@@ -2,15 +2,16 @@ package mailgun
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/testutil"
 )
 
 func recipientBatchFields() []testField {
@@ -338,10 +339,7 @@ func TestRecipientVariablesFailureAndRecovery(t *testing.T) {
 	for _, mode := range []string{"open", "local", "standalone"} {
 		t.Run(mode, func(t *testing.T) {
 			h := newTemplateHarness(t, mode)
-			db, err := sql.Open("sqlite", config.Database)
-			if err != nil {
-				t.Fatal(err)
-			}
+			db := testutil.OpenSQLiteFixture(t, config.Database, 5*time.Second)
 			defer db.Close()
 			if _, err := db.Exec(`CREATE TRIGGER fail_second_recipient BEFORE INSERT ON mailbox WHEN (SELECT COUNT(*) FROM mailbox) >= 1 BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
 				t.Fatal(err)

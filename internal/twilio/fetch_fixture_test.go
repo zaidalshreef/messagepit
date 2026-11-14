@@ -2,39 +2,20 @@ package twilio
 
 import (
 	"database/sql"
-	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/coreydaley/messagepit/internal/testutil"
 )
 
 // openFetchFixtureDB configures each test-only connection to wait for a
 // transient SQLite writer. The application database configuration is unchanged.
 func openFetchFixtureDB(t *testing.T, path string, timeout time.Duration) *sql.DB {
 	t.Helper()
-	filePath := filepath.ToSlash(path)
-	if filepath.VolumeName(path) != "" && !strings.HasPrefix(filePath, "/") {
-		filePath = "/" + filePath
-	}
-	dsn := url.URL{Scheme: "file", Path: filePath}
-	query := dsn.Query()
-	query.Set("mode", "rw")
-	query.Set("_pragma", fmt.Sprintf("busy_timeout(%d)", timeout.Milliseconds()))
-	dsn.RawQuery = query.Encode()
-	db, err := sql.Open("sqlite", dsn.String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	db.SetMaxOpenConns(1)
-	if err := db.Ping(); err != nil {
-		_ = db.Close()
-		t.Fatal(err)
-	}
-	return db
+	return testutil.OpenSQLiteFixture(t, path, timeout)
 }
 
 func TestFetchFixtureUsesTimeoutOnFreshConnectionsAndEscapedPath(t *testing.T) {

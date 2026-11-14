@@ -100,4 +100,23 @@ func TestEmailCaptureTemplateReadRoutes(t *testing.T) {
 			t.Fatalf("unsupported method at %s returned %d", path, w.Code)
 		}
 	}
+	preview := `{"Subject":"Hi {{name}}","TextBody":"Team {{team.name}}","HtmlBody":"<p>{{name}}</p>","TestRenderModel":{"name":"<علي>"}}`
+	r := httptest.NewRequest(http.MethodPost, "/templates/validate", strings.NewReader(preview))
+	r.RemoteAddr = "127.0.0.1:1234"
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Postmark-Server-Token", viewer)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, r)
+	var validation struct {
+		AllContentIsValid      bool
+		Subject                struct{ RenderedContent string }
+		HtmlBody               struct{ RenderedContent string }
+		SuggestedTemplateModel struct {
+			Name string
+			Team struct{ Name string }
+		}
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &validation) != nil || !validation.AllContentIsValid || validation.Subject.RenderedContent != "Hi <علي>" || validation.HtmlBody.RenderedContent != "<p>&lt;علي&gt;</p>" || validation.SuggestedTemplateModel.Team.Name != "name_Value" {
+		t.Fatalf("validation route returned %d or wrong preview: %s", w.Code, w.Body.String())
+	}
 }

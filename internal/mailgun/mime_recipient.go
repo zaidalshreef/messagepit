@@ -205,6 +205,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		if config.WorkspaceEnabled() {
 			capture.CallbackRecipients = []string{recipient.Address}
 		}
+		addMIMEHeaderTags(&capture, parsed.Header, storage.MaxEmailBatchBytes-total)
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, "", storage.ErrEmailBatchTooLarge

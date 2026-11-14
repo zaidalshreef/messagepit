@@ -279,6 +279,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	if config.WorkspaceEnabled() {
 		capture.CallbackRecipients = envelope
 	}
+	addMIMEHeaderTags(&capture, updated.Header, storage.MaxEmailBatchBytes)
 	return []storage.EmailCapture{capture}, messageID, nil
 }
 

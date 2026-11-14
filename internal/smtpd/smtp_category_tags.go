@@ -4,10 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"mime"
 	"net/mail"
 	"net/textproto"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -26,51 +24,15 @@ func smtpApplicationTags(headers mail.Header) ([]string, bool) {
 		unavailable = true
 	} else {
 		var overflow bool
-		tags, overflow = mergeSMTPApplicationTags(tags, categories)
+		tags, overflow = mailgun.MergeTags(tags, categories)
 		unavailable = unavailable || overflow
 	}
-	mailgunTags, invalid := smtpMailgunTags(headers)
+	mailgunTags, invalid := mailgun.MIMEHeaderTags(headers)
 	if invalid {
 		return tags, true
 	}
-	merged, overflow := mergeSMTPApplicationTags(tags, mailgunTags)
+	merged, overflow := mailgun.MergeTags(tags, mailgunTags)
 	return merged, unavailable || overflow
-}
-
-func mergeSMTPApplicationTags(tags, extra []string) ([]string, bool) {
-	if len(extra) == 0 {
-		return tags, false
-	}
-	merged := append([]string(nil), tags...)
-	for _, value := range extra {
-		if !slices.Contains(merged, value) {
-			merged = append(merged, value)
-		}
-	}
-	if !storage.ValidEmailCaptureTags(merged) {
-		return tags, true
-	}
-	return merged, false
-}
-
-func smtpMailgunTags(headers mail.Header) ([]string, bool) {
-	values := textproto.MIMEHeader(headers).Values("X-Mailgun-Tag")
-	if len(values) > 10 {
-		return nil, true
-	}
-	decoded := make([]string, 0, len(values))
-	for _, value := range values {
-		if len(value) > 32<<10 {
-			return nil, true
-		}
-		tag, err := (&mime.WordDecoder{}).DecodeHeader(value)
-		if err != nil {
-			return nil, true
-		}
-		decoded = append(decoded, tag)
-	}
-	tags, err := mailgun.FormTags(decoded)
-	return tags, err != nil
 }
 
 // smtpCategoryTags accepts one bounded JSON header without altering the message.

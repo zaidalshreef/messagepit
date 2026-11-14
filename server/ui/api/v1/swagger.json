@@ -2865,7 +2865,7 @@
     },
     "/api/v1/message/{ID}/sa-check": {
       "get": {
-        "description": "Returns the spam-analysis summary (if enabled) of the message.\n\nThe ID can be set to `latest` to return the latest message.",
+        "description": "Sends the complete message, including attachments, to the configured analysis service and returns its summary (if enabled). A direct API call starts analysis without a separate web-interface action.\n\nThe ID can be set to `latest` to return the latest message.",
         "produces": [
           "application/json"
         ],
@@ -5913,6 +5913,20 @@
               },
               "SMTPServer": {
                 "description": "The configured SMTP server address",
+                "type": "string"
+              }
+            }
+          },
+          "SpamAnalysisDestination": {
+            "description": "Safe description of the configured analysis destination",
+            "type": "object",
+            "properties": {
+              "Address": {
+                "description": "Network address when safely displayable; otherwise empty",
+                "type": "string"
+              },
+              "Kind": {
+                "description": "network, socket, external, unknown or empty when disabled",
                 "type": "string"
               }
             }

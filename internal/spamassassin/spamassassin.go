@@ -12,6 +12,8 @@ import (
 	"github.com/coreydaley/messagepit/internal/spamassassin/spamc"
 )
 
+const externalService = "postmark"
+
 var (
 	// Service to use, either "<host>:<ip>" for self-hosted SpamAssassin or "postmark"
 	service string
@@ -50,8 +52,8 @@ type Rule struct {
 // SetService defines which service should be used.
 func SetService(s string) {
 	switch s {
-	case "postmark":
-		service = "postmark"
+	case externalService:
+		service = externalService
 	default:
 		service = s
 	}
@@ -59,7 +61,7 @@ func SetService(s string) {
 
 // Ping returns whether a service is active or not
 func Ping() error {
-	if service == "postmark" {
+	if service == externalService {
 		return nil
 	}
 
@@ -81,7 +83,7 @@ func Check(msg []byte) (Result, error) {
 		return r, errors.New("no analysis service configured")
 	}
 
-	if service == "postmark" {
+	if service == externalService {
 		res, err := postmark.Check(msg, timeout)
 		if err != nil {
 			r.Error = err.Error()

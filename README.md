@@ -276,6 +276,12 @@ The same workflow is available to automation through `GET` and `POST /api/v1/env
 | DELETE | `/api/v1/webhook/{id}` | Delete a single captured request |
 | DELETE | `/api/v1/webhooks` | Delete all captured requests |
 
+## Optional email analysis
+
+When an administrator enables the legacy analysis service, the standalone message view requires an explicit **Analyze email** action. Analysis sends the complete selected email, including attachments, to that service. The screen shows a safely formatted configured network address and notes that DevLab does not encrypt that network connection. It identifies a configured local socket or external service without displaying the socket path or external preset address; ask the administrator for the destination when it is hidden or unavailable. The displayed configuration is not a connectivity check and does not establish what the receiving service does with the data. Configured network hostnames and ports appear in the web UI configuration available to users of the legacy mailbox; do not put credentials in them.
+
+The legacy `GET /api/v1/message/{id}/sa-check` API also starts analysis and sends the complete message without a separate web-interface action. It uses the existing mailbox access rules: local-account workspaces restrict legacy mailbox access to administrators, while standalone and open modes use their configured access. Keep this endpoint in mind when permitting application access. The [analysis verification](docs/sprints/explicit-email-analysis-verification.md) records the tested scope and remaining disclosure limitation.
+
 ## Validate email API requests
 
 Add `X-DevLab-Validate-Only: true` to a supported request on the email API listener to validate its local request format without creating an inbox message, scheduled job or callback. This works with the multipart and prebuilt MIME endpoints, personalized JSON endpoint, and single, batch and template JSON endpoints described below. Successful responses include `X-MIM-DevLab-Validation-Only: true`; generated IDs are synthetic and cannot be searched in the inbox. A batch can still return individual validation errors in its results. Use `false` or omit the header for ordinary capture, provided no other validation-only option is set. Header values are `true` or `false`, ignoring case; invalid or repeated values are rejected.

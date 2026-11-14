@@ -87,6 +87,13 @@ type webUIConfigurationResponse struct {
 
 		// Whether spam analysis is enabled
 		SpamAssassin bool
+		// Safe description of the configured analysis destination
+		SpamAnalysisDestination struct {
+			// network, socket, external, unknown or empty when disabled
+			Kind string
+			// Network address when safely displayable; otherwise empty
+			Address string
+		}
 
 		// Whether Chaos support is enabled at runtime
 		ChaosEnabled bool

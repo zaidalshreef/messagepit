@@ -7,6 +7,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/smtpd/chaos"
+	"github.com/coreydaley/messagepit/internal/spamassassin"
 	"github.com/coreydaley/messagepit/internal/stats"
 )
 
@@ -64,10 +65,14 @@ func WebUIConfig(w http.ResponseWriter, _ *http.Request) {
 	}
 
 	conf.Body.SpamAssassin = config.EnableSpamAssassin != ""
+	destination := spamassassin.DescribeService(config.EnableSpamAssassin)
+	conf.Body.SpamAnalysisDestination.Kind = destination.Kind
+	conf.Body.SpamAnalysisDestination.Address = destination.Address
 	conf.Body.ChaosEnabled = chaos.Enabled
 	conf.Body.DuplicatesIgnored = config.IgnoreDuplicateIDs
 	conf.Body.HideDeleteAllButton = config.HideDeleteAllButton
 
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Add("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(conf.Body); err != nil {
 		httpError(w, err.Error())

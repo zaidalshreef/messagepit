@@ -3,6 +3,7 @@ import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { VcDonut } from "vue-css-donut-chart";
 import axios from "axios";
 import { useCommon } from "../../composables/useCommon";
+import { mailbox } from "../../stores/mailbox";
 import { t } from "../../stores/locale";
 
 const props = defineProps({
@@ -19,6 +20,7 @@ const { resolve } = useCommon();
 const error = ref(false);
 const check = ref(false);
 const pending = ref(false);
+const destination = computed(() => mailbox.uiConfig.SpamAnalysisDestination || {});
 let controller = null;
 let requestVersion = 0;
 
@@ -117,12 +119,12 @@ onBeforeUnmount(clearCheck);
 <template>
 	<div class="row mb-3 w-100 align-items-center">
 		<div class="col">
-			<h4 class="mb-0">Spam Analysis</h4>
+			<h4 class="mb-0">{{ t("Spam Analysis") }}</h4>
 		</div>
 		<div class="col-auto">
 			<button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#AboutSpamAnalysis">
-				<i class="bi bi-info-circle-fill"></i>
-				Help
+				<i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+				{{ t("Help") }}
 			</button>
 		</div>
 	</div>
@@ -133,6 +135,20 @@ onBeforeUnmount(clearCheck);
 				"The complete email, including attachments, will be sent to the configured analysis service, which may be external.",
 			)
 		}}
+	</p>
+	<dl class="mb-3">
+		<dt>{{ t("Analysis destination") }}</dt>
+		<dd v-if="destination.Kind === 'network' && destination.Address" class="mb-0 text-break">
+			<bdi dir="ltr">{{ destination.Address }}</bdi>
+			<div class="small">{{ t("The connection to this address is not encrypted by DevLab.") }}</div>
+		</dd>
+		<dd v-else-if="destination.Kind === 'socket'" class="mb-0">{{ t("Local socket; its path is hidden.") }}</dd>
+		<dd v-else-if="destination.Kind === 'external'" class="mb-0">
+			{{ t("External service; its address is hidden.") }}
+		</dd>
+		<dd v-else class="mb-0">{{ t("Destination unavailable.") }}</dd>
+	</dl>
+	<p v-if="destination.Kind !== 'network' || !destination.Address">
 		{{ t("Ask your administrator where analysis runs before continuing.") }}
 	</p>
 	<button type="button" class="btn btn-primary mb-3" :disabled="pending" @click="doCheck">
@@ -160,34 +176,41 @@ onBeforeUnmount(clearCheck);
 					:auto-adjust-text-size="true"
 					foreground="#198754"
 				>
-					<h2 class="m-0" :class="scoreColor">{{ check.Score }} / 5</h2>
+					<h2 class="m-0" :class="scoreColor">
+						<bdi dir="ltr">{{ check.Score }} / 5</bdi>
+					</h2>
 					<div class="text-body mt-2">
-						<span v-if="check.IsSpam" class="text-white badge rounded-pill bg-danger p-2">Spam</span>
-						<span v-else class="badge rounded-pill p-2" :class="badgeStyle()">Not spam</span>
+						<span v-if="check.IsSpam" class="text-white badge rounded-pill bg-danger p-2">{{
+							t("Spam")
+						}}</span>
+						<span v-else class="badge rounded-pill p-2" :class="badgeStyle()">{{ t("Not spam") }}</span>
 					</div>
 				</vc-donut>
 			</div>
 			<div class="col-xl-7">
 				<div class="row w-100 py-2 border-bottom">
-					<div class="col-2 col-lg-1">
-						<strong>Score</strong>
+					<div class="col-3 col-lg-1">
+						<strong>{{ t("Score") }}</strong>
 					</div>
-					<div class="col-10 col-lg-5">
-						<strong>Rule <span class="d-none d-lg-inline">name</span></strong>
+					<div class="col-9 col-lg-5">
+						<strong
+							><span class="d-lg-none">{{ t("Rule") }}</span
+							><span class="d-none d-lg-inline">{{ t("Rule name") }}</span></strong
+						>
 					</div>
 					<div class="col-auto d-none d-lg-block">
-						<strong>Description</strong>
+						<strong>{{ t("Description") }}</strong>
 					</div>
 				</div>
 
 				<div v-for="r in check.Rules" :key="'rule_' + r.Name" class="row w-100 py-2 border-bottom small">
-					<div class="col-2 col-lg-1">
+					<div class="col-3 col-lg-1">
 						{{ r.Score }}
 					</div>
-					<div class="col-10 col-lg-5">
+					<div class="col-9 col-lg-5">
 						{{ r.Name }}
 					</div>
-					<div class="col-auto col-lg-6 mt-2 mt-lg-0 offset-2 offset-lg-0">
+					<div class="col-auto col-lg-6 mt-2 mt-lg-0 offset-3 offset-lg-0">
 						{{ r.Description }}
 					</div>
 				</div>
@@ -205,8 +228,8 @@ onBeforeUnmount(clearCheck);
 		<div class="modal-dialog modal-lg modal-dialog-scrollable">
 			<div class="modal-content">
 				<div class="modal-header">
-					<h1 id="AboutSpamAnalysisLabel" class="modal-title fs-5">About Spam Analysis</h1>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+					<h1 id="AboutSpamAnalysisLabel" class="modal-title fs-5">{{ t("About Spam Analysis") }}</h1>
+					<button type="button" class="btn-close" data-bs-dismiss="modal" :aria-label="t('Close')"></button>
 				</div>
 				<div class="modal-body">
 					<div id="SpamAnalysisAboutAccordion" class="accordion">
@@ -220,7 +243,7 @@ onBeforeUnmount(clearCheck);
 									aria-expanded="false"
 									aria-controls="col1"
 								>
-									What is Spam Analysis?
+									{{ t("What is Spam Analysis?") }}
 								</button>
 							</h2>
 							<div
@@ -249,7 +272,7 @@ onBeforeUnmount(clearCheck);
 									aria-expanded="false"
 									aria-controls="col2"
 								>
-									How does the point system work?
+									{{ t("How does the point system work?") }}
 								</button>
 							</h2>
 							<div
@@ -259,8 +282,11 @@ onBeforeUnmount(clearCheck);
 							>
 								<div class="accordion-body">
 									<p>
-										The default spam threshold is <code>5</code>, meaning any score lower than 5 is
-										considered ham (not spam), and any score of 5 or above is spam.
+										{{
+											t(
+												"The default threshold is 5. Scores below 5 are not spam; scores of 5 or more are spam.",
+											)
+										}}
 									</p>
 									<p>
 										{{
@@ -282,7 +308,7 @@ onBeforeUnmount(clearCheck);
 									aria-expanded="false"
 									aria-controls="col3"
 								>
-									But I don't agree with the results...
+									{{ t("What if I disagree with the results?") }}
 								</button>
 							</h2>
 							<div
@@ -311,7 +337,7 @@ onBeforeUnmount(clearCheck);
 									aria-expanded="false"
 									aria-controls="col4"
 								>
-									Where can I find more information about the triggered rules?
+									{{ t("Where can I learn about the matched rules?") }}
 								</button>
 							</h2>
 							<div
@@ -329,7 +355,7 @@ onBeforeUnmount(clearCheck);
 					</div>
 				</div>
 				<div class="modal-footer">
-					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ t("Close") }}</button>
 				</div>
 			</div>
 		</div>

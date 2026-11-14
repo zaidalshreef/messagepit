@@ -10,6 +10,7 @@ import SpamAssassin from "./SpamAssassin.vue";
 import Tags from "bootstrap5-tags";
 import { Tooltip } from "bootstrap";
 import { mailbox } from "../../stores/mailbox";
+import { t as translate } from "../../stores/locale";
 import { useCommon } from "../../composables/useCommon";
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/core";
@@ -565,7 +566,7 @@ onMounted(() => {
 			</button>
 			<div v-show="hasAnyChecksEnabled" class="dropdown d-xl-none">
 				<button class="nav-link dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-					Checks
+					{{ translate("Checks") }}
 				</button>
 				<ul class="dropdown-menu checks">
 					<li v-if="mailbox.showHTMLCheck && message.HTML != ''">
@@ -611,16 +612,16 @@ onMounted(() => {
 					</li>
 					<li v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin">
 						<button
-							id="nav-spam-check-tab"
+							id="nav-spam-check-mobile-tab"
 							class="dropdown-item"
 							data-bs-toggle="tab"
 							data-bs-target="#nav-spam-check"
 							type="button"
 							role="tab"
-							aria-controls="nav-html"
+							aria-controls="nav-spam-check"
 							aria-selected="false"
 						>
-							Spam Analysis
+							{{ translate("Spam Analysis") }}
 							<span
 								v-if="spamScore !== false"
 								class="badge rounded-pill float-end"
@@ -673,10 +674,10 @@ onMounted(() => {
 				data-bs-target="#nav-spam-check"
 				type="button"
 				role="tab"
-				aria-controls="nav-html"
+				aria-controls="nav-spam-check"
 				aria-selected="false"
 			>
-				Spam Analysis
+				{{ translate("Spam Analysis") }}
 				<span v-if="spamScore !== false" class="badge rounded-pill" :class="spamScoreColor">
 					<small>{{ spamScore }}</small>
 				</span>
@@ -784,7 +785,7 @@ onMounted(() => {
 				id="nav-spam-check"
 				class="tab-pane fade"
 				role="tabpanel"
-				aria-labelledby="nav-spam-check-tab"
+				:aria-label="translate('Spam Analysis')"
 				tabindex="0"
 			>
 				<SpamAssassin

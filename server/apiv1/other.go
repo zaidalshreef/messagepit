@@ -160,7 +160,9 @@ func SpamAssassinCheck(w http.ResponseWriter, r *http.Request) {
 	//
 	// # Spam analysis
 	//
-	// Returns the spam-analysis summary (if enabled) of the message.
+	// Sends the complete message, including attachments, to the configured analysis
+	// service and returns its summary (if enabled). A direct API call starts analysis
+	// without a separate web-interface action.
 	//
 	// The ID can be set to `latest` to return the latest message.
 	//

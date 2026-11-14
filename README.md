@@ -60,6 +60,7 @@ The SMS server implements selected Twilio Messages API operations:
 
 ```
 POST /2010-04-01/Accounts/{AccountSid}/Messages.json
+GET  /2010-04-01/Accounts/{AccountSid}/Messages.json
 GET  /2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json
 ```
 
@@ -71,9 +72,13 @@ A `MessagingServiceSid` must have the documented `MG` and 32 hexadecimal charact
 
 New Twilio captures receive an `SM` SMS or `MM` MMS ID followed by 32 hexadecimal characters. Older captures keep their original IDs and remain retrievable. Search the SMS inbox using the ID returned by your application; the selected message also displays it. A fetch requires the same account ID used to create the capture. In local-account workspaces, a viewer or developer service credential can fetch only messages in its environment; open workspaces use their selected capture environment. A fetched response is marked `Cache-Control: no-store` and `X-MIM-DevLab-Simulation: true`.
 
+The collection `GET` lists captured messages for the requested account and the selected environment, using the same viewer/developer access as a fetch. `From` and `To` are optional exact filters. `PageSize` defaults to 50 and accepts 1–1,000; follow each nonempty `next_page_uri` for forward pages. The opaque `PageToken` is tied to the account, environment and filters, but is not an authorization credential. The list is ordered by local capture time, newest first, and pages are not a snapshot: captures may change between requests. Previous-page links and date filters are not supported; unsupported or repeated parameters return HTTP 400. Filter values appear in the URL and may be recorded by clients or proxies.
+
+Each page is limited to approximately 2 MiB of stored message data before JSON encoding and can contain fewer items than requested even when another page exists. A single capture larger than that budget returns HTTP 413 for the page; it remains available through the existing individual-message workflow. A list returns message bodies and media counts, but not the media URLs. Access and the returned records' account and environment ownership are rechecked before the response; changes after the relevant check can still affect what is returned. This is a local simulation, not a delivery history. See [SMS list verification](docs/sprints/twilio-list-verification.md) for the tested subset and limits.
+
 The fetch status is a **time-based simulation**, not a record of delivery or callback success. It follows the configured magic-number scenario using the capture time and current `MP_TWILIO_CALLBACK_DELAY`: an explicit sender starts at `queued`, while a service request without a sender stays `accepted` for one interval before `queued`. Later states advance at each interval. With the default zero delay, a fetch immediately returns the scenario's terminal state, even if callbacks are disabled or still pending. Callback retries, the scoped callback delay cap and configuration changes can make callback timing differ from the fetched scenario. Changing the delay later also changes status calculations for existing captures. Sender selection and carrier delivery do not occur.
 
-This is a subset of the Twilio API, not a carrier: the response currently reports `num_segments` as `"1"` and placeholder pricing for every captured message. It does not calculate SMS segmentation. See the [media capture verification](docs/sprints/twilio-media-verification.md) and [Messaging Service checks](docs/sprints/twilio-messaging-service-verification.md) for tested clients and limits.
+This is a subset of the Twilio API, not a carrier: responses report `num_segments` as `"1"` and placeholder pricing for outgoing captures. Incoming simulations use the estimate described below. See the [media capture verification](docs/sprints/twilio-media-verification.md) and [Messaging Service checks](docs/sprints/twilio-messaging-service-verification.md) for tested clients and limits.
 
 ### SMS capture with destination arrays
 

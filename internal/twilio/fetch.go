@@ -85,7 +85,14 @@ func FetchMessage(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusInternalServerError, "unable to read message")
 		return
 	}
-	step, updated := simulatedState(message, time.Now())
+	response := capturedMessageResponse(message, account, time.Now())
+	w.Header().Set("X-MIM-DevLab-Simulation", "true")
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(response)
+}
+
+func capturedMessageResponse(message storage.SMSMessage, account string, now time.Time) twilioMessageResponse {
+	step, updated := simulatedState(message, now)
 	var errorCode, errorMessage any
 	if step.ErrorCode != 0 {
 		errorCode, errorMessage = step.ErrorCode, step.ErrorMsg
@@ -94,17 +101,14 @@ func FetchMessage(w http.ResponseWriter, r *http.Request) {
 	if message.Direction == "inbound" {
 		direction, segments = "inbound", strconv.Itoa(simulatedSMSSegments(message.Body))
 	}
-	response := twilioMessageResponse{
-		SID: id, AccountSID: account, From: message.From, MessagingServiceSID: message.MessagingServiceSID,
+	return twilioMessageResponse{
+		SID: message.ID, AccountSID: account, From: message.From, MessagingServiceSID: message.MessagingServiceSID,
 		To: message.To, Body: message.Body, NumMedia: strconv.Itoa(len(message.MediaURLs)),
 		Status: step.Status, Direction: direction, NumSegments: segments, Price: "0", PriceUnit: "USD",
 		ErrorCode: errorCode, ErrorMessage: errorMessage,
 		DateCreated: message.Created.UTC().Format(time.RFC1123Z), DateUpdated: updated.UTC().Format(time.RFC1123Z),
-		APIVersion: apiVersion, URI: fmt.Sprintf("/%s/Accounts/%s/Messages/%s.json", apiVersion, account, id),
+		APIVersion: apiVersion, URI: fmt.Sprintf("/%s/Accounts/%s/Messages/%s.json", apiVersion, account, message.ID),
 	}
-	w.Header().Set("X-MIM-DevLab-Simulation", "true")
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(response)
 }
 
 // simulatedState is a time-based scenario, independent of callback delivery.

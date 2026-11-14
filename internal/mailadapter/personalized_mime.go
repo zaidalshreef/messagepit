@@ -1,4 +1,4 @@
-package mailgun
+package mailadapter
 
 import (
 	"bytes"
@@ -18,7 +18,23 @@ import (
 	"golang.org/x/text/encoding/ianaindex"
 )
 
-var errPersonalizedMIME = errors.New("invalid or unsupported personalized MIME")
+// ErrPersonalizedMIME indicates malformed or unsupported personalized MIME.
+var ErrPersonalizedMIME = errors.New("invalid or unsupported personalized MIME")
+
+// PersonalizeMIMEBody applies render to text and HTML parts while preserving
+// attachments, other MIME sections and multipart boundaries. render must
+// enforce its own aggregate expansion budget.
+func PersonalizeMIMEBody(ctx context.Context, raw []byte, limit int, render func(string) (string, error)) ([]byte, error) {
+	if limit < 0 || render == nil {
+		return nil, ErrPersonalizedMIME
+	}
+	output := &mimeOutput{limit: limit}
+	parts := 0
+	if err := personalizedMIMEEntity(ctx, raw, render, &parts, 0, output); err != nil {
+		return nil, err
+	}
+	return output.Bytes(), nil
+}
 
 type mimeOutput struct {
 	bytes.Buffer
@@ -42,7 +58,7 @@ func mimeBodyOffset(raw []byte) (int, error) {
 	for pos := 0; pos < len(raw); {
 		end := bytes.IndexByte(raw[pos:], '\n')
 		if end < 0 {
-			return 0, errPersonalizedMIME
+			return 0, ErrPersonalizedMIME
 		}
 		end += pos
 		line := bytes.TrimSuffix(raw[pos:end], []byte("\r"))
@@ -51,23 +67,23 @@ func mimeBodyOffset(raw []byte) (int, error) {
 		}
 		pos = end + 1
 	}
-	return 0, errPersonalizedMIME
+	return 0, ErrPersonalizedMIME
 }
 
-func personalizedMIMEEntity(ctx context.Context, raw []byte, recipient *mail.Address, values map[string]string, remaining *int, parts *int, depth int, output *mimeOutput) error {
+func personalizedMIMEEntity(ctx context.Context, raw []byte, render func(string) (string, error), parts *int, depth int, output *mimeOutput) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if depth > 32 {
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	for _, name := range []string{"Content-Type", "Content-Disposition", "Content-Transfer-Encoding"} {
 		if len(message.Header[name]) > 1 {
-			return errPersonalizedMIME
+			return ErrPersonalizedMIME
 		}
 	}
 	offset, err := mimeBodyOffset(raw)
@@ -80,13 +96,13 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, recipient *mail.Add
 	}
 	mediaType, params, invalid, err := mimeparser.ParseMediaType(contentType)
 	if err != nil || len(invalid) != 0 {
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	disposition := message.Header.Get("Content-Disposition")
 	if disposition != "" {
 		kind, options, invalid, parseErr := mimeparser.ParseMediaType(disposition)
 		if parseErr != nil || len(invalid) != 0 {
-			return errPersonalizedMIME
+			return ErrPersonalizedMIME
 		}
 		if kind == "attachment" || options["filename"] != "" || strings.Contains(strings.ToLower(disposition), "filename*") || kind == "inline" && message.Header.Get("Content-Id") != "" {
 			return output.write(raw)
@@ -98,15 +114,15 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, recipient *mail.Add
 	transfer := strings.ToLower(strings.TrimSpace(message.Header.Get("Content-Transfer-Encoding")))
 	if strings.HasPrefix(mediaType, "multipart/") {
 		if mediaType == "multipart/signed" || mediaType == "multipart/encrypted" || mediaType == "multipart/mailgun-variables" || mediaType == "multipart/mailgun-recipient-variables" {
-			return errPersonalizedMIME
+			return ErrPersonalizedMIME
 		}
 		if transfer != "" && transfer != "7bit" && transfer != "8bit" && transfer != "binary" {
-			return errPersonalizedMIME
+			return ErrPersonalizedMIME
 		}
 		if err := output.write(raw[:offset]); err != nil {
 			return err
 		}
-		return personalizedMultipart(ctx, raw[offset:], params["boundary"], recipient, values, remaining, parts, depth+1, output)
+		return personalizedMultipart(ctx, raw[offset:], params["boundary"], render, parts, depth+1, output)
 	}
 	if mediaType != "text/plain" && mediaType != "text/html" {
 		return output.write(raw)
@@ -125,31 +141,28 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, recipient *mail.Add
 		}, raw[offset:])
 		reader = base64.NewDecoder(base64.StdEncoding, bytes.NewReader(compact))
 	default:
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	decoded, err := io.ReadAll(io.LimitReader(reader, storage.MaxEmailBatchBytes+1))
 	if err != nil || len(decoded) > storage.MaxEmailBatchBytes {
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	charset := strings.ToLower(strings.TrimSpace(params["charset"]))
 	if charset != "" && charset != "utf-8" && charset != "us-ascii" {
 		encoding, lookupErr := ianaindex.MIME.Encoding(charset)
 		if lookupErr != nil || encoding == nil {
-			return errPersonalizedMIME
+			return ErrPersonalizedMIME
 		}
 		decoded, err = encoding.NewDecoder().Bytes(decoded)
 		if err != nil || len(decoded) > storage.MaxEmailBatchBytes {
-			return errPersonalizedMIME
+			return ErrPersonalizedMIME
 		}
 	}
 	if !utf8.Valid(decoded) {
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	source := string(decoded)
-	if !strings.Contains(source, "%recipient") {
-		return output.write(raw)
-	}
-	rendered, err := expandRecipientText(source, recipient, values, remaining)
+	rendered, err := render(source)
 	if err != nil {
 		return err
 	}
@@ -169,7 +182,7 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, recipient *mail.Add
 		header, err = tools.SetMessageHeader(header, "Content-Transfer-Encoding", "base64")
 	}
 	if err != nil {
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	encodedLength := base64.StdEncoding.EncodedLen(len(rendered))
 	if encodedLength > 0 {
@@ -191,9 +204,9 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, recipient *mail.Add
 	return output.write([]byte(encoded))
 }
 
-func personalizedMultipart(ctx context.Context, body []byte, boundary string, recipient *mail.Address, values map[string]string, remaining *int, parts *int, depth int, output *mimeOutput) error {
+func personalizedMultipart(ctx context.Context, body []byte, boundary string, render func(string) (string, error), parts *int, depth int, output *mimeOutput) error {
 	if boundary == "" || len(boundary) > 70 || strings.ContainsAny(boundary, "\r\n") {
-		return errPersonalizedMIME
+		return ErrPersonalizedMIME
 	}
 	marker := []byte("--" + boundary)
 	partStart := -1
@@ -212,7 +225,7 @@ func personalizedMultipart(ctx context.Context, body []byte, boundary string, re
 			if len(suffix) == 0 || closing {
 				if partStart < 0 {
 					if closing {
-						return errPersonalizedMIME
+						return ErrPersonalizedMIME
 					}
 					if err := output.write(body[:end]); err != nil {
 						return err
@@ -225,13 +238,13 @@ func personalizedMultipart(ctx context.Context, body []byte, boundary string, re
 					} else if bytes.HasSuffix(part, []byte("\n")) {
 						part, trailer = part[:len(part)-1], part[len(part)-1:]
 					} else {
-						return errPersonalizedMIME
+						return ErrPersonalizedMIME
 					}
 					*parts++
 					if *parts > mimeparser.MaxParts {
-						return errPersonalizedMIME
+						return ErrPersonalizedMIME
 					}
-					if err := personalizedMIMEEntity(ctx, part, recipient, values, remaining, parts, depth, output); err != nil {
+					if err := personalizedMIMEEntity(ctx, part, render, parts, depth, output); err != nil {
 						return err
 					}
 					if err := output.write(trailer); err != nil {
@@ -249,5 +262,5 @@ func personalizedMultipart(ctx context.Context, body []byte, boundary string, re
 		}
 		pos = end
 	}
-	return errPersonalizedMIME
+	return ErrPersonalizedMIME
 }

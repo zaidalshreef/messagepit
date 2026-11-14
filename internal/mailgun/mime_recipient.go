@@ -14,6 +14,8 @@ import (
 	"github.com/coreydaley/messagepit/internal/tools"
 )
 
+var errPersonalizedMIME = mailadapter.ErrPersonalizedMIME
+
 func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string) ([]storage.EmailCapture, string, error) {
 	if len(headerData) > 1 {
 		return nil, "", errPersonalizedMIME
@@ -104,12 +106,15 @@ func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *ma
 		if err != nil {
 			return nil, "", err
 		}
-		parts := 0
-		output := &mimeOutput{limit: storage.MaxEmailBatchBytes - total}
-		if err := personalizedMIMEEntity(ctx, base, recipient, values, &remaining, &parts, 0, output); err != nil {
+		rendered, err := mailadapter.PersonalizeMIMEBody(ctx, base, storage.MaxEmailBatchBytes-total, func(source string) (string, error) {
+			if !strings.Contains(source, "%recipient") {
+				return source, nil
+			}
+			return expandRecipientText(source, recipient, values, &remaining)
+		})
+		if err != nil {
 			return nil, "", err
 		}
-		rendered := output.Bytes()
 		rendered, err = personalizedMIMEHeaders(ctx, rendered, recipient, values, &remaining)
 		if err != nil {
 			return nil, "", err

@@ -52,6 +52,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [SMS smart-encoding checks](sms-smart-encoding-verification.md) reject an unsupported character-substitution request rather than silently keeping the original text.
 
+[Forced-MMS checks](sms-force-mms-verification.md) reject an unsupported request instead of treating it as ordinary SMS; existing media URL capture remains available.
+
 [Manual SMS status simulations](simulated-sms-status-workflow.md) reuse the approved status receiver and durable queue for existing outgoing captures, with bounded activity history.
 
 [SMS scheduling assessment](sms-scheduling-assessment.md) records the retained rejection and prerequisites for a durable local simulation; this workflow remains open.

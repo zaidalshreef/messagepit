@@ -63,6 +63,13 @@ async function main() {
 		api.messages.create({ ...input, body: unicodeBody, smartEncoded: true }),
 		(error) => error.status === 400 && error.message.includes("SmartEncoded=true is not supported"),
 	);
+	const ordinarySMS = await api.messages.create({ ...input, body: "x".repeat(161), sendAsMms: false });
+	assert.equal(ordinarySMS.numSegments, "2");
+	expected.add(ordinarySMS.sid);
+	await assert.rejects(
+		api.messages.create({ ...input, body: "x".repeat(161), sendAsMms: true }),
+		(error) => error.status === 400 && error.message.includes("SendAsMms=true is not supported"),
+	);
 	const messagingServiceSid = "MG0123456789abcdef0123456789abcdef";
 	const senderless = await api.messages.create({ to: input.to, body: "x".repeat(161), messagingServiceSid });
 	assert.equal(senderless.status, "accepted");
@@ -88,7 +95,7 @@ async function main() {
 	const updated = await api.messages([...expected][0]).update({ body: "" });
 	assertUnpriced(updated);
 	assert.equal(updated.body, "");
-	console.log("PASS: SDK body limits, smart encoding errors, unpriced responses and sender-less service response fields");
+	console.log("PASS: SDK body limits, unsupported options, unpriced responses and sender-less service response fields");
 }
 
 main().catch((error) => {

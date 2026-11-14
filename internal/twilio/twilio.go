@@ -124,20 +124,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Do not silently accept a request to transform the captured body.
-	for field := range r.Form {
-		if field != "SmartEncoded" && strings.EqualFold(field, "SmartEncoded") {
-			httpError(w, http.StatusBadRequest, "Invalid SmartEncoded field name")
-			return
-		}
-	}
-	if values, present := r.Form["SmartEncoded"]; present {
-		if len(values) != 1 || (!strings.EqualFold(values[0], "true") && !strings.EqualFold(values[0], "false")) {
-			httpError(w, http.StatusBadRequest, "Invalid SmartEncoded value")
-			return
-		}
-		if strings.EqualFold(values[0], "true") {
-			httpError(w, http.StatusBadRequest, "SmartEncoded=true is not supported")
+	// Do not silently accept transformations the simulator cannot perform.
+	for _, option := range []string{"SmartEncoded", "SendAsMms"} {
+		if problem := unsupportedEnabledOption(r.Form, option); problem != "" {
+			httpError(w, http.StatusBadRequest, problem)
 			return
 		}
 	}
@@ -333,6 +323,25 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func unsupportedEnabledOption(form url.Values, name string) string {
+	for field := range form {
+		if field != name && strings.EqualFold(field, name) {
+			return "Invalid " + name + " field name"
+		}
+	}
+	values, present := form[name]
+	if !present {
+		return ""
+	}
+	if len(values) != 1 || (!strings.EqualFold(values[0], "true") && !strings.EqualFold(values[0], "false")) {
+		return "Invalid " + name + " value"
+	}
+	if strings.EqualFold(values[0], "true") {
+		return name + "=true is not supported"
+	}
+	return ""
 }
 
 func validMessagingServiceSID(sid string) bool {

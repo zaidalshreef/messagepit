@@ -111,25 +111,27 @@ func TestSmartEncodingRejectsBeforeCallback(t *testing.T) {
 			if mode != "standalone" {
 				setScopedPolicy(t, f.env, target)
 			}
-			blocked := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{"SmartEncoded": {"true"}, "StatusCallback": {target}})
-			if blocked.Code != http.StatusBadRequest || !strings.Contains(blocked.Body.String(), "SmartEncoded=true is not supported") {
-				t.Fatalf("unsupported encoding returned %d", blocked.Code)
+			for _, option := range []string{"SmartEncoded", "SendAsMms"} {
+				blocked := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{option: {"true"}, "StatusCallback": {target}})
+				if blocked.Code != http.StatusBadRequest || !strings.Contains(blocked.Body.String(), option+"=true is not supported") {
+					t.Fatalf("unsupported %s returned %d", option, blocked.Code)
+				}
 			}
 			stats, err := storage.GetSMSMailboxStats()
 			if err != nil || stats.Total != 0 {
-				t.Fatal("unsupported encoding created a capture")
+				t.Fatal("unsupported option created a capture")
 			}
 			if mode != "standalone" {
 				db := openFetchFixtureDB(t, config.Database, 5*time.Second)
 				defer db.Close()
 				var jobs int
 				if err := db.QueryRow(`SELECT COUNT(*) FROM sms_callback_jobs`).Scan(&jobs); err != nil || jobs != 0 {
-					t.Fatal("unsupported encoding created callback work")
+					t.Fatal("unsupported option created callback work")
 				}
 			}
 			select {
 			case <-events:
-				t.Fatal("unsupported encoding sent a callback")
+				t.Fatal("unsupported option sent a callback")
 			case <-time.After(100 * time.Millisecond):
 			}
 			accepted := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{"SmartEncoded": {"false"}, "StatusCallback": {target}})

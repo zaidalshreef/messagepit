@@ -387,8 +387,9 @@ func (s *session) serve() {
 	}
 
 	// RFC 5321 specifies support for minimum of 100 recipients is required.
-	if s.srv.MaxRecipients == 0 {
-		s.srv.MaxRecipients = 100
+	maxRecipients := s.srv.MaxRecipients
+	if maxRecipients == 0 {
+		maxRecipients = 100
 	}
 
 	// Send banner.
@@ -503,7 +504,7 @@ loop:
 					break
 				}
 
-				if len(to) >= s.srv.MaxRecipients {
+				if len(to) >= maxRecipients {
 					s.writef("452 4.5.3 Too many recipients")
 				} else {
 					accept := true

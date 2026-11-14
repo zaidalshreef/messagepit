@@ -12,6 +12,12 @@ Date: 14 November 2026. Starting candidate: `39f77fc`. [RFC 4954](https://datatr
 
 - The original reproducer is now an ordinary test. Focused local TCP checks also cover HMAC verification with synthetic credentials, invalid and revoked credentials, independent transactions and concurrent sessions on the same server, successful scoped capture without crossing environments, and an actual verified STARTTLS handshake. Scoped checks use the token as the test username and confirm that `scopedSMTPIdentity` strips its secret before the capture handler receives it; SMTP read logs do not contain the secret or CRAM response.
 - **Limitation:** These checks inject a test-only CRAM verifier. The built-in service-token authenticator stores hashes and does not verify CRAM challenge digests; configured built-in SMTP authentication disables CRAM. This change does not add built-in CRAM support, store a password, or alter PLAIN or LOGIN.
-- **FAIL, separate pre-existing issue:** Running the new concurrent-session test with the Go race detector found concurrent reads and writes of the shared default `Server.MaxRecipients` in `session.serve`. This remains a separate SMTP recipient-limit remediation; rerun the same race check after the fix.
+- **FAIL on `29ba26d`, then PASS after a separate fix:** The Go race detector found concurrent reads and writes of the shared default `Server.MaxRecipients` in `session.serve`. Each session now resolves its default locally without changing the shared server configuration. The exact same race check passed afterward; a separate protocol check confirms the default limit of 100, a configured limit of 3, rejection beyond each limit and recovery after RSET.
+
+The race check before and after the recipient-limit fix was:
+
+```sh
+go test -race ./internal/smtpd -run '^(TestSMTPAuthCRAMCaptureModesAndRevocation|TestSMTPAuthCRAMSTARTTLSResetsIdentity|TestSMTPAuthCRAMConcurrentSessionIsolation)$' -count=1
+```
 
 No external provider, real delivery, clustered rqlite or full regression suite was tested.

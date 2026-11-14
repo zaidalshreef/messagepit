@@ -12,7 +12,7 @@ import (
 )
 
 // smtpVariableRecipientCaptures prepares each recipient before any write.
-func smtpVariableRecipientCaptures(raw []byte, envelope []string, due time.Time, containerData []byte) ([]storage.TimedEmailCapture, error) {
+func smtpVariableRecipientCaptures(environmentID string, raw []byte, envelope []string, due time.Time, containerData []byte) ([]storage.TimedEmailCapture, error) {
 	addresses, err := smtpExpandedRecipients(envelope)
 	if err != nil {
 		return nil, err
@@ -21,7 +21,7 @@ func smtpVariableRecipientCaptures(raw []byte, envelope []string, due time.Time,
 	for i, address := range addresses {
 		recipients[i] = address.String()
 	}
-	captures, err := mailgun.PrepareSMTPRecipientMIME(context.Background(), raw, recipients, containerData)
+	captures, err := mailgun.PrepareSMTPRecipientMIME(context.Background(), environmentID, raw, recipients, containerData)
 	if err != nil {
 		return nil, err
 	}

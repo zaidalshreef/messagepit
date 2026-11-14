@@ -99,6 +99,10 @@ func expandRecipientAddressField(fields map[string][]string, recipients map[stri
 
 // Expand once and charge the result against the request's shared work budget.
 func expandRecipientText(source string, address *mail.Address, values map[string]string, remaining *int) (string, error) {
+	return expandRecipientTextWith(source, address, values, remaining, nil)
+}
+
+func expandRecipientTextWith(source string, address *mail.Address, values map[string]string, remaining *int, format func(string) string) (string, error) {
 	var result strings.Builder
 	write := func(value string) error {
 		if len(value) > *remaining-result.Len() {
@@ -141,7 +145,14 @@ func expandRecipientText(source string, address *mail.Address, values map[string
 			}
 			length = end + 1
 		default:
-			value, length = "%", 1
+			if err := write("%"); err != nil {
+				return "", err
+			}
+			source = source[1:]
+			continue
+		}
+		if format != nil {
+			value = format(value)
 		}
 		if err := write(value); err != nil {
 			return "", err

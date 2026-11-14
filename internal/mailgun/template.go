@@ -17,17 +17,41 @@ import (
 
 var errTemplateStorage = errors.New("unable to read template")
 
+type templateSnapshot struct {
+	environmentID, name string
+	template            storage.EmailTemplate
+	loaded              bool
+}
+
 func renderMessageTemplate(ctx context.Context, environmentID string, msg *message) error {
+	return renderMessageTemplateWith(ctx, environmentID, msg, nil, nil)
+}
+
+// A personalized MIME message can expand recipient markers in template source
+// before model values are rendered and HTML-escaped.
+func renderMessageTemplateWith(ctx context.Context, environmentID string, msg *message, snapshot *templateSnapshot, prepare func(string) (string, error)) error {
 	invalid := errors.New("invalid or unavailable template")
 	if environmentID == "" {
 		return invalid
 	}
-	template, err := storage.GetEmailTemplateByReferenceOrName(ctx, environmentID, msg.template)
-	if errors.Is(err, storage.ErrEmailTemplateNotFound) {
-		return invalid
-	}
-	if err != nil {
-		return errTemplateStorage
+	var template storage.EmailTemplate
+	var err error
+	if snapshot != nil && snapshot.loaded {
+		if snapshot.environmentID != environmentID || snapshot.name != msg.template {
+			return invalid
+		}
+		template = snapshot.template
+	} else {
+		template, err = storage.GetEmailTemplateByReferenceOrName(ctx, environmentID, msg.template)
+		if errors.Is(err, storage.ErrEmailTemplateNotFound) {
+			return invalid
+		}
+		if err != nil {
+			return errTemplateStorage
+		}
+		if snapshot != nil {
+			*snapshot = templateSnapshot{environmentID: environmentID, name: msg.template, template: template, loaded: true}
+		}
 	}
 
 	model := make(map[string]any, len(msg.variables))
@@ -53,6 +77,15 @@ func renderMessageTemplate(ctx context.Context, environmentID string, msg *messa
 		return invalid
 	}
 	definition := template.Definition()
+	if prepare != nil {
+		definition.Text, err = prepare(definition.Text)
+		if err == nil {
+			definition.HTML, err = prepare(definition.HTML)
+		}
+		if err != nil {
+			return err
+		}
+	}
 	if msg.subject != "" {
 		if len(msg.subject) > 4096 {
 			return invalid

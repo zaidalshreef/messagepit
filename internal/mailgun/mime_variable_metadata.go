@@ -57,6 +57,15 @@ func personalizeMIMEVariableHeader(ctx context.Context, name, source, decoded st
 // must never be split into multiple fields.
 func personalizeSMTPAPIHeader(ctx context.Context, name, source string, original []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
 	object, err := mailadapter.JSONHeaderObject(ctx, source)
+	return personalizeSingleJSONHeader(name, source, original, object, err, recipient, values, remaining)
+}
+
+func personalizeTemplateVariablesHeader(ctx context.Context, name, source string, original []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
+	object, err := mailadapter.VariableHeaderObject(ctx, source)
+	return personalizeSingleJSONHeader(name, source, original, object, err, recipient, values, remaining)
+}
+
+func personalizeSingleJSONHeader(name, source string, original []byte, object map[string]json.RawMessage, err error, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
 	if err != nil {
 		if strings.Contains(source, "%recipient") {
 			return nil, errPersonalizedMIME

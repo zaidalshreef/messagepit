@@ -7,13 +7,16 @@ import (
 	"mime"
 	"net/mail"
 	"net/textproto"
+	"strconv"
 	"strings"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailtemplate"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
+	"github.com/lithammer/shortuuid/v4"
 )
 
 var errPersonalizedMIME = mailadapter.ErrPersonalizedMIME
@@ -21,7 +24,7 @@ var errPersonalizedMIME = mailadapter.ErrPersonalizedMIME
 // PrepareSMTPRecipientMIME applies the same recipient-variable format used by
 // MIME uploads to one SMTP envelope. It prepares captures without storing or
 // sending them; the caller owns authorization, scheduling and atomic writes.
-func PrepareSMTPRecipientMIME(ctx context.Context, raw []byte, recipients []string, containerData []byte) ([]storage.EmailCapture, error) {
+func PrepareSMTPRecipientMIME(ctx context.Context, environmentID string, raw []byte, recipients []string, containerData []byte) ([]storage.EmailCapture, error) {
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return nil, errPersonalizedMIME
@@ -30,9 +33,9 @@ func PrepareSMTPRecipientMIME(ctx context.Context, raw []byte, recipients []stri
 	if len(headers) > 1 || len(headers) == 0 && containerData == nil {
 		return nil, errPersonalizedMIME
 	}
-	captures, _, err := buildPersonalizedMIMECaptures(ctx, raw, message, recipients, nil, "", nil, false, headers, containerData)
+	captures, _, err := buildPersonalizedMIMECaptures(ctx, environmentID, raw, message, recipients, nil, "", nil, false, headers, containerData)
 	if err != nil {
-		if errors.Is(err, storage.ErrEmailBatchTooLarge) || mimeparser.IsPartLimitError(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, errTemplateStorage) || errors.Is(err, storage.ErrEmailBatchTooLarge) || mimeparser.IsPartLimitError(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}
 		return nil, errPersonalizedMIME
@@ -40,7 +43,7 @@ func PrepareSMTPRecipientMIME(ctx context.Context, raw []byte, recipients []stri
 	return captures, nil
 }
 
-func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string, containerData []byte) ([]storage.EmailCapture, string, error) {
+func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string, containerData []byte) ([]storage.EmailCapture, string, error) {
 	if len(headerData) > 1 {
 		return nil, "", errPersonalizedMIME
 	}
@@ -123,6 +126,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *ma
 	}
 	captures := make([]storage.EmailCapture, 0, len(addresses))
 	remaining, total := storage.MaxEmailBatchBytes, 0
+	var template templateSnapshot
 	for _, recipient := range addresses {
 		if err := ctx.Err(); err != nil {
 			return nil, "", err
@@ -143,6 +147,37 @@ func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *ma
 			return nil, "", err
 		}
 		rendered, err = personalizedMIMEHeaders(ctx, rendered, recipient, values, &remaining)
+		if err != nil {
+			return nil, "", err
+		}
+		// Keep recipient values out of template source so they cannot become
+		// executable template syntax. Substitute opaque markers after rendering.
+		markers := make(map[string]string)
+		prefix := ""
+		prepare := func(source string) (string, error) {
+			if !strings.Contains(source, "%recipient") {
+				return source, nil
+			}
+			return expandRecipientTextWith(source, recipient, values, &remaining, func(value string) string {
+				if prefix == "" {
+					prefix = "__devlab_" + shortuuid.New() + "_"
+				}
+				marker := prefix + strconv.Itoa(len(markers)) + "__"
+				markers[marker] = value
+				return marker
+			})
+		}
+		finish := func(source string) (string, error) {
+			if prefix == "" || !strings.Contains(source, prefix) {
+				return source, nil
+			}
+			result, err := mailadapter.ReplaceLiteral(mailadapter.LiteralReplacer(markers), source, min(remaining, mailtemplate.MaxOutputBytes))
+			if err == nil {
+				remaining -= len(result)
+			}
+			return result, err
+		}
+		rendered, _, err = renderMIMETemplate(ctx, environmentID, rendered, storage.MaxEmailBatchBytes-total, &template, prepare, finish)
 		if err != nil {
 			return nil, "", err
 		}
@@ -318,6 +353,9 @@ func personalizedMIMEHeaders(ctx context.Context, raw []byte, recipient *mail.Ad
 		source := message.Header[canonical][index]
 		if strings.EqualFold(name, "X-SMTPAPI") {
 			return personalizeSMTPAPIHeader(ctx, name, source, field, recipient, values, remaining)
+		}
+		if strings.EqualFold(name, "X-Mailgun-Template-Variables") {
+			return personalizeTemplateVariablesHeader(ctx, name, source, field, recipient, values, remaining)
 		}
 		if strings.EqualFold(name, "X-Mailgun-Variables") {
 			decoded, err := decodeMIMEHeader(source)

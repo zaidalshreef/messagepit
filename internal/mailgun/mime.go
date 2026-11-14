@@ -19,7 +19,7 @@ import (
 	"github.com/lithammer/shortuuid/v4"
 )
 
-func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]storage.EmailCapture, string, error) {
+func readMIMEMessage(r *http.Request, correlation, environmentID string, due *time.Time) ([]storage.EmailCapture, string, error) {
 	var empty []storage.EmailCapture
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" {
@@ -172,7 +172,17 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 	}
 	variableHeaders := message.Header[http.CanonicalHeaderKey("X-Mailgun-Recipient-Variables")]
 	if recipientDataPresent || len(variableHeaders) > 0 || containerPresent {
-		return buildPersonalizedMIMECaptures(r.Context(), raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders, containerData)
+		return buildPersonalizedMIMECaptures(r.Context(), environmentID, raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders, containerData)
+	}
+	raw, rendered, err := RenderMIMETemplate(r.Context(), environmentID, raw)
+	if err != nil {
+		return empty, "", err
+	}
+	if rendered {
+		message, err = mail.ReadMessage(bytes.NewReader(raw))
+		if err != nil {
+			return empty, "", ErrMIMETemplateInvalid
+		}
 	}
 
 	// The form's To fields are envelope recipients. Preserve recipients absent

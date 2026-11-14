@@ -156,6 +156,28 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		return "", errors.New("550 5.6.0 invalid or conflicting recipient variables")
 	}
 	personalized := len(recipientVariables) != 0 || containerPresent
+	if !personalized {
+		var templated bool
+		data, templated, err = mailgun.RenderMIMETemplate(context.Background(), environmentID, data)
+		if err != nil {
+			stats.LogSMTPRejected()
+			if errors.Is(err, mailgun.ErrMIMETemplateInvalid) {
+				return "", errors.New("550 5.6.0 invalid or unavailable email template")
+			}
+			return "", smtpCaptureError(err, environmentID)
+		}
+		if templated && options.expanded {
+			stats.LogSMTPRejected()
+			return "", errors.New("550 5.6.0 email templates cannot be combined with SMTP API recipient expansion")
+		}
+		if templated {
+			msg, err = mail.ReadMessage(bytes.NewReader(data))
+			if err != nil {
+				stats.LogSMTPRejected()
+				return "", errors.New("550 5.6.0 invalid email template output")
+			}
+		}
+	}
 	if options.scheduled && !options.expanded {
 		due = options.globalDue
 	}
@@ -196,7 +218,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	if options.expanded || personalized {
 		var captures []storage.TimedEmailCapture
 		if personalized {
-			captures, err = smtpVariableRecipientCaptures(data, to, due, containerData)
+			captures, err = smtpVariableRecipientCaptures(environmentID, data, to, due, containerData)
 		} else {
 			captures, err = smtpAPIRecipientCaptures(data, msg.Header, options)
 		}

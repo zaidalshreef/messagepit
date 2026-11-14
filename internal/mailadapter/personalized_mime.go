@@ -25,6 +25,14 @@ var ErrPersonalizedMIME = errors.New("invalid or unsupported personalized MIME")
 // attachments, other MIME sections and multipart boundaries. render must
 // enforce its own aggregate expansion budget.
 func PersonalizeMIMEBody(ctx context.Context, raw []byte, limit int, render func(string) (string, error)) ([]byte, error) {
+	if render == nil {
+		return nil, ErrPersonalizedMIME
+	}
+	return TransformMIMEBody(ctx, raw, limit, func(_ string, source string) (string, error) { return render(source) })
+}
+
+// TransformMIMEBody also supplies each part's media type to the renderer.
+func TransformMIMEBody(ctx context.Context, raw []byte, limit int, render func(string, string) (string, error)) ([]byte, error) {
 	if limit < 0 || render == nil {
 		return nil, ErrPersonalizedMIME
 	}
@@ -70,7 +78,7 @@ func mimeBodyOffset(raw []byte) (int, error) {
 	return 0, ErrPersonalizedMIME
 }
 
-func personalizedMIMEEntity(ctx context.Context, raw []byte, render func(string) (string, error), parts *int, depth int, output *mimeOutput) error {
+func personalizedMIMEEntity(ctx context.Context, raw []byte, render func(string, string) (string, error), parts *int, depth int, output *mimeOutput) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -167,7 +175,7 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, render func(string)
 		return ErrPersonalizedMIME
 	}
 	source := string(decoded)
-	rendered, err := render(source)
+	rendered, err := render(mediaType, source)
 	if err != nil {
 		return err
 	}
@@ -209,7 +217,7 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, render func(string)
 	return output.write([]byte(encoded))
 }
 
-func personalizedMultipart(ctx context.Context, body []byte, boundary string, render func(string) (string, error), parts *int, depth int, output *mimeOutput) error {
+func personalizedMultipart(ctx context.Context, body []byte, boundary string, render func(string, string) (string, error), parts *int, depth int, output *mimeOutput) error {
 	if boundary == "" || len(boundary) > 70 || strings.ContainsAny(boundary, "\r\n") {
 		return ErrPersonalizedMIME
 	}

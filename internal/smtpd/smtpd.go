@@ -420,6 +420,10 @@ loop:
 				s.writef("501 5.5.4 Syntax error (greeting argument required)")
 				break
 			}
+			if unsafeGreetingArgument(args) {
+				s.writef("501 5.5.4 Syntax error (invalid greeting argument)")
+				break
+			}
 			s.remoteName = args
 			if verb == "HELO" {
 				s.writef("250 %s greets %s", s.srv.Hostname, s.remoteName)
@@ -775,6 +779,10 @@ func (s *session) rejectArguments(args string) bool {
 	return true
 }
 
+func unsafeGreetingArgument(args string) bool {
+	return strings.IndexFunc(args, func(r rune) bool { return r != '\t' && unicode.IsControl(r) }) >= 0
+}
+
 func dataHandlerErrorReply(err error) string {
 	return smtpErrorReply(err, "451 4.3.5 Unable to process mail")
 }
@@ -841,9 +849,13 @@ func (s *session) readLine() (string, error) {
 		if s.authInProgress || (len(line) >= 4 && strings.EqualFold(line[:4], "AUTH")) {
 			loggedLine = "[authentication data redacted]"
 		} else {
-			verb, _ := s.parseLine(line)
+			verb, args := s.parseLine(line)
 			switch verb {
-			case "HELO", "EHLO", "MAIL", "RCPT", "DATA", "QUIT", "RSET", "NOOP", "XCLIENT", "HELP", "VRFY", "EXPN", "STARTTLS":
+			case "HELO", "EHLO":
+				if unsafeGreetingArgument(args) {
+					loggedLine = "[invalid greeting redacted]"
+				}
+			case "MAIL", "RCPT", "DATA", "QUIT", "RSET", "NOOP", "XCLIENT", "HELP", "VRFY", "EXPN", "STARTTLS":
 			default:
 				// Unknown commands can themselves be malformed credentials.
 				loggedLine = "[unrecognized command redacted]"

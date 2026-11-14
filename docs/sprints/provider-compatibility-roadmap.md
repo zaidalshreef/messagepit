@@ -30,6 +30,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Text and HTML footer checks](email-footer-verification.md) cover a bounded JSON sending option through the existing inbox and scheduled queue, including selected SDK and template cases.
 
+[Explicit blind-copy settings](json-email-blind-copy-verification.md) use the existing recipient metadata and simulated callback path for the first JSON-email personalization.
+
 [Captured email read checks](postmark-capture-verification.md#captured-message-read-follow-up) use the returned message ID to retrieve local message detail or raw MIME; [search checks](postmark-capture-verification.md#captured-message-search-follow-up) add scoped pagination and filters over the same inbox.
 
 [SMS deletion checks](twilio-delete-verification.md) let application clients remove their own captured messages through the existing inbox and ownership rules. [SMS body update checks](sms-redaction-verification.md) cover clearing the body while retaining the record.

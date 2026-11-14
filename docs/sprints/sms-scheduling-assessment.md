@@ -4,6 +4,8 @@
 
 **Retained rejection — PASS:** `go test ./internal/twilio -run '^TestMessagingServiceSenderCapture$' -count=1` passed against local SQLite in standalone, open and local-account modes. This existing test checks selected nonempty `ScheduleType` and `SendAt` values are rejected rather than treated as an immediate send. The existing SDK fixture also includes a request with both fields; it was not rerun for this assessment.
 
+**Storage prerequisite — PASS, scheduling still rejected:** Schema 4.34.0 adds due and cancellation timestamps, bounded private pending-work data and an indexed work due time to the SMS record. This can retain the due release even without a callback, so capture and OTP notifications need not fire at submission. All defaults leave existing messages unchanged. The first focused migration check failed because these columns did not exist; the rerun passed SQLite marker-failure rollback and retry, prior-message preservation and earlier migration regressions. `scripts/verify-scheduled-sms-rqlite.sh <Go module cache> <Go build cache>` also passed the corresponding migration rollback and retry against a disposable, network-isolated single-node rqlite instance. This is storage preparation, not a scheduler or an API compatibility claim.
+
 The existing building blocks are not a complete scheduler:
 
 - SMS create returns an immediately stored SID, while fetch, list and date filtering derive simulated status from creation time. Scheduled and canceled states must persist and appear consistently in all these paths. The existing email queue keeps pending email outside its mailbox, so using it unchanged would not provide this resource contract.

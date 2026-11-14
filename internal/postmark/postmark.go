@@ -36,6 +36,8 @@ const (
 	maxMIMEBytes  = 10 << 20
 )
 
+var errUnavailableStream = errors.New("Message stream is not available in this local environment")
+
 type header struct{ Name, Value string }
 
 type attachment struct{ Name, Content, ContentType, ContentID string }
@@ -196,7 +198,9 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 		}
 		if err != nil {
 			code, message := 300, err.Error()
-			if templated {
+			if errors.Is(err, errUnavailableStream) {
+				code = 1235
+			} else if templated {
 				var validation *templateValidationError
 				if !errors.As(err, &validation) {
 					reject(w, http.StatusInternalServerError, 101, "Unable to read template")
@@ -396,8 +400,16 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	if err != nil || len(from.Address) > 254 {
 		return invalid()
 	}
-	if msg.MessageStream != "" && msg.MessageStream != "outbound" || msg.Tag != "" && !storage.ValidEmailTag(msg.Tag) {
+	if msg.Tag != "" && !storage.ValidEmailTag(msg.Tag) {
 		return invalid()
+	}
+	unavailableStream := msg.MessageStream != "" && msg.MessageStream != "outbound"
+	if unavailableStream {
+		stream := msg.MessageStream
+		first, _ := utf8.DecodeRuneInString(stream)
+		if !validText(stream) || utf8.RuneCountInString(stream) > 30 || !unicode.IsLetter(first) || strings.ContainsFunc(stream, unicode.IsSpace) {
+			return invalid()
+		}
 	}
 	tracking, err := trackingSettings(msg.TrackOpens, msg.TrackLinks)
 	if err != nil {
@@ -498,6 +510,9 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 		MessageID: messageID + "@devlab.invalid", Subject: msg.Subject, Text: msg.TextBody, HTML: msg.HtmlBody, Headers: headers, Files: files})
 	if len(body) > maxMIMEBytes {
 		return oversized()
+	}
+	if unavailableStream {
+		return empty, result{}, errUnavailableStream
 	}
 	blind := make([]mail.Address, len(bcc))
 	for i, address := range bcc {

@@ -131,6 +131,9 @@ func prepareTemplate(ctx context.Context, payload []byte, environmentID, correla
 	message.Subject, message.TextBody, message.HtmlBody = rendered.Subject, rendered.Text, rendered.HTML
 	capture, response, err := prepareEmail(&message.email, correlation)
 	if err != nil {
+		if errors.Is(err, errUnavailableStream) {
+			return storage.EmailCapture{}, result{}, err
+		}
 		return invalid()
 	}
 	return capture, response, nil

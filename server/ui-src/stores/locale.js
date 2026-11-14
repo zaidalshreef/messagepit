@@ -14,6 +14,11 @@ const arabic = {
 	"The captured email cannot be used for this simulation.": "لا يمكن استخدام الرسالة المحفوظة لهذه المحاكاة.",
 	"Email event simulation is unavailable. Check the receiver policy and try again.":
 		"محاكاة أحداث البريد الإلكتروني غير متاحة. تحقق من سياسة المستقبل وحاول مجددًا.",
+	"Recipient action feedback": "إفادة إجراء المستلم",
+	"Reported confirmed": "تم الإبلاغ عن التأكيد",
+	"Awaiting confirmation": "بانتظار التأكيد",
+	"Reported by the test application; no delivery or user action is verified.":
+		"أبلغ تطبيق الاختبار عن الحالة؛ لم يتم التحقق من التسليم أو إجراء المستخدم.",
 	"Check email addresses": "التحقق من عناوين البريد الإلكتروني",
 	"Checks email header format locally, including names. It does not contact domains or verify whether a mailbox exists or can receive email.":
 		"يتحقق من صيغة ترويسة البريد محليًا، بما في ذلك الأسماء. لا يتصل بالنطاقات ولا يتحقق من وجود صندوق البريد أو قدرته على استقبال الرسائل.",

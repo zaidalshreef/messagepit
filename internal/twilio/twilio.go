@@ -95,6 +95,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	to := strings.TrimSpace(r.FormValue("To"))
 	body := r.FormValue("Body")
 	mediaURLs := r.PostForm["MediaUrl"]
+	feedback := false
+	if values := r.Form["ProvideFeedback"]; len(values) != 0 {
+		if len(values) != 1 || (!strings.EqualFold(values[0], "true") && !strings.EqualFold(values[0], "false")) {
+			twilioError(w, http.StatusBadRequest, 30400, "Invalid ProvideFeedback value")
+			return
+		}
+		feedback = strings.EqualFold(values[0], "true")
+	}
 
 	for _, field := range []string{"ScheduleType", "SendAt", "ContentSid", "ContentVariables"} {
 		for _, value := range r.Form[field] {
@@ -157,6 +165,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	message := storage.SMSMessage{
 		From: from, To: to, Body: body, AccountSID: accountSID, MessagingServiceSID: messagingServiceSID, MediaURLs: mediaURLs,
+	}
+	if feedback {
+		message.Feedback = "unconfirmed"
 	}
 	var id string
 	var err error

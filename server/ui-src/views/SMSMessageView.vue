@@ -5,6 +5,7 @@ import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
 import DevLabBrand from "../components/DevLabBrand.vue";
 import SMSMediaLinks from "../components/SMSMediaLinks.vue";
+import SMSFeedback from "../components/SMSFeedback.vue";
 import { useCommon } from "../composables/useCommon";
 import { smsStore } from "../stores/sms";
 import { t } from "../stores/locale";
@@ -370,6 +371,7 @@ onUnmounted(() => {
 						<p v-if="bodyNotice" ref="bodyNoticeRegion" class="small mt-2 mb-0" role="status" tabindex="-1">
 							{{ t(bodyNotice) }}
 						</p>
+						<SMSFeedback :feedback="message.Feedback || ''" />
 						<SMSMediaLinks :urls="message.MediaURLs || []" />
 					</div>
 				</template>

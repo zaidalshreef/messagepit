@@ -43,6 +43,9 @@ func TestDeleteCapturedSMSAuthorizationChangesDuringRequest(t *testing.T) {
 	}
 	database := openFetchFixtureDB(t, config.Database, 5*time.Second)
 	defer database.Close()
+	if _, err := database.Exec(`UPDATE sms_mailbox SET FeedbackConfirmedAt = 0 WHERE ID = ?`, id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.Exec(`ALTER TABLE service_tokens RENAME TO service_tokens_backing`); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +53,7 @@ func TestDeleteCapturedSMSAuthorizationChangesDuringRequest(t *testing.T) {
 	if _, err := database.Exec(view); err != nil {
 		t.Fatal(err)
 	}
-	for _, operation := range []string{"delete", "redact"} {
+	for _, operation := range []string{"delete", "redact", "feedback"} {
 		for _, tc := range []struct {
 			name, change, restore string
 			args, restoreArgs     []any
@@ -71,8 +74,10 @@ func TestDeleteCapturedSMSAuthorizationChangesDuringRequest(t *testing.T) {
 					var w *httptest.ResponseRecorder
 					if operation == "delete" {
 						w = deleteSMSRequest(account, id, f.writer, f.env, "127.0.0.1:1234")
-					} else {
+					} else if operation == "redact" {
 						w = updateSMSRequest(account, id, f.writer, f.env, "Body=")
+					} else {
+						w = smsFeedbackRequest(account, id, f.writer, f.env, "Outcome=confirmed")
 					}
 					responses <- result{w.Code, w.Body.String()}
 				}()
@@ -94,7 +99,7 @@ func TestDeleteCapturedSMSAuthorizationChangesDuringRequest(t *testing.T) {
 				case <-time.After(5 * time.Second):
 					t.Fatal("delete did not finish")
 				}
-				if message, err := storage.GetSMS(id); err != nil || message.Body != "private-delete-marker" {
+				if message, err := storage.GetSMS(id); err != nil || message.Body != "private-delete-marker" || message.Feedback != "unconfirmed" {
 					t.Fatal("authorization change did not prevent mutation")
 				}
 				if _, err := database.Exec(tc.restore, tc.restoreArgs...); err != nil {

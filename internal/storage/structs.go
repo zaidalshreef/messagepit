@@ -141,6 +141,10 @@ type SMSMessage struct {
 	Body string
 	// OriginalSegments retains the estimated segment count after body redaction.
 	OriginalSegments int `json:"-"`
+	// Feedback is a local report of a recipient action, not delivery proof.
+	Feedback string `json:",omitempty"`
+	// FeedbackConfirmedAt stores the first confirmation time, or the opt-in sentinel.
+	FeedbackConfirmedAt int64 `json:"-"`
 	// Direction distinguishes captured outgoing messages from simulated incoming messages.
 	Direction string
 	// Captured media URLs; the files are not downloaded.

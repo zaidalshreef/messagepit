@@ -32,7 +32,7 @@ func StoreSimulatedInboundSMS(ctx context.Context, environmentID string, message
 	}
 	created := time.Now()
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
-		if err := insertSMS(ctx, tx, message.ID, message.From, message.To, message.Body, message.AccountSID, "", created.UnixMilli()); err != nil {
+		if err := insertSMS(ctx, tx, message.ID, message.From, message.To, message.Body, message.AccountSID, "", created.UnixMilli(), false); err != nil {
 			return err
 		}
 		result, err := tx.ExecContext(ctx, `UPDATE `+tenant("sms_mailbox")+` SET Direction = 'inbound' WHERE ID = ?`, message.ID)

@@ -14,6 +14,7 @@ import SMSMediaLinks from "./SMSMediaLinks.vue";
 import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
 import SimulatedIncomingEmail from "./SimulatedIncomingEmail.vue";
 import SimulatedEmailEvents from "./SimulatedEmailEvents.vue";
+import SMSFeedback from "./SMSFeedback.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import ScopedWebhookReplay from "./ScopedWebhookReplay.vue";
 import { locale, t } from "../stores/locale";
@@ -1113,6 +1114,7 @@ onBeforeUnmount(() => {
 								{{ t("Messaging Service ID") }}: <bdi dir="ltr">{{ detail.MessagingServiceSID }}</bdi>
 							</p>
 							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
+							<SMSFeedback :feedback="detail.Feedback || ''" />
 							<button
 								v-if="canDelete && detail.Body"
 								type="button"

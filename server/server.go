@@ -271,6 +271,7 @@ func ListenTwilio() {
 	r.HandleFunc("/2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json", twilio.FetchMessage).Methods("GET")
 	r.HandleFunc("/2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json", twilio.UpdateMessage).Methods("POST")
 	r.HandleFunc("/2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}.json", twilio.DeleteMessage).Methods("DELETE")
+	r.HandleFunc("/2010-04-01/Accounts/{AccountSid}/Messages/{MessageSid}/Feedback.json", twilio.CreateMessageFeedback).Methods("POST")
 
 	server := &http.Server{
 		Addr:         config.TwilioListen,

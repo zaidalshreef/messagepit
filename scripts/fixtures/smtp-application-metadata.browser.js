@@ -38,6 +38,7 @@ async (page) => {
 	}
 	let metadata = page.locator(".devlab-capture-metadata");
 	await metadata.getByText("smtp-browser-metadata", { exact: true }).waitFor();
+	await metadata.getByText("smtp-header-browser", { exact: true }).waitFor();
 	await metadata.getByText("مرحبا", { exact: true }).waitFor();
 	await metadata.getByText("<img src=x onerror=alert(1)>", { exact: true }).waitFor();
 	await metadata.getByText("trace2", { exact: true }).waitFor();
@@ -56,7 +57,6 @@ async (page) => {
 		await page.getByRole("button", { name: /Synthetic SMTP metadata/ }).click();
 	}
 	await metadata.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../smtp-application-tags-evidence/${standalone ? "standalone" : local ? "local" : "open"}-desktop.png` });
 	if (standalone) {
 		await page.goto(origin + "/mailbox");
 		await page.getByRole("link", { name: /Synthetic SMTP unavailable/ }).click();
@@ -76,7 +76,6 @@ async (page) => {
 		const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 		check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "The Arabic warning overflows or uses the wrong theme.");
 		await metadata.scrollIntoViewIfNeeded();
-		await page.screenshot({ path: `../smtp-application-tags-evidence/${local ? "local" : "open"}-mobile.png` });
 	}
 	check(errors.length === 0, "The SMTP metadata view raised a browser exception.");
 	return { result: "PASS", mode: standalone ? "standalone" : local ? "local-account" : "open", checks: ["SMTP capture", "shared metadata and tags", "tag filter", "safe rendering", "unavailable warnings", "Arabic mobile"] };

@@ -1,0 +1,105 @@
+package mailgun
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/mail"
+	"sort"
+	"strings"
+
+	"github.com/coreydaley/messagepit/internal/mailadapter"
+)
+
+// Personalize JSON values before serializing them, never the JSON source.
+func personalizeMIMEVariableHeader(ctx context.Context, name, source, decoded string, original []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
+	object, err := mailadapter.VariableHeaderObject(ctx, source)
+	if err != nil {
+		if strings.Contains(decoded, "%recipient") {
+			return nil, errPersonalizedMIME
+		}
+		return original, nil
+	}
+	result := make(map[string]any, len(object))
+	changed := false
+	for key, raw := range object {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		var value any
+		if decoder.Decode(&value) != nil {
+			return nil, errPersonalizedMIME
+		}
+		value, modified, err := personalizeJSONValue(value, recipient, values, remaining)
+		if err != nil {
+			return nil, err
+		}
+		result[key], changed = value, changed || modified
+	}
+	if !changed {
+		return original, nil
+	}
+	keys := make([]string, 0, len(result))
+	for key := range result {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	ending := "\n"
+	if bytes.HasSuffix(original, []byte("\r\n")) {
+		ending = "\r\n"
+	}
+	var output bytes.Buffer
+	for _, key := range keys {
+		encodedKey, _ := json.Marshal(key)
+		encodedValue, err := json.Marshal(result[key])
+		if err != nil || len(encodedKey)+1+len(encodedValue) > maxVariablePairBytes {
+			return nil, errPersonalizedMIME
+		}
+		output.WriteString(name + ": {")
+		output.Write(encodedKey)
+		output.WriteByte(':')
+		output.Write(encodedValue)
+		output.WriteString("}" + ending)
+	}
+	return output.Bytes(), nil
+}
+
+func personalizeJSONValue(value any, recipient *mail.Address, values map[string]string, remaining *int) (any, bool, error) {
+	switch item := value.(type) {
+	case string:
+		if !strings.Contains(item, "%recipient") {
+			return item, false, nil
+		}
+		rendered, err := expandRecipientText(item, recipient, values, remaining)
+		if err != nil {
+			return nil, false, err
+		}
+		if !validHeader(rendered) {
+			return nil, false, errPersonalizedMIME
+		}
+		return rendered, rendered != item, nil
+	case []any:
+		changed := false
+		for i := range item {
+			var modified bool
+			var err error
+			item[i], modified, err = personalizeJSONValue(item[i], recipient, values, remaining)
+			if err != nil {
+				return nil, false, err
+			}
+			changed = changed || modified
+		}
+		return item, changed, nil
+	case map[string]any:
+		changed := false
+		for key, child := range item {
+			rendered, modified, err := personalizeJSONValue(child, recipient, values, remaining)
+			if err != nil {
+				return nil, false, err
+			}
+			item[key], changed = rendered, changed || modified
+		}
+		return item, changed, nil
+	default:
+		return value, false, nil
+	}
+}

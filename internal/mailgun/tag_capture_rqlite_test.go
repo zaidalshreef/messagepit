@@ -149,10 +149,11 @@ func TestRqliteMailgunApplicationTags(t *testing.T) {
 		}
 	})
 	t.Run("mime_recipient_batch", func(t *testing.T) {
-		raw := "From: sender@example.test\r\nTo: %recipient%\r\nSubject: MIME %recipient.name%\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello %recipient.name%"
+		raw := "From: sender@example.test\r\nTo: %recipient%\r\nSubject: MIME %recipient.name%\r\nX-Mailgun-Variables: {\"name\":\"%recipient.name%\"}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello %recipient.name%"
 		fields := []testField{
 			textField("to", "one@example.test, two@example.test"), {name: "message", data: []byte(raw)},
 			textField("recipient-variables", `{"one@example.test":{"name":"One"},"two@example.test":{"name":"Two"}}`),
+			textField("v:source", "mime-rqlite"),
 		}
 		batch := func() *httptest.ResponseRecorder {
 			body, contentType := testMultipart(t, fields)
@@ -175,7 +176,7 @@ func TestRqliteMailgunApplicationTags(t *testing.T) {
 				continue
 			}
 			message, err := storage.ReadMessage(item.ID)
-			if err != nil || len(message.To) != 1 || message.Text != "Hello "+item.Subject[len("MIME "):] {
+			if err != nil || len(message.To) != 1 || message.Text != "Hello "+item.Subject[len("MIME "):] || message.CaptureMetadata["name"] != item.Subject[len("MIME "):] || message.CaptureMetadata["source"] != "mime-rqlite" {
 				t.Fatal("rqlite personalized MIME capture was incorrect")
 			}
 			found++

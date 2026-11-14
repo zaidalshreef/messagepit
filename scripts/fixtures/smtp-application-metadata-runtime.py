@@ -99,12 +99,14 @@ def email(subject, headers):
 
 valid_headers = ("X-PM-Tag: smtp-browser-tag\r\n"
                  "X-PM-Metadata-Scenario: smtp-browser-metadata\r\n"
+                 "X-Mailgun-Variables: {\"campaign\":\"smtp-header-browser\",\r\n \"count\":123}\r\n"
+                 "X-Mailgun-Variables: {\"active\":true}\r\n"
                  "X-PM-Metadata-Unsafe: <img src=x onerror=alert(1)>\r\n"
                  "X-PM-Metadata-Arabic: =?UTF-8?B?2YXYsdit2KjYpw==?=\r\n"
                  "X-PM-Metadata-Trace: first\r\nX-PM-Metadata-TRACE: second\r\n"
                  "X-PM-Metadata-Trace1: existing\r\n")
 invalid_headers = ("X-PM-Tag: first\r\nX-PM-Tag: second\r\n"
-                   "X-PM-Metadata-Valid: omitted-marker\r\nX-PM-Metadata-Over: " + "x" * 81 + "\r\n")
+                   "X-PM-Metadata-Valid: omitted-marker\r\nX-Mailgun-Variables: {\"dup\":1,\"dup\":2}\r\n")
 with smtplib.SMTP("127.0.0.1", 1025, timeout=15) as smtp:
     if token:
         smtp.login("mpt_" + token["token"]["id"], token["secret"])
@@ -133,7 +135,7 @@ for subject, record in by_subject.items():
     if status != 200 or b"X-PM-Metadata-" not in raw or b"X-PM-Tag:" not in raw:
         raise AssertionError("Original application headers were not preserved")
     if subject.endswith("metadata"):
-        expected = {"scenario": "smtp-browser-metadata", "unsafe": "<img src=x onerror=alert(1)>",
+        expected = {"scenario": "smtp-browser-metadata", "campaign": "smtp-header-browser", "count": "123", "active": "true", "unsafe": "<img src=x onerror=alert(1)>",
                     "arabic": "مرحبا", "trace": "first", "trace1": "existing", "trace2": "second"}
         if detail.get("CaptureMetadata") != expected or detail.get("CaptureMetadataUnavailable"):
             raise AssertionError("SMTP metadata did not reach the shared detail")

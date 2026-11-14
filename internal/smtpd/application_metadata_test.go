@@ -79,6 +79,8 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 			}
 			headers := "X-PM-Tag: release-v1\r\n" +
 				"X-PM-Metadata-Scenario: smtpmetadatamarker\r\n" +
+				"X-Mailgun-Variables: {\"campaign\":\"smtpcampaignmarker\",\r\n \"number\":123}\r\n" +
+				"X-Mailgun-Variables: {\"enabled\":true}\r\n" +
 				"X-PM-Metadata-Arabic: " + mime.QEncoding.Encode("UTF-8", "مرحبا") + "\r\n" +
 				"X-PM-Metadata-Trace: first\r\nX-PM-Metadata-TRACE: second\r\nX-PM-Metadata-Trace1: existing\r\n"
 			id, err := send(headers)
@@ -86,7 +88,7 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 				t.Fatal(err)
 			}
 			message, err := storage.ReadMessage(id)
-			want := map[string]string{"scenario": "smtpmetadatamarker", "arabic": "مرحبا", "trace": "first", "trace1": "existing", "trace2": "second"}
+			want := map[string]string{"scenario": "smtpmetadatamarker", "campaign": "smtpcampaignmarker", "number": "123", "enabled": "true", "arabic": "مرحبا", "trace": "first", "trace1": "existing", "trace2": "second"}
 			if err != nil || !reflect.DeepEqual(message.CaptureMetadata, want) || message.CaptureMetadataUnavailable {
 				t.Fatalf("SMTP metadata was not preserved in %s: %+v, %v", mode, message.CaptureMetadata, err)
 			}
@@ -113,6 +115,18 @@ func TestSMTPApplicationMetadata(t *testing.T) {
 				other, _, err := storage.SearchEnvironmentMessages(envs[1], "smtpmetadatamarker", "", 0, 0, 10)
 				if err != nil || len(other) != 0 {
 					t.Fatal("metadata search crossed environments")
+				}
+			}
+			if mode == "standalone" {
+				items, _, err := storage.Search("smtpcampaignmarker", "", 0, 0, 10)
+				if err != nil || len(items) != 1 || items[0].ID != id {
+					t.Fatal("standalone header metadata was not searchable")
+				}
+			} else {
+				items, _, err := storage.SearchEnvironmentMessages(envs[0], "smtpcampaignmarker", "", 0, 0, 10)
+				other, _, otherErr := storage.SearchEnvironmentMessages(envs[1], "smtpcampaignmarker", "", 0, 0, 10)
+				if err != nil || len(items) != 1 || items[0].ID != id || otherErr != nil || len(other) != 0 {
+					t.Fatal("header metadata search crossed environments or lost its message")
 				}
 			}
 			literalTag := `مرحبا "qa" / [tag]`
@@ -379,7 +393,7 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			if err := storage.DeleteAllMessages(); err != nil {
 				t.Fatal(err)
 			}
-			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: smtp-rqlite-tag\r\nX-SMTPAPI: {\"category\":[\"smtp-rqlite-tag\",\"smtp-rqlite-category\"]}\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\n\r\nSynthetic body\r\n")
+			body := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: Synthetic SMTP\r\nX-PM-Tag: smtp-rqlite-tag\r\nX-SMTPAPI: {\"category\":[\"smtp-rqlite-tag\",\"smtp-rqlite-category\"]}\r\nX-PM-Metadata-Scenario: smtp-rqlite-metadata\r\nX-Mailgun-Variables: {\"header\":\"smtp-rqlite-header\"}\r\n\r\nSynthetic body\r\n")
 			send := func() (string, error) {
 				return saveToDatabase(&net.TCPAddr{}, "sender@example.test", []string{"recipient@example.test"}, body, nil, "", nil)
 			}
@@ -390,7 +404,7 @@ func TestRqliteSMTPApplicationMetadata(t *testing.T) {
 			verify := func() {
 				t.Helper()
 				message, err := storage.ReadMessage(id)
-				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" || !slices.Contains(message.Tags, "smtp-rqlite-tag") || !slices.Contains(message.Tags, "smtp-rqlite-category") {
+				if err != nil || message.CaptureMetadata["scenario"] != "smtp-rqlite-metadata" || message.CaptureMetadata["header"] != "smtp-rqlite-header" || !slices.Contains(message.Tags, "smtp-rqlite-tag") || !slices.Contains(message.Tags, "smtp-rqlite-category") {
 					t.Fatalf("rqlite lost SMTP metadata or tags: %v", err)
 				}
 				items, _, err := storage.Search("smtp-rqlite-metadata", "UTC", 0, 0, 10)

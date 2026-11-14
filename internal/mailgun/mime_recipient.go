@@ -3,17 +3,15 @@ package mailgun
 import (
 	"bytes"
 	"context"
-	"io"
 	"mime"
 	"net/mail"
 	"net/textproto"
 	"strings"
 
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
-	"golang.org/x/text/encoding/ianaindex"
-	"golang.org/x/text/transform"
 )
 
 func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string) ([]storage.EmailCapture, string, error) {
@@ -112,7 +110,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *ma
 			return nil, "", err
 		}
 		rendered := output.Bytes()
-		rendered, err = personalizedMIMEHeaders(rendered, recipient, values, &remaining)
+		rendered, err = personalizedMIMEHeaders(ctx, rendered, recipient, values, &remaining)
 		if err != nil {
 			return nil, "", err
 		}
@@ -156,7 +154,8 @@ func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *ma
 		if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(rendered)); err != nil {
 			return nil, "", err
 		}
-		capture := storage.EmailCapture{Body: rendered, BlindCopies: blind, Tags: tags}
+		metadata, metadataErr := mailadapter.VariableMetadata(ctx, parsed.Header["X-Mailgun-Variables"])
+		capture := storage.EmailCapture{Body: rendered, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, "", storage.ErrEmailBatchTooLarge
@@ -243,14 +242,7 @@ func personalizedMIMEBlind(fields []string, recipient *mail.Address, values map[
 }
 
 func decodeMIMEHeader(source string) (string, error) {
-	decoder := mime.WordDecoder{CharsetReader: func(label string, input io.Reader) (io.Reader, error) {
-		encoding, err := ianaindex.MIME.Encoding(label)
-		if err != nil || encoding == nil {
-			return nil, errPersonalizedMIME
-		}
-		return transform.NewReader(input, encoding.NewDecoder()), nil
-	}}
-	decoded, err := decoder.DecodeHeader(source)
+	decoded, err := mailadapter.DecodeMIMEHeader(source)
 	if err != nil {
 		return "", errPersonalizedMIME
 	}
@@ -272,7 +264,7 @@ func decodePersonalizedMIMEHeader(source string, recipient *mail.Address, values
 	return rendered, nil
 }
 
-func personalizedMIMEHeaders(raw []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
+func personalizedMIMEHeaders(ctx context.Context, raw []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return nil, errPersonalizedMIME
@@ -289,6 +281,16 @@ func personalizedMIMEHeaders(raw []byte, recipient *mail.Address, values map[str
 			return nil, errPersonalizedMIME
 		}
 		source := message.Header[canonical][index]
+		if strings.EqualFold(name, "X-Mailgun-Variables") {
+			decoded, err := decodeMIMEHeader(source)
+			if err != nil {
+				if strings.Contains(source, "%recipient") {
+					return nil, err
+				}
+				return field, nil
+			}
+			return personalizeMIMEVariableHeader(ctx, name, source, decoded, field, recipient, values, remaining)
+		}
 		decoded, err := decodeMIMEHeader(source)
 		if err != nil {
 			return nil, err

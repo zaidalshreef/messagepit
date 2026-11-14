@@ -56,12 +56,13 @@ async (page) => {
 	const mime = [
 		"From: sender@example.test", "To: %recipient%", "Bcc: blind@example.test", "Subject: MIME %recipient.name%",
 		'X-Mailgun-Recipient-Variables: {"alice@example.test":{"name":"Alice","unused":"private-mime-alice"},"bob@example.test":{"name":"Bob","unused":"private-mime-bob"}}',
+		'X-Mailgun-Variables: {"campaign":"mime-browser-%recipient.name%"}',
 		"MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64", "",
 		Buffer.from("MIME hello %recipient.name%").toString("base64"), "",
 	].join("\r\n");
 	const mimeResponse = await page.request.post(`http://127.0.0.1:${open ? 8190 : 8191}/v3/example.test/messages.mime`, {
 		headers,
-		multipart: { to: "alice@example.test, bob@example.test", message: { name: "message.eml", mimeType: "message/rfc822", buffer: Buffer.from(mime) } },
+		multipart: { to: "alice@example.test, bob@example.test", "v:source": "form-%recipient.name%", message: { name: "message.eml", mimeType: "message/rfc822", buffer: Buffer.from(mime) } },
 	});
 	check(mimeResponse.status() === 200 && (await mimeResponse.json()).id, "The personalized MIME batch was not captured.");
 	await page.setViewportSize({ width: 1440, height: 900 });
@@ -98,6 +99,8 @@ async (page) => {
 		await detail.getByRole("heading", { name: `MIME ${name}`, exact: true }).waitFor();
 		await detail.getByText(`<${email}>`, { exact: true }).waitFor();
 		await detail.getByText(`MIME hello ${name}`, { exact: true }).waitFor();
+		await detail.getByText(`mime-browser-${name}`, { exact: true }).waitFor();
+		await detail.getByText(`form-${name}`, { exact: true }).waitFor();
 		check(await detail.getByText(`<${other}>`, { exact: true }).count() === 0, "Another MIME To recipient appeared in the selected capture.");
 		const rawLink = detail.getByRole("link", { name: "Download raw email", exact: true });
 		const downloaded = await page.request.get(new URL(await rawLink.getAttribute("href"), origin).href);

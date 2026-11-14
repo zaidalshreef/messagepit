@@ -1,6 +1,7 @@
 package smtpd
 
 import (
+	"context"
 	"mime"
 	"net/mail"
 	"sort"
@@ -9,12 +10,40 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 // smtpApplicationMetadata extracts bounded sender-supplied metadata without
 // rejecting or altering the original SMTP message when it cannot be represented.
 func smtpApplicationMetadata(headers mail.Header) (map[string]string, bool) {
+	fields, unavailable := smtpPMApplicationMetadata(headers)
+	if unavailable {
+		return nil, true
+	}
+	variables, err := mailadapter.VariableMetadata(context.Background(), headers["X-Mailgun-Variables"])
+	if err != nil {
+		return nil, true
+	}
+	if len(variables) == 0 {
+		return fields, false
+	}
+	if fields == nil {
+		fields = make(map[string]string, len(variables))
+	}
+	for name, value := range variables {
+		if _, exists := fields[name]; exists {
+			return nil, true
+		}
+		fields[name] = value
+	}
+	if !storage.ValidCaptureMetadata(fields) {
+		return nil, true
+	}
+	return fields, false
+}
+
+func smtpPMApplicationMetadata(headers mail.Header) (map[string]string, bool) {
 	const prefix = "x-pm-metadata-"
 	const maxFields = 10
 	keys := make([]string, 0, maxFields)

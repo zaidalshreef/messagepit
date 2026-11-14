@@ -230,6 +230,7 @@ async function main() {
 		"Bcc: blind@example.test",
 		"Subject: MIME Batch %recipient.name%",
 		'X-Mailgun-Recipient-Variables: {"alice@example.test":{"name":"Alice MIME"},"bob@example.test":{"name":"Bob MIME"}}',
+		'X-Mailgun-Variables: {"origin":"%recipient.name%","enabled":true}',
 		"MIME-Version: 1.0",
 		"Content-Type: multipart/mixed; boundary=fixture",
 		"",
@@ -250,6 +251,7 @@ async function main() {
 	const mimeBatch = {
 		to: ["alice@example.test", "bob@example.test"],
 		message: mimeContent,
+		"v:city": "sdk-%recipient.city%",
 		"recipient-variables": JSON.stringify({
 			"alice@example.test": { name: "ignored", city: "Riyadh", unused: "private-mime-alice" },
 			"bob@example.test": { name: "ignored", city: "Jeddah", unused: "private-mime-bob" },
@@ -272,6 +274,9 @@ async function main() {
 		assert.equal(detail.To[0].Address, email);
 		assert.equal(detail.Bcc.length, 1);
 		assert.equal(detail.Attachments.length, 1);
+		assert.equal(detail.CaptureMetadata.origin, name);
+		assert.equal(detail.CaptureMetadata.city, `sdk-${city}`);
+		assert.equal(detail.CaptureMetadata.enabled, "true");
 		assert.match(detail.Text, new RegExp(`Hello ${name} from ${city}`));
 		const part = await fetch(
 			origin +
@@ -337,6 +342,7 @@ async function main() {
 				"local text fallback",
 				"individualized recipient captures",
 				"personalized MIME and header precedence",
+				"MIME header and form metadata",
 				"attachments and recipients",
 				"scope and credentials",
 				"no external delivery",

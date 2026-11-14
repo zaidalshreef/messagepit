@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
@@ -32,6 +33,8 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 	recipientDataPresent := false
 	var recipients []string
 	var headers formHeaders
+	variables := make(map[string]string)
+	var variableBytes int
 	var tagValues []string
 	var tagBytes int
 	for parts := 0; ; parts++ {
@@ -73,6 +76,18 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 			}
 			recipientData, recipientDataPresent = data, true
 		default:
+			if strings.HasPrefix(name, "v:") {
+				key := strings.TrimPrefix(name, "v:")
+				if part.FileName() != "" || !utf8.Valid(data) {
+					return empty, "", errors.New("invalid variable field")
+				}
+				if _, duplicate := variables[key]; duplicate {
+					return empty, "", errors.New("duplicate variable")
+				}
+				variables[key] = string(data)
+				variableBytes += len(name) + len(data)
+				continue
+			}
 			if err := headers.add(name, data, part.FileName(), true); err != nil {
 				return empty, "", err
 			}
@@ -84,8 +99,12 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 	if len(recipients) == 0 || raw == nil {
 		return empty, "", errors.New("recipients and MIME required")
 	}
-	if headers.bytes+tagBytes > maxCustomHeaderBytes {
+	if headers.bytes+tagBytes+variableBytes > maxCustomHeaderBytes {
 		return empty, "", errors.New("custom options too large")
+	}
+	variableHeader, err := encodeVariableHeader(variables)
+	if err != nil {
+		return empty, "", err
 	}
 	tags, err := formTags(tagValues)
 	if err != nil {
@@ -101,7 +120,7 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 	if headers.hasReplyTo && len(message.Header["Reply-To"]) != 0 {
 		return empty, "", errors.New("duplicate reply-to")
 	}
-	if len(headers.items) > 0 {
+	if len(headers.items) > 0 || variableHeader != "" {
 		ending := "\n"
 		if firstNewline := bytes.IndexByte(raw, '\n'); firstNewline > 0 && raw[firstNewline-1] == '\r' {
 			ending = "\r\n"
@@ -109,6 +128,9 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 		var prefix bytes.Buffer
 		for _, header := range headers.items {
 			prefix.WriteString(header.Name + ": " + header.Value + ending)
+		}
+		if variableHeader != "" {
+			prefix.WriteString("X-Mailgun-Variables: " + strings.ReplaceAll(variableHeader, "\r\n", ending) + ending)
 		}
 		raw = append(prefix.Bytes(), raw...)
 	}
@@ -185,7 +207,12 @@ func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCaptur
 	if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(raw)); err != nil {
 		return empty, "", err
 	}
-	return []storage.EmailCapture{{Body: raw, BlindCopies: blindCopies, Tags: tags}}, messageID, nil
+	updated, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return empty, "", err
+	}
+	metadata, metadataErr := mailadapter.VariableMetadata(r.Context(), updated.Header["X-Mailgun-Variables"])
+	return []storage.EmailCapture{{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}}, messageID, nil
 }
 
 func prepareMIMEHeaders(raw []byte, message *mail.Message, correlation string) ([]byte, string, error) {

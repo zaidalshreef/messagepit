@@ -400,6 +400,8 @@ const arabic = {
 	Use: "استخدم",
 	"as the username and the issued credential as the password.":
 		"اسمًا للمستخدم، وبيانات الاعتماد المُصدرة كلمة مرور.",
+	"If your client requires the same value for both fields, use the full credential for each.":
+		"إذا كان العميل يتطلب القيمة نفسها في الحقلين، فاستخدم بيانات الاعتماد الكاملة في كليهما.",
 	Set: "اضبط",
 	"When using separate settings, leave": "عند استخدام إعدادات منفصلة، اترك",
 	"unset; a URL overrides them and an empty value can fail.":

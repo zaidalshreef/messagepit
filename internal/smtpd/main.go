@@ -4,6 +4,7 @@ package smtpd
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"fmt"
 	"net"
 	"net/mail"
@@ -382,7 +383,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 func authHandler(remoteAddr net.Addr, mechanism string, username []byte, password []byte, _ []byte) (bool, error) {
 	if config.SharedAuthEnabled() {
 		token, err := serviceauth.Authenticate(context.Background(), string(password))
-		return err == nil && string(username) == "mpt_"+token.ID, nil
+		return err == nil && (string(username) == "mpt_"+token.ID || subtle.ConstantTimeCompare(username, password) == 1), nil
 	}
 	allow := auth.SMTPCredentials.Match(string(username), string(password))
 	if allow {
@@ -392,6 +393,14 @@ func authHandler(remoteAddr net.Addr, mechanism string, username []byte, passwor
 	}
 
 	return allow, nil
+}
+
+// Retain only the credential ID, including when the client uses its secret as the username.
+func scopedSMTPIdentity(username []byte) string {
+	if separator := bytes.IndexByte(username, '.'); separator >= 0 {
+		username = username[:separator]
+	}
+	return string(username)
 }
 
 // Allow any username and password
@@ -523,6 +532,7 @@ func listenAndServe(addr string, handler MsgIDHandler, authHandler AuthHandler) 
 			srv.AuthMechs["LOGIN"] = true
 		}
 		srv.AuthHandler = authHandler
+		srv.AuthIdentity = scopedSMTPIdentity
 		srv.AuthRequired = true
 	} else if auth.SMTPCredentials != nil {
 		srv.AuthMechs = map[string]bool{

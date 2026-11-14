@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
+import { t } from "../stores/locale";
 
 const props = defineProps({ environment: { type: Object, required: true } });
 const { resolve } = useCommon();
@@ -126,8 +127,10 @@ watch(
 					@focus="$event.target.select()"
 				></textarea>
 				<span class="small"
-					>For SMTP, use <code>mpt_{{ issuedID }}</code> as the username and this credential as the
-					password.</span
+					>For SMTP, use <code>mpt_{{ issuedID }}</code> as the username and this credential as the password.
+					{{
+						t("If your client requires the same value for both fields, use the full credential for each.")
+					}}</span
 				>
 			</div>
 			<p v-if="!tokens.length" class="text-muted mb-0">No credentials for this environment.</p>

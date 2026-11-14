@@ -164,6 +164,11 @@ async function copy(value, label) {
 					<p v-else>
 						{{ t("Use") }} <bdi dir="ltr"><code>mpt_&lt;credential-id&gt;</code></bdi>
 						{{ t("as the username and the issued credential as the password.") }}
+						{{
+							t(
+								"If your client requires the same value for both fields, use the full credential for each.",
+							)
+						}}
 					</p>
 				</details>
 				<details>

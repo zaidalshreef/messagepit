@@ -103,9 +103,10 @@ type Server struct {
 	Addr                     string // TCP address to listen on, defaults to ":25" (all addresses, port 25) if empty
 	AppName                  string
 	AuthHandler              AuthHandler
-	AuthMechs                map[string]bool // Override list of allowed authentication mechanisms. Currently supported: LOGIN, PLAIN, CRAM-MD5. Enabling LOGIN and PLAIN will reduce RFC 4954 compliance.
-	AuthRequired             bool            // Require authentication for every command except AUTH, EHLO, HELO, NOOP, RSET or QUIT as per RFC 4954. Ignored if AuthHandler is not configured.
-	DisableReverseDNS        bool            // Disable reverse DNS lookups, enforces "unknown" hostname
+	AuthIdentity             func([]byte) string // Optional safe username retained after successful authentication.
+	AuthMechs                map[string]bool     // Override list of allowed authentication mechanisms. Currently supported: LOGIN, PLAIN, CRAM-MD5. Enabling LOGIN and PLAIN will reduce RFC 4954 compliance.
+	AuthRequired             bool                // Require authentication for every command except AUTH, EHLO, HELO, NOOP, RSET or QUIT as per RFC 4954. Ignored if AuthHandler is not configured.
+	DisableReverseDNS        bool                // Disable reverse DNS lookups, enforces "unknown" hostname
 	Handler                  Handler
 	HandlerRcpt              HandlerRcpt
 	Hostname                 string
@@ -1000,6 +1001,16 @@ func (s *session) makeEHLOResponse() (response string) {
 	return
 }
 
+func (s *session) setAuthenticatedIdentity(username []byte) {
+	name := ""
+	if s.srv.AuthIdentity != nil {
+		name = s.srv.AuthIdentity(username)
+	} else {
+		name = string(username)
+	}
+	s.username = &name
+}
+
 func (s *session) handleAuthLogin(arg string) (bool, error) {
 	var err error
 
@@ -1030,8 +1041,7 @@ func (s *session) handleAuthLogin(arg string) (bool, error) {
 	// Validate credentials.
 	authenticated, err := s.srv.AuthHandler(s.conn.RemoteAddr(), "LOGIN", username, password, nil)
 	if authenticated {
-		uname := string(username)
-		s.username = &uname
+		s.setAuthenticatedIdentity(username)
 	} else {
 		s.username = nil
 	}
@@ -1064,8 +1074,7 @@ func (s *session) handleAuthPlain(arg string) (bool, error) {
 	// Validate credentials.
 	authenticated, err := s.srv.AuthHandler(s.conn.RemoteAddr(), "PLAIN", parts[1], parts[2], nil)
 	if authenticated {
-		uname := string(parts[1])
-		s.username = &uname
+		s.setAuthenticatedIdentity(parts[1])
 	} else {
 		s.username = nil
 	}

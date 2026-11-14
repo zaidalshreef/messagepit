@@ -115,11 +115,20 @@ func insertSMSCallbackReport(ctx context.Context, execer recordExecer, environme
 
 // ReadSMSCallbackReport returns nil when no report was recorded for this capture.
 func ReadSMSCallbackReport(ctx context.Context, environmentID, id string) (*SMSCallbackReport, error) {
+	return readSMSCallbackReport(ctx, db, environmentID, id)
+}
+
+type smsCallbackReader interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+func readSMSCallbackReport(ctx context.Context, reader smsCallbackReader, environmentID, id string) (*SMSCallbackReport, error) {
 	query := fmt.Sprintf(`SELECT r.State, r.Attempts, r.Updated FROM %s r JOIN %s m ON m.ID = r.RecordID WHERE r.EnvironmentID = ? AND r.RecordID = ? AND %s`, tenant("sms_callback_reports"), tenant("sms_mailbox"), ownershipPredicate("m.ID"))
 	var report SMSCallbackReport
 	var attempts string
 	var updated int64
-	err := db.QueryRowContext(ctx, query, environmentID, id, "sms", LegacyEnvironmentID, environmentID).Scan(&report.State, &attempts, &updated)
+	err := reader.QueryRowContext(ctx, query, environmentID, id, "sms", LegacyEnvironmentID, environmentID).Scan(&report.State, &attempts, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -132,6 +141,57 @@ func ReadSMSCallbackReport(ctx context.Context, environmentID, id string) (*SMSC
 	timestamp := time.UnixMilli(updated).UTC()
 	report.UpdatedAt = &timestamp
 	return &report, nil
+}
+
+// readSMSCallbackHistory returns the last completed sequences without payloads.
+func readSMSCallbackHistory(ctx context.Context, reader smsCallbackReader, environmentID, id string) ([]SMSCallbackReport, error) {
+	query := fmt.Sprintf(`SELECT r.State, r.Attempts, r.Updated FROM %s r JOIN %s m ON m.ID = r.RecordID WHERE r.EnvironmentID = ? AND r.RecordID = ? AND %s ORDER BY r.ID DESC LIMIT ?`, tenant("sms_callback_history"), tenant("sms_mailbox"), ownershipPredicate("m.ID"))
+	rows, err := reader.QueryContext(ctx, query, environmentID, id, "sms", LegacyEnvironmentID, environmentID, maxSMSCallbackHistory)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []SMSCallbackReport{}
+	for rows.Next() {
+		var report SMSCallbackReport
+		var encoded string
+		var updated int64
+		if err := rows.Scan(&report.State, &encoded, &updated); err != nil {
+			return nil, err
+		}
+		if (report.State != CallbackCompleted && report.State != CallbackFailed && report.State != CallbackStopped) ||
+			json.Unmarshal([]byte(encoded), &report.Attempts) != nil || report.Attempts == nil || !validSMSCallbackReport(report.State, report.Attempts) {
+			return nil, errors.New("invalid callback history")
+		}
+		timestamp := time.UnixMilli(updated).UTC()
+		report.UpdatedAt = &timestamp
+		result = append(result, report)
+	}
+	return result, rows.Err()
+}
+
+// ReadSMSCallbackActivity reads current and previous reports from one snapshot.
+func ReadSMSCallbackActivity(ctx context.Context, environmentID, id string) (*SMSCallbackReport, []SMSCallbackReport, error) {
+	if sqlDriver != "sqlite" {
+		return nil, nil, ErrSMSStatusRequiresSQLite
+	}
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	report, err := readSMSCallbackReport(ctx, tx, environmentID, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	history, err := readSMSCallbackHistory(ctx, tx, environmentID, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return report, history, nil
 }
 
 // UpdateSMSCallbackReport records a bounded snapshot only while the capture still belongs to the environment.

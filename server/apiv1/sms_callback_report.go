@@ -1,6 +1,7 @@
 package apiv1
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -14,7 +15,11 @@ func EnvironmentSMSCallbackReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	report, err := storage.ReadSMSCallbackReport(r.Context(), mux.Vars(r)["env"], id)
+	report, history, err := storage.ReadSMSCallbackActivity(r.Context(), mux.Vars(r)["env"], id)
+	if errors.Is(err, storage.ErrSMSStatusRequiresSQLite) {
+		http.Error(w, "SMS callback activity requires a SQLite workspace", http.StatusServiceUnavailable)
+		return
+	}
 	if err != nil {
 		groupError(w, err)
 		return
@@ -25,5 +30,8 @@ func EnvironmentSMSCallbackReport(w http.ResponseWriter, r *http.Request) {
 	if report == nil {
 		report = &storage.SMSCallbackReport{State: "not_recorded", Attempts: []storage.SMSCallbackAttempt{}}
 	}
-	groupJSON(w, http.StatusOK, report)
+	groupJSON(w, http.StatusOK, struct {
+		*storage.SMSCallbackReport
+		Previous []storage.SMSCallbackReport `json:"previous"`
+	}{report, history})
 }

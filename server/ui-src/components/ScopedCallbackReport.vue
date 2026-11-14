@@ -69,6 +69,28 @@ function label(values, key, fallback) {
 	return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : fallback;
 }
 
+function validSMSAttempts(attempts) {
+	return (
+		Array.isArray(attempts) &&
+		attempts.length <= 6 &&
+		attempts.every(
+			(attempt) =>
+				attempt &&
+				typeof attempt.status === "string" &&
+				typeof attempt.outcome === "string" &&
+				Number.isInteger(attempt.attempt) &&
+				(attempt.http_status === undefined || Number.isInteger(attempt.http_status)),
+		)
+	);
+}
+
+function historyDate(value) {
+	const date = new Date(value);
+	return Number.isNaN(date.valueOf())
+		? ""
+		: date.toLocaleString(locale.value === "ar" ? "ar-SA-u-ca-gregory" : undefined);
+}
+
 async function load() {
 	controller?.abort();
 	const current = new AbortController();
@@ -104,16 +126,16 @@ async function load() {
 			props.kind === "sms" &&
 			(!response.data ||
 				typeof response.data.state !== "string" ||
-				!Array.isArray(response.data.attempts) ||
-				response.data.attempts.length > 6 ||
-				!response.data.attempts.every(
-					(attempt) =>
-						attempt &&
-						typeof attempt.status === "string" &&
-						typeof attempt.outcome === "string" &&
-						Number.isInteger(attempt.attempt) &&
-						(attempt.http_status === undefined || Number.isInteger(attempt.http_status)),
-				))
+				!validSMSAttempts(response.data.attempts) ||
+				(response.data.previous !== undefined &&
+					(!Array.isArray(response.data.previous) ||
+						response.data.previous.length > 20 ||
+						!response.data.previous.every(
+							(previous) =>
+								previous &&
+								["completed", "failed", "stopped"].includes(previous.state) &&
+								validSMSAttempts(previous.attempts),
+						))))
 		) {
 			throw new Error("invalid callback report");
 		}
@@ -189,6 +211,39 @@ onBeforeUnmount(() => controller?.abort());
 					>
 				</li>
 			</ol>
+			<details v-if="kind === 'sms' && report.previous?.length" class="mt-3">
+				<summary>{{ t("Previous callback sequences") }}</summary>
+				<p class="text-muted mt-2 mb-2">
+					{{ t("The latest 20 previous sequences are retained with this capture.") }}
+				</p>
+				<section v-for="(previous, index) in report.previous" :key="index" class="mb-3">
+					<p class="mb-1">
+						<strong>{{
+							t(
+								label(
+									{ completed: "Completed", failed: "Failed", stopped: "Stopped" },
+									previous.state,
+									"Unknown callback status.",
+								),
+							)
+						}}</strong>
+						<span v-if="historyDate(previous.updated_at)">
+							· <bdi>{{ historyDate(previous.updated_at) }}</bdi></span
+						>
+					</p>
+					<ol class="mb-0 ps-3">
+						<li v-for="(attempt, attemptIndex) in previous.attempts" :key="attemptIndex">
+							{{ t(label(statusNames, attempt.status, "Unknown event")) }} ·
+							{{ t("Attempt {number}", { number: attempt.attempt }) }} ·
+							{{ t(label(outcomeNames, attempt.outcome, "Unknown outcome")) }}
+							<span v-if="attempt.http_status"
+								>(<bdi dir="ltr">HTTP {{ attempt.http_status }}</bdi
+								>)</span
+							>
+						</li>
+					</ol>
+				</section>
+			</details>
 		</div>
 	</section>
 </template>

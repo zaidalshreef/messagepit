@@ -14,6 +14,24 @@ const arabic = {
 	"The captured email cannot be used for this simulation.": "لا يمكن استخدام الرسالة المحفوظة لهذه المحاكاة.",
 	"Email event simulation is unavailable. Check the receiver policy and try again.":
 		"محاكاة أحداث البريد الإلكتروني غير متاحة. تحقق من سياسة المستقبل وحاول مجددًا.",
+	"Simulate SMS status": "محاكاة حالة الرسائل النصية",
+	"Send simulated status events to an approved receiver. The message ID, account and phone numbers are included; no SMS is sent.":
+		"أرسل أحداث حالة محاكاة إلى مستقبل معتمد. تتضمن الأحداث معرّف الرسالة والحساب وأرقام الهاتف؛ لا تُرسل رسالة نصية.",
+	"This does not change the capture's status. The configured simulator key signs events when set.":
+		"لا يغيّر هذا حالة الرسالة المحفوظة. تُوقَّع الأحداث بمفتاح المحاكاة عند ضبطه.",
+	"Unreachable handset": "جهاز المستلم غير متاح",
+	"Unknown handset": "جهاز المستلم غير معروف",
+	"Landline or unreachable carrier": "هاتف ثابت أو شبكة غير متاحة",
+	"Sent without delivery confirmation": "أُرسلت دون تأكيد التسليم",
+	"Check the account and scenario, then try again.": "تحقق من الحساب والسيناريو، ثم حاول مجددًا.",
+	"This receiver is not approved for SMS status events in this environment.":
+		"هذا المستقبل غير معتمد لأحداث حالة الرسائل في هذه البيئة.",
+	"A callback is already in progress for this message. Check activity and try again when it finishes.":
+		"يوجد طلب استدعاء جارٍ لهذه الرسالة. تحقق من النشاط وحاول مجددًا بعد اكتماله.",
+	"SMS status simulation is unavailable. Check the receiver policy and try again.":
+		"محاكاة حالة الرسائل غير متاحة. تحقق من سياسة المستقبل وحاول مجددًا.",
+	"Previous callback sequences": "تسلسلات الاستدعاء السابقة",
+	"The latest 20 previous sequences are retained with this capture.": "تُحفظ آخر 20 تسلسلًا سابقًا مع هذه الرسالة.",
 	"Recipient action feedback": "إفادة إجراء المستلم",
 	"Reported confirmed": "تم الإبلاغ عن التأكيد",
 	"Awaiting confirmation": "بانتظار التأكيد",

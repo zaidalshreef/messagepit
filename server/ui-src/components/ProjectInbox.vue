@@ -15,6 +15,7 @@ import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
 import SimulatedIncomingEmail from "./SimulatedIncomingEmail.vue";
 import SimulatedEmailEvents from "./SimulatedEmailEvents.vue";
 import SMSFeedback from "./SMSFeedback.vue";
+import SimulatedSMSStatus from "./SimulatedSMSStatus.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import ScopedWebhookReplay from "./ScopedWebhookReplay.vue";
 import { locale, t } from "../stores/locale";
@@ -1115,6 +1116,14 @@ onBeforeUnmount(() => {
 							</p>
 							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
 							<SMSFeedback :feedback="detail.Feedback || ''" />
+							<SimulatedSMSStatus
+								v-if="canDelete && detail.Direction !== 'inbound'"
+								:key="`${environment.id}:${detail.ID}`"
+								:environment="environment.id"
+								:message-id="detail.ID"
+								:initial-account="detail.AccountSID || ''"
+								@queued="callbackVersion++"
+							/>
 							<button
 								v-if="canDelete && detail.Body"
 								type="button"

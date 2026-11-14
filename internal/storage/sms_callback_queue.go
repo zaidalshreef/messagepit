@@ -35,6 +35,7 @@ const (
 
 var (
 	ErrSMSCallbackQueueFull  = errors.New("SMS callback queue is full")
+	ErrSMSCallbackInProgress = errors.New("SMS callback is already in progress")
 	ErrInvalidSMSCallbackJob = errors.New("invalid SMS callback job")
 	ErrSMSCallbackLeaseLost  = errors.New("SMS callback lease lost")
 )
@@ -44,7 +45,7 @@ type SMSCallbackEvent struct {
 	Status    string `json:"status"`
 	Body      string `json:"body"`
 	Signature string `json:"signature"`
-	// Origin records the workspace authority for a simulated incoming event.
+	// Origin records the workspace authority for a manually simulated event.
 	Origin string `json:"origin,omitempty"`
 }
 
@@ -75,8 +76,22 @@ func validSMSCallbackJob(job SMSCallbackJob) bool {
 	if len(job.Events) == 1 && job.Events[0].Status == "received" {
 		return validIncomingSMSCallback(job, job.Events[0])
 	}
+	origin := job.Events[0].Origin
+	switch origin {
+	case "": // Original outgoing callbacks use the captured service credential.
+	case SMSCallbackOriginOpen, SMSCallbackOriginLocal:
+		if job.TokenID != "" {
+			return false
+		}
+	case SMSCallbackOriginService:
+		if job.TokenID == "" {
+			return false
+		}
+	default:
+		return false
+	}
 	for _, event := range job.Events {
-		if event.Origin != "" {
+		if event.Origin != origin {
 			return false
 		}
 		switch event.Status {
@@ -84,7 +99,7 @@ func validSMSCallbackJob(job SMSCallbackJob) bool {
 		default:
 			return false
 		}
-		if len(event.Body) == 0 || len(event.Body) > 4096 || len(event.Signature) > 128 || (job.TokenID != "" && event.Signature == "") {
+		if len(event.Body) == 0 || len(event.Body) > 4096 || len(event.Signature) > 128 || (origin == "" && job.TokenID != "" && event.Signature == "") {
 			return false
 		}
 		params, err := url.ParseQuery(event.Body)

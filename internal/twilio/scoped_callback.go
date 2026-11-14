@@ -154,10 +154,9 @@ func authorizeScopedCallback(ctx context.Context, job *storage.ClaimedSMSCallbac
 		return callbackpolicy.Destination{}, errCallbackStorage
 	}
 	if job.TokenID == "" {
-		if incoming && ((job.Events[0].Origin == storage.SMSCallbackOriginOpen && !config.OpenWorkspace) || (job.Events[0].Origin == storage.SMSCallbackOriginLocal && !config.LocalAuth)) {
-			return callbackpolicy.Destination{}, errCallbackDenied
-		}
-		if !incoming && !config.OpenWorkspace {
+		origin := job.Events[0].Origin
+		if ((origin == "" || origin == storage.SMSCallbackOriginOpen) && !config.OpenWorkspace) ||
+			(origin == storage.SMSCallbackOriginLocal && !config.LocalAuth) {
 			return callbackpolicy.Destination{}, errCallbackDenied
 		}
 	} else {

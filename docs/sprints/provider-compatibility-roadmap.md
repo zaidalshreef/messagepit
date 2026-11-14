@@ -40,6 +40,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Captured email read checks](postmark-capture-verification.md#captured-message-read-follow-up) use the returned message ID to retrieve local message detail or raw MIME; [search checks](postmark-capture-verification.md#captured-message-search-follow-up) add scoped pagination and filters over the same inbox.
 
+[Capture-time checks](email-search-time-bounds.md) align new message details and date search; historical records without a reliable capture time remain explicitly unknown.
+
 [SMS deletion checks](twilio-delete-verification.md) let application clients remove their own captured messages through the existing inbox and ownership rules. [SMS body update checks](sms-redaction-verification.md) cover clearing the body while retaining the record.
 
 [SMS recipient-action feedback](sms-feedback-workflow.md) uses the same scoped capture and detail to record an application's explicit confirmation. It is a local report, not evidence of carrier delivery or a person's action.

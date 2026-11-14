@@ -32,6 +32,8 @@ type Message struct {
 	// Message RFC3339Nano date & time (if set), else date & time received
 	// ([extended RFC3339](https://tools.ietf.org/html/rfc3339#section-5.6) format with optional nano seconds)
 	Date time.Time
+	// CapturedAt is the local capture time, when known. Historical records may lack it.
+	CapturedAt *time.Time `json:"-"`
 	// Message tags
 	Tags []string
 	// CaptureTagsUnavailable indicates that application-supplied tags could not be represented.
@@ -262,6 +264,7 @@ type Metadata struct {
 	BccFromEnvelope            bool              `json:"BccFromEnvelope,omitempty"`
 	ReplyTo                    []*mail.Address   `json:"ReplyTo,omitempty"`
 	Username                   string            `json:"Username,omitempty"`
+	CapturedAt                 *int64            `json:"CapturedAt,omitempty"`
 	CaptureMetadata            map[string]string `json:"CaptureMetadata,omitempty"`
 	CaptureMetadataUnavailable bool              `json:"CaptureMetadataUnavailable,omitempty"`
 	CaptureTagsUnavailable     bool              `json:"CaptureTagsUnavailable,omitempty"`

@@ -14,6 +14,10 @@ var ErrEmailClientPageTooLarge = errors.New("captured emails exceed the page bud
 
 const maxEmailClientPageBytes = 32 << 20
 
+// RFC 3339 timestamps use years 0001 through 9999.
+const minEmailCaptureUnixMillis int64 = -62135596800000
+const maxEmailCaptureUnixMillis int64 = 253402300799999
+
 // EmailClientSearch describes filters over the existing captured-email inbox.
 type EmailClientSearch struct {
 	Count, Offset                   int
@@ -34,7 +38,14 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 	if username == "" || filter.Count < 1 || filter.Count > 500 || filter.Offset < 0 || filter.Offset > 10000-filter.Count {
 		return nil, 0, ErrInvalidCapturePage
 	}
-	query := fmt.Sprintf(`WITH matched AS (SELECT m.ID, m.MessageID, m.Size, m.Created FROM %s m WHERE json_extract(m.Metadata, '$.Username') = ?`, tenant("mailbox"))
+	// Legacy rows have no reliable capture timestamp. Keep them in unfiltered
+	// listings, but do not guess when applying a date filter. Invalid stored
+	// timestamps fail the search instead of disappearing from filtered pages.
+	query := fmt.Sprintf(`WITH base AS (SELECT m.ID, m.MessageID, m.Size, m.Created,
+		json_extract(m.Metadata, '$.CapturedAt') AS CapturedAt,
+		CASE WHEN json_type(m.Metadata, '$.CapturedAt') IS NULL OR json_type(m.Metadata, '$.CapturedAt') = 'null' THEN 0
+			WHEN json_type(m.Metadata, '$.CapturedAt') = 'integer' AND json_extract(m.Metadata, '$.CapturedAt') BETWEEN %d AND %d THEN 0
+			ELSE 1 END AS InvalidTime FROM %s m WHERE json_extract(m.Metadata, '$.Username') = ?`, minEmailCaptureUnixMillis, maxEmailCaptureUnixMillis, tenant("mailbox"))
 	args := []any{username}
 	if environmentID != "" {
 		query += ` AND ` + ownershipPredicate("m.ID")
@@ -65,10 +76,11 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 		query += ` AND EXISTS (SELECT 1 FROM json_each(m.Metadata, '$.CaptureMetadata') v WHERE v.key = ? AND v.value = ?)`
 		args = append(args, filter.MetadataKey, filter.MetadataValue)
 	}
+	query += `), matched AS (SELECT * FROM base WHERE 1=1`
 	if filter.FromDate != nil {
-		query += ` AND m.Created >= ?`
+		query += ` AND CapturedAt >= ?`
 		lower := filter.FromDate.UnixMilli()
-		// Created is stored in milliseconds. Round a fractional lower bound
+		// Capture times are stored in milliseconds. Round a fractional lower bound
 		// up so an earlier capture in the same millisecond is not included.
 		if filter.FromDate.After(time.UnixMilli(lower)) {
 			lower++
@@ -76,11 +88,12 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 		args = append(args, lower)
 	}
 	if filter.ToDate != nil {
-		query += ` AND m.Created <= ?`
+		query += ` AND CapturedAt <= ?`
 		args = append(args, filter.ToDate.UnixMilli())
 	}
-	query += `), page AS (SELECT * FROM matched ORDER BY Created DESC, ID DESC LIMIT ? OFFSET ?)
-		SELECT total.n, page.ID, page.MessageID, page.Size FROM (SELECT COUNT(*) AS n FROM matched) total LEFT JOIN page ON 1=1 ORDER BY page.Created DESC, page.ID DESC`
+	query += `), page AS (SELECT *, COALESCE(CapturedAt, Created) AS SortTime FROM matched ORDER BY SortTime DESC, ID DESC LIMIT ? OFFSET ?)
+		SELECT total.n, invalid.n, page.ID, page.MessageID, page.Size FROM (SELECT COUNT(*) AS n FROM matched) total
+		CROSS JOIN (SELECT COUNT(*) AS n FROM base WHERE InvalidTime = 1) invalid LEFT JOIN page ON 1=1 ORDER BY page.SortTime DESC, page.ID DESC`
 	args = append(args, filter.Count, filter.Offset)
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -88,12 +101,15 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 	}
 	defer rows.Close()
 	refs := []EmailClientRef{}
-	var total int
+	var total, invalid int
 	var size int64
 	for rows.Next() {
 		var id, messageID sql.NullString
 		var bytes sql.NullFloat64
-		if err := rows.Scan(&total, &id, &messageID, &bytes); err != nil {
+		if err := rows.Scan(&total, &invalid, &id, &messageID, &bytes); err != nil {
+			return nil, 0, unreadableCapture("email")
+		}
+		if invalid != 0 {
 			return nil, 0, unreadableCapture("email")
 		}
 		if !id.Valid {

@@ -26,7 +26,8 @@ type outboundSummary struct {
 	Tag, MessageID, MessageStream string
 	To, Cc, Bcc                   []outboundAddress
 	Recipients                    []string
-	ReceivedAt, From, Subject     string
+	ReceivedAt                    *string
+	From, Subject                 string
 	Attachments                   []string
 	Status                        string
 	TrackOpens                    bool
@@ -191,8 +192,17 @@ func summarizeOutbound(message *storage.Message, messageID string) outboundSumma
 		metadata = map[string]string{}
 	}
 	opens, links := outboundTracking(message.Tracking)
-	return outboundSummary{tag, messageID, "outbound", to, cc, bcc, recipients,
-		message.Date.UTC().Format(time.RFC3339Nano), from, message.Subject, attachments, "Processed", opens, links, metadata, true}
+	var receivedAt *string
+	if message.CapturedAt != nil {
+		formatted := message.CapturedAt.UTC().Format(time.RFC3339Nano)
+		receivedAt = &formatted
+	}
+	return outboundSummary{
+		Tag: tag, MessageID: messageID, MessageStream: "outbound",
+		To: to, Cc: cc, Bcc: bcc, Recipients: recipients,
+		ReceivedAt: receivedAt, From: from, Subject: message.Subject, Attachments: attachments,
+		Status: "Processed", TrackOpens: opens, TrackLinks: links, Metadata: metadata, Sandboxed: true,
+	}
 }
 
 func outboundAddresses(addresses []*mail.Address) ([]outboundAddress, []string) {

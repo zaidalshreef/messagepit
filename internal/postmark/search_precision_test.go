@@ -32,7 +32,7 @@ func TestOutboundSearchInclusiveSubmillisecondBounds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.db.Exec(`UPDATE mailbox SET Created = ? WHERE MessageID = ?`, instant.UnixMilli(), sent.MessageID+"@devlab.invalid"); err != nil {
+		if _, err := f.db.Exec(`UPDATE mailbox SET Metadata = json_set(Metadata, '$.CapturedAt', ?) WHERE MessageID = ?`, instant.UnixMilli(), sent.MessageID+"@devlab.invalid"); err != nil {
 			t.Fatal(err)
 		}
 		return sent.MessageID
@@ -109,7 +109,7 @@ func TestOutboundSearchInclusiveSubmillisecondBounds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.db.Exec(`UPDATE mailbox SET Created = ? WHERE MessageID = ?`, instant.UnixMilli(), record.id+"@devlab.invalid"); err != nil {
+		if _, err := f.db.Exec(`UPDATE mailbox SET Metadata = json_set(Metadata, '$.CapturedAt', ?) WHERE MessageID = ?`, instant.UnixMilli(), record.id+"@devlab.invalid"); err != nil {
 			t.Fatal(err)
 		}
 	}

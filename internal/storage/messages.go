@@ -149,6 +149,8 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 
 	messageID := strings.Trim(env.GetHeader("Message-ID"), "<>")
 	created := time.Now()
+	capturedAt := created.UnixMilli()
+	obj.CapturedAt = &capturedAt
 
 	// use message date instead of created date
 	if config.UseMessageDates {
@@ -617,6 +619,10 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		CaptureTagsUnavailable:     meta.CaptureTagsUnavailable,
 		Tracking:                   meta.Tracking,
 		TrackingUnavailable:        meta.TrackingUnavailable,
+	}
+	if meta.CapturedAt != nil {
+		capturedAt := time.UnixMilli(*meta.CapturedAt).UTC()
+		obj.CapturedAt = &capturedAt
 	}
 	if meta.BccFromEnvelope {
 		obj.Bcc = meta.Bcc
@@ -1138,6 +1144,9 @@ func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 		return Metadata{}, err
 	}
 	if !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) {
+		return Metadata{}, unreadableCapture("email")
+	}
+	if meta.CapturedAt != nil && (*meta.CapturedAt < minEmailCaptureUnixMillis || *meta.CapturedAt > maxEmailCaptureUnixMillis) {
 		return Metadata{}, unreadableCapture("email")
 	}
 	return meta, nil

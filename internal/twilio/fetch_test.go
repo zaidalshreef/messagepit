@@ -109,6 +109,9 @@ func TestFetchCapturedMessageRespectsScopeAndSimulation(t *testing.T) {
 			if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &sent) != nil {
 				t.Fatalf("capture returned %d", created.Code)
 			}
+			if sent.DateSent != nil || !strings.Contains(created.Body.String(), `"date_sent":null`) {
+				t.Fatal("new capture reported a send time before its simulated sent state")
+			}
 			var found []storage.SMSMessageSummary
 			var total int
 			var searchErr error
@@ -136,6 +139,16 @@ func TestFetchCapturedMessageRespectsScopeAndSimulation(t *testing.T) {
 				}
 				if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("X-MIM-DevLab-Simulation") != "true" || strings.Contains(response.Body.String(), "media.example.test") {
 					t.Fatal("fetch leaked media URLs or omitted response safety headers")
+				}
+				if expected == "queued" {
+					if message.DateSent != nil || !strings.Contains(response.Body.String(), `"date_sent":null`) {
+						t.Fatal("queued capture reported a send time")
+					}
+				} else {
+					created, err := time.Parse(time.RFC1123Z, message.DateCreated)
+					if err != nil || message.DateSent == nil || *message.DateSent != created.Add(time.Hour).Format(time.RFC1123Z) {
+						t.Fatal("fetch did not report the simulated send time")
+					}
 				}
 			}
 			check("queued")

@@ -93,6 +93,18 @@ func FetchMessage(w http.ResponseWriter, r *http.Request) {
 
 func capturedMessageResponse(message storage.SMSMessage, account string, now time.Time) twilioMessageResponse {
 	step, updated := simulatedState(message, now)
+	var sentAt *string
+	if message.Direction != "inbound" && (step.Status == "sent" || step.Status == "delivered" || step.Status == "undelivered") {
+		sent := message.Created
+		if delay := config.TwilioCallbackDelay; delay > 0 {
+			sent = sent.Add(delay)
+			if message.From == "" && message.MessagingServiceSID != "" {
+				sent = sent.Add(delay)
+			}
+		}
+		formatted := sent.UTC().Format(time.RFC1123Z)
+		sentAt = &formatted
+	}
 	var errorCode, errorMessage any
 	if step.ErrorCode != 0 {
 		errorCode, errorMessage = step.ErrorCode, step.ErrorMsg
@@ -107,7 +119,7 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 		To: message.To, Body: message.Body, NumMedia: strconv.Itoa(len(message.MediaURLs)),
 		Status: step.Status, Direction: direction, NumSegments: segments, Price: "0", PriceUnit: "USD",
 		ErrorCode: errorCode, ErrorMessage: errorMessage,
-		DateCreated: message.Created.UTC().Format(time.RFC1123Z), DateUpdated: updated.UTC().Format(time.RFC1123Z),
+		DateCreated: message.Created.UTC().Format(time.RFC1123Z), DateUpdated: updated.UTC().Format(time.RFC1123Z), DateSent: sentAt,
 		APIVersion: apiVersion, URI: fmt.Sprintf("/%s/Accounts/%s/Messages/%s.json", apiVersion, account, message.ID),
 	}
 }

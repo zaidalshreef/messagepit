@@ -17,3 +17,10 @@ Fetch status is derived from capture time, the currently configured callback del
 Later checks cover [paged listing](twilio-list-verification.md), [captured-message deletion](twilio-delete-verification.md), [body clearing](sms-redaction-verification.md) and [text-only segment estimates](sms-segment-estimate-verification.md). Pricing and media segment counts remain placeholders.
 
 To repeat the SDK check, install `twilio@6.3.0` in an isolated prefix, start a disposable local-account runtime on UI port `8061` and Twilio port `1861`, and run `scripts/fixtures/twilio-sdk-body.cjs` with `TWILIO_SDK_DIR` set to that prefix. The browser fixture uses disposable open `8060/1860` or standalone `8062/1862` workspaces. The timing fixture uses disposable open `8063/1863`, a two-second callback delay and an absolute `TWILIO_FETCH_STATE`; run `scripts/fixtures/twilio-fetch-runtime.cjs seed`, restart that runtime, then run `verify`. The opt-in rqlite test requires an isolated loopback node at port 4001. None of these data-creating fixtures should target an existing workspace.
+
+## Simulated send-time follow-up
+
+Starting candidate: `df6015a`. Outgoing fetch and list responses now report `date_sent` from the same local scenario used for status. It is null before the simulated send, for failures before sending and for incoming captures. This calculated value does not establish that a carrier or callback receiver received anything; changing the configured delay can alter it for earlier captures.
+
+- **PASS:** focused tests cover queued, sent, delivered, undelivered and failed scenarios, an extra Messaging Service interval, zero delay, UTC midnight and incoming messages. The SQLite fetch flow passed in standalone, open and local-account modes, and the existing scoped list check passed.
+- **Not verified:** a new SDK-specific run, list date filtering, full regression and deployed behavior.

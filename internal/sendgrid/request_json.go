@@ -8,7 +8,7 @@ import (
 )
 
 // Go's JSON decoder accepts case variants of struct fields. Reject ambiguous
-// outer fields while retaining case-sensitive variable names inside the model.
+// typed fields while retaining case-sensitive application-defined maps.
 func uniqueRequestObject(data []byte) bool {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	if start, err := decoder.Token(); err != nil || start != json.Delim('{') {
@@ -32,18 +32,51 @@ func uniqueRequestObject(data []byte) bool {
 	return err == nil && end == json.Delim('}')
 }
 
+// Null and omitted values keep their existing validation semantics.
+func uniqueTypedObject(data json.RawMessage) bool {
+	return len(data) == 0 || bytes.Equal(bytes.TrimSpace(data), []byte("null")) || uniqueRequestObject(data)
+}
+
+func uniqueTypedObjects(groups ...[]json.RawMessage) bool {
+	for _, group := range groups {
+		for _, item := range group {
+			if !uniqueTypedObject(item) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func uniqueRequestFields(data []byte) bool {
 	if !uniqueRequestObject(data) {
 		return false
 	}
 	var root struct {
+		From             json.RawMessage   `json:"from"`
+		ReplyTo          json.RawMessage   `json:"reply_to"`
+		ReplyToList      []json.RawMessage `json:"reply_to_list"`
 		Personalizations []json.RawMessage `json:"personalizations"`
+		Content          []json.RawMessage `json:"content"`
+		Attachments      []json.RawMessage `json:"attachments"`
 	}
 	if json.Unmarshal(data, &root) != nil {
 		return false
 	}
+	if !uniqueTypedObject(root.From) || !uniqueTypedObject(root.ReplyTo) || !uniqueTypedObjects(root.ReplyToList, root.Content, root.Attachments) {
+		return false
+	}
 	for _, item := range root.Personalizations {
 		if !uniqueRequestObject(item) {
+			return false
+		}
+		var fields struct {
+			From json.RawMessage   `json:"from"`
+			To   []json.RawMessage `json:"to"`
+			CC   []json.RawMessage `json:"cc"`
+			BCC  []json.RawMessage `json:"bcc"`
+		}
+		if json.Unmarshal(item, &fields) != nil || !uniqueTypedObject(fields.From) || !uniqueTypedObjects(fields.To, fields.CC, fields.BCC) {
 			return false
 		}
 	}

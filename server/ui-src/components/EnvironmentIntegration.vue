@@ -190,6 +190,7 @@ async function copy(value, label) {
 						}}
 					</p>
 					<p>{{ t("Open a captured email and view callback activity to check the outcome.") }}</p>
+					<ReceiverSettings v-if="canManageReceivers" :environment="environment.id" kind="email-event" />
 				</details>
 				<p>
 					{{

@@ -207,18 +207,13 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		size: size, attachments: attachments, summarySQL: summarySQL, dataSQL: dataSQL,
 		summaryArgs: summaryArgs, dataArgs: dataArgs, summaryJSON: summaryJSON, tags: append([]string(nil), capture.Tags...),
 	}
-	if environmentID != "" && config.ScopedEmailCallbackPolicyFile != "" {
-		recipients, err := emailCallbackRecipients(obj, capture.CallbackRecipients)
-		categories, arguments, scalar := mailevents.ParseSMTPAPIForEvent(env.GetHeader(mailevents.SMTPAPIHeader))
-		if notification := env.GetHeader("X-Notification-Id"); notification != "" {
-			if arguments == nil {
-				arguments = map[string]string{}
-			}
-			if _, exists := arguments["notification_id"]; !exists {
-				arguments["notification_id"] = notification
-			}
+	if environmentID != "" {
+		// Defer callback-specific parsing until an approved event receiver exists.
+		prepared.callbackSource = &emailCallbackSource{
+			metadata: Metadata{To: obj.To, Cc: obj.Cc, Bcc: obj.Bcc}, recipients: capture.CallbackRecipients,
+			messageID: messageID, scenario: env.GetHeader(mailevents.ScenarioHeader),
+			smtpAPI: env.GetHeader(mailevents.SMTPAPIHeader), notification: env.GetHeader("X-Notification-Id"),
 		}
-		prepared.callbackSource = &emailCallbackSource{recipients: recipients, err: err, messageID: messageID, scenario: env.GetHeader(mailevents.ScenarioHeader), categories: categories, scalar: scalar, arguments: arguments}
 	}
 	if environmentID == "" {
 		prepared.envelope, prepared.metadata = env, obj

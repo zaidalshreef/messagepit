@@ -17,6 +17,7 @@ const (
 	IncomingEmailPolicy ReceiverPolicyKind = "incoming-email"
 	IncomingSMSPolicy   ReceiverPolicyKind = "incoming-sms"
 	SMSStatusPolicy     ReceiverPolicyKind = "sms-status"
+	EmailEventPolicy    ReceiverPolicyKind = "email-event"
 )
 
 // ErrInvalidReceiverSettings marks an oversized or invalid stored policy.
@@ -36,6 +37,8 @@ func managedReceiverPolicyKey(kind ReceiverPolicyKind, environmentID string) (st
 		prefix = "ManagedIncomingSMSPolicyV1:"
 	case SMSStatusPolicy:
 		prefix = "ManagedSMSStatusPolicyV1:"
+	case EmailEventPolicy:
+		prefix = "ManagedEmailEventPolicyV1:"
 	default:
 		return "", ErrInvalidReceiverSettings
 	}

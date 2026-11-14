@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
-	"github.com/coreydaley/messagepit/internal/callbackpolicy"
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/lithammer/shortuuid/v4"
 )
@@ -27,13 +26,12 @@ var (
 )
 
 type emailCallbackSource struct {
-	recipients []string
-	err        error
-	messageID  string
-	scenario   string
-	categories []string
-	scalar     bool
-	arguments  map[string]string
+	metadata     Metadata
+	recipients   []string
+	messageID    string
+	scenario     string
+	smtpAPI      string
+	notification string
 }
 
 type preparedEmailCallback struct {
@@ -101,12 +99,15 @@ func EmailCallbackSigningKeyMatches(expected string) (bool, error) {
 
 // prepareEmailCallbackJobs snapshots approved destinations once for a capture batch.
 func prepareEmailCallbackJobs(ctx context.Context, environmentID string, messages []*preparedEmail) error {
-	if environmentID == "" || config.ScopedEmailCallbackPolicyFile == "" {
+	if environmentID == "" {
 		return nil
 	}
-	policy, err := callbackpolicy.Load(config.ScopedEmailCallbackPolicyFile)
+	policy, present, err := LoadReceiverPolicy(ctx, EmailEventPolicy, config.ScopedEmailCallbackPolicyFile, environmentID)
 	if err != nil {
 		return ErrEmailCallbackUnavailable
+	}
+	if !present {
+		return nil
 	}
 	targets := policy.EnvironmentURLs(environmentID)
 	if len(targets) == 0 {
@@ -126,15 +127,25 @@ func prepareEmailCallbackJobs(ctx context.Context, environmentID string, message
 			return errEmailCallbackInvalid
 		}
 		source := message.callbackSource
-		if source.err != nil {
-			return source.err
+		recipients, err := emailCallbackRecipients(source.metadata, source.recipients)
+		if err != nil {
+			return err
 		}
-		if len(source.recipients) > (maxEmailCallbackJobs-jobs)/len(targets) {
+		if len(recipients) > (maxEmailCallbackJobs-jobs)/len(targets) {
 			return ErrEmailCallbackQueueFull
 		}
-		jobs += len(source.recipients) * len(targets)
-		for _, recipient := range source.recipients {
-			events, err := mailevents.Prepare(mailevents.Message{Email: recipient, MessageID: source.messageID, Categories: source.categories, CategoryIsScalar: source.scalar, UniqueArgs: source.arguments, Scenario: source.scenario})
+		jobs += len(recipients) * len(targets)
+		categories, arguments, scalar := mailevents.ParseSMTPAPIForEvent(source.smtpAPI)
+		if source.notification != "" {
+			if arguments == nil {
+				arguments = map[string]string{}
+			}
+			if _, exists := arguments["notification_id"]; !exists {
+				arguments["notification_id"] = source.notification
+			}
+		}
+		for _, recipient := range recipients {
+			events, err := mailevents.Prepare(mailevents.Message{Email: recipient, MessageID: source.messageID, Categories: categories, CategoryIsScalar: scalar, UniqueArgs: arguments, Scenario: source.scenario})
 			if err != nil {
 				return errEmailCallbackInvalid
 			}

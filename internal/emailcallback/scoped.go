@@ -80,21 +80,15 @@ func authorize(ctx context.Context, job *storage.EmailCallbackJob) (callbackpoli
 	if incoming && !valid {
 		return callbackpolicy.Destination{}, errDenied
 	}
-	var policy callbackpolicy.Policy
-	var err error
+	kind, policyFile := storage.EmailEventPolicy, config.ScopedEmailCallbackPolicyFile
 	if incoming {
-		var present bool
-		policy, present, err = storage.LoadReceiverPolicy(ctx, storage.IncomingEmailPolicy, config.ScopedInboundEmailPolicyFile, job.EnvironmentID)
-		if err != nil && config.ScopedInboundEmailPolicyFile == "" {
-			return callbackpolicy.Destination{}, errStorage
-		}
-		if !present {
-			return callbackpolicy.Destination{}, errDenied
-		}
-	} else {
-		policy, err = callbackpolicy.Load(config.ScopedEmailCallbackPolicyFile)
+		kind, policyFile = storage.IncomingEmailPolicy, config.ScopedInboundEmailPolicyFile
 	}
-	if err != nil {
+	policy, present, err := storage.LoadReceiverPolicy(ctx, kind, policyFile, job.EnvironmentID)
+	if err != nil && policyFile == "" {
+		return callbackpolicy.Destination{}, errStorage
+	}
+	if err != nil || !present {
 		return callbackpolicy.Destination{}, errDenied
 	}
 	destination, ok := policy.Destination(job.EnvironmentID, job.CallbackURL)

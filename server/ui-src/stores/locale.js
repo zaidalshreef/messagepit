@@ -6,6 +6,7 @@ const arabic = {
 	"Incoming email receivers": "مستقبلات البريد الوارد",
 	"Incoming SMS receivers": "مستقبلات الرسائل النصية الواردة",
 	"SMS status receivers": "مستقبلات حالة الرسائل النصية",
+	"Email event receivers": "مستقبلات أحداث البريد الإلكتروني",
 	"Replays can send captured request bodies and selected headers.":
 		"يمكن لإعادة الإرسال نقل محتوى الطلبات المحفوظة والترويسات المحددة.",
 	"Incoming email simulations send the selected email, including headers and attachments.":
@@ -14,6 +15,8 @@ const arabic = {
 		"ترسل محاكاة الرسائل الواردة محتوى الرسالة وأرقام الهاتف.",
 	"Status callbacks send message IDs and phone numbers, but not the message body.":
 		"ترسل إشعارات الحالة معرّفات الرسائل وأرقام الهاتف دون محتوى الرسالة.",
+	"Approved receivers get events for supported captures, including recipient addresses and event details, but not email bodies or attachments.":
+		"تتلقى المستقبلات المعتمدة أحداث الرسائل المدعومة، بما فيها عناوين المستلمين وتفاصيل الحدث، دون محتوى الرسائل أو مرفقاتها.",
 	"For simulated status events, send form fields to:": "لاستقبال أحداث الحالة المحاكاة، أرسل حقول النموذج إلى:",
 	"Include the approved receiver URL as StatusCallback along with the message fields.":
 		"أدرج رابط المستقبل المعتمد في حقل StatusCallback مع حقول الرسالة.",

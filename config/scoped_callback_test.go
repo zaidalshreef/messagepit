@@ -81,6 +81,45 @@ func TestScopedEmailCallbackPolicyConfiguration(t *testing.T) {
 	}
 }
 
+func TestManagedEmailEventSigningConfiguration(t *testing.T) {
+	resetAuthentication(t)
+	oldOpen, oldLocal, oldPolicy := OpenWorkspace, LocalAuth, ScopedEmailCallbackPolicyFile
+	oldURL, oldSigning, oldKey := EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey
+	t.Cleanup(func() {
+		OpenWorkspace, LocalAuth, ScopedEmailCallbackPolicyFile = oldOpen, oldLocal, oldPolicy
+		EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = oldURL, oldSigning, oldKey
+	})
+	OpenWorkspace, LocalAuth, ScopedEmailCallbackPolicyFile = true, false, ""
+	EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = "", "invalid", nil
+	if err := VerifyConfig(); err == nil {
+		t.Fatal("invalid managed email signing key was accepted")
+	}
+	for _, curve := range []struct {
+		name  string
+		curve elliptic.Curve
+		valid bool
+	}{{"P-256", elliptic.P256(), true}, {"P-384", elliptic.P384(), false}} {
+		t.Run(curve.name, func(t *testing.T) {
+			key, err := ecdsa.GenerateKey(curve.curve, rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			der, err := x509.MarshalECPrivateKey(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			EmailWebhookSigningKey = base64.StdEncoding.EncodeToString(der)
+			err = VerifyConfig()
+			if curve.valid && (err != nil || emailWebhookKey == nil || !emailWebhookKey.PublicKey.Equal(&key.PublicKey)) {
+				t.Fatalf("managed signing key was not loaded: %v", err)
+			}
+			if !curve.valid && (err == nil || !strings.Contains(err.Error(), "P-256")) {
+				t.Fatalf("unsupported managed signing curve accepted: %v", err)
+			}
+		})
+	}
+}
+
 func TestScopedInboundSMSPolicyConfiguration(t *testing.T) {
 	resetAuthentication(t)
 	oldOpen, oldLocal, oldPolicy := OpenWorkspace, LocalAuth, ScopedInboundSMSPolicyFile

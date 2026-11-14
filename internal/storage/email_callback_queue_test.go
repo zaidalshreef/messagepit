@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/websession"
 )
 
 func emailCallbackWorkspace(t *testing.T) {
@@ -341,6 +342,72 @@ func TestNewScheduledEmailKeepsCallbackRecipientsWhenPolicyIsEnabledLater(t *tes
 				t.Fatalf("new scheduled message lost its callback recipient: %v", err)
 			}
 		})
+	}
+}
+
+func TestManagedEmailEventsUseRecipientsAfterPolicyIsEnabled(t *testing.T) {
+	for _, mode := range []string{"batch", "timed", "smtp-timed"} {
+		t.Run(mode, func(t *testing.T) {
+			emailCallbackWorkspace(t)
+			config.ScopedEmailCallbackPolicyFile = ""
+			ctx := context.Background()
+			due := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+			capture := EmailCapture{
+				Body:               []byte("From: sender@example.test\r\nTo: header-only@example.test\r\nSubject: Synthetic\r\n\r\nBody"),
+				CallbackRecipients: []string{"envelope@example.test"},
+			}
+			queueEmailCallbackTestCapture(t, mode, capture, due)
+			policy := `{"targets":[{"environment_id":"` + LegacyEnvironmentID + `","url":"http://127.0.0.1:19081/events","allowed_ips":["127.0.0.1/32"]}]}`
+			admin := websession.Principal{Issuer: websession.OpenIssuer, Subject: "open", Admin: true}
+			if ok, err := CompareAndSwapManagedReceiverPolicy(ctx, admin, EmailEventPolicy, LegacyEnvironmentID, "", false, policy); err != nil || !ok {
+				t.Fatalf("managed policy save: %v", err)
+			}
+			if err := processScheduledEmails(ctx, due); err != nil {
+				t.Fatal(err)
+			}
+			var recipient string
+			if err := db.QueryRow(`SELECT Recipient FROM email_callback_jobs`).Scan(&recipient); err != nil || recipient != "envelope@example.test" {
+				t.Fatalf("scheduled callback did not preserve its envelope recipient: %v", err)
+			}
+		})
+	}
+}
+
+func TestManagedEmailEventsPreserveScenarioAndMetadata(t *testing.T) {
+	emailCallbackWorkspace(t)
+	config.ScopedEmailCallbackPolicyFile = ""
+	ctx := context.Background()
+	policy := `{"targets":[{"environment_id":"` + LegacyEnvironmentID + `","url":"http://127.0.0.1:19081/events","allowed_ips":["127.0.0.1/32"]}]}`
+	admin := websession.Principal{Issuer: websession.OpenIssuer, Subject: "open", Admin: true}
+	if ok, err := CompareAndSwapManagedReceiverPolicy(ctx, admin, EmailEventPolicy, LegacyEnvironmentID, "", false, policy); err != nil || !ok {
+		t.Fatalf("managed policy save: %v", err)
+	}
+	for _, tc := range []struct{ header, notification string }{
+		{`{"category":"release","unique_args":{"run":"smoke","notification_id":"explicit"}}`, "explicit"},
+		{`{"category":"release","unique_args":{"run":"smoke"}}`, "fallback"},
+	} {
+		body := []byte("From: sender@example.test\r\nTo: receiver@example.test\r\nSubject: Synthetic\r\nX-SMTPAPI: " + tc.header + "\r\nX-Notification-Id: fallback\r\nX-MessagePit-Scenario: bounce\r\n\r\nBody")
+		id, err := StoreInEnvironment(ctx, LegacyEnvironmentID, &body, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var encoded string
+		if err := db.QueryRow(`SELECT Events FROM email_callback_jobs WHERE RecordID = ?`, id).Scan(&encoded); err != nil {
+			t.Fatal(err)
+		}
+		var events []struct {
+			Name string          `json:"name"`
+			Body json.RawMessage `json:"body"`
+		}
+		if json.Unmarshal([]byte(encoded), &events) != nil || len(events) != 2 || events[0].Name != "processed" || events[1].Name != "bounce" {
+			t.Fatal("scenario was not preserved")
+		}
+		for _, event := range events {
+			var data []map[string]any
+			if json.Unmarshal(event.Body, &data) != nil || len(data) != 1 || data[0]["category"] != "release" || data[0]["run"] != "smoke" || data[0]["notification_id"] != tc.notification {
+				t.Fatal("event metadata was not preserved")
+			}
+		}
 	}
 }
 

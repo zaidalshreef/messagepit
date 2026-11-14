@@ -82,6 +82,11 @@ func SMSStatusReceiverSettings(w http.ResponseWriter, r *http.Request) {
 	receiverSettings(w, r, storage.SMSStatusPolicy, config.ScopedCallbackPolicyFile)
 }
 
+// EmailEventReceiverSettings manages approved simulated email event receivers.
+func EmailEventReceiverSettings(w http.ResponseWriter, r *http.Request) {
+	receiverSettings(w, r, storage.EmailEventPolicy, config.ScopedEmailCallbackPolicyFile)
+}
+
 func receiverSettings(w http.ResponseWriter, r *http.Request, kind storage.ReceiverPolicyKind, operatorFile string) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !config.WorkspaceEnabled() {

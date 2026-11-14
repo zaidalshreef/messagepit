@@ -330,7 +330,7 @@ var (
 )
 
 // EmailWebhookPrivateKey returns the ECDSA private key used to sign email event webhook payloads.
-// Returns nil if no email webhook URL is configured.
+// Returns nil when email webhook signing has not been configured.
 func EmailWebhookPrivateKey() *ecdsa.PrivateKey {
 	return emailWebhookKey
 }
@@ -802,7 +802,7 @@ func VerifyConfig() error {
 	if EmailWebhookURL != "" && !isValidURL(EmailWebhookURL) {
 		return fmt.Errorf("email webhook URL does not appear to be a valid URL (%s)", EmailWebhookURL)
 	}
-	if EmailWebhookURL != "" || ScopedEmailCallbackPolicyFile != "" {
+	if EmailWebhookURL != "" || ScopedEmailCallbackPolicyFile != "" || (WorkspaceEnabled() && EmailWebhookSigningKey != "") {
 		if EmailWebhookSigningKey != "" {
 			der, err := base64.StdEncoding.DecodeString(EmailWebhookSigningKey)
 			if err != nil {
@@ -812,7 +812,7 @@ func VerifyConfig() error {
 			if err != nil {
 				return fmt.Errorf("[email-webhook] signing key is not a valid EC private key: %s", err)
 			}
-			if ScopedEmailCallbackPolicyFile != "" && emailWebhookKey.Curve != elliptic.P256() {
+			if (ScopedEmailCallbackPolicyFile != "" || WorkspaceEnabled()) && emailWebhookKey.Curve != elliptic.P256() {
 				return errors.New("[email-webhook] scoped signing key must use P-256")
 			}
 		} else if EmailWebhookURL != "" {

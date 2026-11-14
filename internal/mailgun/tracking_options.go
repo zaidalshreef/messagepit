@@ -13,6 +13,7 @@ import (
 // The second result reports ambiguous or unsupported values.
 func MIMEHeaderTracking(headers mail.Header) (*storage.EmailTracking, bool) {
 	fields := make(map[string][]string)
+	passed := make(map[string]bool)
 	for _, entry := range []struct{ header, option string }{
 		{"X-Mailgun-Track", "o:tracking"},
 		{"X-Mailgun-Track-Opens", "o:tracking-opens"},
@@ -27,6 +28,7 @@ func MIMEHeaderTracking(headers mail.Header) (*storage.EmailTracking, bool) {
 		}
 		value := strings.ToLower(strings.TrimSpace(values[0]))
 		if value == "pass" {
+			passed[entry.option] = true
 			continue
 		}
 		if value != "yes" && value != "no" && !(entry.option == "o:tracking-clicks" && value == "htmlonly") {
@@ -35,6 +37,16 @@ func MIMEHeaderTracking(headers mail.Header) (*storage.EmailTracking, bool) {
 		fields[entry.option] = []string{value}
 	}
 	tracking, err := CaptureTrackingOptions(fields)
+	if tracking != nil {
+		// Pass is explicit, so do not infer an individual value from an
+		// overall request when the sender asked to leave that option open.
+		if passed["o:tracking-opens"] {
+			tracking.Opens = nil
+		}
+		if passed["o:tracking-clicks"] {
+			tracking.Links = ""
+		}
+	}
 	return tracking, err != nil
 }
 

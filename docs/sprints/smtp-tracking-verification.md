@@ -7,3 +7,5 @@
 - **PASS:** existing multipart tracking tests and targeted frontend lint, formatting and production build pass. The detail is available in both legacy and scoped inboxes; unsupported fields remain in the original message source.
 
 These checks use synthetic messages and local SQLite. Browser interaction, actual SMTP socket clients, clustered rqlite, process-kill recovery and the full regression suite were not verified for this change. Previous captures are not backfilled. A rollback or reindex with older code can lose newly stored metadata.
+
+A follow-up preserves an explicit individual `Pass` as unspecified even alongside an overall request; a global-only request remains readable. Focused SMTP, MIME and JSON tracking checks passed after the change.

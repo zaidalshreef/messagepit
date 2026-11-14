@@ -23,6 +23,8 @@ func TestSMTPTrackingHeaders(t *testing.T) {
 	}{
 		{"absent", "", nil, false},
 		{"pass", "X-Mailgun-Track: PASS\r\nX-Mailgun-Track-Clicks: pass\r\n", nil, false},
+		{"pass individual settings", "X-Mailgun-Track: yes\r\nX-Mailgun-Track-Opens: pass\r\nX-Mailgun-Track-Clicks: pass\r\n", &storage.EmailTracking{Global: "enabled"}, false},
+		{"pass one setting", "X-Mailgun-Track: no\r\nX-Mailgun-Track-Clicks: pass\r\n", &storage.EmailTracking{Global: "disabled", Opens: &no}, false},
 		{"overrides", "X-Mailgun-Track: YES\r\nX-Mailgun-Track-Opens: no\r\nX-Mailgun-Track-Clicks: htmlonly\r\n", &storage.EmailTracking{Global: "enabled", Opens: &no, Links: "html-only"}, false},
 		{"global-disabled", "X-Mailgun-Track: no\r\n", &storage.EmailTracking{Global: "disabled", Opens: &no, Links: "none"}, false},
 		{"individual", "X-Mailgun-Track-Opens: yes\r\n", &storage.EmailTracking{Opens: &yes}, false},
@@ -60,6 +62,14 @@ func TestSMTPTrackingCaptureModes(t *testing.T) {
 			raw, err := storage.GetMessageRaw(id)
 			if err != nil || !strings.Contains(string(raw), "X-Mailgun-Track-Clicks: htmlonly") || !strings.Contains(string(raw), "Synthetic body") {
 				t.Fatal("original SMTP header or body was not retained")
+			}
+			passID, err := fixture.send("X-Mailgun-Track: yes\r\nX-Mailgun-Track-Opens: pass\r\nX-Mailgun-Track-Clicks: pass\r\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			passed, err := storage.ReadMessage(passID)
+			if err != nil || passed.Tracking == nil || passed.Tracking.Global != "enabled" || passed.Tracking.Opens != nil || passed.Tracking.Links != "" || passed.TrackingUnavailable {
+				t.Fatal("explicit Pass settings were inferred or not retained")
 			}
 			bad, err := fixture.send("X-Mailgun-Track: yes\r\nX-Mailgun-Track: no\r\n")
 			if err != nil {

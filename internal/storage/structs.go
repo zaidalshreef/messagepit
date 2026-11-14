@@ -286,7 +286,7 @@ func ValidEmailTracking(tracking *EmailTracking) bool {
 	if tracking == nil {
 		return true
 	}
-	if tracking.Opens == nil && tracking.Links == "" && tracking.Clicks == nil && tracking.TextClicks == nil {
+	if tracking.Global == "" && tracking.Opens == nil && tracking.Links == "" && tracking.Clicks == nil && tracking.TextClicks == nil {
 		return false
 	}
 	switch tracking.Global {

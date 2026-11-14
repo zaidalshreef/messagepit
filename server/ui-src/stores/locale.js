@@ -2,6 +2,33 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Replay receivers": "مستقبلات إعادة الإرسال",
+	"Approve the exact receiver URL and its IP ranges for this environment. Saving does not contact it.":
+		"اعتمد رابط المستقبل ونطاقات عناوينه لهذه البيئة. لا يتصل الحفظ بالمستقبل.",
+	"Loading receiver settings…": "جارٍ تحميل إعدادات المستقبلات…",
+	"Unable to load receiver settings. Try again.": "تعذر تحميل إعدادات المستقبلات. حاول مجددًا.",
+	"Receiver settings saved. The receiver has not been contacted.": "تم حفظ إعدادات المستقبلات دون الاتصال بالمستقبل.",
+	"Receiver settings changed elsewhere. Reload before trying again.":
+		"تغيرت إعدادات المستقبلات في مكان آخر. أعد تحميلها قبل المحاولة.",
+	"Check the receiver URL and IP ranges, then try again.":
+		"تحقّق من رابط المستقبل ونطاقات عناوين IP، ثم حاول مجددًا.",
+	"Unable to save receiver settings. Reload before trying again.":
+		"تعذر حفظ إعدادات المستقبلات. أعد تحميلها قبل المحاولة.",
+	"These receivers are managed in server configuration.": "تُدار هذه المستقبلات في إعدادات الخادم.",
+	"No replay receivers approved yet.": "لم تُعتمد مستقبلات لإعادة الإرسال بعد.",
+	"The limit is 100 receivers per environment.": "الحد الأقصى هو 100 مستقبل لكل بيئة.",
+	"Edit receiver {url}": "تعديل المستقبل {url}",
+	"Remove receiver {url}": "إزالة المستقبل {url}",
+	"Add receiver": "إضافة مستقبل",
+	"Edit receiver": "تعديل المستقبل",
+	"Save receiver": "حفظ المستقبل",
+	"Allowed IP ranges (CIDR)": "نطاقات عناوين IP المسموحة (CIDR)",
+	"Separate ranges with commas. All resolved addresses must be allowed.":
+		"افصل النطاقات بفواصل. يجب السماح بجميع العناوين الناتجة عن تحليل الاسم.",
+	"Remove this receiver? New replays to it will be blocked.":
+		"هل تريد إزالة هذا المستقبل؟ ستُمنع عمليات إعادة الإرسال الجديدة إليه.",
+	"A workspace administrator can approve receivers for webhook replay.":
+		"يمكن لمسؤول مساحة العمل اعتماد مستقبلات لإعادة إرسال طلبات الويب هوك.",
 	"To replay captured webhooks, configure an approved receiver in DevLab's server settings.":
 		"لإعادة إرسال طلبات الويب هوك المحفوظة، اضبط مستقبلًا معتمدًا في إعدادات خادم DevLab.",
 	"Replay request": "إعادة إرسال الطلب",

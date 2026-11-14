@@ -154,10 +154,20 @@ func authorizeWebhookReplay(ctx context.Context, environmentID, id, target strin
 	if !owned {
 		return callbackpolicy.Destination{}, errReplayNotFound
 	}
-	if config.ScopedWebhookReplayPolicyFile == "" {
-		return callbackpolicy.Destination{}, errReplayUnavailable
+	var policy callbackpolicy.Policy
+	if config.ScopedWebhookReplayPolicyFile != "" {
+		policy, err = callbackpolicy.Load(config.ScopedWebhookReplayPolicyFile)
+	} else {
+		var document string
+		var present bool
+		document, present, err = storage.LoadManagedWebhookReplayPolicy(ctx, environmentID)
+		if err == nil && !present {
+			return callbackpolicy.Destination{}, errReplayUnavailable
+		}
+		if err == nil {
+			policy, err = callbackpolicy.Parse([]byte(document))
+		}
 	}
-	policy, err := callbackpolicy.Load(config.ScopedWebhookReplayPolicyFile)
 	if err != nil {
 		return callbackpolicy.Destination{}, errReplayUnavailable
 	}

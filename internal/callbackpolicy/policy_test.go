@@ -114,7 +114,7 @@ func TestPolicyAcceptsDocumentedMaximumTargetsAndRanges(t *testing.T) {
 		targets[i] = map[string]any{"environment_id": "a", "url": fmt.Sprintf("http://receiver.test/%d", i), "allowed_ips": allowed}
 	}
 	data, err := json.Marshal(map[string]any{"targets": targets})
-	if err != nil || len(data) > maxPolicyBytes {
+	if err != nil || len(data) > MaxPolicyBytes {
 		t.Fatalf("invalid maximum-size fixture: %v", err)
 	}
 	policy, err := Load(writePolicy(t, string(data)))

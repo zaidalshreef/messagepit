@@ -19,7 +19,8 @@ import (
 	"github.com/coreydaley/messagepit/internal/tools"
 )
 
-const maxPolicyBytes = 65536
+// MaxPolicyBytes bounds operator and workspace-managed receiver policies.
+const MaxPolicyBytes = 65536
 
 // Policy is an immutable snapshot of the configured environment destinations.
 type Policy struct{ targets map[targetKey]Destination }
@@ -53,11 +54,16 @@ func Load(path string) (Policy, error) {
 		return Policy{}, fmt.Errorf("read callback policy: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	data, err := io.ReadAll(io.LimitReader(file, maxPolicyBytes+1))
-	if err != nil || len(data) > maxPolicyBytes {
+	data, err := io.ReadAll(io.LimitReader(file, MaxPolicyBytes+1))
+	if err != nil || len(data) > MaxPolicyBytes {
 		return Policy{}, errors.New("callback policy cannot be read or is too large")
 	}
-	if qa.ValidateStrictJSON(context.Background(), data, maxPolicyBytes) != nil {
+	return Parse(data)
+}
+
+// Parse validates a policy document without reading or resolving any destination.
+func Parse(data []byte) (Policy, error) {
+	if len(data) > MaxPolicyBytes || qa.ValidateStrictJSON(context.Background(), data, MaxPolicyBytes) != nil {
 		return Policy{}, errors.New("invalid callback policy JSON")
 	}
 	// The struct decoder also matches field names case-insensitively. A policy

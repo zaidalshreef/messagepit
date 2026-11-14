@@ -137,7 +137,7 @@ Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to spac
 
 #### Scoped Twilio callbacks
 
-Project workspaces can opt in to Twilio-style status callbacks with an administrator-managed policy file. Without a policy file, scoped messages are captured as before and a submitted `StatusCallback` is ignored. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Simulated incoming SMS and scoped email events use separate policies. OurSMS callbacks and scoped webhook replay remain unavailable.
+Project workspaces can opt in to Twilio-style status callbacks with an administrator-managed policy file. Without a policy file, scoped messages are captured as before and a submitted `StatusCallback` is ignored. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Simulated incoming SMS, scoped email events and webhook replay use separate policies. OurSMS callbacks remain unavailable.
 
 For example, create a file readable by the DevLab process, replace the environment ID and destination with your test environment and application receiver, then set `MP_SCOPED_CALLBACK_POLICY_FILE` (or `--scoped-callback-policy-file`) to its path:
 
@@ -250,7 +250,9 @@ In the project inbox, a selected webhook shows its method, path, query string, c
 
 The legacy mailbox's browser replay reads the original body for methods that permit a browser request body, including `OPTIONS`. It sends the selected method, body and content type to the entered URL; it does not replay the captured headers or query string automatically. Browsers cannot send a body with `GET` or `HEAD`, so replay is disabled for those captures when they contain a body. The default content security policy restricts browser replay connections to the application origin.
 
-**Project webhook replay:** configure `MP_SCOPED_WEBHOOK_REPLAY_POLICY_FILE` or `--scoped-webhook-replay-policy-file` with a separate receiver policy:
+**Project webhook replay:** in **Settings → Integration**, select the project environment and open **Replay receivers**. A workspace administrator can add, edit or remove an exact receiver URL and its allowed IP ranges. Changes take effect for new replays immediately; saving does not contact the receiver. In an open workspace, settings are available without sign-in. The URL and ranges are stored in the workspace database, which may contain sensitive query values; protect it and its backups.
+
+Alternatively, a server operator can configure `MP_SCOPED_WEBHOOK_REPLAY_POLICY_FILE` or `--scoped-webhook-replay-policy-file` with a separate receiver policy:
 
 ```json
 {
@@ -264,7 +266,11 @@ The legacy mailbox's browser replay reads the original body for methods that per
 }
 ```
 
-Choose **Replay request** in the captured webhook, or send `POST /api/v1/environments/{environment}/webhooks/{record}/replay` with `{"url":"http://127.0.0.1:9000/webhook","include_headers":false}`. A developer session or environment-scoped developer credential is required in local-account mode; an open workspace does not require sign-in. The receiver URL must exactly match the environment's policy, including its path and query. The URL resolves from the DevLab process or container. HTTP and HTTPS are supported; HTTPS uses system trust roots. A missing policy disables replay, and a configured invalid policy fails startup.
+An operator policy takes precedence over saved settings and makes the Settings controls read-only. A configured invalid policy fails startup. Without an operator policy or saved receivers, replay is unavailable. Managed settings are removed when their environment is deleted; previously made backups remain unchanged.
+
+Choose **Replay request** in the captured webhook, or send `POST /api/v1/environments/{environment}/webhooks/{record}/replay` with `{"url":"http://127.0.0.1:9000/webhook","include_headers":false}`. A developer session or environment-scoped developer credential is required in local-account mode; an open workspace does not require sign-in. The receiver URL must exactly match the environment's policy, including its path and query. The URL resolves from the DevLab process or container. HTTP and HTTPS are supported; HTTPS uses system trust roots.
+
+Administrators can also use `GET` and `PUT /api/v1/environments/{environment}/webhook-replay-settings`. GET returns a `mode`, `revision` and, for managed settings, a `targets` array. PUT supplies the last revision and the complete target array, such as `{"revision":"0","targets":[{"url":"http://127.0.0.1:9000/webhook","allowed_ips":["127.0.0.1/32"]}]}`. Concurrent changes return 409; reload before retrying. Only workspace administrators can read or change these settings in local-account mode, and service credentials cannot manage them.
 
 The receiver gets the captured method, original body bytes and content type, with `X-MIM-DevLab-Replay: true`. The original path and query are not added. Optional captured headers are sent only when selected; `Authorization`, `Cookie`, `Proxy-Authorization`, hop-by-hop headers, and headers named by `Connection` are excluded. Other headers can contain secrets. Captured `CONNECT` requests cannot be replayed because they do not preserve the approved URL's path. Redirects are returned as receiver status codes and are not followed; the receiver's response body and headers are not returned to the user.
 

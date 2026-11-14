@@ -36,7 +36,7 @@ func effectiveAICatalog(ctx context.Context) (ai.Catalog, error) {
 	return ai.ParseManagedCatalog([]byte(document), os.LookupEnv)
 }
 
-func aiSettingsRevision(document string, present bool) string {
+func managedSettingsRevision(document string, present bool) string {
 	if !present {
 		return "0"
 	}
@@ -100,7 +100,7 @@ func AIProviderSettings(w http.ResponseWriter, r *http.Request) {
 			Mode      string          `json:"mode"`
 			Revision  string          `json:"revision"`
 			Providers json.RawMessage `json:"providers"`
-		}{"managed", aiSettingsRevision(document, present), providers})
+		}{"managed", managedSettingsRevision(document, present), providers})
 		return
 	}
 	var input struct {
@@ -129,7 +129,7 @@ func AIProviderSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "AI provider settings are unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	if input.Revision != aiSettingsRevision(previous, present) {
+	if input.Revision != managedSettingsRevision(previous, present) {
 		http.Error(w, "AI provider settings changed; refresh and try again", http.StatusConflict)
 		return
 	}
@@ -150,5 +150,5 @@ func AIProviderSettings(w http.ResponseWriter, r *http.Request) {
 		Mode      string          `json:"mode"`
 		Revision  string          `json:"revision"`
 		Providers json.RawMessage `json:"providers"`
-	}{"managed", aiSettingsRevision(document, true), input.Providers})
+	}{"managed", managedSettingsRevision(document, true), input.Providers})
 }

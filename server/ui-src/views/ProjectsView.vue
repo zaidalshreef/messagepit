@@ -652,6 +652,7 @@ onMounted(async () => {
 										:environment="environment"
 										:open-workspace="openWorkspace"
 										:can-manage="canManage"
+										:can-manage-replay="!!user?.admin || openWorkspace"
 										@manage-credentials="openEnvironmentSettings"
 									/>
 								</details>

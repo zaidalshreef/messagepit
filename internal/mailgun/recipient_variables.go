@@ -11,6 +11,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mailtemplate"
 	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -39,7 +40,7 @@ func parseRecipientVariables(ctx context.Context, raw []byte) (map[string]recipi
 		if err != nil || parsed.Name != "" || strings.TrimSpace(address) != address || strings.HasPrefix(address, "<") || !validHeader(address) || fields == nil {
 			return nil, errRecipientVariables
 		}
-		key := strings.ToLower(parsed.Address)
+		key := mailaddress.Key(parsed.Address)
 		if _, exists := result[key]; exists {
 			return nil, errRecipientVariables
 		}
@@ -282,7 +283,7 @@ func buildMessageCaptures(ctx context.Context, msg *message, correlation, messag
 	captures := make([]storage.EmailCapture, 0, len(msg.to))
 	primary := make(map[string]bool, len(msg.to))
 	for _, address := range msg.to {
-		primary[strings.ToLower(address.Address)] = true
+		primary[mailaddress.Key(address.Address)] = true
 	}
 	copiesSeen := make(map[string]bool)
 	remaining, total := storage.MaxEmailBatchBytes, 0
@@ -290,7 +291,7 @@ func buildMessageCaptures(ctx context.Context, msg *message, correlation, messag
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		variables := msg.recipients[strings.ToLower(address.Address)]
+		variables := msg.recipients[mailaddress.Key(address.Address)]
 		item, err := personalizeMessage(msg, address, variables.values, &remaining)
 		if err != nil {
 			return nil, err
@@ -300,7 +301,7 @@ func buildMessageCaptures(ctx context.Context, msg *message, correlation, messag
 			capture.CallbackRecipients = []string{address.Address}
 			for _, addresses := range [][]*mail.Address{item.cc, item.bcc} {
 				for _, copy := range addresses {
-					key := strings.ToLower(copy.Address)
+					key := mailaddress.Key(copy.Address)
 					if !primary[key] && !copiesSeen[key] {
 						copiesSeen[key] = true
 						capture.CallbackRecipients = append(capture.CallbackRecipients, copy.Address)

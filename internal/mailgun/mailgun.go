@@ -17,6 +17,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -456,7 +457,7 @@ func readMessage(r *http.Request) (*message, error) {
 						return nil, errors.New("too many recipients")
 					}
 				}
-				key := strings.ToLower(address.Address)
+				key := mailaddress.Key(address.Address)
 				if group.name != "h:Reply-To" && seen[key] {
 					continue
 				}
@@ -473,7 +474,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if msg.recipients != nil {
 		to := make(map[string]bool, len(msg.to))
 		for _, address := range msg.to {
-			to[strings.ToLower(address.Address)] = true
+			to[mailaddress.Key(address.Address)] = true
 		}
 		for address := range msg.recipients {
 			if !to[address] {

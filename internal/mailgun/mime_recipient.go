@@ -11,6 +11,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
@@ -107,7 +108,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 	}
 	to := make(map[string]bool, len(addresses))
 	for _, address := range addresses {
-		to[strings.ToLower(address.Address)] = true
+		to[mailaddress.Key(address.Address)] = true
 	}
 	for key := range variables {
 		if !to[key] {
@@ -128,7 +129,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		if err := ctx.Err(); err != nil {
 			return nil, "", err
 		}
-		values := variables[strings.ToLower(recipient.Address)].values
+		values := variables[mailaddress.Key(recipient.Address)].values
 		addressBytes := baseAddressBytes
 		blind, err := personalizedMIMEBlind(original.Header["Bcc"], recipient, values, to, &remaining, &addressBytes)
 		if err != nil {
@@ -183,7 +184,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 				return nil, "", errPersonalizedMIME
 			}
 			for _, copy := range copies {
-				key := strings.ToLower(copy.Address)
+				key := mailaddress.Key(copy.Address)
 				if to[key] {
 					return nil, "", errPersonalizedMIME
 				}
@@ -192,7 +193,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		}
 		filtered := blind[:0]
 		for _, copy := range blind {
-			if !visibleCopies[strings.ToLower(copy.Address)] {
+			if !visibleCopies[mailaddress.Key(copy.Address)] {
 				filtered = append(filtered, copy)
 			}
 		}
@@ -237,7 +238,7 @@ func parseMIMEBatchRecipients(fields []string) ([]*mail.Address, error) {
 			if count > maxRecipients {
 				return nil, errPersonalizedMIME
 			}
-			key := strings.ToLower(address.Address)
+			key := mailaddress.Key(address.Address)
 			if !seen[key] {
 				seen[key] = true
 				result = append(result, address)
@@ -275,7 +276,7 @@ func personalizedMIMEBlind(fields []string, recipient *mail.Address, values map[
 			return nil, errPersonalizedMIME
 		}
 		for _, address := range addresses {
-			key := strings.ToLower(address.Address)
+			key := mailaddress.Key(address.Address)
 			if to[key] {
 				return nil, errPersonalizedMIME
 			}

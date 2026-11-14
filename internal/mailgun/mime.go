@@ -13,6 +13,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
@@ -251,14 +252,14 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		}
 		return nil
 	}
-	addVisible := func(address *mail.Address) { visible[strings.ToLower(address.Address)] = true }
+	addVisible := func(address *mail.Address) { visible[mailaddress.Key(address.Address)] = true }
 	for _, name := range []string{"To", "Cc", "Resent-To", "Resent-Cc"} {
 		if err := parse(message.Header[name], addVisible); err != nil {
 			return empty, "", err
 		}
 	}
 	addBlind := func(address *mail.Address) {
-		key := strings.ToLower(address.Address)
+		key := mailaddress.Key(address.Address)
 		if !visible[key] && !blind[key] {
 			blind[key] = true
 			blindCopies = append(blindCopies, *address)

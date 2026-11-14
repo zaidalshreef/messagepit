@@ -8,10 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/mail"
-	"strings"
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/lithammer/shortuuid/v4"
 )
@@ -62,7 +62,7 @@ func emailCallbackRecipients(metadata Metadata, explicit []string) ([]string, er
 		if err != nil || parsed.Name != "" || parsed.Address != value || len(value) > 2048 {
 			return nil, errEmailCallbackInvalid
 		}
-		key := strings.ToLower(value)
+		key := mailaddress.Key(value)
 		if !seen[key] {
 			seen[key] = true
 			result = append(result, value)

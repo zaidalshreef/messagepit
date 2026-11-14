@@ -30,6 +30,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Test-mode option checks](mailgun-capture-verification.md#test-mode-option-follow-up) cover both supported multipart formats through the same local capture and scheduling paths.
 
+[SMTP test-mode checks](smtp-test-mode-verification.md) ensure an explicit test-only header suppresses automatic standalone relay and forwarding while preserving local capture.
+
 [Text and HTML footer checks](email-footer-verification.md) cover a bounded JSON sending option through the existing inbox and scheduled queue, including selected SDK and template cases.
 
 [Explicit blind-copy settings](json-email-blind-copy-verification.md) use the existing recipient metadata and simulated callback path for the first JSON-email personalization.
@@ -39,6 +41,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 [SMS deletion checks](twilio-delete-verification.md) let application clients remove their own captured messages through the existing inbox and ownership rules. [SMS body update checks](sms-redaction-verification.md) cover clearing the body while retaining the record.
 
 [SMS recipient-action feedback](sms-feedback-workflow.md) uses the same scoped capture and detail to record an application's explicit confirmation. It is a local report, not evidence of carrier delivery or a person's action.
+
+[SMS body-limit checks](twilio-body-limit-verification.md) validate a bounded Unicode approximation before capture or callback creation.
 
 [Manual SMS status simulations](simulated-sms-status-workflow.md) reuse the approved status receiver and durable queue for existing outgoing captures, with bounded activity history.
 

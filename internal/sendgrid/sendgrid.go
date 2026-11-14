@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"net/mail"
@@ -295,11 +294,13 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	b, err := io.ReadAll(r.Body)
+	b, err := readMailSendBody(r)
 	if err != nil {
 		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if errors.As(err, &maxErr) || errors.Is(err, errMailSendBodyTooLarge) {
 			jsonError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		} else if errors.Is(err, errMailSendEncoding) {
+			jsonError(w, http.StatusBadRequest, "unsupported content encoding")
 		} else {
 			jsonError(w, http.StatusBadRequest, "failed to read request body")
 		}

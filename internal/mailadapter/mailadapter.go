@@ -11,8 +11,10 @@ import (
 	"github.com/coreydaley/messagepit/internal/logger"
 )
 
+const MaxRequestBodyBytes = 10 << 20
+
 func LimitBody(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, MaxRequestBodyBytes)
 }
 
 func BearerAuth(w http.ResponseWriter, r *http.Request, key, logPrefix string) bool {

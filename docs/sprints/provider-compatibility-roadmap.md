@@ -10,6 +10,8 @@ Updated 14 November 2026. Provider interoperability is an active priority within
 
 [Array loops in email templates](template-array-loop-workflow.md) reuse the shared renderer for selected application-client formats. Focused local checks passed; broader template syntax and the full regression run remain open.
 
+[Compressed email requests](compressed-email-request-verification.md) use the existing capture, scheduling and validation paths with separate wire and decoded size limits.
+
 [Validation-only email requests](email-validation-only-verification.md#shared-email-api-follow-up) share one option across the supported email API formats without creating inbox, scheduled or callback records. An existing client test token also selects this behavior where workspace authentication permits it.
 
 [Unicode length checks](postmark-capture-verification.md#unicode-length-follow-up) align the selected single, batch and template email paths with the documented sender and subject limits, while preserving the existing local template-rendering bounds.

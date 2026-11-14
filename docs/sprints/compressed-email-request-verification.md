@@ -1,0 +1,9 @@
+# Compressed email request capture
+
+Date: 14 November 2026. Starting candidate: `ab5f383`. The personalized email API accepts `Content-Encoding: gzip` as an alternative to an ordinary JSON body. It reuses the existing capture, scheduling, validation and environment authorization paths. Both wire bytes and decoded JSON have the existing 10 MiB request limit; the later expanded-capture budget remains separate. Invalid gzip data and unsupported or multiple encodings are rejected without a capture. Identity encoding and requests without the header remain supported.
+
+The [Mail Send API](https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send) documents gzip as a client transport option. DevLab's 10 MiB limits are its own bounded local contract and do not imply external delivery or complete provider compatibility.
+
+- **FAIL, then PASS:** synthetic gzip requests initially returned invalid JSON in standalone, open and local-account modes. Focused tests now cover those modes, Unicode, environment isolation, wrong/viewer/revoked credentials, corrupt/truncated/checksum-invalid streams, trailing data, unsupported and repeated encodings, uncompressed recovery, the decoded boundary, oversized decoded and wire bodies, and recovery after errors.
+- **PASS:** a local HTTP client and listener exercised compressed validation-only and mixed immediate/scheduled requests with a scoped credential. Validation created no captures or queue records; the ordinary request reused the existing inbox and scheduled queue. Existing selected schedule, unsupported-field and uncompressed-request checks passed in the same focused run.
+- The existing shared preview was not restarted and still runs its previously compiled process. No provider SDK, real provider, deployed application or full regression was tested for this follow-up.

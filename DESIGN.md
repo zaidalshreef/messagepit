@@ -14,14 +14,22 @@ colors:
   border: "#e5e4ea"
   canvas: "#f5f5f8"
   surface: "#fff"
-  dark-ink: "#f1edf5"
-  dark-muted: "#c3bccc"
-  dark-border: "#494250"
-  dark-canvas: "#19151e"
-  dark-surface: "#27212e"
-  dark-plum: "#e8d9f3"
-  dark-plum-soft: "#3a3042"
-  dark-rail: "#21192a"
+  dark-ink: "#e6e6e6"
+  dark-muted: "#b3b3b3"
+  dark-border: "#4b514f"
+  dark-canvas: "#1a1a1a"
+  dark-surface: "#242725"
+  dark-accent: "#66d6c7"
+  dark-accent-soft: "#293d39"
+  dark-rail: "#141716"
+  dark-intro: "#202a27"
+  dark-nav-hover: "#293a36"
+  dark-nav-active: "#31514b"
+  dark-count: "#43605a"
+  dark-input-border: "#71817c"
+  dark-action-text: "#102420"
+  dark-action-hover: "#a4e9df"
+  dark-action-pressed: "#44c9b9"
 typography:
   display:
     fontFamily: "IBM Plex Sans, system-ui, sans-serif"
@@ -134,7 +142,9 @@ A deep-plum anchor gives structure to neutral surfaces; cyan provides small poin
 
 - **Ink and muted gray:** content and supporting text.
 - **Canvas, surface and border:** workspace background and separation between controls and panels.
-- **Dark palette:** ink, muted text, borders, canvas, surfaces, plum selections and rail have explicit dark-mode values. Primary button colors also change in dark mode.
+- **Dark palette:** charcoal and gray surfaces use a restrained turquoise accent for actions, selections and focus. The gray and turquoise reference the [archived 2021 MIM brand guide](https://new.wasmenia.com/en/brands/ministry-of-industry-and-mineral-resources/guidelines/13ed42ac-8f9b-4029-9c61-9999f91c9808); formal brand approval is not established.
+
+The existing `--devlab-purple` and `--devlab-purple-soft` interface tokens carry the accent and selection roles; in dark mode they resolve to turquoise and dark green-gray.
 
 **The Accent Rule.** Use cyan for small identity or state highlights; preserve readable text and actions in their established colors.
 
@@ -187,7 +197,7 @@ The workspace and authentication headers pair the original mark with the MIM Dev
 
 ### Buttons and fields
 
-Primary actions use a filled purple button in light mode; secondary project actions use outlines. Controls are rounded, and fields have a minimum height of `2.55rem`. Focused fields change border color and receive a tinted ring. A global visible-focus outline is defined, while Bootstrap buttons use their own focus shadows. Disabled Bootstrap buttons use `0.4` opacity. The sign-in form has full-width labeled fields and a full-width primary action.
+Primary actions use a filled purple button in light mode and turquoise in dark mode; secondary project actions use outlines. Controls are rounded, and fields have a minimum height of `2.55rem`. Focused fields change border color and receive a tinted ring. A global visible-focus outline is defined, while Bootstrap buttons use their own focus shadows. Disabled Bootstrap buttons use `0.4` opacity. The sign-in form has full-width labeled fields and a full-width primary action.
 
 ### Navigation and counts
 
@@ -203,7 +213,7 @@ Channel options sit on a rounded canvas-colored track; the selected option uses 
 
 ### Sign-in
 
-The sign-in introduction is a deep-plum panel with a short cyan rule and compact channel pills. A separate bordered form surface contains the local-account fields. The header pairs the product mark and wordmark with an appearance selector. Dark mode has its own authentication surface and text overrides.
+The sign-in introduction is a deep-plum panel in light mode and a dark neutral panel in dark mode, with a short cyan rule and compact channel pills. A separate bordered form surface contains the local-account fields. The header pairs the product mark and wordmark with an appearance selector. Dark mode shares the workspace's gray and turquoise palette.
 
 ## Do's and Don'ts
 

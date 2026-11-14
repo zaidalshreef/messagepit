@@ -12,14 +12,14 @@ const colors = {
 		"primary-color": "#2c3e50",
 	},
 	dark: {
-		"bg-color": "#17131c",
-		"text-color": "#f3f3f3",
-		"nav-bg-color": "#241e2b",
-		"nav-text-color": "#f3f3f3",
-		"nav-hover-bg-color": "#383041",
-		"nav-hover-text-color": "#f3f3f3",
-		"header-color": "#241e2b",
-		"primary-color": "#ede1f6",
+		"bg-color": "#1a1a1a",
+		"text-color": "#e6e6e6",
+		"nav-bg-color": "#242725",
+		"nav-text-color": "#e6e6e6",
+		"nav-hover-bg-color": "#293d39",
+		"nav-hover-text-color": "#e6e6e6",
+		"header-color": "#242725",
+		"primary-color": "#66d6c7",
 	},
 };
 

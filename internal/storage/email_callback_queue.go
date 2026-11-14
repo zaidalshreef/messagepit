@@ -104,6 +104,9 @@ func prepareEmailCallbackJobs(ctx context.Context, environmentID string, message
 	}
 	policy, present, err := LoadReceiverPolicy(ctx, EmailEventPolicy, config.ScopedEmailCallbackPolicyFile, environmentID)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return ErrEmailCallbackUnavailable
 	}
 	if !present {

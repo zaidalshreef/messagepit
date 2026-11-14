@@ -159,6 +159,14 @@ func isCodeJoiner(r rune) bool {
 	return unicode.Is(unicode.Cf, r) || strings.ContainsRune("-‐‑‒–−", r)
 }
 
+func isCodeLineBreak(r rune) bool {
+	switch r {
+	case '\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029':
+		return true
+	}
+	return false
+}
+
 // Treat nearby digit groups as ambiguous rather than returning the first group.
 func separatedDigitFollows(text string) bool {
 	separated := false
@@ -166,8 +174,7 @@ func separatedDigitFollows(text string) bool {
 		if unicode.Is(unicode.Nd, r) {
 			return separated
 		}
-		switch r {
-		case '\r', '\n', '\v', '\f', '\u0085', '\u2028', '\u2029':
+		if isCodeLineBreak(r) {
 			return false
 		}
 		if unicode.IsSpace(r) || unicode.IsMark(r) || isCodeJoiner(r) || strings.ContainsRune("/.,:", r) {

@@ -25,6 +25,8 @@ func TestSMSDomainOTPDirectAndCorrelated(t *testing.T) {
 		{"indented footer", "OTP: 004201\n\t@example.test #987654", "", http.StatusUnprocessableEntity},
 		{"direction mark", "OTP: 004201\n\u200f@example.test #987654", "", http.StatusUnprocessableEntity},
 		{"missing marker", "OTP: 004201\n@example.test 987654", "", http.StatusUnprocessableEntity},
+		{"missing marker unicode space", "OTP: 004201\n@example.test\u00a0987654", "", http.StatusUnprocessableEntity},
+		{"unicode line separator", "OTP: 004201\u2028@example.test #987654", "", http.StatusUnprocessableEntity},
 		{"non-final footer", "OTP: 004201\n@example.test #987654\nsignature", "", http.StatusUnprocessableEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

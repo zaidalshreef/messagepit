@@ -10,13 +10,16 @@ import (
 // The hostname is only checked for syntax; its ownership is not verified.
 func smsDomainCode(text string) (string, error) {
 	remaining := text
+	standardLineStart := true
 	for {
-		end := strings.IndexAny(remaining, "\r\n")
+		end := strings.IndexFunc(remaining, isCodeLineBreak)
 		line := remaining
+		nextLineStandard := false
 		if end >= 0 {
 			line = remaining[:end]
-			skip := 1
-			if remaining[end] == '\r' && end+1 < len(remaining) && remaining[end+1] == '\n' {
+			separator, skip := utf8.DecodeRuneInString(remaining[end:])
+			nextLineStandard = separator == '\r' || separator == '\n'
+			if separator == '\r' && end+skip < len(remaining) && remaining[end+skip] == '\n' {
 				skip++
 			}
 			remaining = remaining[end+skip:]
@@ -25,7 +28,7 @@ func smsDomainCode(text string) (string, error) {
 			return unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) || unicode.IsMark(r)
 		})
 		if looksLikeSMSDomainFooter(candidate) {
-			if end >= 0 || len(candidate) != len(line) {
+			if end >= 0 || !standardLineStart || len(candidate) != len(line) {
 				return "", ErrUnsupportedFormat
 			}
 			return parseSMSDomainCode(candidate)
@@ -33,6 +36,7 @@ func smsDomainCode(text string) (string, error) {
 		if end < 0 {
 			return "", ErrNoCode
 		}
+		standardLineStart = nextLineStandard
 	}
 }
 
@@ -43,11 +47,11 @@ func looksLikeSMSDomainFooter(line string) bool {
 	if strings.Contains(line, "#") {
 		return true
 	}
-	separator := strings.IndexAny(line, " \t")
+	separator := strings.IndexFunc(line, unicode.IsSpace)
 	if separator < 0 {
 		return false
 	}
-	first, _ := utf8.DecodeRuneInString(strings.TrimLeft(line[separator:], " \t"))
+	first, _ := utf8.DecodeRuneInString(strings.TrimLeftFunc(line[separator:], unicode.IsSpace))
 	return unicode.Is(unicode.Nd, first)
 }
 

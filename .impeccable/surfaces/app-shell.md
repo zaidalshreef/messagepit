@@ -20,6 +20,8 @@ Mode: operate. Build path: code-first, selected by the user.
 
 MIM DevLab is a workbench for finding and testing captured messages. Its visual identity references the Ministry's brand palette, with dark purple `#413258`, cyan and quiet neutrals. The user requested a new product mark, built as a scalable D-shaped form around code brackets; it does not represent a replacement for the ministry's official emblem. IBM Plex Sans and IBM Plex Sans Arabic are the current application fonts.
 
+Dark mode uses the MIM guide's charcoal and gray with turquoise actions, selections and focus. The light workspace retains the existing plum and cyan treatment.
+
 ## First viewport
 
 A compact product lockup anchors the plum navigation rail. Projects offers searchable project cards; Inbox keeps group, project and environment context close to captured records, with channel controls and search above a scannable list; Settings contains administration and permitted instance-wide mailboxes. At narrow widths the main destinations remain visible, and the inbox switches between the capture list and selected detail without horizontal page overflow.

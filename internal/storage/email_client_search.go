@@ -67,7 +67,13 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 	}
 	if filter.FromDate != nil {
 		query += ` AND m.Created >= ?`
-		args = append(args, filter.FromDate.UnixMilli())
+		lower := filter.FromDate.UnixMilli()
+		// Created is stored in milliseconds. Round a fractional lower bound
+		// up so an earlier capture in the same millisecond is not included.
+		if filter.FromDate.After(time.UnixMilli(lower)) {
+			lower++
+		}
+		args = append(args, lower)
 	}
 	if filter.ToDate != nil {
 		query += ` AND m.Created <= ?`

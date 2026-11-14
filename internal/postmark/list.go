@@ -17,6 +17,17 @@ import (
 )
 
 func outboundDate(value string) (time.Time, error) {
+	// Go's parser silently truncates longer fractions; reject them so a
+	// sub-nanosecond lower bound cannot include an earlier capture.
+	if start := strings.IndexAny(value, ".,"); start >= 0 {
+		end := start + 1
+		for end < len(value) && value[end] >= '0' && value[end] <= '9' {
+			end++
+		}
+		if end-start-1 > 9 {
+			return time.Time{}, errors.New("invalid date")
+		}
+	}
 	if parsed, err := time.Parse(time.RFC3339Nano, value); err == nil {
 		return parsed, nil
 	}

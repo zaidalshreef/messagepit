@@ -1,6 +1,6 @@
 # Template client read/list prerequisites
 
-Date: 14 November 2026. Status: **identity, numeric sends and scoped client read/list implemented on an isolated branch; integration is pending**.
+Date: 14 November 2026. Status: **identity, numeric sends and scoped client read/list integrated**.
 
 The [published template API](https://postmarkapp.com/developer/api/templates-api) returns an integer `TemplateId` and an optional `Alias` for the same record, permits either identifier on a detail request and provides count/offset listing. The installed Node SDK's template models also declare `TemplateId` as a number. DevLab stores one opaque `d-...` ID plus one optional, mutable `Reference` that is **either** a numeric ID **or** an alias; it cannot represent both and can also have no reference. A detail response additionally describes a numeric `AssociatedServerId`, while DevLab environments have opaque IDs. Deriving transient numbers, omitting aliases, hiding templates or creating duplicate records would make the client contract misleading.
 
@@ -22,7 +22,7 @@ The existing template-send adapter can resolve an issued local numeric client ID
 
 - **FAIL, then PASS:** an issued client ID previously returned a missing-template error, while an intentionally corrupted collision selected a template. Focused reruns cover client IDs, existing references, alias rename, damaged mappings and recovery, other-environment denial, viewer denial and revoked credentials. The complete local adapter package and focused template-storage regressions passed.
 
-## Scoped client read/list candidate
+## Scoped client read/list
 
 The read handlers use the same local identities and shared template records as sends. A viewer or developer credential can list and read only its own environment. Detail accepts a local client ID, symbolic alias or legacy numeric reference. Symbolic references are returned as aliases; numeric and empty references return a null alias. `AssociatedServerId` is the persistent local environment ID. Templates are represented as active standard templates; layouts and layout assignment are not implemented. A layout-type filter or a valid layout-alias filter therefore returns an empty list.
 
@@ -34,4 +34,4 @@ Credentials and returned ownership are rechecked after loading data, including t
 - **FAIL, then PASS:** the focused actual-router test initially returned 404 for template reads. After registering the GET routes, the same test passed for list, detail, credential and environment denial, and unsupported methods.
 - **FAIL, then PASS:** on macOS Bash 3.2 the verification script expanded an empty optional argument array under `set -u`, emitted an error and falsely returned success from its cleanup trap. The script now handles empty arguments and fails if the run did not complete. The original error and the successful reruns are retained in the local provider evidence directory; a separate injected nounset error returned nonzero.
 
-**Next check — integration owner:** integrate the independent schema versions in order (`4.34.0` before `4.35.0`) and review the identity, scoped handlers and route registration together. Full application regression and deployed behavior remain unverified.
+**Integrated candidate `58db619`:** schemas `4.34.0` and `4.35.0` were applied in order; the scheduled-SMS worker and template routes are both registered. The full local storage package, focused template handlers and routes, and the official Node SDK 5.1.1 against isolated open and local-account workspaces passed. An isolated standalone rqlite scheduling run also passed with the shared-only template schema skipped. Full application regression and deployed behavior remain unverified.

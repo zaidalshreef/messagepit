@@ -1,11 +1,16 @@
 package smtpd
 
 import (
+	"context"
+	"encoding/base64"
 	"net/mail"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
@@ -104,6 +109,49 @@ func TestSMTPAlternateTrackingPersonalization(t *testing.T) {
 				if err != nil || message.Tracking == nil || message.Tracking.Opens == nil || *message.Tracking.Opens || message.Tracking.Links != "html-only" || message.TrackingUnavailable {
 					t.Fatalf("personalized tracking was not captured: %+v, %v", message, err)
 				}
+			}
+		})
+	}
+}
+
+func TestSMTPAlternateTrackingOverTCP(t *testing.T) {
+	for _, mode := range []string{"standalone", "open", "local"} {
+		t.Run(mode, func(t *testing.T) {
+			fixture := newSMTPScheduleFixture(t, mode)
+			oldEnvironment, oldPolicy := config.OpenCaptureEnvironment, config.ScopedEmailCallbackPolicyFile
+			t.Cleanup(func() {
+				config.OpenCaptureEnvironment, config.ScopedEmailCallbackPolicyFile = oldEnvironment, oldPolicy
+			})
+			config.ScopedEmailCallbackPolicyFile = ""
+			if mode == "open" {
+				config.OpenCaptureEnvironment = fixture.environment
+			}
+			server := &Server{Hostname: "localhost", DisableReverseDNS: true, MsgIDHandler: mailHandler}
+			var authentication string
+			if mode == "local" {
+				token, secret, err := storage.IssueServiceToken(context.Background(), fixture.environment, "SMTP tracking", access.Developer, time.Hour)
+				if err != nil {
+					t.Fatal(err)
+				}
+				server.AuthHandler, server.AuthIdentity, server.AuthRequired = authHandler, scopedSMTPIdentity, true
+				server.AuthMechs = map[string]bool{"PLAIN": true}
+				authentication = base64.StdEncoding.EncodeToString([]byte("\x00mpt_" + token.ID + "\x00" + secret))
+			}
+			client := newSizeSMTPClient(t, server)
+			if authentication != "" {
+				client.command("AUTH PLAIN "+authentication, 235)
+			}
+			client.command("MAIL FROM:<sender@example.test>", 250)
+			client.command("RCPT TO:<recipient@example.test>", 250)
+			sendEnvelopeTestData(t, client, "From: sender@example.test\r\nTo: recipient@example.test\r\nX-PM-TrackOpens: true\r\nX-PM-TrackLinks: HtmlOnly\r\n\r\nSynthetic")
+			client.command("QUIT", 221)
+			items := smtpAPIMessages(t, fixture.environment)
+			if len(items) != 1 || fixture.other != "" && len(smtpAPIMessages(t, fixture.other)) != 0 {
+				t.Fatal("SMTP message was not captured in its environment")
+			}
+			message, err := storage.ReadMessage(items[0].ID)
+			if err != nil || message.Tracking == nil || message.Tracking.Opens == nil || !*message.Tracking.Opens || message.Tracking.Links != "html-only" || message.TrackingUnavailable {
+				t.Fatalf("SMTP tracking was not captured: %+v, %v", message, err)
 			}
 		})
 	}

@@ -197,7 +197,7 @@ The workspace and authentication headers pair the original mark with the MIM Dev
 
 ### Buttons and fields
 
-Primary actions use a filled purple button in light mode and turquoise in dark mode; secondary project actions use outlines. Controls are rounded, and fields have a minimum height of `2.55rem`. Focused fields change border color and receive a tinted ring. A global visible-focus outline is defined, while Bootstrap buttons use their own focus shadows. Disabled Bootstrap buttons use `0.4` opacity. The sign-in form has full-width labeled fields and a full-width primary action.
+Primary actions use a filled purple button in light mode and turquoise in dark mode; secondary project actions use outlines. In dark mode, selected checkboxes, radio buttons and switches use turquoise with dark marks, while inactive switches and slider tracks use gray. Expanded accordions and active menu items use green-gray backgrounds. Controls are rounded, and fields have a minimum height of `2.55rem`. Focused fields change border color and receive a tinted ring. A global visible-focus outline is defined, while Bootstrap buttons use their own focus shadows. Disabled Bootstrap buttons use `0.4` opacity. The sign-in form has full-width labeled fields and a full-width primary action.
 
 ### Navigation and counts
 

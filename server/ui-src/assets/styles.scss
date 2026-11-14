@@ -807,6 +807,27 @@ body {
 	.bg-primary, .text-bg-primary { background-color: #31514b !important; color: #e6e6e6 !important; }
 	#app .form-control:focus, #app .form-select:focus { border-color: #66d6c7; box-shadow: 0 0 0 0.2rem rgba(26, 217, 199, 0.2); }
 	#app :focus-visible { outline-color: #66d6c7; }
+	.form-check-input { border-color: #71817c; }
+	.form-check-input:focus { border-color: #66d6c7; box-shadow: 0 0 0 0.25rem rgba(26, 217, 199, 0.2); }
+	.form-check-input:checked, .form-check-input[type="checkbox"]:indeterminate { background-color: #66d6c7; border-color: #66d6c7; }
+	.form-check-input:checked[type="checkbox"] { --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23102420' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e"); }
+	.form-check-input:checked[type="radio"] { --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23102420'/%3e%3c/svg%3e"); }
+	.form-check-input[type="checkbox"]:indeterminate { --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23102420' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='M6 10h8'/%3e%3c/svg%3e"); }
+	.form-switch .form-check-input:not(:checked):not(:focus), .form-switch .form-check-input:not(:checked):focus { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23b3b3b3'/%3e%3c/svg%3e"); }
+	.form-switch .form-check-input:checked { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23102420'/%3e%3c/svg%3e"); }
+	.form-range::-webkit-slider-thumb { background-color: #66d6c7; }
+	.form-range::-moz-range-thumb { background-color: #66d6c7; }
+	.form-range::-webkit-slider-thumb:active { background-color: #1ad9c7; }
+	.form-range::-moz-range-thumb:active { background-color: #1ad9c7; }
+	.form-range::-webkit-slider-runnable-track { background-color: #71817c; }
+	.form-range::-moz-range-track { background-color: #71817c; }
+	.form-range:focus::-webkit-slider-thumb { box-shadow: 0 0 0 1px #1a1a1a, 0 0 0 0.25rem rgba(26, 217, 199, 0.4); }
+	.form-range:focus::-moz-range-thumb { box-shadow: 0 0 0 1px #1a1a1a, 0 0 0 0.25rem rgba(26, 217, 199, 0.4); }
+	.form-range:disabled::-webkit-slider-thumb { background-color: #b3b3b3; }
+	.form-range:disabled::-moz-range-thumb { background-color: #b3b3b3; }
+	.dropdown-menu { --bs-dropdown-link-active-color: #e6e6e6; --bs-dropdown-link-active-bg: #31514b; }
+	.accordion { --bs-accordion-active-color: #e6e6e6; --bs-accordion-active-bg: #293d39; --bs-accordion-btn-focus-box-shadow: 0 0 0 0.25rem rgba(26, 217, 199, 0.2); }
+	.accordion-button::after { --bs-accordion-btn-icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23b3b3b3' stroke-linecap='round' stroke-linejoin='round'%3e%3cpath d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); --bs-accordion-btn-active-icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2366d6c7' stroke-linecap='round' stroke-linejoin='round'%3e%3cpath d='m2 5 6 6 6-6'/%3e%3c/svg%3e"); }
 	.devlab-scheduled-retry { color: #ffabb2; }
 	.devlab-scheduled-actions .btn-outline-danger { --bs-btn-color: #ffabb2; --bs-btn-border-color: #ffabb2; --bs-btn-hover-color: #1a1a1a; --bs-btn-hover-bg: #ffabb2; --bs-btn-hover-border-color: #ffabb2; --bs-btn-active-color: #1a1a1a; --bs-btn-active-bg: #ffabb2; --bs-btn-active-border-color: #ffabb2; --bs-btn-disabled-color: #ffabb2; --bs-btn-disabled-border-color: #ffabb2; }
 	.btn-outline-primary { --bs-btn-color: #66d6c7; --bs-btn-border-color: #66d6c7; --bs-btn-hover-color: #102420; --bs-btn-hover-bg: #66d6c7; --bs-btn-hover-border-color: #66d6c7; --bs-btn-active-color: #102420; --bs-btn-active-bg: #1ad9c7; --bs-btn-active-border-color: #1ad9c7; --bs-btn-disabled-color: #66d6c7; --bs-btn-disabled-border-color: #66d6c7; }

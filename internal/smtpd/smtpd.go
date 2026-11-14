@@ -733,6 +733,9 @@ loop:
 			s.authInProgress = false
 
 			if err != nil {
+				// An error always fails authentication, even if a handler also returned true.
+				s.authenticated = false
+				s.username = nil
 				if errors.Is(err, errCommandLineTooLong) {
 					s.writef("%s", err.Error())
 					break loop
@@ -742,7 +745,11 @@ loop:
 					break loop
 				}
 
-				s.writef("%s", err.Error())
+				reply := smtpErrorReply(err, "454 4.7.0 Authentication temporarily unavailable")
+				s.writef("%s", reply)
+				if strings.HasPrefix(reply, "421 ") {
+					break loop
+				}
 				break
 			}
 
@@ -766,10 +773,13 @@ func (s *session) rejectArguments(args string) bool {
 	return true
 }
 
+func dataHandlerErrorReply(err error) string {
+	return smtpErrorReply(err, "451 4.3.5 Unable to process mail")
+}
+
 // Handler errors may provide a single negative SMTP reply, but never a success
 // code, a continuation line, or control characters that could forge a reply.
-func dataHandlerErrorReply(err error) string {
-	const fallback = "451 4.3.5 Unable to process mail"
+func smtpErrorReply(err error, fallback string) string {
 	reply := err.Error()
 	if len(reply) < 5 || len(reply) > 510 || (reply[0] != '4' && reply[0] != '5') ||
 		reply[1] < '0' || reply[1] > '9' || reply[2] < '0' || reply[2] > '9' || reply[3] != ' ' ||
@@ -1027,7 +1037,7 @@ func (s *session) handleAuthLogin(arg string) (bool, error) {
 
 	// Validate credentials.
 	authenticated, err := s.srv.AuthHandler(s.conn.RemoteAddr(), "LOGIN", username, password, nil)
-	if authenticated {
+	if authenticated && err == nil {
 		s.setAuthenticatedIdentity(username)
 	} else {
 		s.username = nil
@@ -1060,7 +1070,7 @@ func (s *session) handleAuthPlain(arg string) (bool, error) {
 
 	// Validate credentials.
 	authenticated, err := s.srv.AuthHandler(s.conn.RemoteAddr(), "PLAIN", parts[1], parts[2], nil)
-	if authenticated {
+	if authenticated && err == nil {
 		s.setAuthenticatedIdentity(parts[1])
 	} else {
 		s.username = nil

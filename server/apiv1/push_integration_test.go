@@ -142,6 +142,29 @@ func TestOTPPushFromScopedCapturesAndPermissionRevocation(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("captured code was not delivered")
 	}
+	for _, body := range []string{
+		"OTP: 004201\n@example.test #987654",
+		"OTP: 123\n@example.test #004201",
+		"OTP: 004201\n@example.test #००४२०१",
+		"OTP: 004201\n@example.test  #987654",
+		"OTP: 004201\n @example.test #987654",
+		"OTP: 004201\n@example.test 987654",
+	} {
+		if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", body, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := storage.StoreSMSInEnvironment(ctx, environment, "a", "b", "Your Example code is 007321.\n@example.test #007321", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case code := <-delivered:
+		if code != "007321" {
+			t.Fatal("ambiguous or malformed footer produced a notification")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("valid footer code was not delivered")
+	}
 	offerEmail := []byte("From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: One-time offer\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nPlease use the following code: 999999\r\n")
 	if _, err := storage.StoreInEnvironment(ctx, environment, &offerEmail, nil); err != nil {
 		t.Fatal(err)

@@ -28,7 +28,34 @@ var (
 // VerificationCode extracts a uniquely identified numeric verification code.
 // Ambiguous messages are rejected instead of returning an arbitrary number.
 func VerificationCode(text string) (string, error) {
-	return verificationCode(text, codePattern)
+	footer, footerErr := smsDomainCode(text)
+	// A recognized footer must not hide a labeled candidate of another length.
+	labeled, labelErr := verificationCode(text, codePattern, footerErr == nil)
+	if errors.Is(labelErr, ErrAmbiguousCode) {
+		return "", ErrAmbiguousCode
+	}
+	if errors.Is(labelErr, ErrUnsupportedCode) || errors.Is(footerErr, ErrUnsupportedCode) {
+		return "", ErrUnsupportedCode
+	}
+	if errors.Is(labelErr, ErrUnsupportedFormat) || errors.Is(footerErr, ErrUnsupportedFormat) {
+		return "", ErrUnsupportedFormat
+	}
+	if errors.Is(footerErr, ErrNoCode) {
+		return labeled, labelErr
+	}
+	if footerErr != nil {
+		return "", footerErr
+	}
+	if errors.Is(labelErr, ErrNoCode) {
+		return footer, nil
+	}
+	if labelErr != nil {
+		return "", labelErr
+	}
+	if labeled != footer {
+		return "", ErrAmbiguousCode
+	}
+	return labeled, nil
 }
 
 // EmailVerificationCode accepts a "following code" instruction when the
@@ -48,10 +75,10 @@ func EmailVerificationCode(subject, body string) (string, error) {
 		_, size := utf8.DecodeRuneInString(subject[start:])
 		offset = start + size
 	}
-	return verificationCode(subject+"\n"+body, pattern)
+	return verificationCode(subject+"\n"+body, pattern, false)
 }
 
-func verificationCode(text string, pattern *regexp.Regexp) (string, error) {
+func verificationCode(text string, pattern *regexp.Regexp, rejectInvalidLength bool) (string, error) {
 	var code string
 	unsupported := false
 	unsupportedFormat := false
@@ -81,6 +108,9 @@ func verificationCode(text string, pattern *regexp.Regexp) (string, error) {
 		}
 		length := utf8.RuneCountInString(found)
 		if length < 4 || length > 10 {
+			if rejectInvalidLength {
+				unsupportedFormat = true
+			}
 			continue
 		}
 		found, ok := normalizeCode(found)

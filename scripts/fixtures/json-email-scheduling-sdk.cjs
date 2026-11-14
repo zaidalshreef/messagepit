@@ -128,6 +128,13 @@ async function main() {
 	};
 	await rejected(noContent, 400);
 	await rejected({ ...noContent, sendAt: now + 300 }, 400);
+	const duplicateRecipient = {
+		...message,
+		sendAt: undefined,
+		personalizations: [{ to: "duplicate@example.test", cc: "DUPLICATE@example.test" }],
+	};
+	await rejected(duplicateRecipient, 400);
+	await rejected({ ...duplicateRecipient, sendAt: now + 300 }, 400);
 	if (viewer) {
 		setLocalKey(viewer.secret);
 		await rejected(message, 401);
@@ -214,6 +221,7 @@ async function main() {
 				"invalid and unauthorized requests",
 				"content required without a template",
 				"lossless text charset capture",
+				"duplicate recipient rejection",
 			],
 		}),
 	);

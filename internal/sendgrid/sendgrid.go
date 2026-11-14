@@ -521,6 +521,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].to is required", i))
 			return
 		}
+		seenRecipients := make(map[string]struct{})
 		for _, recipients := range []struct {
 			name      string
 			addresses []address
@@ -538,6 +539,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 					jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s[%d] is invalid", i, recipients.name, j))
 					return
 				}
+				key := strings.ToLower(parsed.Address)
+				if _, exists := seenRecipients[key]; exists {
+					jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d] contains duplicate recipients", i))
+					return
+				}
+				seenRecipients[key] = struct{}{}
 				if recipients.name == "bcc" {
 					msg.Personalizations[i].blindCopies = append(msg.Personalizations[i].blindCopies, *parsed)
 				}

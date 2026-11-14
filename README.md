@@ -791,7 +791,7 @@ For offline administrator recovery, stop MIM DevLab, set `MP_LOCAL_ADMIN_PASSWOR
 
 ### Shared access
 
-Shared local-account mode requires a local SQLite database. The existing rqlite driver does not provide transactional commits or rollbacks, so it is rejected in shared mode to protect project isolation. Standalone rqlite remains available: email capture, selected-email deletion and delete-all use atomic rqlite batches, while search deletion and some migration paths have not been converted to atomic batches. Use HTTPS and appropriate access controls for a remote rqlite service. New shared database files are created with owner-only permissions; restrict access to existing database files and backups as well.
+Shared local-account mode requires a local SQLite database. The existing rqlite driver does not provide transactional commits or rollbacks, so it is rejected in shared mode to protect project isolation. Standalone rqlite remains available: email capture, selected-email deletion, delete-all and search deletion use atomic rqlite batches. One search deletion is limited to 1,000 matches; larger searches return an error without deleting messages, so narrow the search and retry. Some migration paths have not been converted to atomic batches. See [rqlite search deletion checks](docs/sprints/rqlite-search-delete-verification.md). Use HTTPS and appropriate access controls for a remote rqlite service. New shared database files are created with owner-only permissions; restrict access to existing database files and backups as well.
 
 Old `MP_OIDC_*` settings are rejected at startup. Existing external identities do not become local accounts: create local users and explicitly grant their group and project access.
 

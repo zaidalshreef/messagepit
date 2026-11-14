@@ -20,10 +20,10 @@ var ErrMIMETemplateInvalid = errors.New("invalid or unavailable MIME template")
 // RenderMIMETemplate resolves a scoped template before MIME capture. It keeps
 // the original subject and attachments and removes template-only variables.
 func RenderMIMETemplate(ctx context.Context, environmentID string, raw []byte) ([]byte, bool, error) {
-	return renderMIMETemplate(ctx, environmentID, raw, storage.MaxEmailBatchBytes, nil, nil, nil)
+	return renderMIMETemplate(ctx, environmentID, raw, storage.MaxEmailBatchBytes, nil, nil, nil, nil)
 }
 
-func renderMIMETemplate(ctx context.Context, environmentID string, raw []byte, limit int, snapshot *templateSnapshot, prepare, finish func(string) (string, error)) ([]byte, bool, error) {
+func renderMIMETemplate(ctx context.Context, environmentID string, raw []byte, limit int, snapshot *templateSnapshot, transformModel, prepare, finish func(string) (string, error)) ([]byte, bool, error) {
 	original, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return nil, false, ErrMIMETemplateInvalid
@@ -63,7 +63,17 @@ func renderMIMETemplate(ctx context.Context, environmentID string, raw []byte, l
 			model[key] = value
 		}
 	}
-	encoded, err := json.Marshal(model)
+	var modelData any = model
+	if transformModel != nil {
+		modelData, _, err = transformHeaderObject(model, transformModel)
+		if err != nil {
+			if errors.Is(err, storage.ErrEmailBatchTooLarge) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return nil, false, err
+			}
+			return nil, false, ErrMIMETemplateInvalid
+		}
+	}
+	encoded, err := json.Marshal(modelData)
 	if err != nil || len(encoded) > maxCustomHeaderBytes {
 		return nil, false, ErrMIMETemplateInvalid
 	}

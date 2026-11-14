@@ -3,15 +3,20 @@ package smtpd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/mail"
 	"strings"
 
 	"github.com/coreydaley/messagepit/internal/mailevents"
+	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
 )
 
-func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOptions) ([]storage.TimedEmailCapture, error) {
+func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOptions, environmentID string) ([]storage.TimedEmailCapture, error) {
+	if options.substitutions != nil && len(options.substitutions) != len(options.recipients) {
+		return nil, errSMTPAPI
+	}
 	private := make(map[string]bool, len(options.recipients))
 	for _, recipient := range options.recipients {
 		private[strings.ToLower(recipient.Address)] = true
@@ -57,7 +62,7 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 	if err != nil {
 		return nil, errSMTPAPI
 	}
-	if len(options.recipients) == 0 || options.replacers == nil && len(base) > storage.MaxEmailBatchBytes/len(options.recipients) {
+	if len(options.recipients) == 0 || options.substitutions == nil && len(base) > storage.MaxEmailBatchBytes/len(options.recipients) {
 		return nil, storage.ErrEmailBatchTooLarge
 	}
 	metadata, unavailable := smtpBaseApplicationMetadata(headers)
@@ -69,9 +74,21 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 	}
 	results := make([]metadataResult, 0, len(options.recipients))
 	total, remaining := 0, storage.MaxEmailBatchBytes
+	var templates mailgun.MIMETemplateBatch
 	for i, recipient := range options.recipients {
 		body, err := smtpAPIPersonalize(context.Background(), base, headers, options, i, &remaining, storage.MaxEmailBatchBytes-total)
 		if err != nil {
+			return nil, err
+		}
+		var substitutions map[string]string
+		if options.substitutions != nil {
+			substitutions = options.substitutions[i].values
+		}
+		body, _, err = templates.RenderSMTP(context.Background(), environmentID, body, storage.MaxEmailBatchBytes-total, substitutions, &remaining)
+		if err != nil {
+			if errors.Is(err, mailgun.ErrMIMETemplateInvalid) {
+				return nil, errSMTPAPI
+			}
 			return nil, err
 		}
 		body, err = tools.SetMessageHeader(body, "To", recipient.String())

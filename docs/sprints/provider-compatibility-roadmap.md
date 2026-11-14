@@ -10,7 +10,7 @@ Updated 14 November 2026. Provider interoperability is an active priority within
 
 [Array loops in email templates](template-array-loop-workflow.md) reuse the shared renderer for selected application-client formats. Focused local checks passed; broader template syntax and the full regression run remain open.
 
-[MIME template headers](mime-template-workflow.md) connect prebuilt messages and SMTP to those same environment templates, including personalized batches and scheduled captures.
+[MIME template headers](mime-template-workflow.md) connect prebuilt messages and SMTP to those same environment templates, including recipient-variable and SMTP API batches and scheduled captures.
 
 [Compressed email requests](compressed-email-request-verification.md) use the existing capture, scheduling and validation paths with separate wire and decoded size limits.
 

@@ -20,14 +20,19 @@ var errSMTPAPI = errors.New("invalid SMTP API header")
 const maxSMTPAPIHeaderBytes = mailadapter.MaxJSONHeaderBytes
 
 type smtpAPIOptions struct {
-	scheduled  bool
-	globalDue  time.Time
-	expanded   bool
-	recipients []*mail.Address
-	due        []time.Time
-	metadata   map[string]json.RawMessage
-	replacers  []*strings.Replacer
-	uniqueArgs map[string]string
+	scheduled     bool
+	globalDue     time.Time
+	expanded      bool
+	recipients    []*mail.Address
+	due           []time.Time
+	metadata      map[string]json.RawMessage
+	substitutions []smtpAPISubstitution
+	uniqueArgs    map[string]string
+}
+
+type smtpAPISubstitution struct {
+	values   map[string]string
+	replacer *strings.Replacer
 }
 
 // parseSMTPAPI keeps category-only headers on their existing capture path.
@@ -113,9 +118,9 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 				perRecipient[i][tag] = *value
 			}
 		}
-		options.replacers = make([]*strings.Replacer, len(recipients))
+		options.substitutions = make([]smtpAPISubstitution, len(recipients))
 		for i, values := range perRecipient {
-			options.replacers[i] = mailadapter.LiteralReplacer(values)
+			options.substitutions[i] = smtpAPISubstitution{values: values, replacer: mailadapter.LiteralReplacer(values)}
 		}
 		if rawArgs, ok := fields["unique_args"]; ok {
 			args, err := smtpAPIStringArguments(rawArgs)

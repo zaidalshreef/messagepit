@@ -94,6 +94,22 @@ func personalizeSingleJSONHeader(name, source string, original []byte, object ma
 }
 
 func personalizeHeaderObject(object map[string]json.RawMessage, recipient *mail.Address, values map[string]string, remaining *int) (map[string]any, bool, error) {
+	return transformHeaderObject(object, func(item string) (string, error) {
+		if !strings.Contains(item, "%recipient") {
+			return item, nil
+		}
+		rendered, err := expandRecipientText(item, recipient, values, remaining)
+		if err != nil {
+			return "", err
+		}
+		if !validHeader(rendered) {
+			return "", errPersonalizedMIME
+		}
+		return rendered, nil
+	})
+}
+
+func transformHeaderObject(object map[string]json.RawMessage, transform func(string) (string, error)) (map[string]any, bool, error) {
 	result := make(map[string]any, len(object))
 	changed := false
 	for key, raw := range object {
@@ -103,7 +119,7 @@ func personalizeHeaderObject(object map[string]json.RawMessage, recipient *mail.
 		if decoder.Decode(&value) != nil {
 			return nil, false, errPersonalizedMIME
 		}
-		value, modified, err := personalizeJSONValue(value, recipient, values, remaining)
+		value, modified, err := transformJSONValue(value, transform)
 		if err != nil {
 			return nil, false, err
 		}
@@ -112,18 +128,12 @@ func personalizeHeaderObject(object map[string]json.RawMessage, recipient *mail.
 	return result, changed, nil
 }
 
-func personalizeJSONValue(value any, recipient *mail.Address, values map[string]string, remaining *int) (any, bool, error) {
+func transformJSONValue(value any, transform func(string) (string, error)) (any, bool, error) {
 	switch item := value.(type) {
 	case string:
-		if !strings.Contains(item, "%recipient") {
-			return item, false, nil
-		}
-		rendered, err := expandRecipientText(item, recipient, values, remaining)
+		rendered, err := transform(item)
 		if err != nil {
 			return nil, false, err
-		}
-		if !validHeader(rendered) {
-			return nil, false, errPersonalizedMIME
 		}
 		return rendered, rendered != item, nil
 	case []any:
@@ -131,7 +141,7 @@ func personalizeJSONValue(value any, recipient *mail.Address, values map[string]
 		for i := range item {
 			var modified bool
 			var err error
-			item[i], modified, err = personalizeJSONValue(item[i], recipient, values, remaining)
+			item[i], modified, err = transformJSONValue(item[i], transform)
 			if err != nil {
 				return nil, false, err
 			}
@@ -141,7 +151,7 @@ func personalizeJSONValue(value any, recipient *mail.Address, values map[string]
 	case map[string]any:
 		changed := false
 		for key, child := range item {
-			rendered, modified, err := personalizeJSONValue(child, recipient, values, remaining)
+			rendered, modified, err := transformJSONValue(child, transform)
 			if err != nil {
 				return nil, false, err
 			}

@@ -7,16 +7,13 @@ import (
 	"mime"
 	"net/mail"
 	"net/textproto"
-	"strconv"
 	"strings"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
-	"github.com/coreydaley/messagepit/internal/mailtemplate"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/tools"
-	"github.com/lithammer/shortuuid/v4"
 )
 
 var errPersonalizedMIME = mailadapter.ErrPersonalizedMIME
@@ -152,32 +149,14 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		}
 		// Keep recipient values out of template source so they cannot become
 		// executable template syntax. Substitute opaque markers after rendering.
-		markers := make(map[string]string)
-		prefix := ""
+		markers := templateMarkers{remaining: &remaining}
 		prepare := func(source string) (string, error) {
 			if !strings.Contains(source, "%recipient") {
 				return source, nil
 			}
-			return expandRecipientTextWith(source, recipient, values, &remaining, func(value string) string {
-				if prefix == "" {
-					prefix = "__devlab_" + shortuuid.New() + "_"
-				}
-				marker := prefix + strconv.Itoa(len(markers)) + "__"
-				markers[marker] = value
-				return marker
-			})
+			return expandRecipientTextWith(source, recipient, values, &remaining, markers.add)
 		}
-		finish := func(source string) (string, error) {
-			if prefix == "" || !strings.Contains(source, prefix) {
-				return source, nil
-			}
-			result, err := mailadapter.ReplaceLiteral(mailadapter.LiteralReplacer(markers), source, min(remaining, mailtemplate.MaxOutputBytes))
-			if err == nil {
-				remaining -= len(result)
-			}
-			return result, err
-		}
-		rendered, _, err = renderMIMETemplate(ctx, environmentID, rendered, storage.MaxEmailBatchBytes-total, &template, prepare, finish)
+		rendered, _, err = renderMIMETemplate(ctx, environmentID, rendered, storage.MaxEmailBatchBytes-total, &template, nil, prepare, markers.finish)
 		if err != nil {
 			return nil, "", err
 		}

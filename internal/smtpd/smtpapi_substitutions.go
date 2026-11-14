@@ -19,9 +19,9 @@ import (
 func smtpAPIPersonalize(ctx context.Context, base []byte, headers mail.Header, options smtpAPIOptions, index int, remaining *int, limit int) ([]byte, error) {
 	body := base
 	metadata := maps.Clone(options.metadata)
-	if options.replacers != nil {
+	if options.substitutions != nil {
 		replaceWithin := func(source string, limit int) (string, error) {
-			result, err := mailadapter.ReplaceLiteral(options.replacers[index], source, min(*remaining, limit))
+			result, err := mailadapter.ReplaceLiteral(options.substitutions[index].replacer, source, min(*remaining, limit))
 			if err != nil {
 				return "", err
 			}
@@ -90,7 +90,7 @@ func smtpAPIPersonalize(ctx context.Context, base []byte, headers mail.Header, o
 		if err != nil {
 			return nil, errSMTPAPI
 		}
-		if options.replacers != nil && len(encoded) > maxSMTPAPIHeaderBytes {
+		if options.substitutions != nil && len(encoded) > maxSMTPAPIHeaderBytes {
 			return nil, storage.ErrEmailBatchTooLarge
 		}
 		body, err = tools.SetMessageHeader(body, mailevents.SMTPAPIHeader, string(encoded))

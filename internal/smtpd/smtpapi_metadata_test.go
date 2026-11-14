@@ -158,7 +158,7 @@ func TestSMTPEventMetadataRespectsExpandedBatchLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	small, err := smtpAPIRecipientCaptures(raw, message.Header, options)
+	small, err := smtpAPIRecipientCaptures(raw, message.Header, options, "")
 	if err != nil || len(small) != len(addresses) {
 		t.Fatalf("small baseline batch: %v", err)
 	}
@@ -173,7 +173,7 @@ func TestSMTPEventMetadataRespectsExpandedBatchLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	large, err := smtpAPIRecipientCaptures(raw, message.Header, options)
+	large, err := smtpAPIRecipientCaptures(raw, message.Header, options, "")
 	if err != nil || len(large) != len(addresses) {
 		t.Fatalf("optional metadata rejected an otherwise valid expanded batch: %v", err)
 	}

@@ -272,7 +272,7 @@ func buildMessageCapture(msg *message, correlation, messageID string) storage.Em
 	}
 	body := mailadapter.BuildMIME(mailadapter.MIMEMessage{From: msg.from, To: msg.to, Cc: msg.cc, ReplyTo: msg.replyTo,
 		MessageID: messageID, Subject: msg.subject, Text: msg.text, HTML: msg.html, Headers: headers, Files: msg.files})
-	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags}
+	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: msg.variables, Tags: msg.tags, Tracking: msg.tracking}
 }
 
 func buildMessageCaptures(ctx context.Context, msg *message, correlation, messageID string) ([]storage.EmailCapture, error) {

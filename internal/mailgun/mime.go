@@ -38,6 +38,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	var variableBytes int
 	var tagValues []string
 	var testMode []string
+	trackingFields := make(map[string][]string)
 	var optionBytes int
 	var schedule string
 	var hasSchedule bool
@@ -91,6 +92,12 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 			}
 			testMode = append(testMode, string(data))
 			optionBytes += len(name) + len(data)
+		case "o:tracking", "o:tracking-opens", "o:tracking-clicks":
+			if part.FileName() != "" || !utf8.Valid(data) {
+				return empty, "", errors.New("invalid tracking option")
+			}
+			trackingFields[name] = append(trackingFields[name], string(data))
+			optionBytes += len(name) + len(data)
 		default:
 			if strings.HasPrefix(name, "v:") {
 				key := strings.TrimPrefix(name, "v:")
@@ -120,6 +127,10 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	}
 	if !validTestMode(testMode) {
 		return empty, "", errors.New("invalid test mode option")
+	}
+	tracking, err := captureTrackingOptions(trackingFields)
+	if err != nil {
+		return empty, "", err
 	}
 	if hasSchedule {
 		*due, err = mailadapter.ParseScheduledTime(schedule, time.Now())
@@ -172,7 +183,20 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	}
 	variableHeaders := message.Header[http.CanonicalHeaderKey("X-Mailgun-Recipient-Variables")]
 	if recipientDataPresent || len(variableHeaders) > 0 || containerPresent {
-		return buildPersonalizedMIMECaptures(r.Context(), environmentID, raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders, containerData)
+		captures, messageID, err := buildPersonalizedMIMECaptures(r.Context(), environmentID, raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders, containerData)
+		if err != nil {
+			return empty, "", err
+		}
+		remaining := storage.MaxEmailBatchBytes
+		for i := range captures {
+			captures[i].Tracking = tracking
+			weight := storage.EmailCaptureWeight(captures[i])
+			if weight > remaining {
+				return empty, "", storage.ErrEmailBatchTooLarge
+			}
+			remaining -= weight
+		}
+		return captures, messageID, nil
 	}
 	raw, rendered, err := RenderMIMETemplate(r.Context(), environmentID, raw)
 	if err != nil {
@@ -251,7 +275,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 		return empty, "", err
 	}
 	metadata, metadataErr := mailadapter.VariableMetadata(r.Context(), updated.Header["X-Mailgun-Variables"])
-	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}
+	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags, Tracking: tracking}
 	if config.WorkspaceEnabled() {
 		capture.CallbackRecipients = envelope
 	}

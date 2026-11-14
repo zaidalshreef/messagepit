@@ -12,6 +12,10 @@ const links = computed(() => {
 	};
 	return names[props.tracking?.links] || "Not specified";
 });
+const global = computed(() => {
+	const names = { enabled: "Requested", disabled: "Not requested", "html-only": "HTML only" };
+	return names[props.tracking?.global] || "Not specified";
+});
 </script>
 
 <template>
@@ -21,6 +25,10 @@ const links = computed(() => {
 			{{ t("The application requested these settings. DevLab does not add tracking pixels or rewrite links.") }}
 		</p>
 		<dl class="small mb-0">
+			<div v-if="tracking.global">
+				<dt class="d-inline">{{ t("Overall tracking") }}:</dt>
+				<dd class="d-inline ms-1">{{ t(global) }}</dd>
+			</div>
 			<div v-if="typeof tracking.opens === 'boolean'">
 				<dt class="d-inline">{{ t("Open tracking") }}:</dt>
 				<dd class="d-inline ms-1">{{ t(tracking.opens ? "Requested" : "Not requested") }}</dd>

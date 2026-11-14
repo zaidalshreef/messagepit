@@ -4883,6 +4883,33 @@
     }
   },
   "definitions": {
+    "EmailTracking": {
+      "description": "Application-requested engagement settings; no tracking resources are added.",
+      "type": "object",
+      "properties": {
+        "global": {
+          "type": "string",
+          "enum": [
+            "enabled",
+            "disabled",
+            "html-only"
+          ]
+        },
+        "opens": {
+          "type": "boolean"
+        },
+        "links": {
+          "type": "string",
+          "enum": [
+            "none",
+            "html-and-text",
+            "html-only",
+            "text-only"
+          ]
+        }
+      },
+      "x-go-package": "github.com/coreydaley/messagepit/internal/storage"
+    },
     "DevLabEmailAddressCheck": {
       "type": "object",
       "additionalProperties": false,
@@ -5768,6 +5795,9 @@
       "description": "Message data excluding physical attachments",
       "type": "object",
       "properties": {
+        "Tracking": {
+          "$ref": "#/definitions/EmailTracking"
+        },
         "Attachments": {
           "description": "Message attachments",
           "type": "array",

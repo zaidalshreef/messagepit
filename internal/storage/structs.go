@@ -267,8 +267,9 @@ type Metadata struct {
 //
 // swagger:model EmailTracking
 type EmailTracking struct {
-	Opens *bool  `json:"opens,omitempty"`
-	Links string `json:"links,omitempty"`
+	Global string `json:"global,omitempty"`
+	Opens  *bool  `json:"opens,omitempty"`
+	Links  string `json:"links,omitempty"`
 }
 
 // ValidEmailTracking bounds the supported, provider-neutral settings.
@@ -277,6 +278,11 @@ func ValidEmailTracking(tracking *EmailTracking) bool {
 		return true
 	}
 	if tracking.Opens == nil && tracking.Links == "" {
+		return false
+	}
+	switch tracking.Global {
+	case "", "enabled", "disabled", "html-only":
+	default:
 		return false
 	}
 	switch tracking.Links {

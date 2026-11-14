@@ -315,6 +315,7 @@ const arabic = {
 	"The application requested these settings. DevLab does not add tracking pixels or rewrite links.":
 		"طلب التطبيق هذه الإعدادات. لا يضيف DevLab وحدات تتبع ولا يعيد كتابة الروابط.",
 	"Open tracking": "تتبع الفتح",
+	"Overall tracking": "التتبع العام",
 	"Link tracking": "تتبع الروابط",
 	"HTML and text": "HTML والنص",
 	None: "لا شيء",

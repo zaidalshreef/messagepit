@@ -129,6 +129,11 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["WebhookRequest"].Properties["BodyIsUTF8"].Type != "boolean" {
 				t.Error("webhook detail schema lacks its UTF-8 status")
 			}
+			for _, definition := range []string{"SMSMessage", "SMSMessageSummary"} {
+				if spec.Definitions[definition].Properties["Direction"].Type != "string" {
+					t.Errorf("%s does not document its message direction", definition)
+				}
+			}
 			if spec.Definitions["Message"].Properties["CaptureMetadata"].Type != "object" {
 				t.Error("email detail schema lacks application capture metadata")
 			}
@@ -175,6 +180,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				t.Error("document does not explain the supported authentication modes")
 			}
 			want := map[string]map[string]string{
+				"/api/v1/environments/{env}/sms/incoming":                       {"post": "202"},
 				"/api/v1/environments/{env}/email-templates":                    {"get": "200", "post": "201"},
 				"/api/v1/environments/{env}/email-templates/preview":            {"post": "200"},
 				"/api/v1/environments/{env}/email-templates/{template}":         {"get": "200", "put": "200", "delete": "204"},

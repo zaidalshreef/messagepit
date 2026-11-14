@@ -34,6 +34,7 @@ const updated = computed(() => {
 const statusNames = {
 	processed: "Processed",
 	queued: "Queued",
+	received: "Received",
 	sent: "Sent",
 	delivered: "Delivered",
 	deferred: "Deferred",

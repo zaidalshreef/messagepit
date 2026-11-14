@@ -2,6 +2,30 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Simulate incoming SMS": "محاكاة رسالة نصية واردة",
+	"Simulated incoming SMS": "رسالة نصية واردة محاكية",
+	"Send a simulated incoming message to an approved application receiver. No SMS is sent.":
+		"أرسل رسالة واردة محاكية إلى مستقبل معتمد في تطبيقك، دون إرسال رسالة نصية فعلية.",
+	Sender: "المرسل",
+	Recipient: "المستلم",
+	Message: "الرسالة",
+	"Account ID": "معرّف الحساب",
+	"Approved receiver URL": "رابط المستقبل المعتمد",
+	"{count} of 1600 characters": "{count} من 1600 حرف",
+	"Queue simulation": "إضافة المحاكاة إلى قائمة الانتظار",
+	"Queuing…": "جارٍ الإضافة إلى قائمة الانتظار…",
+	"Simulation queued. Check callback activity for the receiver's response.":
+		"أُضيفت المحاكاة إلى قائمة الانتظار. تحقّق من نشاط الاستدعاء لمعرفة استجابة المستقبل.",
+	"Check the message details and try again.": "تحقّق من تفاصيل الرسالة وحاول مرة أخرى.",
+	"This receiver is not approved for incoming SMS in this environment.":
+		"لم يُعتمد هذا المستقبل للرسائل النصية الواردة في هذه البيئة.",
+	"Incoming SMS simulation is unavailable. Check the receiver policy and try again.":
+		"محاكاة الرسائل النصية الواردة غير متاحة. تحقّق من سياسة المستقبل وحاول مجددًا.",
+	"Could not confirm the simulation. Check the inbox before trying again.":
+		"تعذر تأكيد المحاكاة. تحقّق من صندوق الوارد قبل إعادة المحاولة.",
+	Received: "تم الاستلام",
+	"To test incoming SMS, an administrator must separately approve your application receiver. Then use the simulation action in the SMS inbox.":
+		"لاختبار الرسائل النصية الواردة، يجب أن يعتمد المدير مستقبل تطبيقك بشكل منفصل. ثم استخدم إجراء المحاكاة في صندوق الرسائل النصية.",
 	"Scheduled emails": "الرسائل المجدولة",
 	"Email workspace": "مساحة البريد الإلكتروني",
 	"These test messages will appear in the inbox at their scheduled time. No email is delivered.":

@@ -120,7 +120,7 @@ Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to spac
 
 #### Scoped Twilio callbacks
 
-Project workspaces can opt in to Twilio-style status callbacks with an administrator-managed policy file. Without a policy file, scoped messages are captured as before and a submitted `StatusCallback` is ignored. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Scoped email events use their own separate policy below. OurSMS callbacks and scoped webhook replay remain unavailable.
+Project workspaces can opt in to Twilio-style status callbacks with an administrator-managed policy file. Without a policy file, scoped messages are captured as before and a submitted `StatusCallback` is ignored. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Simulated incoming SMS and scoped email events use separate policies. OurSMS callbacks and scoped webhook replay remain unavailable.
 
 For example, create a file readable by the DevLab process, replace the environment ID and destination with your test environment and application receiver, then set `MP_SCOPED_CALLBACK_POLICY_FILE` (or `--scoped-callback-policy-file`) to its path:
 
@@ -144,11 +144,49 @@ When a policy is enabled, an unapproved callback returns HTTP 403 without storin
 
 Callbacks include the submitted sender, recipient and account SID, but not the message body. The capture and its pending callback sequence are committed together in the workspace SQLite database. The queue retains the destination URL, callback fields and event-specific signatures; protect the database and backups as sensitive data. It does not add the sending service credential to those fields, although user-supplied values can themselves contain sensitive data. A restart resumes pending work; after an unclean stop, recovery can wait for the 30-second worker lease to expire. The worker checks for ready work approximately once a second.
 
-The database holds at most 16 pending sequences, and each process uses at most 16 workers with a shared rate of 20 attempts per second and a burst of 20. Each state has at most two recorded attempts during uninterrupted execution, a three-second attempt timeout, a 64 KiB response-header limit and a 150 ms retry delay for network errors, HTTP 429 or 5xx. A failed state stops the sequence. If the outcome was not recorded, such as after a crash or a database error, the same signed event can be sent again; repeated interruptions can produce additional attempts and duplicate notifications. A temporary authorization or progress-storage failure leaves work queued for retry. Scoped callback delays are capped at 10 seconds between states.
+The database holds at most 16 pending sequences across status callbacks and simulated incoming SMS, and each process uses at most 16 workers with a shared rate of 20 attempts per second and a burst of 20. Each state has at most two recorded attempts during uninterrupted execution, a three-second attempt timeout, a 64 KiB response-header limit and a 150 ms retry delay for network errors, HTTP 429 or 5xx. A failed state stops the sequence. If the outcome was not recorded, such as after a crash or a database error, the same signed event can be sent again; repeated interruptions can produce additional attempts and duplicate notifications. A temporary authorization or progress-storage failure leaves work queued for retry. Scoped callback delays are capped at 10 seconds between states. Requests carry `X-MIM-DevLab-Simulation: true`.
 
 The current policy, environment, capture ownership, service credential and worker lease are checked before each attempt and again around connection setup. Removing the policy or revoking access stops pending delivery; it cannot recall a request already in flight. An accepted capture is not proof that a callback reached the receiver. The queue has been tested in a single local instance; multi-instance operation is not established.
 
 For a selected SMS, **Callback activity** shows recorded attempt outcomes and HTTP response codes. The same information is available to authorized readers at `GET /api/v1/environments/{environment}/sms/{record}/callback` with `Cache-Control: no-store`. A completed sequence means the receiver returned a successful HTTP response for each recorded event; it does not confirm SMS delivery or the receiver's later processing. Reports are stored with the SMS and removed when it is deleted. They contain no callback URL, message body, phone number or credential. Existing messages and messages without a requested and enabled callback may have no report. Reports left pending or running by an older version lack a durable sequence and cannot be resumed automatically.
+
+#### Simulated incoming SMS
+
+To test an application's incoming-message handler, an administrator can approve a receiver in a separate policy file and set `MP_SCOPED_INBOUND_SMS_POLICY_FILE` or `--scoped-inbound-sms-policy-file`:
+
+```json
+{
+  "targets": [
+    {
+      "environment_id": "replace-with-environment-id",
+      "url": "http://127.0.0.1:9000/incoming",
+      "allowed_ips": ["127.0.0.1/32"]
+    }
+  ]
+}
+```
+
+The incoming policy is independent of the status-callback and email-event policies because it authorizes the receiver to obtain the message body. The same exact-URL, CIDR, DNS, redirect and TLS rules described above apply. A missing or invalid configured policy fails startup; an unavailable policy or full callback queue returns HTTP 503 without storing the simulation, and an unapproved destination returns HTTP 403. The receiver URL is resolved inside the DevLab process or container. A policy file can approve up to 100 targets, with up to 32 CIDR ranges per target.
+
+Project developers can use **Simulate incoming SMS** in the SMS inbox, or call `POST /api/v1/environments/{environment}/sms/incoming` with an authorized session or developer service credential:
+
+```json
+{
+  "from": "+15550001111",
+  "to": "+15550002222",
+  "body": "Synthetic reply",
+  "account_id": "AC00000000000000000000000000000000",
+  "callback_url": "http://127.0.0.1:9000/incoming"
+}
+```
+
+The API returns HTTP 202 with a generated `id` after the capture and pending callback commit together. That response means queued, not received. The inbox labels the record as simulated incoming SMS, and **Callback activity** shows whether the receiver accepted it. A manually entered simulation does not trigger a device OTP notification. Viewer access cannot create simulations.
+
+The receiver gets one form-encoded event containing `MessageSid`, `SmsSid`, `SmsMessageSid`, `SmsStatus=received`, `AccountSid`, `From`, `To`, `Body`, `NumMedia=0` and an estimated `NumSegments`, plus `X-MIM-DevLab-Simulation: true`. The segment estimate uses the standard GSM-7 alphabet and Unicode limits; carrier-specific encoding and national shift tables are not simulated. MMS, inbound media and processing response instructions such as TwiML are not supported. The compatible message-fetch endpoint reports this capture as `inbound` and `received`.
+
+If `MP_TWILIO_AUTH_TOKEN` is set, it signs simulated incoming callbacks in both workspace modes; the application's receiver must use that same key to validate the signature. This key is separate from the developer service credential. With no key, incoming callbacks are unsigned. The signing key is not added to the queue. The message body, destination and signature are stored in the workspace database until the associated capture and queued work are removed; protect the database and backups. HTTP is supported for development and does not encrypt these fields.
+
+The shared bounded queue, retry, lease and at-least-once behavior described above also applies. The current incoming policy, environment and record ownership are rechecked before each attempt; a service credential used to create a simulation is rechecked as well. A human's permission is checked when the simulation is committed, and later sign-out does not cancel accepted work. Pending simulations stop if the workspace changes between open and local-account modes. The signature is fixed when the event is queued, so changing the receiver's signing key can cause pending events to be rejected. Deleting the captured record or withdrawing its destination approval stops pending attempts but cannot recall a request already in flight. A retry after an uncertain API response can create another simulation. [Local workflow evidence](docs/sprints/simulated-inbound-sms-workflow.md) records tested cases and remaining limits.
 
 #### Magic numbers
 
@@ -533,9 +571,10 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--sendgrid-api-key` | `MP_SENDGRID_API_KEY` | | Standalone SendGrid Bearer token, Mailgun Basic password and Postmark server token (authentication skipped when empty) |
 | `--twilio` | `MP_TWILIO_BIND_ADDR` | `[::]:8200` | Twilio SMS ingest bind address |
 | `--oursms` | `MP_OURSMS_BIND_ADDR` | `127.0.0.1:8201` | Scoped observed-client SMS adapters' bind address; empty flag disables them |
-| `--twilio-auth-token` | `MP_TWILIO_AUTH_TOKEN` | | Twilio auth token — validates Basic Auth on inbound SMS; signs outgoing delivery callbacks |
+| `--twilio-auth-token` | `MP_TWILIO_AUTH_TOKEN` | | Standalone SMS API credential and optional simulator signing key |
 | `--twilio-webhook-url` | `MP_TWILIO_WEBHOOK_URL` | | URL to POST SMS status callbacks to (fallback when no per-request `StatusCallback`) |
 | `--scoped-callback-policy-file` | `MP_SCOPED_CALLBACK_POLICY_FILE` | | Administrator-approved environment destinations for scoped Twilio callbacks |
+| `--scoped-inbound-sms-policy-file` | `MP_SCOPED_INBOUND_SMS_POLICY_FILE` | | Administrator-approved destinations for simulated incoming SMS bodies |
 | `--twilio-callback-delay` | `MP_TWILIO_CALLBACK_DELAY` | `0s` | Callback delay and interval used for fetched simulated statuses |
 | `--webhook` | `MP_WEBHOOK_BIND_ADDR` | `[::]:8300` | HTTP webhook capture bind address (`--webhook ""` to disable) |
 | `--listen` | `MP_UI_BIND_ADDR` | `0.0.0.0:8025` | HTTP UI/API bind address |

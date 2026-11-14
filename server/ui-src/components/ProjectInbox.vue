@@ -11,6 +11,7 @@ import ScopedEmailTags from "./ScopedEmailTags.vue";
 import EmailCaptureMetadata from "./EmailCaptureMetadata.vue";
 import ScopedCallbackReport from "./ScopedCallbackReport.vue";
 import SMSMediaLinks from "./SMSMediaLinks.vue";
+import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import { locale, t } from "../stores/locale";
 
@@ -295,6 +296,17 @@ function connectLive(environmentID) {
 		};
 	}
 	connect();
+}
+
+async function showSimulatedInbound(id) {
+	const environmentID = props.environment.id;
+	query.value = "";
+	submittedQuery.value = "";
+	resetPagination();
+	await load();
+	if (environmentID !== props.environment.id || kind.value !== "sms") return;
+	const item = items.value.find((capture) => capture.ID === id);
+	if (item) await show(item);
 }
 
 async function show(item) {
@@ -672,6 +684,12 @@ onBeforeUnmount(() => {
 					</button>
 				</div>
 			</div>
+			<SimulatedInboundSMS
+				v-if="kind === 'sms' && canDelete"
+				:key="environment.id"
+				:environment="environment.id"
+				@queued="showSimulatedInbound"
+			/>
 			<form class="devlab-inbox-search d-flex gap-2 mb-3" @submit.prevent="search">
 				<label class="visually-hidden" for="project-search">{{ t("Search captured data") }}</label>
 				<input
@@ -775,6 +793,11 @@ onBeforeUnmount(() => {
 							<span v-if="kind === 'all' || kind === 'runs'" class="d-block small text-muted">{{
 								t(item._kind === "messages" ? "Email" : item._kind === "sms" ? "SMS" : "Webhook")
 							}}</span>
+							<span
+								v-if="(item._kind || kind) === 'sms' && item.Direction === 'inbound'"
+								class="d-block small text-muted"
+								>{{ t("Simulated incoming SMS") }}</span
+							>
 							<span
 								v-if="
 									(item._kind || kind) === 'webhooks' &&
@@ -1006,6 +1029,9 @@ onBeforeUnmount(() => {
 							/>
 						</template>
 						<template v-else-if="detailKind === 'sms'">
+							<p v-if="detail.Direction === 'inbound'" class="small text-muted mb-2">
+								{{ t("Simulated incoming SMS") }}
+							</p>
 							<h3 class="h6">
 								<bdi v-if="detail.From" dir="ltr">{{ detail.From }}</bdi>
 								<span v-else>{{

@@ -23,7 +23,7 @@ A policy entry assumes that the request targets the group/project/environment ac
 | `PR` | S or V/D/A of the named project | Denied | Project metadata, environment list and project member list. |
 | `M` | S or A of the named project | Denied | Environment/project management; service credentials cannot have an administrator role. |
 | `R` | S or V/D/A of the owning project | TV or TD for the same environment | Read/search, capture detail/OTP/simulation, event stream, AI status or explicitly requested summary. An AI summary can cause outbound content disclosure to the selected approved provider. |
-| `W` | S or D/A of the owning project | TD for the same environment | Delete an individual scoped capture. |
+| `W` | S or D/A of the owning project | TD for the same environment | Write or delete permitted scoped data, including an explicitly requested incoming SMS simulation. The simulation sends its body to an administrator-approved receiver. |
 | `O` | S or V/D/A of the owning project | Denied | OTP notification settings require an active local browser session and configured Web Push for enablement. |
 
 ## Management API declarations
@@ -64,6 +64,9 @@ The original inventory covered 69 explicit `server.apiRoutes` declarations; sele
 | POST | `/api/v1/environments/{env}/webhooks/{record}/assert-header` | `EnvironmentWebhookHeaderAssertion` | `R` |
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms}/{record}/otp` | `EnvironmentVerificationCode` | `R` |
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms}/{record}/simulation` | `EnvironmentSimulation` | `R` |
+| POST | `/api/v1/environments/{env}/sms/incoming` | `EnvironmentSimulatedInboundSMS` | `W` and a separate approved destination |
+| GET | `/api/v1/environments/{env}/sms/{record}/callback` | `EnvironmentSMSCallbackReport` | `R` |
+| GET | `/api/v1/environments/{env}/messages/{record}/callback` | `EnvironmentEmailCallbackActivity` | `R` |
 | GET | `/api/v1/environments/{env}/tokens` | `EnvironmentTokens` | `M` |
 | POST | `/api/v1/environments/{env}/tokens` | `EnvironmentTokens` | `M` |
 | DELETE | `/api/v1/environments/{env}/tokens/{token}` | `RevokeEnvironmentToken` | `M` |

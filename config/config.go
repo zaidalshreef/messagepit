@@ -133,6 +133,8 @@ var (
 	ScopedCallbackPolicyFile string
 	// ScopedEmailCallbackPolicyFile separately approves simulated email event destinations.
 	ScopedEmailCallbackPolicyFile string
+	// ScopedInboundSMSPolicyFile separately approves recipients of simulated incoming SMS bodies.
+	ScopedInboundSMSPolicyFile string
 
 	// Webroot to define the base path for the UI and API
 	Webroot = "/"
@@ -262,8 +264,8 @@ var (
 	// When empty, authentication is skipped (suitable for local development without auth).
 	SendGridAPIKey string
 
-	// TwilioAuthToken authenticates standalone Twilio requests and signs standalone
-	// callbacks. In an open workspace it optionally signs approved scoped callbacks.
+	// TwilioAuthToken authenticates standalone requests and optionally signs
+	// standalone, open-workspace status, and simulated incoming SMS callbacks.
 	TwilioAuthToken string
 
 	// EnableSpamAssassin must be either <host>:<port> or "postmark"
@@ -727,6 +729,14 @@ func VerifyConfig() error {
 		}
 		if _, err := callbackpolicy.Load(ScopedEmailCallbackPolicyFile); err != nil {
 			return fmt.Errorf("invalid scoped email callback policy: %w", err)
+		}
+	}
+	if ScopedInboundSMSPolicyFile != "" {
+		if !WorkspaceEnabled() {
+			return errors.New("scoped inbound SMS policy requires a project workspace")
+		}
+		if _, err := callbackpolicy.Load(ScopedInboundSMSPolicyFile); err != nil {
+			return fmt.Errorf("invalid scoped inbound SMS policy: %w", err)
 		}
 	}
 	if WorkspaceEnabled() && (auth.UICredentials != nil || auth.SendAPICredentials != nil || SendAPIAuthAcceptAny) {

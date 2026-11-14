@@ -59,7 +59,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox")+" m").
-		Select(`ID, FromNumber, ToNumber, Body, Read, Created, MediaURLs, MessagingServiceSID`).
+		Select(`ID, FromNumber, ToNumber, Body, Read, Created, MediaURLs, MessagingServiceSID, Direction`).
 		Where(condition, like, like, like, like).
 		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
@@ -78,7 +78,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 		var created float64
 		var read int
 		var mediaJSON string
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID); err != nil {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction); err != nil || !validSMSDirection(msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
@@ -223,6 +223,7 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 		From:                from,
 		To:                  to,
 		Body:                body,
+		Direction:           "outbound",
 		MediaCount:          len(mediaURLs),
 		MessagingServiceSID: messagingServiceSID,
 		Read:                false,
@@ -261,7 +262,7 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox") + " m").
-		Select(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID`).
+		Select(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID, m.Direction`).
 		OrderBy(captureOrder(environmentID)).
 		Limit(limit).
 		Offset(start)
@@ -280,7 +281,7 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 		var read int
 		var mediaJSON string
 
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID); err != nil {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction); err != nil || !validSMSDirection(msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
@@ -320,14 +321,17 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var mediaJSON string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
+		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction FROM %s WHERE ID = ?`, tenant("sms_mailbox")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID)
+	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction)
 	if err != nil {
 		return msg, err
 	}
 	if err := ctx.Err(); err != nil {
 		return SMSMessage{}, err
+	}
+	if !validSMSDirection(msg.Direction) {
+		return SMSMessage{}, unreadableCapture("SMS")
 	}
 	msg.MediaURLs, err = decodeSMSMedia(mediaJSON)
 	if err != nil {
@@ -338,6 +342,10 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	msg.Created = time.UnixMilli(int64(created))
 
 	return msg, nil
+}
+
+func validSMSDirection(direction string) bool {
+	return direction == "outbound" || direction == "inbound"
 }
 
 // MarkSMSRead marks one or more SMS messages as read.

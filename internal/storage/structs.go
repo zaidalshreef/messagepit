@@ -137,6 +137,8 @@ type SMSMessage struct {
 	To string
 	// Message body
 	Body string
+	// Direction distinguishes captured outgoing messages from simulated incoming messages.
+	Direction string
 	// Captured media URLs; the files are not downloaded.
 	MediaURLs []string `json:",omitempty"`
 	// Account identifier supplied by the client
@@ -161,6 +163,8 @@ type SMSMessageSummary struct {
 	To string
 	// Message body (full — SMS messages are short)
 	Body string
+	// Direction distinguishes captured outgoing messages from simulated incoming messages.
+	Direction string
 	// Number of captured media URLs.
 	MediaCount int `json:",omitempty"`
 	// Messaging service identifier, if supplied.

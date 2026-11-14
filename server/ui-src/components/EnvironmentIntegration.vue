@@ -196,6 +196,13 @@ async function copy(value, label) {
 					<summary>{{ t("Example request body") }}</summary>
 					<pre dir="ltr"><code>{{ smsExample }}</code></pre>
 				</details>
+				<p>
+					{{
+						t(
+							"To test incoming SMS, an administrator must separately approve your application receiver. Then use the simulation action in the SMS inbox.",
+						)
+					}}
+				</p>
 			</section>
 
 			<section class="devlab-connection-method" role="region" :aria-label="t('Webhooks')">

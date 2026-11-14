@@ -70,7 +70,7 @@ func validSMSCallbackReport(state CallbackState, attempts []SMSCallbackAttempt) 
 	}
 	for _, attempt := range attempts {
 		switch attempt.Status {
-		case "queued", "sent", "delivered", "failed", "undelivered":
+		case "queued", "sent", "delivered", "failed", "undelivered", "received":
 		default:
 			return false
 		}
@@ -99,8 +99,18 @@ func validSMSCallbackReport(state CallbackState, attempts []SMSCallbackAttempt) 
 
 func insertSMSCallbackReport(ctx context.Context, execer recordExecer, environmentID, id string, created time.Time) error {
 	query := fmt.Sprintf(`INSERT INTO %s (RecordID, EnvironmentID, State, Attempts, Updated) VALUES (?, ?, ?, '[]', ?)`, tenant("sms_callback_reports"))
-	_, err := execer.ExecContext(ctx, query, id, environmentID, CallbackPending, created.UnixMilli())
-	return err
+	result, err := execer.ExecContext(ctx, query, id, environmentID, CallbackPending, created.UnixMilli())
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return errors.New("unable to record callback report")
+	}
+	return nil
 }
 
 // ReadSMSCallbackReport returns nil when no report was recorded for this capture.

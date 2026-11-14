@@ -10,7 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 )
@@ -18,6 +22,12 @@ import (
 const MaxSMSCallbackJobs = 16
 
 const smsCallbackLeaseDuration = 30 * time.Second
+
+const (
+	SMSCallbackOriginOpen    = "open"
+	SMSCallbackOriginLocal   = "local"
+	SMSCallbackOriginService = "service"
+)
 
 var (
 	ErrSMSCallbackQueueFull  = errors.New("SMS callback queue is full")
@@ -30,6 +40,8 @@ type SMSCallbackEvent struct {
 	Status    string `json:"status"`
 	Body      string `json:"body"`
 	Signature string `json:"signature"`
+	// Origin records the workspace authority for a simulated incoming event.
+	Origin string `json:"origin,omitempty"`
 }
 
 // SMSCallbackJob contains private delivery data and is never an API response.
@@ -56,7 +68,13 @@ func validSMSCallbackJob(job SMSCallbackJob) bool {
 		len(job.Events) == 0 || len(job.Events) > 3 || job.Delay < 0 || job.Delay > 10*time.Second {
 		return false
 	}
+	if len(job.Events) == 1 && job.Events[0].Status == "received" {
+		return validIncomingSMSCallback(job, job.Events[0])
+	}
 	for _, event := range job.Events {
+		if event.Origin != "" {
+			return false
+		}
 		switch event.Status {
 		case "queued", "sent", "delivered", "failed", "undelivered":
 		default:
@@ -92,6 +110,59 @@ func validSMSCallbackJob(job SMSCallbackJob) bool {
 			if err != nil || len(signature) != 20 { // HMAC-SHA1 is the callback protocol's signature format.
 				return false
 			}
+		}
+	}
+	return true
+}
+
+func validIncomingSMSCallback(job SMSCallbackJob, event SMSCallbackEvent) bool {
+	switch event.Origin {
+	case SMSCallbackOriginOpen, SMSCallbackOriginLocal:
+		if job.TokenID != "" {
+			return false
+		}
+	case SMSCallbackOriginService:
+		if job.TokenID == "" {
+			return false
+		}
+	default:
+		return false
+	}
+	if len(event.Body) == 0 || len(event.Body) > 24576 || len(event.Signature) > 128 {
+		return false
+	}
+	params, err := url.ParseQuery(event.Body)
+	if err != nil || len(params) != 10 {
+		return false
+	}
+	for _, key := range []string{"MessageSid", "SmsSid", "SmsMessageSid", "SmsStatus", "AccountSid", "From", "To", "Body", "NumMedia", "NumSegments"} {
+		if len(params[key]) != 1 {
+			return false
+		}
+	}
+	if params.Get("MessageSid") != job.RecordID || params.Get("SmsSid") != job.RecordID || params.Get("SmsMessageSid") != job.RecordID || params.Get("SmsStatus") != "received" || params.Get("NumMedia") != "0" {
+		return false
+	}
+	for _, key := range []string{"AccountSid", "From", "To"} {
+		value := params.Get(key)
+		if value == "" || len(value) > 256 || !utf8.ValidString(value) || strings.TrimSpace(value) != value || strings.ContainsFunc(value, unicode.IsControl) {
+			return false
+		}
+	}
+	body := params.Get("Body")
+	if strings.TrimSpace(body) == "" || !utf8.ValidString(body) || utf8.RuneCountInString(body) > 1600 || strings.ContainsFunc(body, func(r rune) bool {
+		return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' && r != '\f'
+	}) {
+		return false
+	}
+	segments, err := strconv.Atoi(params.Get("NumSegments"))
+	if err != nil || segments < 1 || segments > 100 || strconv.Itoa(segments) != params.Get("NumSegments") {
+		return false
+	}
+	if event.Signature != "" {
+		signature, err := base64.StdEncoding.Strict().DecodeString(event.Signature)
+		if err != nil || len(signature) != 20 {
+			return false
 		}
 	}
 	return true

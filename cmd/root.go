@@ -164,6 +164,7 @@ func init() {
 	rootCmd.Flags().StringVar(&config.TwilioWebhookURL, "twilio-webhook-url", config.TwilioWebhookURL, "POST Twilio-style status callbacks to this URL after capturing SMS")
 	rootCmd.Flags().StringVar(&config.ScopedCallbackPolicyFile, "scoped-callback-policy-file", config.ScopedCallbackPolicyFile, "Administrator-managed destinations for scoped callbacks")
 	rootCmd.Flags().StringVar(&config.ScopedEmailCallbackPolicyFile, "scoped-email-callback-policy-file", config.ScopedEmailCallbackPolicyFile, "Administrator-managed destinations for scoped simulated email events")
+	rootCmd.Flags().StringVar(&config.ScopedInboundSMSPolicyFile, "scoped-inbound-sms-policy-file", config.ScopedInboundSMSPolicyFile, "Administrator-managed destinations for simulated incoming SMS")
 	rootCmd.Flags().DurationVar(&config.TwilioCallbackDelay, "twilio-callback-delay", config.TwilioCallbackDelay, "Delay between SMS status callbacks in the queued/sent/delivered progression")
 
 	// Email API capture listener
@@ -388,6 +389,7 @@ func initConfigFromEnv() {
 	}
 	config.ScopedCallbackPolicyFile = os.Getenv("MP_SCOPED_CALLBACK_POLICY_FILE")
 	config.ScopedEmailCallbackPolicyFile = os.Getenv("MP_SCOPED_EMAIL_CALLBACK_POLICY_FILE")
+	config.ScopedInboundSMSPolicyFile = os.Getenv("MP_SCOPED_INBOUND_SMS_POLICY_FILE")
 	if v := os.Getenv("MP_TWILIO_CALLBACK_DELAY"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {

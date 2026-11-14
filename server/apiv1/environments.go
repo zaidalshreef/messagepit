@@ -113,7 +113,11 @@ func EnvironmentSimulation(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
-		steps = twilio.SimulatedProgression(message.To)
+		if message.Direction == "inbound" {
+			steps = []qa.DeliveryStep{{Status: "received"}}
+		} else {
+			steps = twilio.SimulatedProgression(message.To)
+		}
 	default:
 		http.NotFound(w, r)
 		return

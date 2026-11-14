@@ -25,6 +25,109 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/sms/incoming": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Simulate an incoming SMS",
+        "operationId": "DevLabSimulateIncomingSMS",
+        "description": "Requires environment write access and a separately approved receiver. Queues a simulated form-encoded webhook containing the message body; no SMS is delivered. A successful response confirms queueing, not receipt. Interrupted requests may be replayed.",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "message",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to",
+                "body",
+                "account_id",
+                "callback_url"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "Nonempty sender, up to 256 UTF-8 bytes."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Nonempty recipient, up to 256 UTF-8 bytes."
+                },
+                "body": {
+                  "type": "string",
+                  "description": "Nonempty message of up to 1600 Unicode characters."
+                },
+                "account_id": {
+                  "type": "string",
+                  "description": "Nonempty account identifier, up to 256 UTF-8 bytes."
+                },
+                "callback_url": {
+                  "type": "string",
+                  "description": "Exact HTTP or HTTPS receiver URL approved for this environment."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The simulation was stored and queued.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid message or request body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "description": "Receiver is not approved.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "The policy or callback queue is unavailable.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/email-templates": {
       "get": {
         "tags": [
@@ -4831,6 +4934,10 @@
           "type": "string",
           "format": "date-time"
         },
+        "Direction": {
+          "description": "Direction distinguishes captured outgoing messages from simulated incoming messages.",
+          "type": "string"
+        },
         "From": {
           "description": "Sender phone number",
           "type": "string"
@@ -4862,6 +4969,10 @@
           "description": "Received date \u0026 time",
           "type": "string",
           "format": "date-time"
+        },
+        "Direction": {
+          "description": "Direction distinguishes captured outgoing messages from simulated incoming messages.",
+          "type": "string"
         },
         "From": {
           "description": "Sender phone number",

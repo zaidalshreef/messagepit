@@ -34,6 +34,10 @@ func reserveScopedCallback(environmentID, callbackURL, accountSID, from, to stri
 	if path == "" || callbackURL == "" {
 		return nil, nil
 	}
+	return reserveCallbackForPolicy(path, environmentID, callbackURL, accountSID, from, to)
+}
+
+func reserveCallbackForPolicy(path, environmentID, callbackURL, accountSID, from, to string) (*scopedCallbackReservation, error) {
 	if len(accountSID) > 256 || len(from) > 256 || len(to) > 256 || len(callbackURL) > 2048 {
 		return nil, errCallbackDenied
 	}
@@ -125,7 +129,12 @@ func scopedCallbackRecovery(ctx context.Context) {
 
 // Recheck the policy, capture and service token before every outbound attempt.
 func authorizeScopedCallback(ctx context.Context, job *storage.ClaimedSMSCallbackJob) (callbackpolicy.Destination, error) {
-	policy, err := callbackpolicy.Load(config.ScopedCallbackPolicyFile)
+	incoming := len(job.Events) == 1 && job.Events[0].Status == "received"
+	policyPath := config.ScopedCallbackPolicyFile
+	if incoming {
+		policyPath = config.ScopedInboundSMSPolicyFile
+	}
+	policy, err := callbackpolicy.Load(policyPath)
 	if err != nil {
 		return callbackpolicy.Destination{}, errCallbackDenied
 	}
@@ -140,7 +149,10 @@ func authorizeScopedCallback(ctx context.Context, job *storage.ClaimedSMSCallbac
 		return callbackpolicy.Destination{}, errCallbackStorage
 	}
 	if job.TokenID == "" {
-		if !config.OpenWorkspace {
+		if incoming && ((job.Events[0].Origin == storage.SMSCallbackOriginOpen && !config.OpenWorkspace) || (job.Events[0].Origin == storage.SMSCallbackOriginLocal && !config.LocalAuth)) {
+			return callbackpolicy.Destination{}, errCallbackDenied
+		}
+		if !incoming && !config.OpenWorkspace {
 			return callbackpolicy.Destination{}, errCallbackDenied
 		}
 	} else {
@@ -163,6 +175,13 @@ func authorizeScopedCallback(ctx context.Context, job *storage.ClaimedSMSCallbac
 		return callbackpolicy.Destination{}, errCallbackStorage
 	}
 	if !owned {
+		return callbackpolicy.Destination{}, errCallbackDenied
+	}
+	message, err := storage.GetSMSContext(ctx, job.RecordID)
+	if err != nil {
+		return callbackpolicy.Destination{}, errCallbackStorage
+	}
+	if incoming != (message.Direction == "inbound") {
 		return callbackpolicy.Destination{}, errCallbackDenied
 	}
 	active, err := storage.SMSCallbackLeaseActive(ctx, job, time.Now())
@@ -265,6 +284,7 @@ func postScopedCallback(parent context.Context, job *storage.ClaimedSMSCallbackJ
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("User-Agent", "TwilioProxy/1.1")
+	req.Header.Set("X-MIM-DevLab-Simulation", "true")
 	if event.Signature != "" {
 		req.Header.Set("X-Twilio-Signature", event.Signature)
 	}

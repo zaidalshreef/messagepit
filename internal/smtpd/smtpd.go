@@ -39,9 +39,15 @@ var (
 
 	errCommandLineTooLong  = errors.New("500 5.5.2 Command line too long")
 	errAuthInvalidEncoding = errors.New("501 5.5.2 Syntax error (unable to decode)")
+	errDataDrainLimit      = errors.New("oversized SMTP DATA drain limit reached")
 )
 
-const maxCommandLineBytes = 16 << 10
+const (
+	maxCommandLineBytes   = 16 << 10
+	maxDataDrainBytes     = 1 << 20
+	maxDataDrainDuration  = 15 * time.Second
+	dataDrainReplyTimeout = 2 * time.Second
+)
 
 // Handler function called upon successful receipt of an email.
 // Results in a "250 2.0.0 Ok: queued" response.
@@ -555,6 +561,12 @@ loop:
 			// Only an oversized message has been drained through the DATA terminator.
 			data, err := s.readData()
 			if err != nil {
+				if errors.Is(err, errDataDrainLimit) {
+					// The terminator was not found within the drain budget. Reply
+					// briefly, then close without treating DATA as commands.
+					s.writefTimeout(dataDrainReplyTimeout, "%s", maxSizeExceeded(s.srv.MaxSize))
+					break loop
+				}
 				switch err := err.(type) {
 				case net.Error:
 					if err.Timeout() {
@@ -811,8 +823,12 @@ func smtpErrorReply(err error, fallback string) string {
 
 // Wrapper function for writing a complete line to the socket.
 func (s *session) writef(format string, args ...any) {
-	if s.srv.Timeout > 0 {
-		_ = s.conn.SetWriteDeadline(time.Now().Add(s.srv.Timeout))
+	s.writefTimeout(s.srv.Timeout, format, args...)
+}
+
+func (s *session) writefTimeout(timeout time.Duration, format string, args ...any) {
+	if timeout > 0 {
+		_ = s.conn.SetWriteDeadline(time.Now().Add(timeout))
 	}
 
 	line := fmt.Sprintf(format, args...)
@@ -901,33 +917,69 @@ func (s *session) parseLine(line string) (verb string, args string) {
 
 // Read the message data following a DATA command.
 func (s *session) readData() ([]byte, error) {
+	return s.readDataWithDrainLimit(maxDataDrainBytes, maxDataDrainDuration)
+}
+
+// readDataWithDrainLimit keeps a small bounded opportunity to recover an
+// oversized transaction. A longer or stalled drain requires closing the
+// connection because its remaining input cannot safely be parsed as commands.
+func (s *session) readDataWithDrainLimit(drainBytes int, drainDuration time.Duration) ([]byte, error) {
 	var data []byte
 	lineStart := true
 	tooLarge := false
+	drained := 0
+	var drainDeadline time.Time
 	for {
+		now := time.Now()
+		if tooLarge && !now.Before(drainDeadline) {
+			return nil, errDataDrainLimit
+		}
+		var deadline time.Time
 		if s.srv.Timeout > 0 {
-			_ = s.conn.SetReadDeadline(time.Now().Add(s.srv.Timeout))
+			deadline = now.Add(s.srv.Timeout)
+		}
+		if tooLarge && (deadline.IsZero() || drainDeadline.Before(deadline)) {
+			deadline = drainDeadline
+		}
+		if s.conn != nil && !deadline.IsZero() {
+			_ = s.conn.SetReadDeadline(deadline)
 		}
 
 		line, err := s.br.ReadSlice('\n')
 		if err != nil && err != bufio.ErrBufferFull {
+			if tooLarge && !time.Now().Before(drainDeadline) {
+				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+					return nil, errDataDrainLimit
+				}
+			}
 			return nil, err
 		}
 		// Handle end of data denoted by lone period (\r\n.\r\n)
 		if lineStart && err == nil && bytes.Equal(line, []byte(".\r\n")) {
 			if tooLarge {
+				if s.srv.Timeout == 0 && s.conn != nil {
+					_ = s.conn.SetReadDeadline(time.Time{})
+				}
 				return nil, maxSizeExceeded(s.srv.MaxSize)
 			}
 			break
 		}
+		wireBytes := len(line)
 		// Remove leading period (RFC 5321 section 4.5.2)
 		if lineStart && len(line) > 0 && line[0] == '.' {
 			line = line[1:]
 		}
 
-		// Drain oversized DATA without buffering it so the session remains usable.
-		if s.srv.MaxSize > 0 && len(data)+len(line) > s.srv.MaxSize {
+		// A completed, reasonably sized drain preserves same-session recovery.
+		if !tooLarge && s.srv.MaxSize > 0 && len(data)+len(line) > s.srv.MaxSize {
 			tooLarge = true
+			drainDeadline = time.Now().Add(drainDuration)
+			drained = wireBytes - (s.srv.MaxSize - len(data))
+		} else if tooLarge {
+			drained += wireBytes
+		}
+		if tooLarge && drained > drainBytes {
+			return nil, errDataDrainLimit
 		}
 		if !tooLarge {
 			data = append(data, line...)

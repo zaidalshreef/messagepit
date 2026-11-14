@@ -17,6 +17,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/stats"
@@ -111,6 +112,21 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		stats.LogSMTPRejected()
 		return "", err
 	}
+	data, containerData, containerPresent, err := mailgun.UnwrapRecipientVariableContainer(data)
+	if err != nil {
+		if limitErr := mimePartLimitRejection(err); limitErr != nil {
+			return "", limitErr
+		}
+		stats.LogSMTPRejected()
+		return "", errors.New("550 5.6.0 invalid recipient-variable container")
+	}
+	if containerPresent {
+		msg, err = mail.ReadMessage(bytes.NewReader(data))
+		if err != nil {
+			stats.LogSMTPRejected()
+			return "", errors.New("550 5.6.0 invalid recipient-variable container")
+		}
+	}
 	now := time.Now()
 	var due time.Time
 	schedule := textproto.MIMEHeader(msg.Header).Values("X-Mailgun-Deliver-By")
@@ -131,11 +147,11 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		return "", errors.New("550 5.6.0 invalid SMTP API routing or schedule")
 	}
 	recipientVariables := textproto.MIMEHeader(msg.Header).Values("X-Mailgun-Recipient-Variables")
-	if len(recipientVariables) > 1 || len(recipientVariables) != 0 && options.expanded {
+	if len(recipientVariables) > 1 || (len(recipientVariables) != 0 || containerPresent) && options.expanded {
 		stats.LogSMTPRejected()
 		return "", errors.New("550 5.6.0 invalid or conflicting recipient variables")
 	}
-	personalized := len(recipientVariables) != 0
+	personalized := len(recipientVariables) != 0 || containerPresent
 	if options.scheduled && !options.expanded {
 		due = options.globalDue
 	}
@@ -176,7 +192,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	if options.expanded || personalized {
 		var captures []storage.TimedEmailCapture
 		if personalized {
-			captures, err = smtpVariableRecipientCaptures(data, to, due)
+			captures, err = smtpVariableRecipientCaptures(data, to, due, containerData)
 		} else {
 			captures, err = smtpAPIRecipientCaptures(data, msg.Header, options)
 		}

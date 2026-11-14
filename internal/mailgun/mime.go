@@ -125,6 +125,10 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 	if err != nil {
 		return empty, "", err
 	}
+	raw, containerData, containerPresent, err := UnwrapRecipientVariableContainer(raw)
+	if err != nil {
+		return empty, "", err
+	}
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return empty, "", err
@@ -157,8 +161,8 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 		return empty, "", err
 	}
 	variableHeaders := message.Header[http.CanonicalHeaderKey("X-Mailgun-Recipient-Variables")]
-	if recipientDataPresent || len(variableHeaders) > 0 {
-		return buildPersonalizedMIMECaptures(r.Context(), raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders)
+	if recipientDataPresent || len(variableHeaders) > 0 || containerPresent {
+		return buildPersonalizedMIMECaptures(r.Context(), raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders, containerData)
 	}
 
 	// The form's To fields are envelope recipients. Preserve recipients absent

@@ -146,6 +146,22 @@ def recipient_variable_message(message_id, entries, schedule=None):
             f"Content-Transfer-Encoding: base64\r\n\r\n{attachment}\r\n--outer--\r\n").encode("utf-8")
 
 
+def recipient_container_message(message_id, entries, schedule=None):
+    variables = {address: {"name": name, "id": marker, "unused": "wrapper-private-" + marker}
+                 for address, name, marker in entries}
+    encoded = base64.b64encode(json.dumps(variables, ensure_ascii=True).encode("utf-8"))
+    inner = recipient_variable_message(message_id, entries, schedule)
+    return (b"From: wrapper@example.test\r\nMIME-Version: 1.0\r\n"
+            b"Content-Type: multipart/mailgun-variables; boundary=variables-wrapper\r\n\r\n"
+            b"--variables-wrapper\r\nContent-Type: application/json\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+            + encoded + b"\r\n--variables-wrapper\r\nContent-Type: message/rfc822\r\n\r\n"
+            + inner + b"\r\n--variables-wrapper--\r\n")
+
+
+make_recipient_message = (recipient_container_message if os.environ.get("MIM_DEVLAB_SMTP_VARIABLE_CONTAINER_FIXTURE") == "1"
+                          else recipient_variable_message)
+
+
 queue_path = base + "/scheduled-emails"
 if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1" and os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") != "1":
     if MODE == "open":
@@ -164,10 +180,10 @@ if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1" and os.e
                 raise AssertionError("Invalid recipient variables did not return 550") from error
         else:
             raise AssertionError("Invalid recipient variables were accepted")
-        submit(plain, recipient_variable_message("recipient-immediate@example.test", immediate), [item[0] for item in immediate])
-        cancel_id = submit(plain, recipient_variable_message("recipient-canceled@example.test", canceled, rfc_date(3600)), [item[0] for item in canceled])
+        submit(plain, make_recipient_message("recipient-immediate@example.test", immediate), [item[0] for item in immediate])
+        cancel_id = submit(plain, make_recipient_message("recipient-canceled@example.test", canceled, rfc_date(3600)), [item[0] for item in canceled])
     with connect(tls=True) as secure:
-        job = submit(secure, recipient_variable_message("recipient-delayed@example.test", delayed, rfc_date(8)), [item[0] for item in delayed])
+        job = submit(secure, make_recipient_message("recipient-delayed@example.test", delayed, rfc_date(8)), [item[0] for item in delayed])
     pending = request("GET", queue_path)["scheduled"]
     if len(pending) != 2 or {item["id"] for item in pending} != {job, cancel_id} or any(item["count"] != 2 for item in pending):
         raise AssertionError("Recipient-variable batches were not queued separately")
@@ -196,7 +212,7 @@ if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1" and os.e
             raise AssertionError("Recipient-variable metadata was incorrect")
         if detail.get("CaptureMetadataUnavailable") or "smtp-" + marker not in detail.get("Tags", []):
             raise AssertionError("Recipient-variable tag or metadata status was incorrect")
-        if b"x-mailgun-recipient-variables" in raw.lower() or b"private-" in raw:
+        if b"x-mailgun-recipient-variables" in raw.lower() or b"private-" in raw or b"multipart/mailgun-variables" in raw.lower():
             raise AssertionError("Private recipient variables remained in the capture")
         for other_address in expected:
             if other_address != address and other_address.encode() in raw:
@@ -213,6 +229,29 @@ if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1" and os.e
             raise AssertionError("Recipient-variable metadata search found the wrong capture")
         if other and request("GET", other + "/messages?" + query)["messages"]:
             raise AssertionError("Recipient-variable metadata search crossed environments")
+    if make_recipient_message == recipient_container_message:
+        api_entries = [("api-one@example.test", "API One", "api-one"), ("api-two@example.test", "API Two", "api-two")]
+        container = make_recipient_message("recipient-http@example.test", api_entries)
+        boundary = b"devlab-http-container-fixture"
+        body = (b"--" + boundary + b"\r\nContent-Disposition: form-data; name=\"to\"\r\n\r\n"
+                b"api-one@example.test, api-two@example.test\r\n--" + boundary +
+                b"\r\nContent-Disposition: form-data; name=\"message\"; filename=\"message.eml\"\r\n"
+                b"Content-Type: message/rfc822\r\n\r\n" + container + b"\r\n--" + boundary + b"--\r\n")
+        headers = {"Content-Type": "multipart/form-data; boundary=" + boundary.decode("ascii")}
+        if token:
+            headers["Authorization"] = "Basic " + base64.b64encode(("api:" + token["secret"]).encode()).decode("ascii")
+        upload = urllib.request.Request("http://127.0.0.1:8026/v3/example.test/messages.mime", data=body, headers=headers, method="POST")
+        with opener.open(upload, timeout=15) as response:
+            if response.status != 200:
+                raise AssertionError("HTTP MIME container was rejected")
+        api_records = [item for item in request("GET", base + "/messages")["messages"] if item["Subject"] in ("Welcome API One", "Welcome API Two")]
+        if len(api_records) != 2:
+            raise AssertionError("HTTP container did not create two personalized captures")
+        for item in api_records:
+            path = f"/api/v1/message/{item['ID']}" if MODE == "standalone" else f"{base}/messages/{item['ID']}"
+            raw = request("GET", path + "/raw")
+            if b"multipart/mailgun-variables" in raw.lower() or b"x-mailgun-recipient-variables" in raw.lower():
+                raise AssertionError("HTTP capture retained private container data")
     if token:
         reader = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
         public_origin = os.environ["MP_LOCAL_PUBLIC_URL"]
@@ -245,12 +284,12 @@ if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1" and os.e
         request("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
         try:
             with connect() as denied:
-                submit(denied, recipient_variable_message("recipient-revoked@example.test", immediate), [item[0] for item in immediate])
+                submit(denied, make_recipient_message("recipient-revoked@example.test", immediate), [item[0] for item in immediate])
         except smtplib.SMTPException:
             pass
         else:
             raise AssertionError("Revoked SMTP credential submitted a recipient-variable capture")
-    print(json.dumps({"result": "PASS", "mode": MODE, "checks": ["folded recipient variables", "plaintext", "verified STARTTLS", "metadata and tags", "privacy", "attachments", "queue release and cancellation", "scope and credential denial"]}))
+    print(json.dumps({"result": "PASS", "mode": MODE, "format": "container" if make_recipient_message == recipient_container_message else "folded header", "checks": ["plaintext", "verified STARTTLS", "metadata and tags", "privacy", "attachments", "queue release and cancellation", "scope and credential denial"]}))
     sys.exit(0)
 if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") != "1":
     if MODE == "open":
@@ -459,8 +498,8 @@ if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
         if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1":
             immediate = [("alice@example.test", "Alice", "browseralice"), ("badr@example.test", "Badr", "browserbadr")]
             delayed = [("carol@example.test", "Carol", "browsercarol"), ("dana@example.test", "Dana", "browserdana")]
-            submit(smtp, recipient_variable_message("browser-recipient-immediate@example.test", immediate), [item[0] for item in immediate])
-            job = submit(smtp, recipient_variable_message("browser-recipient-delayed@example.test", delayed, rfc_date(3600)), [item[0] for item in delayed])
+            submit(smtp, make_recipient_message("browser-recipient-immediate@example.test", immediate), [item[0] for item in immediate])
+            job = submit(smtp, make_recipient_message("browser-recipient-delayed@example.test", delayed, rfc_date(3600)), [item[0] for item in delayed])
         elif os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1":
             options = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},
                                   "send_each_at": [0, int(time.time()) + 3600],

@@ -20,16 +20,16 @@ var errPersonalizedMIME = mailadapter.ErrPersonalizedMIME
 // PrepareSMTPRecipientMIME applies the same recipient-variable format used by
 // MIME uploads to one SMTP envelope. It prepares captures without storing or
 // sending them; the caller owns authorization, scheduling and atomic writes.
-func PrepareSMTPRecipientMIME(ctx context.Context, raw []byte, recipients []string) ([]storage.EmailCapture, error) {
+func PrepareSMTPRecipientMIME(ctx context.Context, raw []byte, recipients []string, containerData []byte) ([]storage.EmailCapture, error) {
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return nil, errPersonalizedMIME
 	}
 	headers := textproto.MIMEHeader(message.Header).Values("X-Mailgun-Recipient-Variables")
-	if len(headers) != 1 {
+	if len(headers) > 1 || len(headers) == 0 && containerData == nil {
 		return nil, errPersonalizedMIME
 	}
-	captures, _, err := buildPersonalizedMIMECaptures(ctx, raw, message, recipients, nil, "", nil, false, headers)
+	captures, _, err := buildPersonalizedMIMECaptures(ctx, raw, message, recipients, nil, "", nil, false, headers, containerData)
 	if err != nil {
 		if errors.Is(err, storage.ErrEmailBatchTooLarge) || mimeparser.IsPartLimitError(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
@@ -39,20 +39,23 @@ func PrepareSMTPRecipientMIME(ctx context.Context, raw []byte, recipients []stri
 	return captures, nil
 }
 
-func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string) ([]storage.EmailCapture, string, error) {
+func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string, containerData []byte) ([]storage.EmailCapture, string, error) {
 	if len(headerData) > 1 {
 		return nil, "", errPersonalizedMIME
 	}
-	variables := make(map[string]recipientVariables)
+	var sources [][]byte
 	if apiPresent {
-		parsed, err := parseRecipientVariables(ctx, apiData)
-		if err != nil {
-			return nil, "", err
-		}
-		variables = parsed
+		sources = append(sources, apiData)
 	}
 	if len(headerData) == 1 {
-		parsed, err := parseRecipientVariables(ctx, []byte(headerData[0]))
+		sources = append(sources, []byte(headerData[0]))
+	}
+	if containerData != nil {
+		sources = append(sources, containerData)
+	}
+	variables := make(map[string]recipientVariables)
+	for _, source := range sources {
+		parsed, err := parseRecipientVariables(ctx, source)
 		if err != nil {
 			return nil, "", err
 		}

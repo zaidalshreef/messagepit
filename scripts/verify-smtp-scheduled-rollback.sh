@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != smtpapi ] && [ "$3" != substitutions ] && [ "$3" != recipient-variables ]; }; then
-  echo "Usage: $0 <Go module cache> <Go build cache> [smtpapi|substitutions|recipient-variables]" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != smtpapi ] && [ "$3" != substitutions ] && [ "$3" != recipient-variables ] && [ "$3" != variable-container ]; }; then
+  echo "Usage: $0 <Go module cache> <Go build cache> [smtpapi|substitutions|recipient-variables|variable-container]" >&2
   exit 2
 fi
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -27,6 +27,7 @@ legacy_ref=c83daad
 if [ "${3:-}" = smtpapi ]; then legacy_ref=30957a4; fi
 if [ "${3:-}" = substitutions ]; then legacy_ref=2469c13; fi
 if [ "${3:-}" = recipient-variables ]; then legacy_ref=4a1c3d6; fi
+if [ "${3:-}" = variable-container ]; then legacy_ref=ee2bc94; fi
 git -C "$root" archive "$legacy_ref" | tar -xf - -C "$legacy"
 docker volume create --label org.mim.devlab.smtp-rollback="$volume" "$volume" >/dev/null
 volume_created=1
@@ -38,6 +39,7 @@ for phase in enqueue legacy resume; do
   if [ "${3:-}" = smtpapi ]; then envs+=(-e MIM_DEVLAB_SMTP_API_FIXTURE=1); fi
   if [ "${3:-}" = substitutions ]; then envs+=(-e MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE=1); fi
   if [ "${3:-}" = recipient-variables ]; then envs+=(-e MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE=1); fi
+  if [ "${3:-}" = variable-container ]; then envs+=(-e MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE=1 -e MIM_DEVLAB_SMTP_VARIABLE_CONTAINER_FIXTURE=1); fi
   if [ "$phase" = enqueue ]; then envs+=(-e MP_IGNORE_DUPLICATE_IDS=true); fi
   docker run -d --pull=never --name "$name" --network none "${envs[@]}" \
     --tmpfs /tmp:rw,exec,nosuid,size=256m,mode=1777 -v "$volume:/state" \

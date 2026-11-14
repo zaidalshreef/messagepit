@@ -98,6 +98,11 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, render func(string)
 	if err != nil || len(invalid) != 0 {
 		return ErrPersonalizedMIME
 	}
+	// A nested variable container may carry private data even when it is
+	// presented as an attachment. Only the validated root wrapper is allowed.
+	if mediaType == "multipart/mailgun-variables" || mediaType == "multipart/mailgun-recipient-variables" {
+		return ErrPersonalizedMIME
+	}
 	disposition := message.Header.Get("Content-Disposition")
 	if disposition != "" {
 		kind, options, invalid, parseErr := mimeparser.ParseMediaType(disposition)
@@ -113,7 +118,7 @@ func personalizedMIMEEntity(ctx context.Context, raw []byte, render func(string)
 	}
 	transfer := strings.ToLower(strings.TrimSpace(message.Header.Get("Content-Transfer-Encoding")))
 	if strings.HasPrefix(mediaType, "multipart/") {
-		if mediaType == "multipart/signed" || mediaType == "multipart/encrypted" || mediaType == "multipart/mailgun-variables" || mediaType == "multipart/mailgun-recipient-variables" {
+		if mediaType == "multipart/signed" || mediaType == "multipart/encrypted" {
 			return ErrPersonalizedMIME
 		}
 		if transfer != "" && transfer != "7bit" && transfer != "8bit" && transfer != "binary" {

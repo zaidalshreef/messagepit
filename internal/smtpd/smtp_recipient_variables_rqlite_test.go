@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -16,6 +17,15 @@ import (
 )
 
 func TestRqliteSMTPRecipientVariablesRecovery(t *testing.T) {
+	testRqliteSMTPRecipientRecovery(t, false)
+}
+
+func TestRqliteSMTPRecipientContainerRecovery(t *testing.T) {
+	testRqliteSMTPRecipientRecovery(t, true)
+}
+
+func testRqliteSMTPRecipientRecovery(t *testing.T, container bool) {
+	t.Helper()
 	if os.Getenv("MIM_DEVLAB_RQLITE_SMTP_SCHEDULE_TEST") != "1" {
 		t.Skip("requires an isolated rqlite fixture")
 	}
@@ -27,7 +37,11 @@ func TestRqliteSMTPRecipientVariablesRecovery(t *testing.T) {
 	t.Cleanup(func() {
 		config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages, config.Compression, logger.NoLogging, config.IgnoreDuplicateIDs = oldDB, oldTenant, oldLocal, oldOpen, oldMax, oldCompression, oldLogging, oldIgnore
 	})
-	config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages, config.Compression, logger.NoLogging, config.IgnoreDuplicateIDs = target.String(), config.DBTenantID("smtp_recipient_variables_rqlite"), false, false, 0, 1, true, true
+	tenant := "smtp_recipient_variables_rqlite"
+	if container {
+		tenant = "smtp_recipient_container_rqlite"
+	}
+	config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages, config.Compression, logger.NoLogging, config.IgnoreDuplicateIDs = target.String(), config.DBTenantID(tenant), false, false, 0, 1, true, true
 	if err := storage.InitDB(); err != nil {
 		t.Fatal(err)
 	}
@@ -47,18 +61,26 @@ func TestRqliteSMTPRecipientVariablesRecovery(t *testing.T) {
 	due := time.Now().Add(8 * time.Second).UTC().Format(time.RFC1123Z)
 	header := smtpRecipientVariablesHeader() + "X-Mailgun-Variables: {\"personal\":\"%recipient.name%\"}\r\n" + "X-Mailgun-Deliver-By: " + due + "\r\n"
 	envelope := []string{"alice@example.test", "badr@example.test"}
+	send := func() (string, error) {
+		if !container {
+			return sendSMTPRecipientVariables(t, smtpScheduleFixture{}, header, envelope)
+		}
+		variables := `{"alice@example.test":{"name":"Alice"},"badr@example.test":{"name":"بدر"}}`
+		raw := smtpVariableContainerWithMessage("", variables, string(smtpRecipientVariableMessage(header)))
+		return saveToDatabase(&net.TCPAddr{}, "sender@example.test", envelope, raw, nil, "", nil)
+	}
 	trigger := fmt.Sprintf(`CREATE TRIGGER reject_smtp_recipient_variable_queue BEFORE INSERT ON %s BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`, queue)
 	if _, err := db.Exec(trigger); err != nil {
 		t.Fatal(err)
 	}
 	defer db.Exec(`DROP TRIGGER IF EXISTS reject_smtp_recipient_variable_queue`)
-	if _, err := sendSMTPRecipientVariables(t, smtpScheduleFixture{}, header, envelope); err == nil || storage.CountTotal() != 0 {
+	if _, err := send(); err == nil || storage.CountTotal() != 0 {
 		t.Fatal("rqlite queue failure left a personalized capture")
 	}
 	if _, err := db.Exec(`DROP TRIGGER reject_smtp_recipient_variable_queue`); err != nil {
 		t.Fatal(err)
 	}
-	if id, err := sendSMTPRecipientVariables(t, smtpScheduleFixture{}, header, envelope); err != nil || id == "" || storage.CountTotal() != 0 {
+	if id, err := send(); err != nil || id == "" || storage.CountTotal() != 0 {
 		t.Fatalf("rqlite personalized queue submission failed: %v", err)
 	}
 	storage.Close()

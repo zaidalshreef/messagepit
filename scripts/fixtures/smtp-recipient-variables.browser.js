@@ -4,6 +4,9 @@
 async (page) => {
 	const check = (condition, message) => { if (!condition) throw new Error(message); };
 	const origin = new URL(page.url()).origin;
+	const initial = new URL(page.url());
+	const destination = new URL(initial.searchParams.get("return_to") || initial.href, origin);
+	const evidence = destination.searchParams.get("fixture") === "variable-container" ? "../mime-variable-container-evidence" : "../smtp-recipient-variables-evidence";
 	check(["http://127.0.0.1:8077", "http://127.0.0.1:8078", "http://127.0.0.1:8079"].includes(origin), "Use only a disposable SMTP workspace.");
 	const local = origin.endsWith(":8078"), standalone = origin.endsWith(":8079");
 	const mode = standalone ? "standalone" : local ? "local" : "open";
@@ -52,7 +55,7 @@ async (page) => {
 	const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
 	check(layout.scroll <= layout.width && layout.dir === "rtl" && layout.theme === "dark", "Arabic dark mobile layout is incorrect.");
 	await queue.scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `../smtp-recipient-variables-evidence/${mode}-mobile.png` });
+	await page.screenshot({ path: `${evidence}/${mode}-mobile.png` });
 	await page.getByRole("button", { name: "Switch to English" }).click();
 	await queue.getByRole("button", { name: "Cancel scheduled email: Welcome Carol" }).click();
 	await queue.getByRole("button", { name: "Cancel email", exact: true }).click();

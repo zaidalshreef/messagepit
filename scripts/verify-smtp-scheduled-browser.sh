@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" -eq 4 ] && [ "$4" != smtpapi ] && [ "$4" != substitutions ] && [ "$4" != recipient-variables ]; }; then
-  echo "Usage: $0 <Playwright CLI wrapper> <Go module cache> <Go build cache> [smtpapi|substitutions|recipient-variables]" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" -eq 4 ] && [ "$4" != smtpapi ] && [ "$4" != substitutions ] && [ "$4" != recipient-variables ] && [ "$4" != variable-container ]; }; then
+  echo "Usage: $0 <Playwright CLI wrapper> <Go module cache> <Go build cache> [smtpapi|substitutions|recipient-variables|variable-container]" >&2
   exit 2
 fi
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -17,6 +17,10 @@ if [ "${4:-}" = substitutions ]; then
 fi
 if [ "${4:-}" = recipient-variables ]; then
   evidence="../smtp-recipient-variables-evidence"
+  browser_fixture="$root/scripts/fixtures/smtp-recipient-variables.browser.js"
+fi
+if [ "${4:-}" = variable-container ]; then
+  evidence="../mime-variable-container-evidence"
   browser_fixture="$root/scripts/fixtures/smtp-recipient-variables.browser.js"
 fi
 mkdir -p "$evidence"
@@ -46,6 +50,7 @@ for mode in open local standalone; do
   if [ "${4:-}" = smtpapi ]; then envs+=(-e MIM_DEVLAB_SMTP_API_FIXTURE=1); fi
   if [ "${4:-}" = substitutions ]; then envs+=(-e MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE=1); fi
   if [ "${4:-}" = recipient-variables ]; then envs+=(-e MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE=1); fi
+  if [ "${4:-}" = variable-container ]; then envs+=(-e MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE=1 -e MIM_DEVLAB_SMTP_VARIABLE_CONTAINER_FIXTURE=1); fi
   if [ "$mode" = open ]; then
     envs+=(-e MP_OPEN_WORKSPACE=true)
   elif [ "$mode" = local ]; then
@@ -57,7 +62,9 @@ for mode in open local standalone; do
     sh -c 'openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/smtp-key.pem -out /tmp/smtp-cert.pem -days 1 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 >/dev/null 2>&1 && exec go run . --listen 0.0.0.0:8025 --smtp 127.0.0.1:1025 --smtp-tls-cert /tmp/smtp-cert.pem --smtp-tls-key /tmp/smtp-key.pem --smtp-auth-allow-insecure --sendgrid "" --twilio "" --oursms "" --webhook ""' >/dev/null
   created=1
   docker exec "$name" python3 /src/scripts/fixtures/smtp-scheduled-runtime.py
-  "$cli" -s="$session" open "http://127.0.0.1:$port" >"$evidence/browser-$mode.log" 2>&1
+  browser_url="http://127.0.0.1:$port"
+  if [ "${4:-}" = variable-container ]; then browser_url="$browser_url?fixture=variable-container"; fi
+  "$cli" -s="$session" open "$browser_url" >"$evidence/browser-$mode.log" 2>&1
   "$cli" -s="$session" run-code --filename "$browser_fixture" >>"$evidence/browser-$mode.log" 2>&1
   if ! rg -q '"result":"PASS"' "$evidence/browser-$mode.log"; then
     echo "Browser $mode did not report PASS; inspect its evidence log." >&2

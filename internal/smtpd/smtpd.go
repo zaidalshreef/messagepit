@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"mime"
 	"net"
 	"net/mail"
 	"net/textproto"
@@ -932,6 +933,9 @@ func smtpTraceRecipients(to []string, data []byte) []string {
 		return nil
 	}
 	if len(textproto.MIMEHeader(message.Header).Values("X-Mailgun-Recipient-Variables")) != 0 {
+		return nil
+	}
+	if kind, _, err := mime.ParseMediaType(message.Header.Get("Content-Type")); err == nil && kind == "multipart/mailgun-variables" {
 		return nil
 	}
 	fields, err := smtpAPIFields(message.Header)

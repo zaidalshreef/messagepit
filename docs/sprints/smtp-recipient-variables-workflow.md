@@ -26,4 +26,6 @@ All accounts, addresses and messages were synthetic. The checks used disposable 
 - **PASS:** the full Go 1.25.14 suite, `go vet`, focused race checks, ShellCheck and JavaScript/Python syntax checks passed. The ordinary suite's gated rqlite skips were exercised separately above. The final SMTP envelope-placeholder test also passed separately with the race detector.
 - **PASS:** the source-mounted preview returned readiness after restart; integrity-checked database snapshots matched across 25 tables. Restart may invalidate in-memory sessions. No application image was rebuilt.
 
-Other provider transformations, independent Cc/Bcc personalization, MIME variable containers, live delivery, deployed application clients, clustered rqlite, the full redesign and release acceptance remain open.
+The later [container workflow](mime-variable-container-workflow.md) supports one top-level variable-container format. Other provider transformations, independent Cc/Bcc personalization, other container formats, live delivery, deployed application clients, clustered rqlite, the full redesign and release acceptance remain open.
+
+**Evidence correction:** during the later container browser check, its login redirect caused the original final `local-mobile.png` in this workflow's sibling evidence directory to be overwritten. An earlier local screenshot remains under `browser-before-parser/`; it is not the lost final screenshot. The later run's screenshot and its corrected rerun are retained separately with the container evidence.

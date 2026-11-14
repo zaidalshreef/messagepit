@@ -25,6 +25,10 @@ import (
 
 func sendSMTPRecipientVariables(t *testing.T, fixture smtpScheduleFixture, header string, envelope []string) (string, error) {
 	t.Helper()
+	return saveToDatabase(&net.TCPAddr{}, "sender@example.test", envelope, smtpRecipientVariableMessage(header), nil, fixture.environment, fixture.token)
+}
+
+func smtpRecipientVariableMessage(header string) []byte {
 	subject := mime.BEncoding.Encode("utf-8", "مرحبا %recipient.name%")
 	text := base64.StdEncoding.EncodeToString([]byte("Hello %recipient.name%; id %recipient.id%"))
 	attachment := base64.StdEncoding.EncodeToString([]byte("attachment %recipient.name% \x00\xff"))
@@ -36,7 +40,7 @@ func sendSMTPRecipientVariables(t *testing.T, fixture smtpScheduleFixture, heade
 		"\r\n--inner\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>Hello %recipient.name%</p>\r\n" +
 		"--inner--\r\n--outer\r\nContent-Type: text/plain; name=fixture.txt\r\nContent-Disposition: attachment; filename=fixture.txt\r\n" +
 		"Content-Transfer-Encoding: base64\r\n\r\n" + attachment + "\r\n--outer--\r\nEpilogue\r\n"
-	return saveToDatabase(&net.TCPAddr{}, "sender@example.test", envelope, []byte(message), nil, fixture.environment, fixture.token)
+	return []byte(message)
 }
 
 func smtpRecipientVariablesHeader() string {

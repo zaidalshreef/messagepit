@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check queued SMTP work across a disposable old/new application restart."""
+import base64
 import datetime
 import email.utils
 import json
@@ -18,6 +19,7 @@ phase = sys.argv[1]
 smtp_api = os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1"
 substitutions = os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1"
 recipient_variables = os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1"
+variable_container = os.environ.get("MIM_DEVLAB_SMTP_VARIABLE_CONTAINER_FIXTURE") == "1"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -50,6 +52,11 @@ if substitutions or recipient_variables:
                    f"X-Mailgun-Recipient-Variables: {header}\r\nX-Mailgun-Deliver-By: {scheduled}\r\n"
                    "X-Mailgun-Variables: {\"flow\":\"%recipient.name%\"}\r\n"
                    "Content-Type: text/plain; charset=utf-8\r\n\r\nHello %recipient.name%\r\n").encode()
+            if variable_container:
+                encoded = base64.b64encode(header.encode())
+                raw = (b"From: wrapper@example.test\r\nContent-Type: multipart/mailgun-variables; boundary=wrapper\r\n\r\n"
+                       b"--wrapper\r\nContent-Type: application/json\r\nContent-Transfer-Encoding: base64\r\n\r\n" + encoded +
+                       b"\r\n--wrapper\r\nContent-Type: message/rfc822\r\n\r\n" + raw + b"\r\n--wrapper--\r\n")
             envelope = ["alice@example.test", "badr@example.test"]
         else:
             header = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},

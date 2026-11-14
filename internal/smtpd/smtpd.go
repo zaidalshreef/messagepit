@@ -1104,7 +1104,13 @@ func (s *session) handleAuthCramMD5() (bool, error) {
 	}
 
 	// Validate credentials.
-	authenticated, err := s.srv.AuthHandler(s.conn.RemoteAddr(), "CRAM-MD5", []byte(fields[0]), []byte(fields[1]), []byte(shared))
+	username := []byte(fields[0])
+	authenticated, err := s.srv.AuthHandler(s.conn.RemoteAddr(), "CRAM-MD5", username, []byte(fields[1]), []byte(shared))
+	if authenticated && err == nil {
+		s.setAuthenticatedIdentity(username)
+	} else {
+		s.username = nil
+	}
 
 	return authenticated, err
 }

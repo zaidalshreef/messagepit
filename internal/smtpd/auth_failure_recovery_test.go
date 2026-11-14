@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -92,7 +91,7 @@ func TestSMTPAuthHandlerFailureDoesNotAuthenticate(t *testing.T) {
 			c.command("RCPT TO:<recipient@example.test>", 250)
 			sendEnvelopeTestData(t, c, "Synthetic")
 			username := <-observed
-			if mechanism != "CRAM-MD5" && (username != "accepted-identity" || identities.Load() != 1) {
+			if username != "accepted-identity" || identities.Load() != 1 {
 				t.Fatal("the accepted transaction retained the wrong identity")
 			}
 			c.command("QUIT", 221)
@@ -236,9 +235,6 @@ func TestSMTPAuthHandlerFailureCaptureModes(t *testing.T) {
 }
 
 func TestSMTPAuthCRAMIdentityReproducer(t *testing.T) {
-	if os.Getenv("MIM_DEVLAB_REPRO_CRAM_IDENTITY") != "1" {
-		t.Skip("known CRAM-MD5 identity issue; enable the documented reproducer")
-	}
 	observed := make(chan string, 1)
 	server := &Server{Hostname: "localhost", DisableReverseDNS: true, AuthRequired: true, AuthMechs: map[string]bool{"CRAM-MD5": true},
 		AuthHandler: func(_ net.Addr, _ string, _ []byte, _ []byte, _ []byte) (bool, error) { return true, nil },

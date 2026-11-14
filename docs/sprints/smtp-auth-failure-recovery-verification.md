@@ -6,14 +6,12 @@ Date: 14 November 2026. Starting candidate: `39f77fc`. [RFC 4954](https://datatr
 - **FAIL, then PASS:** A success-shaped handler error was emitted as a 235 reply. Malformed, success-shaped, continuation-shaped and multiline errors now receive a generic 454 without echoing their synthetic credential marker. Existing well-formed negative replies remain unchanged; a 421 reply closes the session. Well-formed negative handler replies are forwarded verbatim, so handler implementations remain responsible for excluding credentials from those messages.
 - **PASS:** Focused local TCP checks cover PLAIN, LOGIN and CRAM-MD5 with synthetic handlers; standalone, open and local-account SQLite capture after a failed attempt; scoped token revocation and environment isolation; existing DATA error-reply, STARTTLS and scoped-auth behavior; and a focused race run. The local-account capture check uses the existing PLAIN token authentication.
 
-## Open CRAM-MD5 identity issue
+## CRAM-MD5 identity follow-up
 
-**FAIL, not fixed by this change:** A synthetic CRAM-MD5 handler can return success and receive a 235 reply, but the following message handler receives no username. In standalone mode this can omit the authenticated username from the capture. A scoped `mailHandler` requires an identity, so a compatible custom CRAM authenticator would be unable to capture after that nominal success; the built-in local-token CRAM flow itself was not established by this synthetic check.
+**FAIL on `8be6364`, then PASS:** A custom CRAM-MD5 handler could return success and receive a 235 reply, but the following message handler received no username. This omitted the authenticated username in standalone captures and prevented a compatible scoped handler from capturing. The username now uses the same identity hook as PLAIN and LOGIN only after an error-free success. Failed authentication clears it; the callback still receives the same username, hexadecimal digest and challenge. [RFC 2195](https://datatracker.ietf.org/doc/html/rfc2195#section-2) specifies those CRAM response components, and [RFC 3207](https://datatracker.ietf.org/doc/html/rfc3207#section-4.2) requires session knowledge to be discarded after STARTTLS.
 
-The opt-in test `TestSMTPAuthCRAMIdentityReproducer` is skipped by default because it intentionally asserts the currently missing behavior. To reproduce the recorded failure with Go available, run:
+- The original reproducer is now an ordinary test. Focused local TCP checks also cover HMAC verification with synthetic credentials, invalid and revoked credentials, independent transactions and concurrent sessions on the same server, successful scoped capture without crossing environments, and an actual verified STARTTLS handshake. Scoped checks use the token as the test username and confirm that `scopedSMTPIdentity` strips its secret before the capture handler receives it; SMTP read logs do not contain the secret or CRAM response.
+- **Limitation:** These checks inject a test-only CRAM verifier. The built-in service-token authenticator stores hashes and does not verify CRAM challenge digests; configured built-in SMTP authentication disables CRAM. This change does not add built-in CRAM support, store a password, or alter PLAIN or LOGIN.
+- **FAIL, separate pre-existing issue:** Running the new concurrent-session test with the Go race detector found concurrent reads and writes of the shared default `Server.MaxRecipients` in `session.serve`. This remains a separate SMTP recipient-limit remediation; rerun the same race check after the fix.
 
-```sh
-MIM_DEVLAB_REPRO_CRAM_IDENTITY=1 go test ./internal/smtpd -run '^TestSMTPAuthCRAMIdentityReproducer$' -count=1
-```
-
-This is a separate open compatibility issue. No external provider, real delivery, clustered rqlite or full regression suite was tested.
+No external provider, real delivery, clustered rqlite or full regression suite was tested.

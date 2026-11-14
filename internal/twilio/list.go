@@ -24,6 +24,7 @@ import (
 type smsListOptions struct {
 	from, to, cursor  string
 	page, size, start int
+	dates             smsListDates
 }
 
 func validListValue(value string, max int) bool {
@@ -37,11 +38,15 @@ func parseSMSListOptions(rawQuery string) (smsListOptions, error) {
 		return smsListOptions{}, invalid
 	}
 	for key, value := range values {
-		if len(value) != 1 || (key != "From" && key != "To" && key != "PageSize" && key != "Page" && key != "PageToken") {
+		if len(value) != 1 || (key != "From" && key != "To" && key != "PageSize" && key != "Page" && key != "PageToken" && key != "DateSent" && key != "DateSent<" && key != "DateSent>") {
 			return smsListOptions{}, invalid
 		}
 	}
 	options := smsListOptions{size: 50}
+	options.dates, err = parseSMSListDates(values)
+	if err != nil {
+		return smsListOptions{}, invalid
+	}
 	for key, target := range map[string]*string{"From": &options.from, "To": &options.to} {
 		if values.Has(key) {
 			*target = values.Get(key)
@@ -70,7 +75,11 @@ func parseSMSListOptions(rawQuery string) (smsListOptions, error) {
 		page, e1 := strconv.Atoi(parts[0])
 		start, e2 := strconv.Atoi(parts[1])
 		size, e3 := strconv.Atoi(parts[2])
-		if e1 != nil || e2 != nil || e3 != nil || page < 1 || page > 1_000_000 || size < 1 || size > 1000 || start < page || start > page*size || parts[3] == "" || values.Has("Page") && page != options.page || values.Has("PageSize") && size != options.size {
+		minimumStart := page
+		if len(options.dates.values()) != 0 {
+			minimumStart = 0 // A bounded date scan can return an empty page with a continuation.
+		}
+		if e1 != nil || e2 != nil || e3 != nil || page < 1 || page > 1_000_000 || size < 1 || size > 1000 || start < minimumStart || start > page*size || parts[3] == "" || values.Has("Page") && page != options.page || values.Has("PageSize") && size != options.size {
 			return smsListOptions{}, invalid
 		}
 		options.page, options.start, options.size, options.cursor = page, start, size, parts[3]
@@ -87,6 +96,9 @@ func smsListURI(path string, options smsListOptions, token string) string {
 	}
 	if options.to != "" {
 		query.Set("To", options.to)
+	}
+	for key, value := range options.dates.values() {
+		query[key] = value
 	}
 	if token != "" {
 		query.Set("PageToken", token)
@@ -140,7 +152,13 @@ func ListMessages(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	page, err := storage.ListTwilioSMSPage(r.Context(), token.EnvironmentID, account, options.from, options.to, options.cursor, options.size)
+	now := time.Now()
+	filterKey := options.dates.values().Encode()
+	var match func(storage.SMSMessage) bool
+	if filterKey != "" {
+		match = func(message storage.SMSMessage) bool { return options.dates.matches(message, now) }
+	}
+	page, err := storage.ListTwilioSMSPage(r.Context(), token.EnvironmentID, account, options.from, options.to, options.cursor, filterKey, match, options.size)
 	if !currentSMSListAccess(r.Context(), token) {
 		twilioError(w, http.StatusNotFound, 20404, "The requested resource was not found")
 		return
@@ -160,7 +178,7 @@ func ListMessages(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusInternalServerError, "unable to read messages")
 		return
 	}
-	owned, err := storage.TwilioSMSPageStillOwned(r.Context(), token.EnvironmentID, account, page.Messages)
+	owned, err := storage.TwilioSMSPageStillOwned(r.Context(), token.EnvironmentID, account, page.Scanned)
 	if !currentSMSListAccess(r.Context(), token) || !owned && err == nil {
 		twilioError(w, http.StatusNotFound, 20404, "The requested resource was not found")
 		return
@@ -173,7 +191,6 @@ func ListMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	messages := make([]twilioMessageResponse, 0, len(page.Messages))
-	now := time.Now()
 	for _, item := range page.Messages {
 		messages = append(messages, capturedMessageResponse(item, account, now))
 	}

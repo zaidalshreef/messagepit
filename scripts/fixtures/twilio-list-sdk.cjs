@@ -72,12 +72,26 @@ async function main() {
 	);
 	const otherAccount = client("AC00000000000000000000000000000002", secret);
 	assert.equal((await otherAccount.messages.list({ limit: 10 })).length, 0, "SDK crossed accounts");
-	await assert.rejects(
-		api.messages.list({ dateSent: new Date("2026-01-01T00:00:00Z") }),
-		(error) => error.status === 400,
+	const day = found[0].dateSent.toISOString().slice(0, 10);
+	const expectedDay = new Set(
+		found.filter((message) => message.dateSent.toISOString().slice(0, 10) === day).map((message) => message.sid),
 	);
+	const options = { pageSize: 2, limit: 10, from: sender, to: recipient };
+	const onDay = await api.messages.list({ ...options, dateSent: new Date(`${day}T00:00:00Z`) });
+	assert.deepEqual(
+		new Set(onDay.map((message) => message.sid)),
+		expectedDay,
+		"SDK exact date filter missed captures",
+	);
+	const inRange = await api.messages.list({
+		...options,
+		dateSentAfter: new Date(`${day}T00:00:00Z`),
+		dateSentBefore: new Date(`${day}T00:00:00Z`),
+	});
+	assert.deepEqual(new Set(inRange.map((message) => message.sid)), expectedDay, "SDK date range missed captures");
+	await assert.rejects(api.messages.list({ dateSent: "invalid-date" }), (error) => error.status === 400);
 	await assert.rejects(client(account, "wrong").messages.list({ limit: 10 }), (error) => error.status === 403);
-	console.log("PASS: SDK paged SMS list, filters, account boundary and unsupported date filter");
+	console.log("PASS: SDK paged SMS list, date filters, account boundary and invalid inputs");
 }
 
 main().catch((error) => {

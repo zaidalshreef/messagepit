@@ -17,15 +17,20 @@ const maxSMSListPageBytes = 2 << 20
 // TwilioSMSPage contains one bounded page of captures and an opaque continuation.
 type TwilioSMSPage struct {
 	Messages   []SMSMessage
+	Scanned    []SMSMessage
 	NextCursor string
 }
 
 // ListTwilioSMSPage reads one account and environment in stable newest-first order.
-func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cursor string, limit int) (TwilioSMSPage, error) {
-	if account == "" || len(account) > 256 || len(from) > 512 || len(to) > 512 || limit < 1 || limit > 1000 {
+// Scanned captures must be rechecked before returning a filtered continuation.
+func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cursor, filterKey string, match func(SMSMessage) bool, limit int) (TwilioSMSPage, error) {
+	if account == "" || len(account) > 256 || len(from) > 512 || len(to) > 512 || limit < 1 || limit > 1000 || (filterKey == "") != (match == nil) {
 		return TwilioSMSPage{}, ErrInvalidCapturePage
 	}
 	scope, _ := json.Marshal([3]string{account, from, to})
+	if filterKey != "" {
+		scope, _ = json.Marshal([4]string{account, from, to, filterKey})
+	}
 	after, err := parseCaptureCursor(cursor, environmentID, "twilio-sms", string(scope), "")
 	if err != nil {
 		return TwilioSMSPage{}, err
@@ -72,7 +77,11 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		CASE WHEN r.running <= b.value THEN m.OriginalSegments END
 	FROM ranked r JOIN %s m ON m.ID = r.ID CROSS JOIN budget b
 	WHERE r.running - r.weight <= b.value ORDER BY r.Created DESC, r.ID DESC`, tenant("sms_mailbox"))
-	args = append(args, limit+1)
+	scanLimit := limit
+	if match != nil && scanLimit < 100 {
+		scanLimit = 100
+	}
+	args = append(args, scanLimit+1)
 	rows, err := db.QueryContext(ctx, query, args...) // #nosec G201 -- table names are internal; values are bound.
 	if err != nil {
 		return TwilioSMSPage{}, preferContextError(ctx, err)
@@ -81,7 +90,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 	page := TwilioSMSPage{Messages: []SMSMessage{}}
 	hasMore := false
 	for rows.Next() {
-		if len(page.Messages) == limit {
+		if len(page.Scanned) == scanLimit {
 			hasMore = true
 			break
 		}
@@ -94,7 +103,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			return TwilioSMSPage{}, unreadableCapture("SMS")
 		}
 		if running > maxSMSListPageBytes {
-			if len(page.Messages) == 0 {
+			if len(page.Scanned) == 0 {
 				return TwilioSMSPage{}, ErrSMSListTooLarge
 			}
 			hasMore = true
@@ -112,7 +121,15 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		if err != nil {
 			return TwilioSMSPage{}, err
 		}
-		page.Messages = append(page.Messages, message)
+		matched := match == nil || match(message)
+		if matched && len(page.Messages) == limit {
+			hasMore = true
+			break
+		}
+		page.Scanned = append(page.Scanned, message)
+		if matched {
+			page.Messages = append(page.Messages, message)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return TwilioSMSPage{}, preferContextError(ctx, err)
@@ -121,7 +138,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		return TwilioSMSPage{}, err
 	}
 	if hasMore {
-		last := page.Messages[len(page.Messages)-1]
+		last := page.Scanned[len(page.Scanned)-1]
 		page.NextCursor, err = CaptureCursor(environmentID, "twilio-sms", string(scope), "", last.Created, last.ID)
 		if err != nil {
 			return TwilioSMSPage{}, err

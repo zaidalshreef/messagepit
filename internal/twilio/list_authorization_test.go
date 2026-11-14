@@ -51,13 +51,15 @@ func TestListCapturedSMSRechecksAccessAndOwnership(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, statement string
+		query           string
 		args            []any
 		corrupt         bool
 	}{
-		{"revocation", `UPDATE service_tokens SET Revoked = 1 WHERE ID = ?`, []any{f.viewerID}, false},
-		{"ownership", `UPDATE message_ownership SET EnvironmentID = ? WHERE Kind = 'sms' AND RecordID = ?`, []any{f.other, id}, false},
-		{"account", `UPDATE sms_mailbox_backing SET AccountSID = 'ACother' WHERE ID = ?`, []any{id}, false},
-		{"revocation after corrupt data", `UPDATE service_tokens SET Revoked = 1 WHERE ID = ?`, []any{f.viewerID}, true},
+		{"revocation", `UPDATE service_tokens SET Revoked = 1 WHERE ID = ?`, "", []any{f.viewerID}, false},
+		{"ownership", `UPDATE message_ownership SET EnvironmentID = ? WHERE Kind = 'sms' AND RecordID = ?`, "", []any{f.other, id}, false},
+		{"account", `UPDATE sms_mailbox_backing SET AccountSID = 'ACother' WHERE ID = ?`, "", []any{id}, false},
+		{"revocation after corrupt data", `UPDATE service_tokens SET Revoked = 1 WHERE ID = ?`, "", []any{f.viewerID}, true},
+		{"ownership of filtered capture", `UPDATE message_ownership SET EnvironmentID = ? WHERE Kind = 'sms' AND RecordID = ?`, "?DateSent=2024-01-10", []any{f.other, id}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := database.Exec(`UPDATE service_tokens SET Revoked = 0, Expires = ? WHERE ID = ?`, time.Now().Add(time.Hour).UnixMilli(), f.viewerID); err != nil {
@@ -76,7 +78,7 @@ func TestListCapturedSMSRechecksAccessAndOwnership(t *testing.T) {
 			armed.Store(true)
 			result := make(chan *httptest.ResponseRecorder, 1)
 			go func() {
-				result <- f.request(account, "/2010-04-01/Accounts/"+account+"/Messages.json", f.viewer, f.env)
+				result <- f.request(account, "/2010-04-01/Accounts/"+account+"/Messages.json"+tc.query, f.viewer, f.env)
 			}()
 			select {
 			case <-entered:

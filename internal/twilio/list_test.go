@@ -192,7 +192,7 @@ func TestListCapturedSMSRejectsInvalidPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, query := range []string{"PageSize=0", "PageSize=1001", "PageSize=bad", "Page=-1", "Page=1", "PageSize=1&PageSize=2", "To=a&To=b", "PageToken=bad", "DateSent=2026-01-01", "Unknown=x"} {
+	for _, query := range []string{"PageSize=0", "PageSize=1001", "PageSize=bad", "Page=-1", "Page=1", "PageSize=1&PageSize=2", "To=a&To=b", "PageToken=bad", "DateSent=not-a-date", "Unknown=x"} {
 		w := f.request(account, base+"?"+query, f.viewer, f.env)
 		if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "private-list-marker") {
 			t.Errorf("invalid query %q returned %d or exposed a body", query, w.Code)

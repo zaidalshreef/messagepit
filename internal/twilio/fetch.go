@@ -94,14 +94,7 @@ func FetchMessage(w http.ResponseWriter, r *http.Request) {
 func capturedMessageResponse(message storage.SMSMessage, account string, now time.Time) twilioMessageResponse {
 	step, updated := simulatedState(message, now)
 	var sentAt *string
-	if message.Direction != "inbound" && (step.Status == "sent" || step.Status == "delivered" || step.Status == "undelivered") {
-		sent := message.Created
-		if delay := config.TwilioCallbackDelay; delay > 0 {
-			sent = sent.Add(delay)
-			if message.From == "" && message.MessagingServiceSID != "" {
-				sent = sent.Add(delay)
-			}
-		}
+	if sent, ok := simulatedSentTime(message, step.Status); ok {
 		formatted := sent.UTC().Format(time.RFC1123Z)
 		sentAt = &formatted
 	}
@@ -122,6 +115,21 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 		DateCreated: message.Created.UTC().Format(time.RFC1123Z), DateUpdated: updated.UTC().Format(time.RFC1123Z), DateSent: sentAt,
 		APIVersion: apiVersion, URI: fmt.Sprintf("/%s/Accounts/%s/Messages/%s.json", apiVersion, account, message.ID),
 	}
+}
+
+// simulatedSentTime is shared by the response and its date filter.
+func simulatedSentTime(message storage.SMSMessage, status string) (time.Time, bool) {
+	if message.Direction == "inbound" || (status != "sent" && status != "delivered" && status != "undelivered") {
+		return time.Time{}, false
+	}
+	sent := message.Created
+	if delay := config.TwilioCallbackDelay; delay > 0 {
+		sent = sent.Add(delay)
+		if message.From == "" && message.MessagingServiceSID != "" {
+			sent = sent.Add(delay)
+		}
+	}
+	return sent, true
 }
 
 // CapturedSMSSegmentCount retains the estimate when the captured body is cleared.

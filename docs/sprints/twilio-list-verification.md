@@ -18,3 +18,11 @@ scripts/verify-twilio-list-rqlite.sh <go-module-cache> <go-build-cache>
 ```
 
 The SDK prefix must contain `twilio@6.3.0`. Both verifiers create disposable, network-isolated containers and synthetic data; neither should point at an existing workspace.
+
+## Simulated sent-date filters
+
+Starting candidate: `37992b4`. Exact, on-or-before and on-or-after UTC-day filters now use the same simulated send time as fetch and list responses. Incoming messages, queued captures and failures before a simulated send have no send time and do not match. ISO timestamps are interpreted as their UTC calendar day. Bounded scanning may return an empty page with a continuation; pages remain ordered by capture time and are not a snapshot. The configured delay can change a historical simulation, and an oversized scanned capture can still make a page return HTTP 413.
+
+- **FAIL, then PASS:** date filters initially returned HTTP 400 in standalone, open and local-account workspaces. Focused checks now cover UTC day boundaries, Messaging Service timing, failure and inbound exclusions, exact and inclusive ranges, invalid parameters, environment/account isolation and filter-bound pagination. A separate test follows a continuation after a bounded scan returns no matches.
+- **PASS:** a paused local-account read confirmed that moving a filtered-out capture to another environment blocks the response. Existing scoped list, budget and simulated-state checks also passed.
+- **PASS:** the existing `twilio@6.3.0` client fixture created synthetic messages and exercised exact and range filters, pagination, invalid inputs and account isolation against a disposable network-isolated runtime. Full regression, other SDKs, clustered rqlite and deployed clients remain unverified.

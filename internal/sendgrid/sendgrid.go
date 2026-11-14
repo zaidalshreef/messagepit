@@ -207,11 +207,25 @@ func replyAddresses(msg *mailSendRequest) ([]address, error) {
 	return replies, nil
 }
 
+func parseNamedAddress(value address) (*mail.Address, error) {
+	parsed, err := mail.ParseAddress(value.Email)
+	if err != nil {
+		return nil, err
+	}
+	if value.Name != "" {
+		parsed.Name = value.Name
+	}
+	if !httpguts.ValidHeaderFieldValue(parsed.Name) {
+		return nil, errors.New("invalid display name")
+	}
+	return parsed, nil
+}
+
 func validateReplyAddresses(replies []address) error {
 	seen := make(map[string]struct{}, len(replies))
 	for _, reply := range replies {
-		parsed, err := mail.ParseAddress(reply.Email)
-		if err != nil || !httpguts.ValidHeaderFieldValue(reply.Name) {
+		parsed, err := parseNamedAddress(reply)
+		if err != nil {
 			return errors.New("invalid reply-to address")
 		}
 		key := strings.ToLower(parsed.Address)
@@ -439,7 +453,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if _, err := mail.ParseAddress(msg.From.Email); err != nil {
+	if _, err := parseNamedAddress(msg.From); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid from address")
 		return
 	}
@@ -484,7 +498,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if p.From.present {
-			if _, err := mail.ParseAddress(p.From.value.Email); err != nil || !httpguts.ValidHeaderFieldValue(p.From.value.Name) {
+			if _, err := parseNamedAddress(p.From.value); err != nil {
 				jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].from is invalid", i))
 				return
 			}
@@ -517,19 +531,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 			recipientCount += len(recipients.addresses)
 			for j, recipient := range recipients.addresses {
-				parsed, err := mail.ParseAddress(recipient.Email)
+				parsed, err := parseNamedAddress(recipient)
 				if err != nil {
 					jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s[%d] is invalid", i, recipients.name, j))
 					return
 				}
 				if recipients.name == "bcc" {
-					if recipient.Name != "" {
-						parsed.Name = recipient.Name
-					}
-					if !httpguts.ValidHeaderFieldValue(parsed.Name) {
-						jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].bcc[%d] is invalid", i, j))
-						return
-					}
 					msg.Personalizations[i].blindCopies = append(msg.Personalizations[i].blindCopies, *parsed)
 				}
 			}

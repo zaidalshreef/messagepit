@@ -830,6 +830,14 @@ const arabic = {
 	"View headers": "عرض الترويسات",
 	"Hide headers": "إخفاء الترويسات",
 	"Email headers": "ترويسات البريد الإلكتروني",
+	"Unsubscribe information": "معلومات إلغاء الاشتراك",
+	"Only the first unsubscribe header is summarized. Addresses are text; DevLab does not contact them.":
+		"يُلخَّص أول ترويسة لإلغاء الاشتراك فقط. تُعرض العناوين كنص، ولا يتصل بها DevLab.",
+	"The header could not be fully interpreted. Results are incomplete; check the original headers.":
+		"تعذّر تفسير الترويسة بالكامل. النتائج غير مكتملة؛ راجع الترويسات الأصلية.",
+	"Recognized addresses": "العناوين المتعرّف عليها",
+	"Some values are shortened. View the email headers for the full content.":
+		"اختُصرت بعض القيم. اعرض ترويسات البريد للمحتوى الكامل.",
 	"Filter headers": "تصفية الترويسات",
 	"No matching headers.": "لا توجد ترويسات مطابقة.",
 	"Loading headers…": "جارٍ تحميل الترويسات…",

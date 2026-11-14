@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { t } from "../stores/locale";
 import EmailTrackingSettings from "./EmailTrackingSettings.vue";
+import EmailUnsubscribe from "./EmailUnsubscribe.vue";
 
 const props = defineProps({ message: { type: Object, required: true } });
 
@@ -35,5 +36,6 @@ const rows = computed(() =>
 			</dd>
 		</div>
 	</dl>
+	<EmailUnsubscribe :message="message" />
 	<EmailTrackingSettings :tracking="message.Tracking" :unavailable="message.TrackingUnavailable" />
 </template>

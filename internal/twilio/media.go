@@ -14,14 +14,15 @@ import (
 )
 
 type simulatedMedia struct {
-	SID         string  `json:"sid"`
-	AccountSID  string  `json:"account_sid"`
-	ParentSID   string  `json:"parent_sid"`
-	ContentType *string `json:"content_type"`
-	SourceURL   string  `json:"source_url"`
-	DateCreated string  `json:"date_created"`
-	DateUpdated string  `json:"date_updated"`
-	URI         string  `json:"uri"`
+	SID                 string  `json:"sid"`
+	AccountSID          string  `json:"account_sid"`
+	ParentSID           string  `json:"parent_sid"`
+	ContentType         *string `json:"content_type"`
+	DeclaredContentType *string `json:"declared_content_type,omitempty"`
+	SourceURL           string  `json:"source_url"`
+	DateCreated         string  `json:"date_created"`
+	DateUpdated         string  `json:"date_updated"`
+	URI                 string  `json:"uri"`
 }
 
 // IDs are stable for the immutable ordered references belonging to a capture.
@@ -38,10 +39,14 @@ func simulatedMediaBase(account, messageID string) string {
 func mediaForCapture(message storage.SMSMessage, account string, index int) simulatedMedia {
 	sid := simulatedMediaSID(message.ID, index)
 	created := message.Created.UTC().Format(time.RFC1123Z)
-	return simulatedMedia{
+	media := simulatedMedia{
 		SID: sid, AccountSID: account, ParentSID: message.ID, SourceURL: message.MediaURLs[index],
 		DateCreated: created, DateUpdated: created, URI: simulatedMediaBase(account, message.ID) + "/" + sid + ".json",
 	}
+	if index < len(message.DeclaredMediaContentTypes) {
+		media.DeclaredContentType = &message.DeclaredMediaContentTypes[index]
+	}
+	return media
 }
 
 func mediaIndex(message storage.SMSMessage, sid string) int {

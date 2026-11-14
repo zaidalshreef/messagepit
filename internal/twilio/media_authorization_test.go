@@ -53,10 +53,13 @@ func TestMediaReadRechecksInFlightChanges(t *testing.T) {
 	sid := simulatedMediaSID(id, 0)
 	db := openFetchFixtureDB(t, config.Database, 5*time.Second)
 	defer db.Close()
+	if _, err := db.Exec(`UPDATE sms_mailbox SET Direction = 'inbound', DeclaredMediaContentTypes = '["application/x-private-declaration"]' WHERE ID = ?`, id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`ALTER TABLE sms_mailbox RENAME TO sms_mailbox_backing`); err != nil {
 		t.Fatal(err)
 	}
-	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, ` + function + `(MediaURLs) AS MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext FROM sms_mailbox_backing`
+	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, ` + function + `(MediaURLs) AS MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext, DeclaredMediaContentTypes FROM sms_mailbox_backing`
 	if _, err := db.Exec(view); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +111,7 @@ func TestMediaReadRechecksInFlightChanges(t *testing.T) {
 				release <- struct{}{}
 				select {
 				case response := <-responses:
-					if response.Code != http.StatusNotFound || strings.Contains(response.Body.String(), secret) || strings.Contains(response.Body.String(), "synthetic-private-corrupt") {
+					if response.Code != http.StatusNotFound || strings.Contains(response.Body.String(), secret) || strings.Contains(response.Body.String(), "synthetic-private-corrupt") || strings.Contains(response.Body.String(), "application/x-private-declaration") {
 						t.Fatalf("%s during %s returned %d or exposed data", change, kind, response.Code)
 					}
 				case <-time.After(5 * time.Second):
@@ -131,7 +134,7 @@ func TestMediaReadRechecksInFlightChanges(t *testing.T) {
 	if _, err := db.Exec(`UPDATE sms_mailbox_backing SET AccountSID = ?, MediaURLs = ? WHERE ID = ?`, account, original, id); err != nil {
 		t.Fatal(err)
 	}
-	if w := mediaRequest(f, account, id, sid, "", f.viewer, f.env, "detail"); w.Code != http.StatusOK {
-		t.Fatal("media access did not recover after scope was restored")
+	if w := mediaRequest(f, account, id, sid, "", f.viewer, f.env, "detail"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"declared_content_type":"application/x-private-declaration"`) {
+		t.Fatal("media declaration did not recover after scope was restored")
 	}
 }

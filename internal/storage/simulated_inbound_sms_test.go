@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"path/filepath"
@@ -345,5 +346,46 @@ func TestSimulatedInboundSMSMediaExactFormBudget(t *testing.T) {
 	job.Events[0].Body = values.Encode()
 	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); err != nil {
 		t.Fatalf("exact budget and ten references rejected: %v", err)
+	}
+}
+
+func TestSimulatedInboundMediaDeclarationsSurviveCallbackAndRestart(t *testing.T) {
+	ctx, message, job := simulatedInboundFixture(t)
+	message.MediaURLs = []string{"https://example.test/one", "https://example.test/two"}
+	values, _ := url.ParseQuery(job.Events[0].Body)
+	values.Set("NumMedia", "2")
+	values.Set("MediaUrl0", message.MediaURLs[0])
+	values.Set("MediaContentType0", "image/jpeg")
+	values.Set("MediaUrl1", message.MediaURLs[1])
+	values.Set("MediaContentType1", "audio/mpeg")
+	job.Events[0].Body = values.Encode()
+	if err := StoreSimulatedInboundSMS(ctx, LegacyEnvironmentID, message, job); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := ClaimSMSCallbackJob(ctx, message.ID, time.Now().Add(time.Second))
+	if err != nil || claimed == nil {
+		t.Fatalf("callback not claimed: %v", err)
+	}
+	if err := MarkSMSCallbackRunning(ctx, claimed); err != nil {
+		t.Fatal(err)
+	}
+	if finished, err := RecordSMSCallbackAttempt(ctx, claimed, SMSCallbackAttempt{Status: "received", Attempt: 1, Outcome: CallbackAccepted, HTTPStatus: 204}, false, time.Now()); err != nil || !finished {
+		t.Fatalf("callback not completed: %v", err)
+	}
+	Close()
+	if err := InitDB(); err != nil {
+		t.Fatalf("restart failed: %v", err)
+	}
+	stored, err := GetSMS(message.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var detail struct{ DeclaredMediaContentTypes []string }
+	if err := json.Unmarshal(encoded, &detail); err != nil || !reflect.DeepEqual(detail.DeclaredMediaContentTypes, []string{"image/jpeg", "audio/mpeg"}) {
+		t.Fatalf("declared media types were lost after callback completion and restart: %v", err)
 	}
 }

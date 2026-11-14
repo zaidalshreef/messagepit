@@ -157,6 +157,8 @@ type SMSMessage struct {
 	Direction string
 	// Captured media URLs; the files are not downloaded.
 	MediaURLs []string `json:",omitempty"`
+	// DeclaredMediaContentTypes are user declarations aligned with MediaURLs, not verified file types.
+	DeclaredMediaContentTypes []string `json:",omitempty"`
 	// Account identifier supplied by the client
 	AccountSID string
 	// Messaging service identifier, if supplied; an empty From was not selected locally.

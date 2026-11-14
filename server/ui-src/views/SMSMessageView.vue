@@ -378,7 +378,10 @@ onUnmounted(() => {
 							{{ t(bodyNotice) }}
 						</p>
 						<SMSFeedback :feedback="message.Feedback || ''" />
-						<SMSMediaLinks :urls="message.MediaURLs || []" />
+						<SMSMediaLinks
+							:urls="message.MediaURLs || []"
+							:declared-types="message.DeclaredMediaContentTypes || []"
+						/>
 					</div>
 				</template>
 			</div>

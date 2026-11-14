@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"encoding/json"
 	"errors"
 	"mime"
 	"net/url"
@@ -41,4 +42,28 @@ func ValidSMSMediaContentType(value string) bool {
 	}
 	parts := strings.SplitN(mediaType, "/", 2)
 	return parts[0] != "" && parts[1] != "" && !strings.Contains(mediaType, "*")
+}
+
+// decodeDeclaredSMSMediaTypes preserves legacy empty data and rejects corrupt alignment.
+func decodeDeclaredSMSMediaTypes(value, direction string, mediaCount int) ([]string, error) {
+	const maxEncodedTypes = MaxSMSMediaURLs*(255*6+3) + 2
+	if len(value) > maxEncodedTypes {
+		return nil, unreadableCapture("SMS")
+	}
+	var declared []string
+	if err := json.Unmarshal([]byte(value), &declared); err != nil || declared == nil {
+		return nil, unreadableCapture("SMS")
+	}
+	if len(declared) == 0 {
+		return nil, nil
+	}
+	if direction != "inbound" || len(declared) != mediaCount || len(declared) > MaxSMSMediaURLs {
+		return nil, unreadableCapture("SMS")
+	}
+	for _, contentType := range declared {
+		if !ValidSMSMediaContentType(contentType) {
+			return nil, unreadableCapture("SMS")
+		}
+	}
+	return declared, nil
 }

@@ -335,13 +335,13 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var msg SMSMessage
 	var created float64
 	var read int
-	var mediaJSON string
+	var mediaJSON, mediaTypesJSON string
 	var feedbackTimestamp, scheduledTimestamp, canceledTimestamp, releasedTimestamp, stoppedTimestamp string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT), %s, %s FROM %s AS m WHERE ID = ?`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox")), // #nosec
+		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT), %s, %s, DeclaredMediaContentTypes FROM %s AS m WHERE ID = ?`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp, &releasedTimestamp, &stoppedTimestamp)
+	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp, &releasedTimestamp, &stoppedTimestamp, &mediaTypesJSON)
 	if err != nil {
 		return msg, err
 	}
@@ -366,6 +366,10 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 		msg.Feedback = "confirmed"
 	}
 	msg.MediaURLs, err = decodeSMSMedia(mediaJSON)
+	if err != nil {
+		return SMSMessage{}, err
+	}
+	msg.DeclaredMediaContentTypes, err = decodeDeclaredSMSMediaTypes(mediaTypesJSON, msg.Direction, len(msg.MediaURLs))
 	if err != nil {
 		return SMSMessage{}, err
 	}

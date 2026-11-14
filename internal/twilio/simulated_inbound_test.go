@@ -438,7 +438,9 @@ func TestSimulatedInboundMediaSignedCallbackAndRetry(t *testing.T) {
 			name = "open"
 		}
 		t.Run(name, func(t *testing.T) {
-			t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "incoming-media.db"))
+			oldDatabase := config.Database
+			config.Database = filepath.Join(t.TempDir(), "incoming-media.db")
+			t.Cleanup(func() { config.Database = oldDatabase })
 			secret, token := scopedCallbackSetup(t, open)
 			oldPolicy := config.ScopedInboundSMSPolicyFile
 			t.Cleanup(func() { config.ScopedInboundSMSPolicyFile = oldPolicy })
@@ -502,12 +504,28 @@ func TestSimulatedInboundMediaSignedCallbackAndRetry(t *testing.T) {
 			if err != nil || report == nil || report.State != storage.CallbackCompleted || len(report.Attempts) != 2 {
 				t.Fatalf("retry was not recorded: %v", err)
 			}
+			storage.Close()
+			if err := storage.InitDB(); err != nil {
+				t.Fatalf("storage restart failed: %v", err)
+			}
+			stored, err = storage.GetSMS(id)
+			if err != nil || !reflect.DeepEqual(stored.DeclaredMediaContentTypes, []string{"image/jpeg", "audio/mpeg"}) {
+				t.Fatalf("declarations did not survive callback and restart: %v", err)
+			}
 			w := mediaRequest(smsListFixture{}, input.AccountSID, id, "", "", secret, storage.LegacyEnvironmentID, "list")
 			var page struct {
 				Items []simulatedMedia `json:"media_list"`
 			}
-			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != 2 || page.Items[0].SourceURL != input.Media[0].URL || page.Items[0].ContentType != nil {
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &page) != nil || len(page.Items) != 2 || page.Items[0].SourceURL != input.Media[0].URL || page.Items[0].ContentType != nil || page.Items[0].DeclaredContentType == nil || *page.Items[0].DeclaredContentType != "image/jpeg" || page.Items[1].DeclaredContentType == nil || *page.Items[1].DeclaredContentType != "audio/mpeg" {
 				t.Fatal("incoming media metadata was not available")
+			}
+			detail := mediaRequest(smsListFixture{}, input.AccountSID, id, page.Items[0].SID, "", secret, storage.LegacyEnvironmentID, "detail")
+			var item simulatedMedia
+			if detail.Code != http.StatusOK || json.Unmarshal(detail.Body.Bytes(), &item) != nil || item.ContentType != nil || item.DeclaredContentType == nil || *item.DeclaredContentType != "image/jpeg" {
+				t.Fatal("incoming media detail did not expose the declared type")
+			}
+			if w := mediaRequest(smsListFixture{}, "ACother", id, "", "", secret, storage.LegacyEnvironmentID, "list"); w.Code != http.StatusNotFound {
+				t.Fatal("other account read incoming media declarations")
 			}
 			if err := storage.DeleteEnvironmentRecord(ctx, "sms", id, storage.LegacyEnvironmentID); err != nil {
 				t.Fatalf("incoming media cleanup failed: %v", err)

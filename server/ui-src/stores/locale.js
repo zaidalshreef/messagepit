@@ -1044,6 +1044,7 @@ const arabic = {
 	API: "واجهة برمجة",
 	"Base URL": "الرابط الأساسي",
 	"Media links": "روابط الوسائط",
+	"Declared content type (not verified)": "نوع المحتوى المصرّح به (غير متحقق منه)",
 	"Sender not selected": "لم يتم اختيار المرسل",
 	"Sender not supplied": "لم يُقدَّم المرسل",
 	"Messaging Service ID": "معرّف خدمة الرسائل",

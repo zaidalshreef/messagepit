@@ -1162,7 +1162,10 @@ onBeforeUnmount(() => {
 							>
 								{{ t(bodyNotice) }}
 							</p>
-							<SMSMediaLinks :urls="detail.MediaURLs || []" />
+							<SMSMediaLinks
+								:urls="detail.MediaURLs || []"
+								:declared-types="detail.DeclaredMediaContentTypes || []"
+							/>
 						</template>
 						<template v-else>
 							<ScopedWebhookDetail

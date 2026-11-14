@@ -1,7 +1,10 @@
 <script setup>
 import { t } from "../stores/locale";
 
-defineProps({ urls: { type: Array, default: () => [] } });
+defineProps({
+	urls: { type: Array, default: () => [] },
+	declaredTypes: { type: Array, default: () => [] },
+});
 </script>
 
 <template>
@@ -13,6 +16,9 @@ defineProps({ urls: { type: Array, default: () => [] } });
 		<ul class="mb-0 ps-3">
 			<li v-for="(url, index) in urls" :key="index" class="small text-break mb-1">
 				<bdi dir="ltr">{{ url }}</bdi>
+				<div v-if="declaredTypes[index]" class="text-muted">
+					{{ t("Declared content type (not verified)") }}: <bdi dir="ltr">{{ declaredTypes[index] }}</bdi>
+				</div>
 			</li>
 		</ul>
 	</section>

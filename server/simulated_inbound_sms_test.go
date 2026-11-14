@@ -224,9 +224,31 @@ func TestSimulatedInboundMediaLocalAccountPermissions(t *testing.T) {
 	for time.Now().Before(deadline) {
 		report, err := storage.ReadSMSCallbackReport(ctx, envs[0].ID, result.ID)
 		if err == nil && report != nil && report.State == storage.CallbackCompleted {
-			return
+			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatal("media callback did not finish")
+	report, err := storage.ReadSMSCallbackReport(ctx, envs[0].ID, result.ID)
+	if err != nil || report == nil || report.State != storage.CallbackCompleted {
+		t.Fatal("media callback did not finish")
+	}
+	detail := func(current context.Context) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+envs[0].ID+"/sms/"+result.ID, nil).WithContext(current)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		return w
+	}
+	if w := detail(actor); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"DeclaredMediaContentTypes":["image/png"]`) {
+		t.Fatal("authorized SMS detail lost its declared type")
+	}
+	if err := storage.CreateLocalUser(ctx, "unrelated-user", "synthetic-password-456"); err != nil {
+		t.Fatal(err)
+	}
+	other, err := storage.AuthenticateLocalUser(ctx, "unrelated-user", "synthetic-password-456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := detail(websession.WithPrincipal(ctx, other)); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "image/png") {
+		t.Fatal("unrelated user read a media declaration")
+	}
 }

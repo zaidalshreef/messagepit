@@ -186,6 +186,21 @@ func TestMediaMetadataScopePagingRecoveryAndCleanup(t *testing.T) {
 			if call("detail", account, ids[0], "", f.viewer, f.env).Code != http.StatusOK {
 				t.Fatal("media read did not recover after repair")
 			}
+			if _, err := db.Exec(`UPDATE sms_mailbox SET DeclaredMediaContentTypes = 'synthetic-private-declaration-corrupt' WHERE ID = ?`, id); err != nil {
+				t.Fatal(err)
+			}
+			for _, kind := range []string{"list", "detail"} {
+				w := call(kind, account, ids[0], "", f.viewer, f.env)
+				if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), "synthetic-private-declaration-corrupt") {
+					t.Fatal("corrupt declared type was exposed or accepted")
+				}
+			}
+			if _, err := db.Exec(`UPDATE sms_mailbox SET DeclaredMediaContentTypes = '[]' WHERE ID = ?`, id); err != nil {
+				t.Fatal(err)
+			}
+			if call("detail", account, ids[0], "", f.viewer, f.env).Code != http.StatusOK {
+				t.Fatal("media declaration read did not recover after repair")
+			}
 			if w := deleteSMSRequest(account, id, f.writer, f.env, "127.0.0.1:1234"); w.Code != http.StatusNoContent {
 				t.Fatal("message cleanup failed")
 			}

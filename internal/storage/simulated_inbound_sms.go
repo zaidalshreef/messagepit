@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"strconv"
@@ -24,10 +25,17 @@ func StoreSimulatedInboundSMS(ctx context.Context, environmentID string, message
 	if strconv.Itoa(len(message.MediaURLs)) != params.Get("NumMedia") {
 		return ErrInvalidSMSCallbackJob
 	}
+	declaredTypes := make([]string, len(message.MediaURLs))
 	for i, mediaURL := range message.MediaURLs {
-		if params.Get("MediaUrl"+strconv.Itoa(i)) != mediaURL {
+		index := strconv.Itoa(i)
+		if params.Get("MediaUrl"+index) != mediaURL {
 			return ErrInvalidSMSCallbackJob
 		}
+		declaredTypes[i] = params.Get("MediaContentType" + index)
+	}
+	encodedTypes, err := json.Marshal(declaredTypes)
+	if err != nil {
+		return ErrInvalidSMSCallbackJob
 	}
 	if service, ok := websession.CurrentServicePrincipal(ctx); ok {
 		if service.ID == "" || job.TokenID != service.ID || job.Events[0].Origin != SMSCallbackOriginService {
@@ -40,11 +48,11 @@ func StoreSimulatedInboundSMS(ctx context.Context, environmentID string, message
 		}
 	}
 	created := time.Now()
-	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
+	err = withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
 		if err := insertSMS(ctx, tx, message.ID, message.From, message.To, message.Body, message.AccountSID, "", created.UnixMilli(), false, message.MediaURLs...); err != nil {
 			return err
 		}
-		result, err := tx.ExecContext(ctx, `UPDATE `+tenant("sms_mailbox")+` SET Direction = 'inbound' WHERE ID = ?`, message.ID)
+		result, err := tx.ExecContext(ctx, `UPDATE `+tenant("sms_mailbox")+` SET Direction = 'inbound', DeclaredMediaContentTypes = ? WHERE ID = ?`, string(encodedTypes), message.ID)
 		if err != nil {
 			return err
 		}

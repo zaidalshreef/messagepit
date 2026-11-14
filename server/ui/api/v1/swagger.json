@@ -6477,6 +6477,16 @@
           "description": "Direction distinguishes captured outgoing messages from simulated incoming messages.",
           "type": "string"
         },
+        "MediaURLs": {
+          "description": "Captured media references; files are not downloaded.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "DeclaredMediaContentTypes": {
+          "description": "User-declared, unverified media types aligned with MediaURLs when available.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
         "From": {
           "description": "Sender phone number",
           "type": "string"

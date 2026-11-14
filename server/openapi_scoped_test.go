@@ -181,6 +181,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			}
 			want := map[string]map[string]string{
 				"/api/v1/environments/{env}/sms/incoming":                       {"post": "202"},
+				"/api/v1/environments/{env}/messages/{record}/incoming":         {"post": "202"},
 				"/api/v1/environments/{env}/email-templates":                    {"get": "200", "post": "201"},
 				"/api/v1/environments/{env}/email-templates/preview":            {"post": "200"},
 				"/api/v1/environments/{env}/email-templates/{template}":         {"get": "200", "put": "200", "delete": "204"},

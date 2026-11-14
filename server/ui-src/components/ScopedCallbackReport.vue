@@ -33,6 +33,7 @@ const updated = computed(() => {
 });
 const statusNames = {
 	processed: "Processed",
+	incoming: "Incoming email",
 	queued: "Queued",
 	received: "Received",
 	sent: "Sent",

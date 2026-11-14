@@ -184,6 +184,13 @@ async function copy(value, label) {
 					</p>
 					<p>{{ t("Open a captured email and view callback activity to check the outcome.") }}</p>
 				</details>
+				<p>
+					{{
+						t(
+							"To test incoming email, an administrator must separately approve your application receiver. Then open a captured email and use the simulation action.",
+						)
+					}}
+				</p>
 			</section>
 
 			<section class="devlab-connection-method" role="region" :aria-label="t('SMS')">

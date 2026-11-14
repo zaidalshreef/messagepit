@@ -31,10 +31,20 @@ func IsPartLimitError(err error) bool {
 
 // New returns a bounded enmime parser with RFC 2231 charset support.
 func New() *enmime.Parser {
+	return newParser(false)
+}
+
+// NewRawContent retains transfer-encoded part bytes for lossless decoding.
+func NewRawContent() *enmime.Parser {
+	return newParser(true)
+}
+
+func newParser(raw bool) *enmime.Parser {
 	return enmime.NewParser(
 		enmime.DisableCharacterDetection(true),
 		enmime.MaxMIMEParts(MaxParts),
 		enmime.SetCustomParseMediaType(ParseMediaType),
+		enmime.RawContent(raw),
 	)
 }
 

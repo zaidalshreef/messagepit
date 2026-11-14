@@ -24,9 +24,13 @@ const MaxSMSCallbackJobs = 16
 const smsCallbackLeaseDuration = 30 * time.Second
 
 const (
-	SMSCallbackOriginOpen    = "open"
-	SMSCallbackOriginLocal   = "local"
-	SMSCallbackOriginService = "service"
+	CallbackOriginOpen    = "open"
+	CallbackOriginLocal   = "local"
+	CallbackOriginService = "service"
+
+	SMSCallbackOriginOpen    = CallbackOriginOpen
+	SMSCallbackOriginLocal   = CallbackOriginLocal
+	SMSCallbackOriginService = CallbackOriginService
 )
 
 var (

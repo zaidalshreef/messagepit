@@ -12,6 +12,7 @@ import EmailCaptureMetadata from "./EmailCaptureMetadata.vue";
 import ScopedCallbackReport from "./ScopedCallbackReport.vue";
 import SMSMediaLinks from "./SMSMediaLinks.vue";
 import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
+import SimulatedIncomingEmail from "./SimulatedIncomingEmail.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import { locale, t } from "../stores/locale";
 
@@ -66,6 +67,7 @@ const inspectionLoading = ref(false);
 const emailView = ref("");
 const simulation = ref(null);
 const simulationError = ref("");
+const callbackVersion = ref(0);
 const total = ref(null);
 const searchPages = ref({});
 const expandedSearch = ref(false);
@@ -919,6 +921,14 @@ onBeforeUnmount(() => {
 								:metadata="detail.CaptureMetadata"
 								:unavailable="detail.CaptureMetadataUnavailable"
 							/>
+							<SimulatedIncomingEmail
+								v-if="canDelete"
+								:key="`${environment.id}:${detail.ID}`"
+								:environment="environment.id"
+								:message-id="detail.ID"
+								:initial-recipient="detail.To?.[0]?.Address || ''"
+								@queued="callbackVersion++"
+							/>
 							<section v-for="group in emailFiles" :key="group.label" class="devlab-email-files mb-3">
 								<h4 class="h6">
 									{{ t(group.label) }} <span class="text-muted">({{ group.parts.length }})</span>
@@ -1088,7 +1098,7 @@ onBeforeUnmount(() => {
 						</div>
 						<ScopedCallbackReport
 							v-if="detailKind === 'sms' || detailKind === 'messages'"
-							:key="`${detailKind}-${detail.ID}`"
+							:key="`${detailKind}-${detail.ID}-${callbackVersion}`"
 							:kind="detailKind === 'messages' ? 'email' : 'sms'"
 							:url="path(`/${encodeURIComponent(detail.ID)}/callback`, detailKind)"
 						/>

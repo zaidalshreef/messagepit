@@ -25,6 +25,103 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/messages/{record}/incoming": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Simulate an incoming email",
+        "operationId": "DevLabSimulateIncomingEmail",
+        "description": "Requires environment write access and a separately approved receiver. Queues parsed email contents, headers and attachments for the selected recipient; no email is sent. A successful response confirms queueing, not receipt. Interrupted requests may be replayed.",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "simulation",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "recipient",
+                "callback_url"
+              ],
+              "properties": {
+                "recipient": {
+                  "type": "string",
+                  "description": "One original recipient address, up to 320 UTF-8 bytes."
+                },
+                "callback_url": {
+                  "type": "string",
+                  "description": "Exact HTTP or HTTPS receiver URL approved for this environment."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The simulation was queued.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid message, recipient or request body.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "description": "Receiver is not approved.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "413": {
+            "description": "Captured email or parsed payload exceeds the simulation limit.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "The policy, callback queue or simulation capacity is unavailable.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/sms/incoming": {
       "post": {
         "tags": [

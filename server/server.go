@@ -386,6 +386,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms}/{record}/simulation", middleWareFunc(apiv1.EnvironmentSimulation)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:sms}/{record}/callback", middleWareFunc(apiv1.EnvironmentSMSCallbackReport)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/callback", middleWareFunc(apiv1.EnvironmentEmailCallbackActivity)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages}/{record}/incoming", middleWareFunc(auditMutation("environment.email_incoming", apiv1.EnvironmentSimulatedIncomingEmail))).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-json", middleWareFunc(apiv1.EnvironmentWebhookJSONAssertion)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-header", middleWareFunc(apiv1.EnvironmentWebhookHeaderAssertion)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/tokens", middleWareFunc(auditMutation("environment.tokens", apiv1.EnvironmentTokens))).Methods("GET", "POST")

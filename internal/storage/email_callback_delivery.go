@@ -48,10 +48,14 @@ func validEmailCallbackJob(job *EmailCallbackJob) bool {
 			return false
 		}
 	}
+	if len(job.Events) == 1 && job.Events[0].Name == IncomingEmailEventName {
+		_, ok := ParseIncomingEmailCallback(job)
+		return ok
+	}
 	seen := map[string]bool{}
 	messageID := ""
 	for _, event := range job.Events {
-		if !validEmailEventName(event.Name) || len(event.Body) == 0 || len(event.Body) > 65536 {
+		if event.Name == IncomingEmailEventName || !validEmailEventName(event.Name) || len(event.Body) == 0 || len(event.Body) > 65536 {
 			return false
 		}
 		var values []struct {
@@ -76,7 +80,7 @@ func validEmailCallbackJob(job *EmailCallbackJob) bool {
 
 func validEmailEventName(name string) bool {
 	switch name {
-	case "processed", "delivered", "deferred", "bounce", "dropped", "open", "click", "spamreport", "unsubscribe", "group_unsubscribe", "group_resubscribe":
+	case "processed", "delivered", "deferred", "bounce", "dropped", "open", "click", "spamreport", "unsubscribe", "group_unsubscribe", "group_resubscribe", IncomingEmailEventName:
 		return true
 	default:
 		return false

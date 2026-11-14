@@ -135,6 +135,8 @@ var (
 	ScopedEmailCallbackPolicyFile string
 	// ScopedInboundSMSPolicyFile separately approves recipients of simulated incoming SMS bodies.
 	ScopedInboundSMSPolicyFile string
+	// ScopedInboundEmailPolicyFile separately approves recipients of simulated incoming email contents.
+	ScopedInboundEmailPolicyFile string
 
 	// Webroot to define the base path for the UI and API
 	Webroot = "/"
@@ -737,6 +739,14 @@ func VerifyConfig() error {
 		}
 		if _, err := callbackpolicy.Load(ScopedInboundSMSPolicyFile); err != nil {
 			return fmt.Errorf("invalid scoped inbound SMS policy: %w", err)
+		}
+	}
+	if ScopedInboundEmailPolicyFile != "" {
+		if !WorkspaceEnabled() {
+			return errors.New("scoped inbound email policy requires a project workspace")
+		}
+		if _, err := callbackpolicy.Load(ScopedInboundEmailPolicyFile); err != nil {
+			return fmt.Errorf("invalid scoped inbound email policy: %w", err)
 		}
 	}
 	if WorkspaceEnabled() && (auth.UICredentials != nil || auth.SendAPICredentials != nil || SendAPIAuthAcceptAny) {

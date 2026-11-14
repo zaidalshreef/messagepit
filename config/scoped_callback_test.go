@@ -104,3 +104,27 @@ func TestScopedInboundSMSPolicyConfiguration(t *testing.T) {
 		t.Fatalf("malformed inbound SMS policy was accepted: %v", err)
 	}
 }
+
+func TestScopedInboundEmailPolicyConfiguration(t *testing.T) {
+	resetAuthentication(t)
+	oldOpen, oldLocal, oldPolicy := OpenWorkspace, LocalAuth, ScopedInboundEmailPolicyFile
+	t.Cleanup(func() { OpenWorkspace, LocalAuth, ScopedInboundEmailPolicyFile = oldOpen, oldLocal, oldPolicy })
+	path := filepath.Join(t.TempDir(), "incoming-email-policy.json")
+	if err := os.WriteFile(path, []byte(`{"targets":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	OpenWorkspace, LocalAuth, ScopedInboundEmailPolicyFile = false, false, path
+	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "requires a project workspace") {
+		t.Fatalf("standalone mode accepted an incoming email policy: %v", err)
+	}
+	OpenWorkspace = true
+	if err := VerifyConfig(); err != nil {
+		t.Fatalf("open workspace rejected a valid incoming email policy: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"targets":null}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "invalid scoped inbound email policy") {
+		t.Fatalf("malformed incoming email policy was accepted: %v", err)
+	}
+}

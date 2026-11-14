@@ -157,16 +157,24 @@ func insertPreparedEmailCallbacks(ctx context.Context, tx recordExecer, callback
 	for _, job := range callbacks {
 		now := time.Now().UnixMilli()
 		query := `INSERT INTO ` + tenant("email_callback_reports") + ` (ID, RecordID, EnvironmentID, State, Attempts, Updated) VALUES (?, ?, ?, ?, '[]', ?)`
-		if _, err := tx.ExecContext(ctx, query, job.id, job.recordID, job.environmentID, CallbackPending, now); err != nil {
-			return err
-		}
-		query = `INSERT INTO ` + tenant("email_callback_jobs") + ` (ID, RecordID, EnvironmentID, CallbackURL, Recipient, KeyFingerprint, Events, DelayMS, NextAt)
-			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM ` + tenant("email_callback_jobs") + `) < ?`
-		result, err := tx.ExecContext(ctx, query, job.id, job.recordID, job.environmentID, job.target, job.recipient, job.keyFingerprint, job.events, job.delay.Milliseconds(), now, maxEmailCallbackJobs)
+		result, err := tx.ExecContext(ctx, query, job.id, job.recordID, job.environmentID, CallbackPending, now)
 		if err != nil {
 			return err
 		}
 		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return errEmailCallbackInvalid
+		}
+		query = `INSERT INTO ` + tenant("email_callback_jobs") + ` (ID, RecordID, EnvironmentID, CallbackURL, Recipient, KeyFingerprint, Events, DelayMS, NextAt)
+			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM ` + tenant("email_callback_jobs") + `) < ?`
+		result, err = tx.ExecContext(ctx, query, job.id, job.recordID, job.environmentID, job.target, job.recipient, job.keyFingerprint, job.events, job.delay.Milliseconds(), now, maxEmailCallbackJobs)
+		if err != nil {
+			return err
+		}
+		count, err = result.RowsAffected()
 		if err != nil {
 			return err
 		}

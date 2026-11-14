@@ -65,6 +65,7 @@ The original inventory covered 69 explicit `server.apiRoutes` declarations; sele
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms}/{record}/otp` | `EnvironmentVerificationCode` | `R` |
 | GET | `/api/v1/environments/{env}/{kind:messages&#124;sms}/{record}/simulation` | `EnvironmentSimulation` | `R` |
 | POST | `/api/v1/environments/{env}/sms/incoming` | `EnvironmentSimulatedInboundSMS` | `W` and a separate approved destination |
+| POST | `/api/v1/environments/{env}/messages/{record}/incoming` | `EnvironmentSimulatedIncomingEmail` | `W`, owned capture and a separate approved destination |
 | GET | `/api/v1/environments/{env}/sms/{record}/callback` | `EnvironmentSMSCallbackReport` | `R` |
 | GET | `/api/v1/environments/{env}/messages/{record}/callback` | `EnvironmentEmailCallbackActivity` | `R` |
 | GET | `/api/v1/environments/{env}/tokens` | `EnvironmentTokens` | `M` |

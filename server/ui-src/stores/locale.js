@@ -2,6 +2,21 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Simulate incoming email": "محاكاة بريد إلكتروني وارد",
+	"Incoming email": "بريد إلكتروني وارد",
+	"Send this email's headers, body and attachments to an approved application receiver. No email is sent.":
+		"أرسل ترويسات هذه الرسالة ومحتواها ومرفقاتها إلى مستقبل معتمد في تطبيقك، دون إرسال بريد إلكتروني فعلي.",
+	"Original recipient": "المستلم الأصلي",
+	"Check the recipient and email contents, then try again.": "تحقّق من المستلم ومحتوى الرسالة، ثم حاول مرة أخرى.",
+	"This receiver is not approved for incoming email in this environment.":
+		"لم يُعتمد هذا المستقبل للبريد الإلكتروني الوارد في هذه البيئة.",
+	"This email is too large to simulate.": "حجم هذه الرسالة أكبر من الحد المسموح للمحاكاة.",
+	"Incoming email simulation is unavailable. Check the receiver policy and try again.":
+		"محاكاة البريد الإلكتروني الوارد غير متاحة. تحقّق من سياسة المستقبل وحاول مجددًا.",
+	"Could not confirm the simulation. Check callback activity before trying again.":
+		"تعذر تأكيد المحاكاة. تحقّق من نشاط الاستدعاء قبل إعادة المحاولة.",
+	"To test incoming email, an administrator must separately approve your application receiver. Then open a captured email and use the simulation action.":
+		"لاختبار البريد الإلكتروني الوارد، يجب أن يعتمد المدير مستقبل تطبيقك بشكل منفصل. ثم افتح رسالة محفوظة واستخدم إجراء المحاكاة.",
 	"Simulate incoming SMS": "محاكاة رسالة نصية واردة",
 	"Simulated incoming SMS": "رسالة نصية واردة محاكية",
 	"Send a simulated incoming message to an approved application receiver. No SMS is sent.":

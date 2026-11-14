@@ -2,15 +2,19 @@
 package emailcallback
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/callbackpolicy"
+	"github.com/coreydaley/messagepit/internal/inboundemail"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -71,7 +75,16 @@ func recoverCallbacks(ctx context.Context) {
 }
 
 func authorize(ctx context.Context, job *storage.EmailCallbackJob) (callbackpolicy.Destination, error) {
-	policy, err := callbackpolicy.Load(config.ScopedEmailCallbackPolicyFile)
+	incoming := len(job.Events) == 1 && job.Events[0].Name == storage.IncomingEmailEventName
+	incomingEvent, valid := storage.ParseIncomingEmailCallback(job)
+	if incoming && !valid {
+		return callbackpolicy.Destination{}, errDenied
+	}
+	policyPath := config.ScopedEmailCallbackPolicyFile
+	if incoming {
+		policyPath = config.ScopedInboundEmailPolicyFile
+	}
+	policy, err := callbackpolicy.Load(policyPath)
 	if err != nil {
 		return callbackpolicy.Destination{}, errDenied
 	}
@@ -92,7 +105,32 @@ func authorize(ctx context.Context, job *storage.EmailCallbackJob) (callbackpoli
 	if !owned {
 		return callbackpolicy.Destination{}, errDenied
 	}
-	if matches, err := storage.EmailCallbackSigningKeyMatches(job.KeyFingerprint); err != nil || !matches {
+	if incoming {
+		switch incomingEvent.Origin {
+		case storage.CallbackOriginOpen:
+			if !config.OpenWorkspace {
+				return callbackpolicy.Destination{}, errDenied
+			}
+		case storage.CallbackOriginLocal:
+			if !config.LocalAuth {
+				return callbackpolicy.Destination{}, errDenied
+			}
+		case storage.CallbackOriginService:
+			if !config.SharedAuthEnabled() {
+				return callbackpolicy.Destination{}, errDenied
+			}
+			token, err := storage.ActiveServiceToken(ctx, incomingEvent.TokenID)
+			if errors.Is(err, storage.ErrInvalidToken) {
+				return callbackpolicy.Destination{}, errDenied
+			}
+			if err != nil {
+				return callbackpolicy.Destination{}, errStorage
+			}
+			if token.EnvironmentID != job.EnvironmentID || !token.Role.Allows(access.WriteMessages) {
+				return callbackpolicy.Destination{}, errDenied
+			}
+		}
+	} else if matches, err := storage.EmailCallbackSigningKeyMatches(job.KeyFingerprint); err != nil || !matches {
 		return callbackpolicy.Destination{}, errDenied
 	}
 	active, err := storage.EmailCallbackLeaseActive(ctx, job, time.Now())
@@ -166,6 +204,39 @@ type result struct {
 }
 
 func post(parent context.Context, job *storage.EmailCallbackJob, event mailevents.PreparedEvent) result {
+	body := []byte(event.Body)
+	if event.Name == storage.IncomingEmailEventName {
+		preparation, cancel := context.WithTimeout(parent, 30*time.Second)
+		if _, err := authorize(preparation, job); errors.Is(err, errLease) {
+			cancel()
+			return result{leaseLost: true}
+		} else if errors.Is(err, errStorage) {
+			cancel()
+			return result{deferAttempt: true}
+		} else if err != nil {
+			cancel()
+			return result{outcome: storage.CallbackBlocked}
+		}
+		metadata, _ := storage.ParseIncomingEmailCallback(job)
+		var err error
+		var release func()
+		body, release, err = buildIncomingPayload(preparation, job.EnvironmentID, job.RecordID, job.Recipient, metadata.EventID)
+		cancel()
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			return result{outcome: storage.CallbackTimeout, retry: true}
+		}
+		if errors.Is(err, inboundemail.ErrInvalid) || errors.Is(err, inboundemail.ErrTooLarge) || errors.Is(err, storage.ErrRecordNotFound) {
+			return result{outcome: storage.CallbackBlocked}
+		}
+		if err != nil {
+			return result{deferAttempt: true}
+		}
+		defer release()
+		digest := sha256.Sum256(body)
+		if hex.EncodeToString(digest[:]) != metadata.Digest {
+			return result{outcome: storage.CallbackBlocked}
+		}
+	}
 	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
 	defer cancel()
 	if err := rateLimit.Wait(ctx); err != nil {
@@ -178,7 +249,7 @@ func post(parent context.Context, job *storage.EmailCallbackJob, event mailevent
 	} else if err != nil {
 		return result{outcome: storage.CallbackBlocked}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, job.CallbackURL, strings.NewReader(string(event.Body)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, job.CallbackURL, bytes.NewReader(body))
 	if err != nil {
 		return result{outcome: storage.CallbackNetworkError}
 	}
@@ -186,7 +257,7 @@ func post(parent context.Context, job *storage.EmailCallbackJob, event mailevent
 	req.Header.Set("X-MIM-DevLab-Simulation", "true")
 	if job.KeyFingerprint != "" {
 		timestamp := strconv.FormatInt(time.Now().Unix(), 10)
-		signature, err := mailevents.Sign(config.EmailWebhookPrivateKey(), event.Body, timestamp)
+		signature, err := mailevents.Sign(config.EmailWebhookPrivateKey(), body, timestamp)
 		if err != nil {
 			return result{outcome: storage.CallbackNetworkError}
 		}

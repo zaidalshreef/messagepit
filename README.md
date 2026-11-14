@@ -450,11 +450,46 @@ Email captured through supported SMTP and email API paths, including scheduled c
 
 Scheduled captures accepted before this feature may not retain enough information to reconstruct their original recipients. Those legacy captures still enter the inbox when due, but do not generate email events when their recipient selection is unknown. Newly scheduled captures preserve the available selection even if the event policy is enabled later.
 
-The workspace database holds up to 4,096 pending sequences across environments; a sequence's encoded event data is limited to 64 KiB. The capture, activity record and pending work commit together. If the queue is full, an immediate capture fails with a temporary response and no partial batch; scheduled captures remain queued for retry. Up to 16 workers run per process, with a shared rate of 20 attempts per second and burst of 20. Each event has up to two recorded attempts during uninterrupted execution, a three-second timeout and a 150 ms retry delay for network errors, HTTP 429 and 5xx. A failed event stops its sequence. DevLab stores event IDs with pending payloads so receivers can detect retries. A crash or storage failure after an uncertain response may cause the same event to be delivered again; repeated interruptions can produce additional attempts. After an unclean stop, recovery may wait for the 30-second lease to expire. Event delays are capped at 10 seconds in project workspaces.
+The workspace database holds up to 4,096 pending sequences across environments, shared with incoming-email simulations; a sequence's encoded event data is limited to 64 KiB. The capture, activity record and pending work commit together. If the queue is full, an immediate capture fails with a temporary response and no partial batch; scheduled captures remain queued for retry. Up to 16 workers run per process, with a shared rate of 20 attempts per second and burst of 20. Each event has up to two recorded attempts during uninterrupted execution, a three-second network timeout and a 150 ms retry delay for network errors, HTTP 429 and 5xx. A failed event stops its sequence. DevLab stores event IDs with pending work so receivers can detect retries. A crash or storage failure after an uncertain response may cause the same event to be delivered again; repeated interruptions can produce additional attempts. After an unclean stop, recovery may wait for the 30-second lease to expire. Event delays are capped at 10 seconds in project workspaces.
 
 Scoped events are unsigned unless a stable `MP_EMAIL_WEBHOOK_SIGNING_KEY` is configured. When set, the key signs the timestamp and exact JSON bytes using the headers described below. The private key is not added to the callback queue. Pending signed sequences stop if the configured key changes; pending unsigned sequences remain unsigned. Protect the database and backups: queued destinations, recipients, event fields and application arguments may be sensitive. Deleting a captured message or its environment removes its pending work and activity. An administrator's policy authorizes these callbacks for captured messages; revoking the original capture credential does not cancel an already accepted email or its scheduled capture.
 
 In the existing email detail, **Callback activity** shows counts and up to ten recent attempt outcomes without destination URLs or recipient addresses. Authorized readers can also request `GET /api/v1/environments/{environment}/messages/{record}/callback`, which is returned with `Cache-Control: no-store`. Older messages without recorded activity are not replayed automatically. Single-instance local testing does not establish multi-instance operation or complete provider compatibility.
+
+#### Simulated incoming email
+
+To test an application's incoming-email handler, an administrator can approve a test receiver in a separate policy file and set `MP_SCOPED_INBOUND_EMAIL_POLICY_FILE` or `--scoped-inbound-email-policy-file`:
+
+```json
+{
+  "targets": [
+    {
+      "environment_id": "your-test-environment-id",
+      "url": "http://127.0.0.1:9000/incoming",
+      "allowed_ips": ["127.0.0.1/32"]
+    }
+  ]
+}
+```
+
+This policy is independent of the email-event, SMS-status and incoming-SMS policies because an incoming-email receiver obtains the captured email's contents. The exact-URL, CIDR, DNS, redirect and TLS rules above apply. A configured missing or invalid policy fails startup; an unavailable policy or full queue returns HTTP 503, and an unapproved receiver returns HTTP 403. The receiver URL resolves inside the DevLab process or container.
+
+Open a captured email and choose **Simulate incoming email**, or send `POST /api/v1/environments/{environment}/messages/{record}/incoming` with an authorized developer session or service credential:
+
+```json
+{
+  "recipient": "test+case42@example.test",
+  "callback_url": "http://127.0.0.1:9000/incoming"
+}
+```
+
+HTTP 202 returns a generated event `id` after pending work and activity commit together. It means queued, not accepted by the receiver; check **Callback activity** for the outcome. The request is explicit and does not send a real email. A retry after an uncertain API response can queue another simulation.
+
+The receiver gets one JSON object with a stable `MessageID`, `MessageStream` of `inbound`, `OriginalRecipient`, plus-address `MailboxHash`, parsed `From`/`To`/`Cc`/`Bcc` fields, `Subject`, `ReplyTo`, `Date`, `TextBody`, `HtmlBody`, `Headers` and `Attachments`. Attachment objects contain `Name`, base64 `Content`, `ContentType`, `ContentLength` and `ContentID`, including named inline parts. Attachment content retains the decoded bytes, and its normalized content type retains MIME parameters such as charset. Address lists and headers come from the retained MIME message; envelope-only blind recipients are not invented as MIME headers. Headers are MIME-parser-decoded, ordered alphabetically by name and retain repeated values. The date header is preserved or empty. `StrippedTextReply` and `Tag` are empty: reply stripping, spam analysis, automatic routing and complete provider compatibility are not simulated. The selected format follows the [incoming webhook reference](https://postmarkapp.com/developer/webhooks/inbound-webhook), but the workspace uses one provider-neutral action.
+
+The entire selected email is disclosed to the approved receiver, including any sensitive information in its headers, body and attachments. Incoming-email requests are unsigned and do not add receiver authentication headers; HTTP does not encrypt them. Captured MIME is limited to 35 MiB and its generated JSON to 48 MiB, with at most two incoming payloads prepared or in flight per process. The queue stores the recipient, destination, event ID, authority and payload digest, not a second copy of the message. It rebuilds the payload from the captured email for each attempt and stops if the content changes. Preparing an attempt has a 30-second limit in addition to the network timeout.
+
+The shared queue's bounded retries, lease and at-least-once behavior above apply. Policy, environment and capture ownership are rechecked before each attempt and around connection setup. A service credential used to request the simulation is rechecked; a human's permission is checked when work commits, and later sign-out does not cancel accepted work. Pending simulations stop if the workspace changes between open and local-account modes. Deleting the capture or withdrawing approval stops future attempts but cannot recall a request already in flight. The event ID can be used by a receiver to detect replay. [Local workflow evidence](docs/sprints/simulated-inbound-email-workflow.md) records tested cases and limits.
 
 Each request body is a JSON array holding a single event (SendGrid batches events that land in the same window; MIM DevLab sends them individually so the ordering stays visible in development):
 
@@ -583,6 +618,7 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--email-webhook-url` | `MP_EMAIL_WEBHOOK_URL` | | URL to POST email delivery event webhooks to |
 | `--email-webhook-signing-key` | `MP_EMAIL_WEBHOOK_SIGNING_KEY` | | Base64-encoded SEC1 DER ECDSA P-256 key; scoped events are unsigned when empty |
 | `--scoped-email-callback-policy-file` | `MP_SCOPED_EMAIL_CALLBACK_POLICY_FILE` | | Administrator-approved destinations for scoped simulated email events |
+| `--scoped-inbound-email-policy-file` | `MP_SCOPED_INBOUND_EMAIL_POLICY_FILE` | | Administrator-approved destinations for simulated incoming email contents |
 | `--email-webhook-event-delay` | `MP_EMAIL_WEBHOOK_EVENT_DELAY` | `0s` | Delay between events in the email delivery lifecycle |
 
 Run `messagepit --help` for the full list.

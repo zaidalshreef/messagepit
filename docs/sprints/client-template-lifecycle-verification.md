@@ -21,3 +21,5 @@ go test -race ./internal/postmark ./server -run '^(TestClientTemplateLifecycle|T
 ```
 
 These checks use synthetic local SQLite databases and an isolated browser; they do not establish full provider compatibility, a deployed application workflow, or clustered workspace support. A response lost after a committed deletion cannot prove whether the deletion occurred; a retry may return 404. Existing backups are not changed by a local deletion.
+
+Integration preserved the exact tested source tree: `7b1ebb6e` and isolated candidate `d1a46628` have the same Git tree. The focused backend, SDK and browser checks were not repeated solely for the cherry-pick.

@@ -18,6 +18,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Scoped template client reads](template-client-read-prerequisites.md) use persistent local numeric identities and the existing shared templates for bounded list, detail and send operations. [Shared layouts](email-template-layout-workflow.md) extend those paths; cross-page snapshots and broader template API coverage remain open.
 
+[Scoped template client updates and deletions](client-template-lifecycle-verification.md) reuse that store and its revision, authorization and layout-use rules. Unchanged retries avoid duplicate revisions when their layout snapshot is also unchanged. The client contract remains a local subset.
+
 [Compressed email requests](compressed-email-request-verification.md) use the existing capture, scheduling and validation paths with separate wire and decoded size limits.
 
 [Validation-only email requests](email-validation-only-verification.md#shared-email-api-follow-up) share one option across the supported email API formats without creating inbox, scheduled or callback records. An existing client test token also selects this behavior where workspace authentication permits it.

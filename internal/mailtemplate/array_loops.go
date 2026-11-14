@@ -19,7 +19,7 @@ type templateSection struct {
 
 // expandArrayLoops maps explicit array loops to ordinary Mustache sections.
 // A second template retains private markers so data can be checked before rendering.
-func expandArrayLoops(source string) (string, string, map[string]string, error) {
+func expandArrayLoops(source, alias string) (string, string, map[string]string, error) {
 	var rendered, validation strings.Builder
 	var stack []templateSection
 	loops := make(map[string]string)
@@ -59,20 +59,19 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 			validation.WriteString("{{/" + section.marker + "}}{{^" + section.marker + "}}")
 			continue
 		}
-		if loopDepth > 0 && unsupportedLoopTag(tag) {
-			return "", "", nil, ErrInvalid
-		}
 		if open == 2 && (tag[0] == '#' || tag[0] == '^') {
 			name := strings.TrimSpace(tag[1:])
 			section := templateSection{name: name}
 			parts := strings.Fields(name)
 			if tag[0] == '#' && len(parts) > 1 && parts[0] == "each" {
-				if len(parts) != 2 || !validTagName(parts[1]) || strings.HasPrefix(parts[1], "this.") {
+				if len(parts) != 2 || !validTagName(parts[1]) {
 					return "", "", nil, ErrInvalid
 				}
 				path := parts[1]
 				if path == "this" {
 					path = "."
+				} else {
+					path = rewriteContextPath(path, alias, true)
 				}
 				section = templateSection{name: "each", path: path, marker: "@devlab_loop_" + strconv.Itoa(len(loops))}
 				loops[section.marker] = section.path
@@ -85,6 +84,11 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 				rendered.WriteString(current)
 				validation.WriteString(current)
 			} else {
+				path := rewriteContextPath(name, alias, loopDepth > 0)
+				if path != name {
+					section.path = path
+					token = "{{" + string(tag[0]) + path + "}}"
+				}
 				rendered.WriteString(token)
 				validation.WriteString(token)
 			}
@@ -104,6 +108,9 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 			} else if section.current {
 				rendered.WriteString("{{/.}}")
 				validation.WriteString("{{/.}}")
+			} else if section.path != "" {
+				rendered.WriteString("{{/" + section.path + "}}")
+				validation.WriteString("{{/" + section.path + "}}")
 			} else {
 				rendered.WriteString(token)
 				validation.WriteString(token)
@@ -121,6 +128,24 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 				token = "{{&.}}"
 			}
 		}
+		// Comments are left untouched. All other variable paths preserve a
+		// user's Dctx field via the private alias, and this.x anchors at Dctx.
+		if alias != "" && tag[0] != '!' {
+			prefix, name := "", tag
+			if open == 2 && tag[0] == '&' {
+				prefix, name = "&", strings.TrimSpace(tag[1:])
+			}
+			if name != "this" {
+				path := rewriteContextPath(name, alias, loopDepth > 0)
+				if path != name {
+					if open == 3 {
+						token = "{{{" + path + "}}}"
+					} else {
+						token = "{{" + prefix + path + "}}"
+					}
+				}
+			}
+		}
 		rendered.WriteString(token)
 		validation.WriteString(token)
 	}
@@ -130,19 +155,9 @@ func expandArrayLoops(source string) (string, string, map[string]string, error) 
 	return rendered.String(), validation.String(), loops, nil
 }
 
-func unsupportedLoopTag(tag string) bool {
-	if tag == "else" {
-		return true
-	}
-	if strings.ContainsRune("#^&", rune(tag[0])) {
-		tag = strings.TrimSpace(tag[1:])
-	}
-	return strings.HasPrefix(tag, "this.")
-}
-
 // validArrayLoops follows the same active sections and context lookup as the
 // renderer, rejecting a present non-array before any message is rendered.
-func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]string) bool {
+func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]string, alias string) bool {
 	for _, tag := range tags {
 		if tag.Type() == mustache.Variable {
 			continue
@@ -156,7 +171,7 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 		if !loop {
 			path = tag.Name()
 		}
-		value, found := loopLookup(contexts, path)
+		value, found := loopLookup(contexts, path, alias)
 		if loop {
 			var items []any
 			if found && value != nil {
@@ -167,12 +182,12 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 				}
 			}
 			if tag.Type() == mustache.InvertedSection {
-				if len(items) == 0 && nested && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops) {
+				if len(items) == 0 && nested && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops, alias) {
 					return false
 				}
 			} else if nested {
 				for _, item := range items {
-					if !validArrayLoops(children, append([]any{item}, contexts...), loops) {
+					if !validArrayLoops(children, append([]any{item}, contexts...), loops, alias) {
 						return false
 					}
 				}
@@ -181,7 +196,7 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 		}
 		truthy := found && loopTruthy(value)
 		if tag.Type() == mustache.InvertedSection {
-			if !truthy && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops) {
+			if !truthy && !validArrayLoops(children, append([]any{contexts[0]}, contexts...), loops, alias) {
 				return false
 			}
 			continue
@@ -191,11 +206,11 @@ func validArrayLoops(tags []mustache.Tag, contexts []any, loops map[string]strin
 		}
 		if items, ok := value.([]any); ok {
 			for _, item := range items {
-				if !validArrayLoops(children, append([]any{item}, contexts...), loops) {
+				if !validArrayLoops(children, append([]any{item}, contexts...), loops, alias) {
 					return false
 				}
 			}
-		} else if !validArrayLoops(children, append([]any{value}, contexts...), loops) {
+		} else if !validArrayLoops(children, append([]any{value}, contexts...), loops, alias) {
 			return false
 		}
 	}
@@ -214,22 +229,33 @@ func containsArrayLoop(tags []mustache.Tag, loops map[string]string) bool {
 	return false
 }
 
-func loopLookup(contexts []any, name string) (any, bool) {
+func loopLookup(contexts []any, name, alias string) (any, bool) {
 	if name == "." {
 		return contexts[0], true
 	}
 	parts := strings.Split(name, ".")
 	var value any
 	var found bool
-	for _, context := range contexts {
-		value, found = loopField(context, parts[0])
-		if found {
-			break
+	if alias != "" && parts[0] == currentContextMethod {
+		value, found = contexts[0], true
+	} else {
+		first := parts[0]
+		if alias != "" && first == alias {
+			first = currentContextMethod
+		}
+		for _, context := range contexts {
+			value, found = loopField(context, first)
+			if found {
+				break
+			}
 		}
 	}
 	for _, part := range parts[1:] {
 		if !found {
 			break
+		}
+		if alias != "" && part == alias {
+			part = currentContextMethod
 		}
 		value, found = loopField(value, part)
 	}

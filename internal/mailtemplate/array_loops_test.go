@@ -65,7 +65,6 @@ func TestExplicitArrayLoopsRejectInvalidDataAndSyntax(t *testing.T) {
 		"extra argument": "{{#each items other}}x{{/each}}",
 		"wrong close":    "{{#each items}}x{{/items}}",
 		"duplicate else": "{{#each items}}x{{else}}y{{else}}z{{/each}}",
-		"this path":      "{{#each items}}{{this.name}}{{/each}}",
 		"index":          "{{#each items}}{{@index}}{{/each}}",
 		"parent path":    "{{#each items}}{{../name}}{{/each}}",
 	} {

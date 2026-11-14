@@ -70,7 +70,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 					actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writerToken.ID, EnvironmentID: env, Role: writerToken.Role})
 				}
 				for _, template := range []storage.EmailTemplate{
-					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}} {{#each items}}[{{this}}]{{else}}No items{{/each}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>{{#each items}}<b>{{this}}</b>{{else}}<i>No items</i>{{/each}}`},
+					{Name: "Welcome", Reference: "welcome-v1", Subject: "Hello {{name}}", Text: "Text {{name}} {{#each items}}[{{this.value}}]{{else}}No items{{/each}}", HTML: `<style>p { color: red; }</style><p>{{name}}</p>{{#each items}}<b>{{this.value}}</b>{{else}}<i>No items</i>{{/each}}`},
 					{Name: "Receipt", Reference: "1234", Subject: "Receipt {{name}}", Text: "Receipt text"},
 				} {
 					if _, err := storage.CreateEmailTemplate(actor, env, template); err != nil {
@@ -99,7 +99,7 @@ func TestTemplateEmailCapture(t *testing.T) {
 				}
 				return w
 			}
-			single := `{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"<علي>","items":["<one>","two"]},"Tag":"synthetic","Metadata":{"scenario":"reference"},"Attachments":[{"Name":"note.txt","Content":"dGVzdA==","ContentType":"text/plain"}]}`
+			single := `{"From":"sender@example.test","To":"one@example.test","TemplateAlias":"welcome-v1","TemplateModel":{"name":"<علي>","items":[{"value":"<one>"},{"value":"two"}]},"Tag":"synthetic","Metadata":{"scenario":"reference"},"Attachments":[{"Name":"note.txt","Content":"dGVzdA==","ContentType":"text/plain"}]}`
 			if mode == "standalone" {
 				if w := request(false, single, "", writer); w.Code != http.StatusUnprocessableEntity {
 					t.Fatalf("standalone template returned %d", w.Code)

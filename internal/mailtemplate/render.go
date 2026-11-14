@@ -48,6 +48,7 @@ type compiledTemplate struct {
 	render     *mustache.Template
 	validation *mustache.Template
 	loops      map[string]string
+	alias      string
 }
 
 func compile(definition Definition) ([]compiledTemplate, error) {
@@ -55,12 +56,19 @@ func compile(definition Definition) ([]compiledTemplate, error) {
 		(definition.Text == "" && definition.HTML == "") || len(definition.Text) > maxBodyBytes || len(definition.HTML) > maxBodyBytes {
 		return nil, ErrInvalid
 	}
+	alias := ""
+	if usesCurrentProperty(definition.Subject) || usesCurrentProperty(definition.Text) || usesCurrentProperty(definition.HTML) {
+		alias = contextAlias(definition)
+		if alias == "" {
+			return nil, ErrInvalid
+		}
+	}
 	compiled := make([]compiledTemplate, 0, 3)
 	for index, source := range []string{definition.Subject, definition.Text, definition.HTML} {
 		if !utf8.ValidString(source) || !safeSyntax(source) {
 			return nil, ErrInvalid
 		}
-		renderSource, validationSource, loops, err := expandArrayLoops(source)
+		renderSource, validationSource, loops, err := expandArrayLoops(source, alias)
 		if err != nil {
 			return nil, ErrInvalid
 		}
@@ -69,7 +77,7 @@ func compile(definition Definition) ([]compiledTemplate, error) {
 		if err != nil || !validTags(template.Tags(), 0) {
 			return nil, ErrInvalid
 		}
-		item := compiledTemplate{render: template, loops: loops}
+		item := compiledTemplate{render: template, loops: loops, alias: alias}
 		if len(loops) != 0 {
 			item.validation, err = mustache.ParseStringPartialsRaw(validationSource, &mustache.StaticProvider{}, index != 2)
 			if err != nil {
@@ -177,12 +185,15 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 		if !boundedWork(template.render.Tags(), 1, largestArray, &work) {
 			return Definition{}, ErrInvalid
 		}
-		if template.validation != nil && !validArrayLoops(template.validation.Tags(), []any{model}, template.loops) {
+		if template.validation != nil && !validArrayLoops(template.validation.Tags(), []any{model}, template.loops, template.alias) {
 			return Definition{}, ErrInvalid
 		}
 	}
 	// The renderer prints Go's <nil> for JSON null; Mustache treats it as empty.
 	model = emptyNulls(model)
+	if compiled[0].alias != "" {
+		model = wrapContext(model, compiled[0].alias)
+	}
 	remaining := MaxOutputBytes
 	render := func(template *mustache.Template) (string, error) {
 		out := limitedWriter{remaining: remaining}

@@ -75,7 +75,7 @@ func TestEnvironmentEmailTemplateWorkflow(t *testing.T) {
 		t.Fatalf("create returned %d: %s", w.Code, w.Body.String())
 	}
 	id := created.Template.ID
-	loopInput := `{"name":"Items","subject":"Receipt","text":"Items {{#each items}}[{{this}}]{{else}}No items{{/each}}","html":"{{#each items}}<b>{{this}}</b>{{else}}<p>No items</p>{{/each}}"}`
+	loopInput := `{"name":"Items","subject":"Receipt","text":"Items {{#each items}}[{{this.name}}]{{else}}No items{{/each}}","html":"{{#each items}}<b>{{this.name}}</b>{{else}}<p>No items</p>{{/each}}"}`
 	if w := api(http.MethodPost, envs[0], "", loopInput, viewer); w.Code != http.StatusNotFound {
 		t.Fatal("viewer created a loop template")
 	}
@@ -90,7 +90,7 @@ func TestEnvironmentEmailTemplateWorkflow(t *testing.T) {
 	if w := api(http.MethodPost, envs[0], loopPreview, `{"data":{"items":"invalid"}}`, viewer); w.Code != http.StatusBadRequest {
 		t.Fatalf("invalid loop preview returned %d", w.Code)
 	}
-	w = api(http.MethodPost, envs[0], loopPreview, `{"data":{"items":["<علي>","tea"]}}`, viewer)
+	w = api(http.MethodPost, envs[0], loopPreview, `{"data":{"items":[{"name":"<علي>"},{"name":"tea"}]}}`, viewer)
 	var loopResult struct {
 		Rendered struct{ Text, HTML string }
 	}

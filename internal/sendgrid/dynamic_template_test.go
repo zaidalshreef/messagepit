@@ -62,14 +62,14 @@ func TestScopedDynamicTemplateCapture(t *testing.T) {
 				}
 				actor = websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writer.ID, EnvironmentID: writer.EnvironmentID, Role: writer.Role})
 			}
-			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{this}}]{{else}}No items{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{this}}</b>{{else}}<i>No items</i>{{/each}}"})
+			template, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Subject: "Hello {{name}}", Text: "Text for {{name}} {{#each items}}[{{this.value}}]{{else}}No items{{/each}}", HTML: "<p>{{name}}</p>{{#each items}}<b>{{this.value}}</b>{{else}}<i>No items</i>{{/each}}"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			payload := func() map[string]any {
 				return map[string]any{"from": map[string]string{"email": "sender@example.test"}, "template_id": template.ID,
 					"personalizations": []map[string]any{
-						{"to": []map[string]string{{"email": "one@example.test"}}, "dynamic_template_data": map[string]any{"name": "Alice", "items": []string{"<one>", "two"}}},
+						{"to": []map[string]string{{"email": "one@example.test"}}, "dynamic_template_data": map[string]any{"name": "Alice", "items": []map[string]string{{"value": "<one>"}, {"value": "two"}}}},
 						{"to": []map[string]string{{"email": "two@example.test"}}, "dynamic_template_data": map[string]any{"name": "<بدر>", "items": []string{}}},
 					},
 				}

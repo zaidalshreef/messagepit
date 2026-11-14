@@ -21,3 +21,7 @@ go test -race ./internal/smtpd -run '^(TestSMTPAuthCRAMCaptureModesAndRevocation
 ```
 
 No external provider, real delivery, clustered rqlite or full regression suite was tested.
+
+## CRAM initial response follow-up
+
+**FAIL, then PASS:** A local TCP client sent an initial response with `AUTH CRAM-MD5`; the server previously issued a challenge instead of rejecting it. The same focused test now receives `501 5.7.0` for an encoded value, `=` and `*`, without calling the verifier. A valid CRAM exchange then succeeds on the same connection. [RFC 4954](https://www.rfc-editor.org/rfc/rfc4954#section-4) requires this rejection for mechanisms in which the server begins the exchange. The existing built-in CRAM limitation above still applies.

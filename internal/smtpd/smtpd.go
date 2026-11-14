@@ -723,6 +723,10 @@ loop:
 				s.writef("504 5.5.4 Unrecognized authentication type")
 				break
 			}
+			if authType == "CRAM-MD5" && authArgs != "" {
+				s.writef("501 5.7.0 CRAM-MD5 does not accept an initial response")
+				break
+			}
 
 			// MessagePit Chaos
 			if fail, code := chaos.Config.Authentication.Trigger(); fail {

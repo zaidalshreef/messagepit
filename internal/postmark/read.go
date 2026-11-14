@@ -181,8 +181,9 @@ func summarizeOutbound(message *storage.Message, messageID string) outboundSumma
 	if metadata == nil {
 		metadata = map[string]string{}
 	}
+	opens, links := outboundTracking(message.Tracking)
 	return outboundSummary{tag, messageID, "outbound", to, cc, bcc, recipients,
-		message.Date.UTC().Format(time.RFC3339Nano), from, message.Subject, attachments, "Processed", false, "None", metadata, true}
+		message.Date.UTC().Format(time.RFC3339Nano), from, message.Subject, attachments, "Processed", opens, links, metadata, true}
 }
 
 func outboundAddresses(addresses []*mail.Address) ([]outboundAddress, []string) {

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
 import { t } from "../stores/locale";
+import EmailTrackingSettings from "./EmailTrackingSettings.vue";
 
 const props = defineProps({ message: { type: Object, required: true } });
 
@@ -34,4 +35,5 @@ const rows = computed(() =>
 			</dd>
 		</div>
 	</dl>
+	<EmailTrackingSettings :tracking="message.Tracking" />
 </template>

@@ -375,7 +375,11 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	if err != nil || len(from.Address) > 254 {
 		return invalid()
 	}
-	if msg.MessageStream != "" && msg.MessageStream != "outbound" || msg.TrackOpens != nil && *msg.TrackOpens || msg.TrackLinks != "" && msg.TrackLinks != "None" || msg.Tag != "" && !storage.ValidEmailTag(msg.Tag) {
+	if msg.MessageStream != "" && msg.MessageStream != "outbound" || msg.Tag != "" && !storage.ValidEmailTag(msg.Tag) {
+		return invalid()
+	}
+	tracking, err := trackingSettings(msg.TrackOpens, msg.TrackLinks)
+	if err != nil {
 		return invalid()
 	}
 	metadata, err := parseMetadata(msg.Metadata)
@@ -475,7 +479,7 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	if msg.Tag != "" {
 		tags = []string{msg.Tag}
 	}
-	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, Tags: tags}, result{To: msg.To, SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano), MessageID: messageID, Message: "OK"}, nil
+	return storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, Tags: tags, Tracking: tracking}, result{To: msg.To, SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano), MessageID: messageID, Message: "OK"}, nil
 }
 
 func parseMetadata(raw json.RawMessage) (map[string]string, error) {

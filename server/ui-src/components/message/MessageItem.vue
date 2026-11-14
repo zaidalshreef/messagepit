@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, nextTick } from "vue";
 import Attachments from "./MessageAttachments.vue";
 import EmailCaptureMetadata from "../EmailCaptureMetadata.vue";
 import EmailTagWarning from "../EmailTagWarning.vue";
+import EmailTrackingSettings from "../EmailTrackingSettings.vue";
 import Headers from "./MessageHeaders.vue";
 import HTMLCheck from "./HTMLCheck.vue";
 import LinkCheck from "./LinkCheck.vue";
@@ -448,6 +449,7 @@ onMounted(() => {
 					:metadata="message.CaptureMetadata"
 					:unavailable="message.CaptureMetadataUnavailable"
 				/>
+				<EmailTrackingSettings :tracking="message.Tracking" />
 			</div>
 			<div
 				v-if="(message.Attachments && message.Attachments.length) || (message.Inline && message.Inline.length)"

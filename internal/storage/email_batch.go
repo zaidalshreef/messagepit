@@ -32,6 +32,7 @@ type EmailCapture struct {
 	CaptureMetadataUnavailable      bool
 	Tags                            []string
 	CaptureTagsUnavailable          bool
+	Tracking                        *EmailTracking `json:",omitempty"`
 }
 
 // EmailCaptureWeight bounds raw data and expanded capture metadata.
@@ -52,6 +53,10 @@ func EmailCaptureWeight(capture EmailCapture) int {
 	if len(capture.CallbackRecipients) > 0 {
 		recipients, _ := json.Marshal(capture.CallbackRecipients)
 		weight += 2 * len(recipients)
+	}
+	if capture.Tracking != nil {
+		tracking, _ := json.Marshal(capture.Tracking)
+		weight += 2 * len(tracking)
 	}
 	return weight
 }

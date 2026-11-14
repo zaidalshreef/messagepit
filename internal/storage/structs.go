@@ -42,6 +42,8 @@ type Message struct {
 	CaptureMetadata map[string]string `json:",omitempty"`
 	// CaptureMetadataUnavailable indicates that metadata could not be represented in the shared view.
 	CaptureMetadataUnavailable bool `json:",omitempty"`
+	// Tracking records application-requested tracking settings, not actual engagement.
+	Tracking *EmailTracking `json:",omitempty"`
 	// Message body text
 	Text string
 	// TextIsGenerated indicates that the parser generated Text from HTML.
@@ -257,6 +259,32 @@ type Metadata struct {
 	CaptureMetadata            map[string]string `json:"CaptureMetadata,omitempty"`
 	CaptureMetadataUnavailable bool              `json:"CaptureMetadataUnavailable,omitempty"`
 	CaptureTagsUnavailable     bool              `json:"CaptureTagsUnavailable,omitempty"`
+	Tracking                   *EmailTracking    `json:"Tracking,omitempty"`
+}
+
+// EmailTracking stores the application's requested engagement settings.
+// These settings do not add trackers or imply that engagement occurred.
+//
+// swagger:model EmailTracking
+type EmailTracking struct {
+	Opens *bool  `json:"opens,omitempty"`
+	Links string `json:"links,omitempty"`
+}
+
+// ValidEmailTracking bounds the supported, provider-neutral settings.
+func ValidEmailTracking(tracking *EmailTracking) bool {
+	if tracking == nil {
+		return true
+	}
+	if tracking.Opens == nil && tracking.Links == "" {
+		return false
+	}
+	switch tracking.Links {
+	case "", "none", "html-and-text", "html-only", "text-only":
+		return true
+	default:
+		return false
+	}
 }
 
 // ListUnsubscribe contains a summary of List-Unsubscribe & List-Unsubscribe-Post headers

@@ -155,7 +155,7 @@ func TestPostmarkSingleAndBatchCapture(t *testing.T) {
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"name":"` + strings.Repeat("v", 81) + `"}}`,
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Metadata":{"a":"1","b":"2","c":"3","d":"4","e":"5","f":"6","g":"7","h":"8","i":"9","j":"10","k":"11"}}`,
 				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","Attachments":[{"Name":"bad.bin","Content":"!!!","ContentType":"application/octet-stream"}]}`,
-				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","TrackOpens":true}`,
+				`{"From":"sender@example.test","To":"one@example.test","TextBody":"body","TrackLinks":"Unsupported"}`,
 				`{"From":"sender@example.test","To":"` + strings.Repeat("one@example.test,", 50) + `one@example.test","TextBody":"body"}`,
 			}
 			for _, body := range invalid {

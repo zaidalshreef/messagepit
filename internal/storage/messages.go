@@ -93,7 +93,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !ValidCaptureMetadata(capture.CaptureMetadata) {
+	if !ValidCaptureMetadata(capture.CaptureMetadata) || !ValidEmailTracking(capture.Tracking) {
 		return nil, errors.New("invalid capture metadata")
 	}
 	if !ValidEmailCaptureTags(capture.Tags) {
@@ -133,6 +133,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		CaptureMetadata:            maps.Clone(capture.CaptureMetadata),
 		CaptureMetadataUnavailable: capture.CaptureMetadataUnavailable,
 		CaptureTagsUnavailable:     capture.CaptureTagsUnavailable,
+		Tracking:                   capture.Tracking,
 	}
 	if len(capture.BlindCopies) > 0 {
 		obj.BccFromEnvelope = true
@@ -613,6 +614,7 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		CaptureMetadata:            meta.CaptureMetadata,
 		CaptureMetadataUnavailable: meta.CaptureMetadataUnavailable,
 		CaptureTagsUnavailable:     meta.CaptureTagsUnavailable,
+		Tracking:                   meta.Tracking,
 	}
 	if meta.BccFromEnvelope {
 		obj.Bcc = meta.Bcc
@@ -1133,7 +1135,7 @@ func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 	if err := json.Unmarshal([]byte(metadataJSON), &meta); err != nil {
 		return Metadata{}, err
 	}
-	if !ValidCaptureMetadata(meta.CaptureMetadata) {
+	if !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) {
 		return Metadata{}, unreadableCapture("email")
 	}
 	return meta, nil

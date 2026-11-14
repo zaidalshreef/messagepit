@@ -52,6 +52,9 @@ func TestPOP3TLSFixtureProcess(t *testing.T) {
 	config.POP3TLSCert = os.Getenv("MIM_TEST_POP3_TLS_CERT")
 	config.POP3TLSKey = os.Getenv("MIM_TEST_POP3_TLS_KEY")
 	config.Database = os.Getenv("MIM_TEST_POP3_TLS_DB")
+	if tenant := os.Getenv("MIM_TEST_POP3_TLS_TENANT"); tenant != "" {
+		config.TenantID = config.DBTenantID(tenant)
+	}
 	config.OpenWorkspace, config.LocalAuth = mode == "open", mode == "local"
 	config.LocalPublicURL, config.LocalAdminPassword = "http://127.0.0.1:8025", ""
 	if err := auth.SetPOP3Auth("synthetic-user:synthetic-password"); err != nil {

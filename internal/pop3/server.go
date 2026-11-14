@@ -7,6 +7,7 @@ package pop3
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
 	"fmt"
 	"io"
@@ -281,12 +282,16 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		}
 
 		m := messages[nr-1]
-		raw, err := storage.GetMessageRaw(m.ID)
+		size, err := getMessageWireSize(m.ID)
 		if err != nil {
 			sendResponse(conn, "-ERR no such message")
 			return
 		}
-		size := len(raw)
+		r, err := storage.OpenStandaloneEmailReader(context.Background(), m.ID)
+		if err != nil {
+			sendResponse(conn, "-ERR no such message")
+			return
+		}
 		sendResponse(conn, fmt.Sprintf("+OK %d octets", size))
 
 		// When all lines of the response have been sent, a
@@ -295,7 +300,15 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 		// begins with the termination octet, the line is "byte-stuffed" by
 		// pre-pending the termination octet to that line of the response.
 		// @see: https://www.ietf.org/rfc/rfc1939.txt
-		sendMultilineData(conn, string(raw))
+		err = sendMultilineReader(conn, r)
+		if closeErr := r.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			logger.Log().Errorf("[pop3] error reading message: %s", err.Error())
+			_ = conn.Close()
+			return
+		}
 		sendResponse(conn, ".")
 	case "TOP":
 		if len(args) != 2 {
@@ -326,7 +339,11 @@ func handleTransactionCommand(conn net.Conn, cmd string, args []string, messages
 
 		sendResponse(conn, "+OK top of message follows")
 		data := headers + "\r\n\r\n" + body
-		sendMultilineData(conn, data)
+		if err := sendMultilineReader(conn, strings.NewReader(data)); err != nil {
+			logger.Log().Errorf("[pop3] error writing message: %s", err.Error())
+			_ = conn.Close()
+			return
+		}
 		sendResponse(conn, ".")
 	case "NOOP":
 		sendResponse(conn, "+OK")

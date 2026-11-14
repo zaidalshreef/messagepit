@@ -1,8 +1,11 @@
 package pop3
 
 import (
+	"bufio"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 
@@ -26,26 +29,43 @@ func sendResponse(c net.Conn, m string) {
 	}
 }
 
-// Send a response without debug logging (for data)
-func sendData(c net.Conn, m string) {
-	_, _ = fmt.Fprintf(c, "%s\r\n", m)
-}
-
-// Write POP3 multiline content with one terminator-ready line ending.
-func sendMultilineData(c net.Conn, data string) {
-	if data == "" {
-		return
+// sendMultilineReader emits one message without buffering the entire capture.
+func sendMultilineReader(dst io.Writer, src io.Reader) error {
+	w := bufio.NewWriterSize(dst, 32<<10)
+	buf := make([]byte, 32<<10)
+	atLineStart, hasData := true, false
+	var last byte
+	for {
+		n, readErr := src.Read(buf)
+		for _, b := range buf[:n] {
+			if atLineStart && b == '.' {
+				if err := w.WriteByte('.'); err != nil {
+					return err
+				}
+			}
+			if b == '\n' && last != '\r' {
+				if err := w.WriteByte('\r'); err != nil {
+					return err
+				}
+			}
+			if err := w.WriteByte(b); err != nil {
+				return err
+			}
+			last, hasData, atLineStart = b, true, b == '\n'
+		}
+		if readErr != nil {
+			if readErr != io.EOF {
+				return readErr
+			}
+			break
+		}
 	}
-	if strings.HasPrefix(data, ".") {
-		data = "." + data
+	if hasData && last != '\n' {
+		if _, err := w.WriteString("\r\n"); err != nil {
+			return err
+		}
 	}
-	data = strings.ReplaceAll(data, "\n.", "\n..")
-	if strings.HasSuffix(data, "\r\n") {
-		data = strings.TrimSuffix(data, "\r\n")
-	} else if strings.HasSuffix(data, "\n") {
-		data = strings.TrimSuffix(data, "\n")
-	}
-	sendData(c, data)
+	return w.Flush()
 }
 
 // Get the latest 100 messages
@@ -57,13 +77,56 @@ func getMessages() ([]message, error) {
 	}
 
 	for _, m := range list {
-		msg := message{}
-		msg.ID = m.ID
-		msg.Size = m.Size
-		messages = append(messages, msg)
+		size, err := getMessageWireSize(m.ID)
+		if err != nil {
+			return nil, err
+		}
+		messages = append(messages, message{ID: m.ID, Size: size})
 	}
 
 	return messages, nil
+}
+
+func getMessageWireSize(id string) (uint64, error) {
+	r, err := storage.OpenStandaloneEmailReader(context.Background(), id)
+	if err != nil {
+		return 0, err
+	}
+	var size wireSizeCounter
+	_, err = io.Copy(&size, r)
+	if closeErr := r.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return 0, err
+	}
+	return size.total(), nil
+}
+
+// wireSizeCounter counts CRLF-normalized message bytes before dot stuffing.
+type wireSizeCounter struct {
+	size    uint64
+	last    byte
+	hasData bool
+}
+
+func (c *wireSizeCounter) Write(p []byte) (int, error) {
+	for _, b := range p {
+		c.size++
+		if b == '\n' && c.last != '\r' {
+			c.size++
+		}
+		c.last = b
+		c.hasData = true
+	}
+	return len(p), nil
+}
+
+func (c *wireSizeCounter) total() uint64 {
+	if c.hasData && c.last != '\n' {
+		return c.size + 2
+	}
+	return c.size
 }
 
 // POP3 TOP command returns the headers, followed by the next x lines

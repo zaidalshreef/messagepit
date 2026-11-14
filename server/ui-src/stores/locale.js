@@ -645,6 +645,31 @@ const arabic = {
 	"Refresh callback activity": "تحديث نشاط طلبات الاستدعاء",
 	"These are callback requests, not SMS delivery confirmation.":
 		"هذه طلبات استدعاء وليست تأكيدًا لتسليم الرسائل النصية.",
+	"These are simulated callbacks, not email delivery confirmation.":
+		"هذه طلبات استدعاء محاكاة وليست تأكيدًا لتسليم البريد الإلكتروني.",
+	"No email callback activity was recorded.": "لم يُسجل نشاط لطلبات استدعاء البريد الإلكتروني.",
+	"Simulated email events": "أحداث البريد الإلكتروني المحاكاة",
+	"An administrator can approve event destinations for this environment. Events are simulated and do not send email.":
+		"يمكن للمسؤول اعتماد وجهات الأحداث لهذه البيئة. الأحداث محاكاة ولا ترسل بريدًا إلكترونيًا.",
+	"Open a captured email and view callback activity to check the outcome.":
+		"افتح رسالة بريد ملتقطة واعرض نشاط طلبات الاستدعاء للتحقق من النتيجة.",
+	"Each sequence represents one recipient and destination.": "يمثل كل تسلسل مستلمًا ووجهة واحدة.",
+	"Recent attempts across the latest updated sequences:": "المحاولات الأخيرة في التسلسلات التي حُدثت مؤخرًا:",
+	Processed: "تمت المعالجة",
+	Deferred: "مؤجل",
+	Bounced: "مرتجع",
+	Dropped: "لم يُرسل",
+	Opened: "فُتح",
+	Clicked: "نُقر",
+	"Spam report": "بلاغ بريد مزعج",
+	Unsubscribed: "أُلغي الاشتراك",
+	"Group unsubscribed": "أُلغي الاشتراك في المجموعة",
+	"Group resubscribed": "أُعيد الاشتراك في المجموعة",
+	Pending: "في الانتظار",
+	"In progress": "قيد التنفيذ",
+	Completed: "مكتمل",
+	Stopped: "متوقف",
+	"Waiting to start.": "في انتظار البدء.",
 	"Loading callback activity…": "جارٍ تحميل نشاط طلبات الاستدعاء…",
 	"Unable to load callback activity. Try again.": "تعذر تحميل نشاط طلبات الاستدعاء. حاول مرة أخرى.",
 	"No callback activity was recorded. It may not have been requested or enabled, or this message may predate activity reporting.":

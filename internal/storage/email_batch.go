@@ -22,12 +22,16 @@ var ErrEmailBatchTooLarge = errors.New("email batch exceeds capture limits")
 
 // EmailCapture keeps blind recipients and application metadata separate from raw MIME.
 type EmailCapture struct {
-	Body                       []byte
-	BlindCopies                []mail.Address
-	CaptureMetadata            map[string]string
-	CaptureMetadataUnavailable bool
-	Tags                       []string
-	CaptureTagsUnavailable     bool
+	Body        []byte
+	BlindCopies []mail.Address
+	// CallbackRecipients records the actual envelope when available; nil uses message headers.
+	CallbackRecipients []string
+	// Scheduled captures record that recipient selection was available at acceptance.
+	CallbackRecipientSelectionKnown bool `json:",omitempty"`
+	CaptureMetadata                 map[string]string
+	CaptureMetadataUnavailable      bool
+	Tags                            []string
+	CaptureTagsUnavailable          bool
 }
 
 // EmailCaptureWeight bounds raw data and expanded capture metadata.
@@ -44,6 +48,10 @@ func EmailCaptureWeight(capture EmailCapture) int {
 	if len(capture.Tags) > 0 {
 		tags, _ := json.Marshal(capture.Tags)
 		weight += 2 * len(tags)
+	}
+	if len(capture.CallbackRecipients) > 0 {
+		recipients, _ := json.Marshal(capture.CallbackRecipients)
+		weight += 2 * len(recipients)
 	}
 	return weight
 }
@@ -143,6 +151,9 @@ func storeEmailBatch(ctx context.Context, environmentID, tokenID string, capture
 			return nil, errors.New("unable to prepare scoped email")
 		}
 		prepared = append(prepared, message)
+	}
+	if err := prepareEmailCallbackJobs(ctx, environmentID, prepared); err != nil {
+		return nil, err
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {

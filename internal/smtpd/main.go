@@ -56,7 +56,10 @@ func smtpCaptureError(err error, environmentID string) error {
 	if errors.Is(err, storage.ErrScheduledEmailLimit) {
 		return errors.New("452 4.3.1 scheduled capture queue is full")
 	}
-	if errors.Is(err, storage.ErrEmailBatchTooLarge) {
+	if errors.Is(err, storage.ErrEmailCallbackQueueFull) || errors.Is(err, storage.ErrEmailCallbackUnavailable) {
+		return errors.New("452 4.3.1 email callback service is unavailable")
+	}
+	if errors.Is(err, storage.ErrEmailBatchTooLarge) || errors.Is(err, storage.ErrEmailCallbackTooLarge) {
 		return errors.New("552 5.3.4 scheduled capture exceeds size limits")
 	}
 	if environmentID != "" {
@@ -206,6 +209,21 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			}
 			return "", smtpCaptureError(err, environmentID)
 		}
+		if environmentID != "" {
+			recipients := options.recipients
+			if personalized {
+				recipients, err = smtpExpandedRecipients(to)
+				if err != nil {
+					return "", smtpCaptureError(err, environmentID)
+				}
+			}
+			if len(recipients) != len(captures) {
+				return "", smtpCaptureError(errSMTPAPI, environmentID)
+			}
+			for i, recipient := range recipients {
+				captures[i].Capture.CallbackRecipients = []string{recipient.Address}
+			}
+		}
 		tokenID := ""
 		if captureToken != nil {
 			tokenID = captureToken.ID
@@ -314,6 +332,14 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	metadata, unavailable := smtpApplicationMetadata(msg.Header)
 	tags, tagsUnavailable := smtpApplicationTags(msg.Header)
 	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
+	if environmentID != "" {
+		capture.CallbackRecipients = make([]string, 0, len(to))
+		for _, value := range to {
+			if recipient, err := mail.ParseAddress(value); err == nil {
+				capture.CallbackRecipients = append(capture.CallbackRecipients, recipient.Address)
+			}
+		}
+	}
 	var id string
 	if !due.IsZero() {
 		tokenID := ""

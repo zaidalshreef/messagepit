@@ -82,7 +82,7 @@ func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
 	}
 	base := "/api/v1/environments/" + storage.LegacyEnvironmentID
 	for _, path := range []string{
-		"/messages/" + emailID, "/messages/" + emailID + "/raw", "/messages/" + emailID + "/headers", "/messages/" + emailID + "/html-check", "/messages/" + emailID + "/simulation",
+		"/messages/" + emailID, "/messages/" + emailID + "/raw", "/messages/" + emailID + "/headers", "/messages/" + emailID + "/html-check", "/messages/" + emailID + "/simulation", "/messages/" + emailID + "/callback",
 		"/messages/" + emailID + "/part/" + message.Attachments[0].PartID,
 		"/sms/" + smsID, "/sms/" + smsID + "/simulation", "/sms/" + smsID + "/callback", "/webhooks/" + hookID,
 	} {
@@ -105,6 +105,23 @@ func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
 	other := "/api/v1/environments/" + environments[0].ID + "/messages/" + emailID
 	if w := request(other, alice); w.Code != http.StatusNotFound {
 		t.Fatalf("legacy message exposed in another authorized environment: %d", w.Code)
+	}
+	if w := request(base+"/messages/"+emailID+"/callback", alice); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || !strings.Contains(w.Body.String(), `"total":0`) {
+		t.Fatalf("missing email callback activity: %d %s", w.Code, w.Body.String())
+	}
+	database, err := sql.Open("sqlite", config.Database)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if _, err := database.Exec(`INSERT INTO email_callback_reports (ID, RecordID, EnvironmentID, State, Attempts, Updated) VALUES ('synthetic', ?, ?, 'completed', '[{"event":"delivered","attempt":1,"outcome":"accepted","http_status":204}]', 1)`, emailID, storage.LegacyEnvironmentID); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(base+"/messages/"+emailID+"/callback", alice); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"completed":1`) || strings.Contains(w.Body.String(), "synthetic") {
+		t.Fatalf("email callback activity was missing or leaked details: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(other+"/callback", alice); w.Code != http.StatusNotFound {
+		t.Fatalf("email callback activity exposed in another environment: %d", w.Code)
 	}
 	callbackPath := base + "/sms/" + smsID + "/callback"
 	if w := request(callbackPath, alice); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Body.String() != "{\"state\":\"not_recorded\",\"attempts\":[]}\n" {
@@ -227,7 +244,7 @@ func TestScopedLatestShortcutCannotReadAnotherEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	router := apiRoutes()
-	for _, suffix := range []string{"", "/raw", "/headers", "/html-check", "/part/" + message.Attachments[0].PartID} {
+	for _, suffix := range []string{"", "/raw", "/headers", "/html-check", "/callback", "/part/" + message.Attachments[0].PartID} {
 		r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+storage.LegacyEnvironmentID+"/messages/latest"+suffix, nil)
 		r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: "https://id.example", Subject: "admin", Admin: true}))
 		w := httptest.NewRecorder()

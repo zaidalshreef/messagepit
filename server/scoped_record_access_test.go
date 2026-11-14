@@ -146,12 +146,16 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 	if _, err := database.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.Exec(`INSERT INTO email_callback_reports (ID, RecordID, EnvironmentID, State, Attempts, Updated) VALUES ('synthetic-email-callback', ?, ?, 'pending', '[]', 1)`, emailID, env); err != nil {
+		t.Fatal(err)
+	}
 	// Test-only views pause the content read after the initial authorization.
 	views := map[string]string{
-		"mailbox_data":         `ID, ` + function + `(Email) AS Email, Compressed`,
-		"sms_mailbox":          `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID`,
-		"sms_callback_reports": `RecordID, EnvironmentID, State, ` + function + `(Attempts) AS Attempts, Updated`,
-		"webhook_requests":     `Sort, ID, Method, Path, Query, ` + function + `(Headers) AS Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
+		"mailbox_data":           `ID, ` + function + `(Email) AS Email, Compressed`,
+		"sms_mailbox":            `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID`,
+		"sms_callback_reports":   `RecordID, EnvironmentID, State, ` + function + `(Attempts) AS Attempts, Updated`,
+		"email_callback_reports": `ID, RecordID, EnvironmentID, State, Attempts, ` + function + `(Updated) AS Updated`,
+		"webhook_requests":       `Sort, ID, Method, Path, Query, ` + function + `(Headers) AS Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
 	}
 	for table, columns := range views {
 		if _, err := database.Exec(`ALTER TABLE ` + table + ` RENAME TO ` + table + `_backing`); err != nil {
@@ -171,6 +175,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		{"HTML check", "email", emailID, "/messages/" + emailID + "/html-check"},
 		{"email addresses", "email", emailID, "/messages/" + emailID + "/links"},
 		{"email simulation", "email", emailID, "/messages/" + emailID + "/simulation"},
+		{"email callback activity", "email", emailID, "/messages/" + emailID + "/callback"},
 		{"SMS detail", "sms", smsID, "/sms/" + smsID},
 		{"SMS simulation", "sms", smsID, "/sms/" + smsID + "/simulation"},
 		{"SMS callback report", "sms", smsID, "/sms/" + smsID + "/callback"},

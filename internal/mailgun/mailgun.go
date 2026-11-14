@@ -176,10 +176,12 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		switch {
 		case errors.Is(err, storage.ErrInvalidToken):
 			jsonError(w, http.StatusUnauthorized, "invalid service credential")
-		case errors.Is(err, storage.ErrEmailBatchTooLarge):
+		case errors.Is(err, storage.ErrEmailBatchTooLarge), errors.Is(err, storage.ErrEmailCallbackTooLarge):
 			jsonError(w, http.StatusRequestEntityTooLarge, "message too large")
 		case errors.Is(err, storage.ErrScheduledEmailLimit):
 			jsonError(w, http.StatusTooManyRequests, "scheduled email queue is full")
+		case errors.Is(err, storage.ErrEmailCallbackQueueFull), errors.Is(err, storage.ErrEmailCallbackUnavailable):
+			jsonError(w, http.StatusServiceUnavailable, "email callback service is unavailable")
 		case errors.Is(err, storage.ErrInvalidScheduledEmail):
 			jsonError(w, http.StatusBadRequest, "invalid scheduled message")
 		case mimeparser.IsPartLimitError(err):

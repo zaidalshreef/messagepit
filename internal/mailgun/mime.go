@@ -212,11 +212,11 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 			return empty, "", err
 		}
 	}
-	envelopeCount := 0
-	if err := parse(recipients, func(address *mail.Address) { envelopeCount++; addBlind(address) }); err != nil {
+	var envelope []string
+	if err := parse(recipients, func(address *mail.Address) { envelope = append(envelope, address.Address); addBlind(address) }); err != nil {
 		return empty, "", err
 	}
-	if envelopeCount == 0 || envelopeCount > maxRecipients || len(blindCopies) > maxRecipients {
+	if len(envelope) == 0 || len(envelope) > maxRecipients || len(blindCopies) > maxRecipients {
 		return empty, "", errors.New("invalid recipient count")
 	}
 	raw, messageID, err := prepareMIMEHeaders(raw, message, correlation)
@@ -231,7 +231,11 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 		return empty, "", err
 	}
 	metadata, metadataErr := mailadapter.VariableMetadata(r.Context(), updated.Header["X-Mailgun-Variables"])
-	return []storage.EmailCapture{{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}}, messageID, nil
+	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}
+	if config.WorkspaceEnabled() {
+		capture.CallbackRecipients = envelope
+	}
+	return []storage.EmailCapture{capture}, messageID, nil
 }
 
 func prepareMIMEHeaders(raw []byte, message *mail.Message, correlation string) ([]byte, string, error) {

@@ -173,6 +173,17 @@ async function copy(value, label) {
 					<p>{{ t("Example request body") }}</p>
 					<pre dir="ltr"><code>{{ emailExample }}</code></pre>
 				</details>
+				<details>
+					<summary>{{ t("Simulated email events") }}</summary>
+					<p>
+						{{
+							t(
+								"An administrator can approve event destinations for this environment. Events are simulated and do not send email.",
+							)
+						}}
+					</p>
+					<p>{{ t("Open a captured email and view callback activity to check the outcome.") }}</p>
+				</details>
 			</section>
 
 			<section class="devlab-connection-method" role="region" :aria-label="t('SMS')">

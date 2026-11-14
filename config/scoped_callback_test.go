@@ -1,6 +1,11 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,5 +33,50 @@ func TestScopedCallbackPolicyConfiguration(t *testing.T) {
 	}
 	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "invalid scoped callback policy") {
 		t.Fatalf("malformed policy was accepted: %v", err)
+	}
+}
+
+func TestScopedEmailCallbackPolicyConfiguration(t *testing.T) {
+	resetAuthentication(t)
+	oldOpen, oldLocal, oldPolicy := OpenWorkspace, LocalAuth, ScopedEmailCallbackPolicyFile
+	oldURL, oldSigning, oldKey := EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey
+	t.Cleanup(func() {
+		OpenWorkspace, LocalAuth, ScopedEmailCallbackPolicyFile = oldOpen, oldLocal, oldPolicy
+		EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = oldURL, oldSigning, oldKey
+	})
+	path := filepath.Join(t.TempDir(), "email-policy.json")
+	if err := os.WriteFile(path, []byte(`{"targets":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	OpenWorkspace, LocalAuth, ScopedEmailCallbackPolicyFile = false, false, path
+	EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = "", "", nil
+	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "requires a project workspace") {
+		t.Fatalf("standalone mode accepted an email callback policy: %v", err)
+	}
+	OpenWorkspace = true
+	if err := VerifyConfig(); err != nil || emailWebhookKey != nil {
+		t.Fatalf("unsigned email callbacks were rejected or generated a key: %v", err)
+	}
+	EmailWebhookSigningKey = "invalid base64"
+	if err := VerifyConfig(); err == nil {
+		t.Fatal("invalid scoped email signing key was accepted")
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	EmailWebhookSigningKey = base64.StdEncoding.EncodeToString(der)
+	if err := VerifyConfig(); err != nil || emailWebhookKey == nil || !emailWebhookKey.PublicKey.Equal(&key.PublicKey) {
+		t.Fatalf("configured email signing key was not loaded: %v", err)
+	}
+	if err := os.WriteFile(path, []byte(`{"targets":null}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "invalid scoped email callback policy") {
+		t.Fatalf("malformed email callback policy was accepted: %v", err)
 	}
 }

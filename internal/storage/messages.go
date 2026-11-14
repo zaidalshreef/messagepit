@@ -20,6 +20,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 	"github.com/coreydaley/messagepit/internal/tools"
@@ -84,6 +85,8 @@ type preparedEmail struct {
 	envelope                                       *enmime.Envelope
 	metadata                                       Metadata
 	tags                                           []string
+	callbackSource                                 *emailCallbackSource
+	callbackJobs                                   []preparedEmailCallback
 }
 
 func prepareEmail(ctx context.Context, environmentID string, capture EmailCapture, username *string) (*preparedEmail, error) {
@@ -204,6 +207,19 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		size: size, attachments: attachments, summarySQL: summarySQL, dataSQL: dataSQL,
 		summaryArgs: summaryArgs, dataArgs: dataArgs, summaryJSON: summaryJSON, tags: append([]string(nil), capture.Tags...),
 	}
+	if environmentID != "" && config.ScopedEmailCallbackPolicyFile != "" {
+		recipients, err := emailCallbackRecipients(obj, capture.CallbackRecipients)
+		categories, arguments, scalar := mailevents.ParseSMTPAPIForEvent(env.GetHeader(mailevents.SMTPAPIHeader))
+		if notification := env.GetHeader("X-Notification-Id"); notification != "" {
+			if arguments == nil {
+				arguments = map[string]string{}
+			}
+			if _, exists := arguments["notification_id"]; !exists {
+				arguments["notification_id"] = notification
+			}
+		}
+		prepared.callbackSource = &emailCallbackSource{recipients: recipients, err: err, messageID: messageID, scenario: env.GetHeader(mailevents.ScenarioHeader), categories: categories, scalar: scalar, arguments: arguments}
+	}
 	if environmentID == "" {
 		prepared.envelope, prepared.metadata = env, obj
 	}
@@ -222,7 +238,10 @@ func insertPreparedEmail(ctx context.Context, tx *sql.Tx, environmentID string, 
 			return err
 		}
 	}
-	return insertCapturedEmailTags(ctx, tx, environmentID, prepared.id, prepared.tags)
+	if err := insertCapturedEmailTags(ctx, tx, environmentID, prepared.id, prepared.tags); err != nil {
+		return err
+	}
+	return insertPreparedEmailCallbacks(ctx, tx, prepared.callbackJobs)
 }
 
 func storeMessage(ctx context.Context, environmentID, tokenID string, capture EmailCapture, username *string) (string, error) {
@@ -231,6 +250,9 @@ func storeMessage(ctx context.Context, environmentID, tokenID string, capture Em
 	}
 	prepared, err := prepareEmail(ctx, environmentID, capture, username)
 	if err != nil || prepared == nil {
+		return "", err
+	}
+	if err := prepareEmailCallbackJobs(ctx, environmentID, []*preparedEmail{prepared}); err != nil {
 		return "", err
 	}
 

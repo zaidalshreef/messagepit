@@ -60,6 +60,9 @@ func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 			immediateCaptures = append(immediateCaptures, timed.Capture)
 			continue
 		}
+		if environmentID != "" {
+			timed.Capture.CallbackRecipientSelectionKnown = true
+		}
 		key := timed.Due.UnixMilli()
 		group := groups[key]
 		if group == nil {
@@ -70,6 +73,9 @@ func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 	}
 	if len(groups) > MaxScheduledEmails {
 		return ErrScheduledEmailLimit
+	}
+	if err := prepareEmailCallbackJobs(ctx, environmentID, immediate); err != nil {
+		return err
 	}
 	keys := make([]int64, 0, len(groups))
 	for key := range groups {

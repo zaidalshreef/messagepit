@@ -209,8 +209,10 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 		if err != nil {
 			if errors.Is(err, storage.ErrInvalidToken) {
 				reject(w, http.StatusUnauthorized, 10, "Invalid service credential")
-			} else if errors.Is(err, storage.ErrEmailBatchTooLarge) {
+			} else if errors.Is(err, storage.ErrEmailBatchTooLarge) || errors.Is(err, storage.ErrEmailCallbackTooLarge) {
 				reject(w, http.StatusRequestEntityTooLarge, 300, "Expanded messages exceed capture limit")
+			} else if errors.Is(err, storage.ErrEmailCallbackQueueFull) || errors.Is(err, storage.ErrEmailCallbackUnavailable) {
+				reject(w, http.StatusServiceUnavailable, 101, "Email callback service is unavailable")
 			} else if mimeparser.IsPartLimitError(err) {
 				reject(w, http.StatusUnprocessableEntity, 300, "Too many MIME parts")
 			} else {

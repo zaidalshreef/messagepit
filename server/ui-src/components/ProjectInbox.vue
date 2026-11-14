@@ -9,7 +9,7 @@ import ScopedEmailInspection from "./ScopedEmailInspection.vue";
 import ScopedEmailMetadata from "./ScopedEmailMetadata.vue";
 import ScopedEmailTags from "./ScopedEmailTags.vue";
 import EmailCaptureMetadata from "./EmailCaptureMetadata.vue";
-import ScopedSMSCallbackReport from "./ScopedSMSCallbackReport.vue";
+import ScopedCallbackReport from "./ScopedCallbackReport.vue";
 import SMSMediaLinks from "./SMSMediaLinks.vue";
 import ScopedWebhookDetail from "./ScopedWebhookDetail.vue";
 import { locale, t } from "../stores/locale";
@@ -1060,10 +1060,11 @@ onBeforeUnmount(() => {
 								{{ t(simulationError) }}
 							</p>
 						</div>
-						<ScopedSMSCallbackReport
-							v-if="detailKind === 'sms'"
-							:key="detail.ID"
-							:url="path(`/${encodeURIComponent(detail.ID)}/callback`, 'sms')"
+						<ScopedCallbackReport
+							v-if="detailKind === 'sms' || detailKind === 'messages'"
+							:key="`${detailKind}-${detail.ID}`"
+							:kind="detailKind === 'messages' ? 'email' : 'sms'"
+							:url="path(`/${encodeURIComponent(detail.ID)}/callback`, detailKind)"
 						/>
 						<div v-if="aiEnabled" class="mt-3 border-top pt-3">
 							<label class="form-label small" for="ai-provider">{{ t("AI provider") }}</label>

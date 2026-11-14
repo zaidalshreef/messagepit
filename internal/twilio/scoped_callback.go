@@ -3,7 +3,6 @@ package twilio
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -62,7 +61,7 @@ func (reservation *scopedCallbackReservation) release() {
 
 func (reservation *scopedCallbackReservation) start(id string) {
 	reservation.active = false
-	if !storage.RunSMSCallbackTask(func(ctx context.Context) {
+	if !storage.RunCallbackTask(func(ctx context.Context) {
 		defer func() { <-scopedCallbackSlots }()
 		job, err := storage.ClaimSMSCallbackJob(ctx, id, time.Now())
 		if err != nil {
@@ -105,7 +104,7 @@ func scopedCallbackRecovery(ctx context.Context) {
 				}
 				break
 			}
-			if !storage.RunSMSCallbackTask(func(ctx context.Context) {
+			if !storage.RunCallbackTask(func(ctx context.Context) {
 				defer func() { <-scopedCallbackSlots }()
 				deliverScopedCallback(ctx, job)
 			}) {
@@ -269,20 +268,9 @@ func postScopedCallback(parent context.Context, job *storage.ClaimedSMSCallbackJ
 	if event.Signature != "" {
 		req.Header.Set("X-Twilio-Signature", event.Signature)
 	}
-	transport := &http.Transport{
-		DisableKeepAlives:      true,
-		MaxResponseHeaderBytes: 64 << 10,
-		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			authorize := func(ctx context.Context) (callbackpolicy.Destination, error) {
-				return authorizeScopedCallback(ctx, job)
-			}
-			destination, err := authorize(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return destination.DialContextRechecked(ctx, network, address, authorize)
-		},
-	}
+	transport := callbackpolicy.Transport(func(ctx context.Context) (callbackpolicy.Destination, error) {
+		return authorizeScopedCallback(ctx, job)
+	})
 	defer transport.CloseIdleConnections()
 	client := &http.Client{
 		Transport:     transport,

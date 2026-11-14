@@ -101,7 +101,9 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 	}
 	total := 0
 	var first *preparedEmail
-	for _, capture := range captures {
+	// Do not alter a caller's batch when recording the scheduled payload version.
+	captures = append([]EmailCapture(nil), captures...)
+	for i, capture := range captures {
 		if err := ctx.Err(); err != nil {
 			return empty, err
 		}
@@ -119,6 +121,9 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 		}
 		if first == nil {
 			first = prepared
+		}
+		if environmentID != "" {
+			captures[i].CallbackRecipientSelectionKnown = true
 		}
 	}
 	entry, err := newScheduledEmailInsert(environmentID, captures, first, username, due, now, ignoreExistingMessageID)
@@ -310,6 +315,14 @@ func processScheduledEmails(ctx context.Context, now time.Time) error {
 	return firstErr
 }
 
+// Older scheduled payloads cannot reconstruct an SMTP or MIME envelope.
+func scheduledCaptureForRelease(environmentID string, capture EmailCapture) EmailCapture {
+	if environmentID != "" && !capture.CallbackRecipientSelectionKnown && capture.CallbackRecipients == nil {
+		capture.CallbackRecipients = []string{}
+	}
+	return capture
+}
+
 func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded string, now time.Time) error {
 	var payload scheduledPayload
 	if len(encoded) > maxScheduledPayloadBytes || json.Unmarshal([]byte(encoded), &payload) != nil {
@@ -331,6 +344,7 @@ func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded strin
 	prepared := make([]*preparedEmail, 0, len(payload.Captures))
 	total := 0
 	for _, capture := range payload.Captures {
+		capture = scheduledCaptureForRelease(environmentID, capture)
 		weight := EmailCaptureWeight(capture)
 		if weight > MaxEmailBatchBytes-total {
 			return ErrEmailBatchTooLarge
@@ -347,6 +361,9 @@ func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded strin
 	}
 	if unique && prepared[0].messageID == "" {
 		return ErrInvalidScheduledEmail
+	}
+	if err := prepareEmailCallbackJobs(ctx, environmentID, prepared); err != nil {
+		return err
 	}
 	var released bool
 	var err error

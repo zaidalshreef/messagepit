@@ -44,15 +44,16 @@ var (
 )
 
 type databaseTasks struct {
-	ctx              context.Context
-	cancel           context.CancelFunc
-	workers          sync.WaitGroup
-	signals          chan os.Signal
-	once             sync.Once
-	mu               sync.Mutex
-	stopped          bool
-	scheduledStarted bool
-	callbackStarted  bool
+	ctx                  context.Context
+	cancel               context.CancelFunc
+	workers              sync.WaitGroup
+	signals              chan os.Signal
+	once                 sync.Once
+	mu                   sync.Mutex
+	stopped              bool
+	scheduledStarted     bool
+	callbackStarted      bool
+	emailCallbackStarted bool
 }
 
 func markDatabaseAction() {
@@ -239,8 +240,27 @@ func StartSMSCallbackRecoveryWorker(worker func(context.Context)) {
 	}()
 }
 
-// RunSMSCallbackTask ties one callback sequence to the database lifecycle.
-func RunSMSCallbackTask(worker func(context.Context)) bool {
+// StartEmailCallbackRecoveryWorker starts one email recovery loop per database lifetime.
+func StartEmailCallbackRecoveryWorker(worker func(context.Context)) {
+	tasks := dbTasks
+	if tasks == nil || worker == nil {
+		return
+	}
+	tasks.mu.Lock()
+	defer tasks.mu.Unlock()
+	if tasks.stopped || tasks.emailCallbackStarted {
+		return
+	}
+	tasks.emailCallbackStarted = true
+	tasks.workers.Add(1)
+	go func() {
+		defer tasks.workers.Done()
+		worker(tasks.ctx)
+	}()
+}
+
+// RunCallbackTask ties one callback sequence to the database lifecycle.
+func RunCallbackTask(worker func(context.Context)) bool {
 	tasks := dbTasks
 	if tasks == nil || worker == nil {
 		return false

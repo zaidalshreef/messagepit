@@ -1,0 +1,178 @@
+package storage
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/mail"
+	"strings"
+	"time"
+
+	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/callbackpolicy"
+	"github.com/coreydaley/messagepit/internal/mailevents"
+	"github.com/lithammer/shortuuid/v4"
+)
+
+const maxEmailCallbackJobs = 4096
+
+var (
+	ErrEmailCallbackQueueFull   = errors.New("email callback queue is full")
+	ErrEmailCallbackUnavailable = errors.New("email callback configuration is unavailable")
+	ErrEmailCallbackTooLarge    = errors.New("email callback data exceeds limits")
+	errEmailCallbackInvalid     = errors.New("invalid email callback data")
+)
+
+type emailCallbackSource struct {
+	recipients []string
+	err        error
+	messageID  string
+	scenario   string
+	categories []string
+	scalar     bool
+	arguments  map[string]string
+}
+
+type preparedEmailCallback struct {
+	id, recordID, environmentID, target, recipient, keyFingerprint, events string
+	delay                                                                  time.Duration
+}
+
+func emailCallbackRecipients(metadata Metadata, explicit []string) ([]string, error) {
+	var values []string
+	if explicit != nil {
+		values = explicit
+	} else {
+		for _, group := range [][]*mail.Address{metadata.To, metadata.Cc, metadata.Bcc} {
+			for _, address := range group {
+				if address != nil {
+					values = append(values, address.Address)
+				}
+			}
+		}
+	}
+	if len(values) > MaxEmailBatchMessages {
+		return nil, errEmailCallbackInvalid
+	}
+	seen := make(map[string]bool, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		parsed, err := mail.ParseAddress(value)
+		if err != nil || parsed.Name != "" || parsed.Address != value || len(value) > 2048 {
+			return nil, errEmailCallbackInvalid
+		}
+		key := strings.ToLower(value)
+		if !seen[key] {
+			seen[key] = true
+			result = append(result, value)
+		}
+	}
+	return result, nil
+}
+
+func emailCallbackKeyFingerprint() (string, error) {
+	// A generated standalone key is not a stable scoped signing configuration.
+	if config.EmailWebhookSigningKey == "" {
+		return "", nil
+	}
+	key := config.EmailWebhookPrivateKey()
+	if key == nil {
+		return "", errEmailCallbackInvalid
+	}
+	public, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return "", errEmailCallbackInvalid
+	}
+	digest := sha256.Sum256(public)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+// EmailCallbackSigningKeyMatches prevents pending signed events using a different key.
+func EmailCallbackSigningKeyMatches(expected string) (bool, error) {
+	if expected == "" {
+		return true, nil
+	}
+	current, err := emailCallbackKeyFingerprint()
+	return err == nil && current == expected, err
+}
+
+// prepareEmailCallbackJobs snapshots approved destinations once for a capture batch.
+func prepareEmailCallbackJobs(ctx context.Context, environmentID string, messages []*preparedEmail) error {
+	if environmentID == "" || config.ScopedEmailCallbackPolicyFile == "" {
+		return nil
+	}
+	policy, err := callbackpolicy.Load(config.ScopedEmailCallbackPolicyFile)
+	if err != nil {
+		return ErrEmailCallbackUnavailable
+	}
+	targets := policy.EnvironmentURLs(environmentID)
+	if len(targets) == 0 {
+		return nil
+	}
+	fingerprint, err := emailCallbackKeyFingerprint()
+	if err != nil || config.EmailWebhookEventDelay < 0 {
+		return ErrEmailCallbackUnavailable
+	}
+	delay := min(config.EmailWebhookEventDelay, 10*time.Second)
+	jobs := 0
+	for _, message := range messages {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if message.callbackSource == nil {
+			return errEmailCallbackInvalid
+		}
+		source := message.callbackSource
+		if source.err != nil {
+			return source.err
+		}
+		if len(source.recipients) > (maxEmailCallbackJobs-jobs)/len(targets) {
+			return ErrEmailCallbackQueueFull
+		}
+		jobs += len(source.recipients) * len(targets)
+		for _, recipient := range source.recipients {
+			events, err := mailevents.Prepare(mailevents.Message{Email: recipient, MessageID: source.messageID, Categories: source.categories, CategoryIsScalar: source.scalar, UniqueArgs: source.arguments, Scenario: source.scenario})
+			if err != nil {
+				return errEmailCallbackInvalid
+			}
+			encoded, err := json.Marshal(events)
+			if err != nil {
+				return errEmailCallbackInvalid
+			}
+			if len(encoded) > 65536 {
+				return ErrEmailCallbackTooLarge
+			}
+			for _, target := range targets {
+				message.callbackJobs = append(message.callbackJobs, preparedEmailCallback{id: shortuuid.New(), recordID: message.id, environmentID: environmentID, target: target, recipient: recipient, keyFingerprint: fingerprint, events: string(encoded), delay: delay})
+			}
+		}
+	}
+	return nil
+}
+
+func insertPreparedEmailCallbacks(ctx context.Context, tx recordExecer, callbacks []preparedEmailCallback) error {
+	for _, job := range callbacks {
+		now := time.Now().UnixMilli()
+		query := `INSERT INTO ` + tenant("email_callback_reports") + ` (ID, RecordID, EnvironmentID, State, Attempts, Updated) VALUES (?, ?, ?, ?, '[]', ?)`
+		if _, err := tx.ExecContext(ctx, query, job.id, job.recordID, job.environmentID, CallbackPending, now); err != nil {
+			return err
+		}
+		query = `INSERT INTO ` + tenant("email_callback_jobs") + ` (ID, RecordID, EnvironmentID, CallbackURL, Recipient, KeyFingerprint, Events, DelayMS, NextAt)
+			SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM ` + tenant("email_callback_jobs") + `) < ?`
+		result, err := tx.ExecContext(ctx, query, job.id, job.recordID, job.environmentID, job.target, job.recipient, job.keyFingerprint, job.events, job.delay.Milliseconds(), now, maxEmailCallbackJobs)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return ErrEmailCallbackQueueFull
+		}
+	}
+	return nil
+}

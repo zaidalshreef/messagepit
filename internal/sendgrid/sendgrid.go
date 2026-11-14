@@ -566,9 +566,19 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			merged[k] = v
 		}
 		metadataValid := len(merged) == 0 || storage.ValidCaptureMetadata(merged)
-		for _, to := range p.To {
+		for recipientIndex, to := range p.To {
 			mimeBytes := buildMIME(&msg, &p, to, merged, prepared[i])
 			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
+			if environmentID != "" {
+				capture.CallbackRecipients = []string{to.Email}
+				if recipientIndex == 0 {
+					for _, addresses := range [][]address{p.CC, p.BCC} {
+						for _, recipient := range addresses {
+							capture.CallbackRecipients = append(capture.CallbackRecipients, recipient.Email)
+						}
+					}
+				}
+			}
 			if len(merged) > 0 {
 				if metadataValid {
 					capture.CaptureMetadata = merged
@@ -577,11 +587,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if environmentID != "" || hasSchedule {
-				if len(mimeBytes) > storage.MaxEmailBatchBytes-batchBytes {
+				callbackWeight := storage.EmailCaptureWeight(storage.EmailCapture{CallbackRecipients: capture.CallbackRecipients})
+				if len(mimeBytes)+callbackWeight > storage.MaxEmailBatchBytes-batchBytes {
 					jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 					return
 				}
-				batchBytes += len(mimeBytes)
+				batchBytes += len(mimeBytes) + callbackWeight
 				batchCaptures = append(batchCaptures, capture)
 				if hasSchedule {
 					captureDueTimes = append(captureDueTimes, dueTimes[i])
@@ -651,10 +662,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			case errors.Is(err, storage.ErrInvalidToken):
 				status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
 				jsonError(w, status, message)
-			case errors.Is(err, storage.ErrEmailBatchTooLarge):
+			case errors.Is(err, storage.ErrEmailBatchTooLarge), errors.Is(err, storage.ErrEmailCallbackTooLarge):
 				jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 			case errors.Is(err, storage.ErrScheduledEmailLimit):
 				jsonError(w, http.StatusTooManyRequests, "scheduled email queue is full")
+			case errors.Is(err, storage.ErrEmailCallbackQueueFull), errors.Is(err, storage.ErrEmailCallbackUnavailable):
+				jsonError(w, http.StatusServiceUnavailable, "email callback service is unavailable")
 			case mimeparser.IsPartLimitError(err):
 				jsonError(w, http.StatusBadRequest, "too many MIME parts")
 			default:

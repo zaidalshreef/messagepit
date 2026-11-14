@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mailtemplate"
 	"github.com/coreydaley/messagepit/internal/qa"
@@ -268,6 +269,11 @@ func buildMessageCaptures(ctx context.Context, msg *message, correlation, messag
 		return []storage.EmailCapture{buildMessageCapture(msg, correlation, messageID)}, nil
 	}
 	captures := make([]storage.EmailCapture, 0, len(msg.to))
+	primary := make(map[string]bool, len(msg.to))
+	for _, address := range msg.to {
+		primary[strings.ToLower(address.Address)] = true
+	}
+	copiesSeen := make(map[string]bool)
 	remaining, total := storage.MaxEmailBatchBytes, 0
 	for _, address := range msg.to {
 		if err := ctx.Err(); err != nil {
@@ -279,6 +285,18 @@ func buildMessageCaptures(ctx context.Context, msg *message, correlation, messag
 			return nil, err
 		}
 		capture := buildMessageCapture(item, correlation, messageID)
+		if config.WorkspaceEnabled() {
+			capture.CallbackRecipients = []string{address.Address}
+			for _, addresses := range [][]*mail.Address{item.cc, item.bcc} {
+				for _, copy := range addresses {
+					key := strings.ToLower(copy.Address)
+					if !primary[key] && !copiesSeen[key] {
+						copiesSeen[key] = true
+						capture.CallbackRecipients = append(capture.CallbackRecipients, copy.Address)
+					}
+				}
+			}
+		}
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, storage.ErrEmailBatchTooLarge

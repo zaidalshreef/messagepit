@@ -10,10 +10,12 @@ package mailevents
 import (
 	"bytes"
 	"crypto"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -83,6 +85,46 @@ type Message struct {
 	// Scenario selects the lifecycle branch. Empty resolves from the
 	// recipient address, defaulting to ScenarioDelivered.
 	Scenario string
+}
+
+// PreparedEvent contains one immutable event payload for a delivery sequence.
+type PreparedEvent struct {
+	Name string          `json:"name"`
+	Body json.RawMessage `json:"body"`
+}
+
+// Prepare creates one recipient's event sequence with stable event IDs for retry.
+func Prepare(m Message) ([]PreparedEvent, error) {
+	scenario := m.Scenario
+	if scenario == "" {
+		scenario = ScenarioFor(m.Email)
+	}
+	messageID := shortuuid.New() + ".messagepit"
+	sequence := Sequence(scenario)
+	result := make([]PreparedEvent, 0, len(sequence))
+	for _, name := range sequence {
+		body, err := json.Marshal([]map[string]any{buildEvent(m, scenario, name, messageID)})
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, PreparedEvent{Name: name, Body: body})
+	}
+	return result, nil
+}
+
+// Sign signs the exact timestamp and JSON bytes used in one event request.
+func Sign(key *ecdsa.PrivateKey, body []byte, timestamp string) (string, error) {
+	if key == nil {
+		return "", errors.New("missing email event signing key")
+	}
+	h := sha256.New()
+	_, _ = h.Write([]byte(timestamp))
+	_, _ = h.Write(body)
+	signature, err := key.Sign(rand.Reader, h.Sum(nil), crypto.SHA256)
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(signature), nil
 }
 
 // Sequence returns the ordered event names a scenario produces.
@@ -229,8 +271,7 @@ func post(event map[string]any) {
 	}
 
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
-	hash := sha256.Sum256([]byte(ts + string(body)))
-	sig, err := key.Sign(rand.Reader, hash[:], crypto.SHA256)
+	sig, err := Sign(key, body, ts)
 	if err != nil {
 		logger.Log().Error("[email-webhook] unable to sign event")
 		return
@@ -243,7 +284,7 @@ func post(event map[string]any) {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "SendGrid Event API")
-	req.Header.Set("X-Twilio-Email-Event-Webhook-Signature", base64.StdEncoding.EncodeToString(sig))
+	req.Header.Set("X-Twilio-Email-Event-Webhook-Signature", sig)
 	req.Header.Set("X-Twilio-Email-Event-Webhook-Timestamp", ts)
 
 	client := &http.Client{Timeout: 5 * time.Second}

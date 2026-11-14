@@ -43,6 +43,21 @@ func TestPolicyRequiresExactEnvironmentAndURL(t *testing.T) {
 	}
 }
 
+func TestPolicyListsOnlyEnvironmentDestinationsInStableOrder(t *testing.T) {
+	path := writePolicy(t, `{"targets":[{"environment_id":"env-a","url":"http://z.test/events","allowed_ips":["127.0.0.1/32"]},{"environment_id":"env-b","url":"http://other.test/events","allowed_ips":["127.0.0.1/32"]},{"environment_id":"env-a","url":"http://a.test/events","allowed_ips":["127.0.0.1/32"]}]}`)
+	policy, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	urls := policy.EnvironmentURLs("env-a")
+	if len(urls) != 2 || urls[0] != "http://a.test/events" || urls[1] != "http://z.test/events" {
+		t.Fatalf("wrong environment destinations: %v", urls)
+	}
+	if urls := policy.EnvironmentURLs("missing"); len(urls) != 0 {
+		t.Fatalf("unknown environment received %d destinations", len(urls))
+	}
+}
+
 func TestPolicyRejectsInvalidConfiguration(t *testing.T) {
 	for _, content := range []string{
 		`null`,

@@ -53,6 +53,9 @@ func StoreSMTPTimedCaptures(ctx context.Context, environmentID, tokenID string, 
 		if !validScheduledEmailDue(timed.Due, now) {
 			return "", ErrInvalidScheduledEmail
 		}
+		if environmentID != "" {
+			timed.Capture.CallbackRecipientSelectionKnown = true
+		}
 		if firstFuture == nil {
 			firstFuture = prepared
 		}
@@ -76,6 +79,9 @@ func StoreSMTPTimedCaptures(ctx context.Context, environmentID, tokenID string, 
 		queued = append(queued, entry)
 	}
 	duplicateMessageID := ""
+	if err := prepareEmailCallbackJobs(ctx, environmentID, immediate); err != nil {
+		return "", err
+	}
 	if ignoreDuplicate && len(immediate) > 0 {
 		duplicateMessageID = messageID
 	}

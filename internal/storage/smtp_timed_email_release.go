@@ -37,6 +37,7 @@ func releaseSMTPTimedEmail(ctx context.Context, id, environmentID, encoded strin
 	prepared := make([]*preparedEmail, 0, readyCount)
 	captures := make([]EmailCapture, 0, readyCount)
 	for _, item := range timed.Items[:readyCount] {
+		item.Capture = scheduledCaptureForRelease(environmentID, item.Capture)
 		message, err := prepareEmail(ctx, environmentID, item.Capture, payload.Username)
 		if err != nil {
 			return err
@@ -46,6 +47,9 @@ func releaseSMTPTimedEmail(ctx context.Context, id, environmentID, encoded strin
 		}
 		prepared = append(prepared, message)
 		captures = append(captures, item.Capture)
+	}
+	if err := prepareEmailCallbackJobs(ctx, environmentID, prepared); err != nil {
+		return err
 	}
 	remaining := timed.Items[readyCount:]
 	var next string

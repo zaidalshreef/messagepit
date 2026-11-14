@@ -120,7 +120,7 @@ Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to spac
 
 #### Scoped Twilio callbacks
 
-Project workspaces can opt in to Twilio-style status callbacks with an administrator-managed policy file. Without a policy file, scoped messages are captured as before and a submitted `StatusCallback` is ignored. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Email event callbacks, OurSMS callbacks, and scoped webhook replay remain unavailable.
+Project workspaces can opt in to Twilio-style status callbacks with an administrator-managed policy file. Without a policy file, scoped messages are captured as before and a submitted `StatusCallback` is ignored. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Scoped email events use their own separate policy below. OurSMS callbacks and scoped webhook replay remain unavailable.
 
 For example, create a file readable by the DevLab process, replace the environment ID and destination with your test environment and application receiver, then set `MP_SCOPED_CALLBACK_POLICY_FILE` (or `--scoped-callback-policy-file`) to its path:
 
@@ -390,6 +390,34 @@ processed → delivered
 
 The simulation applies to standalone captures through both the email API and SMTP. Project-scoped captures do not invoke this global callback. No `custom_args` are required, and a simulated event does not establish real delivery.
 
+#### Project-scoped email events
+
+To send simulated events from a project workspace to an application under test, an administrator can create a separate policy file and set `MP_SCOPED_EMAIL_CALLBACK_POLICY_FILE` or `--scoped-email-callback-policy-file`:
+
+```json
+{
+  "targets": [
+    {
+      "environment_id": "your-test-environment-id",
+      "url": "http://127.0.0.1:9000/email-events",
+      "allowed_ips": ["127.0.0.1/32"]
+    }
+  ]
+}
+```
+
+Each target applies only to its listed environment. This file is independent of the SMS callback policy; approving one does not approve the other. A file can contain up to 100 targets, with up to 32 allowed CIDR ranges per target. The destination is resolved from the DevLab process or container, so loopback refers to that network namespace. HTTP and HTTPS are supported; HTTPS uses the configured system trust roots. URLs with credentials or fragments are rejected. DevLab does not use a proxy or follow redirects for these requests, and it rechecks the policy, environment and message ownership before each attempt and around DNS resolution. Protect the policy file from untrusted writes and update it atomically. A missing or invalid configured policy fails startup; if it becomes unavailable later, new scoped captures fail temporarily rather than silently dropping requested events.
+
+Email captured through supported SMTP and email API paths, including scheduled captures when released, produces one event sequence for each intended recipient and approved destination. SMTP and prebuilt MIME captures use their envelope recipients; personalized API batches keep their recipient and copy assignments separate. The event body identifies its own recipient and contains no automatic copy of the email body or other recipients. Application-supplied event arguments and URLs can contain sensitive data and are included as configured. Each request has `X-MIM-DevLab-Simulation: true`; the resulting statuses are test scenarios, not evidence of real delivery.
+
+Scheduled captures accepted before this feature may not retain enough information to reconstruct their original recipients. Those legacy captures still enter the inbox when due, but do not generate email events when their recipient selection is unknown. Newly scheduled captures preserve the available selection even if the event policy is enabled later.
+
+The workspace database holds up to 4,096 pending sequences across environments; a sequence's encoded event data is limited to 64 KiB. The capture, activity record and pending work commit together. If the queue is full, an immediate capture fails with a temporary response and no partial batch; scheduled captures remain queued for retry. Up to 16 workers run per process, with a shared rate of 20 attempts per second and burst of 20. Each event has up to two recorded attempts during uninterrupted execution, a three-second timeout and a 150 ms retry delay for network errors, HTTP 429 and 5xx. A failed event stops its sequence. DevLab stores event IDs with pending payloads so receivers can detect retries. A crash or storage failure after an uncertain response may cause the same event to be delivered again; repeated interruptions can produce additional attempts. After an unclean stop, recovery may wait for the 30-second lease to expire. Event delays are capped at 10 seconds in project workspaces.
+
+Scoped events are unsigned unless a stable `MP_EMAIL_WEBHOOK_SIGNING_KEY` is configured. When set, the key signs the timestamp and exact JSON bytes using the headers described below. The private key is not added to the callback queue. Pending signed sequences stop if the configured key changes; pending unsigned sequences remain unsigned. Protect the database and backups: queued destinations, recipients, event fields and application arguments may be sensitive. Deleting a captured message or its environment removes its pending work and activity. An administrator's policy authorizes these callbacks for captured messages; revoking the original capture credential does not cancel an already accepted email or its scheduled capture.
+
+In the existing email detail, **Callback activity** shows counts and up to ten recent attempt outcomes without destination URLs or recipient addresses. Authorized readers can also request `GET /api/v1/environments/{environment}/messages/{record}/callback`, which is returned with `Cache-Control: no-store`. Older messages without recorded activity are not replayed automatically. Single-instance local testing does not establish multi-instance operation or complete provider compatibility.
+
 Each request body is a JSON array holding a single event (SendGrid batches events that land in the same window; MIM DevLab sends them individually so the ordering stays visible in development):
 
 ```json
@@ -514,7 +542,8 @@ All flags can also be set via environment variables (e.g. `--smtp` → `MP_SMTP_
 | `--enable-prometheus` | `MP_ENABLE_PROMETHEUS` | disabled | `true` serves metrics through the UI; an address starts a separate listener |
 | `--database` | `MP_DATABASE` | *(temporary file)* | SQLite database file path, or rqlite URL in standalone mode |
 | `--email-webhook-url` | `MP_EMAIL_WEBHOOK_URL` | | URL to POST email delivery event webhooks to |
-| `--email-webhook-signing-key` | `MP_EMAIL_WEBHOOK_SIGNING_KEY` | | Base64-encoded SEC1 DER ECDSA P-256 private key (auto-generated when empty) |
+| `--email-webhook-signing-key` | `MP_EMAIL_WEBHOOK_SIGNING_KEY` | | Base64-encoded SEC1 DER ECDSA P-256 key; scoped events are unsigned when empty |
+| `--scoped-email-callback-policy-file` | `MP_SCOPED_EMAIL_CALLBACK_POLICY_FILE` | | Administrator-approved destinations for scoped simulated email events |
 | `--email-webhook-event-delay` | `MP_EMAIL_WEBHOOK_EVENT_DELAY` | `0s` | Delay between events in the email delivery lifecycle |
 
 Run `messagepit --help` for the full list.
@@ -614,7 +643,7 @@ The legacy HTML preview at `/view/{id}.html` blocks forms and message-provided s
 
 In shared mode, SMTP protocol log details are redacted and SMTP client errors are not sent through legacy instance-wide broadcasts. Selected scoped capture logs omit message details; broader log redaction is still under review. Standalone verbose logging can include message details.
 
-Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding, relay, or legacy callbacks. Explicitly approved Twilio status callbacks can be enabled as described above. The project inbox receives environment-scoped live change notifications and refreshes its list; while inspecting a record or viewing a later page, it offers a refresh button instead. Notifications contain no message content, and access is rechecked throughout the connection. Live notifications are local to one MIM DevLab process; reconnecting refreshes the list. Environment administrators can optionally set an age limit from one hour to 365 days; a background task removes older email, SMS, and webhook records in bounded batches. Cleanup is disabled by default. With shared authentication enabled, the existing instance-wide mailbox limits apply to the legacy environment only.
+Scoped captures do not trigger legacy instance-wide broadcasts, tags, forwarding, relay, or legacy callbacks. Explicitly approved SMS and email callbacks can be enabled as described above. The project inbox receives environment-scoped live change notifications and refreshes its list; while inspecting a record or viewing a later page, it offers a refresh button instead. Notifications contain no message content, and access is rechecked throughout the connection. Live notifications are local to one MIM DevLab process; reconnecting refreshes the list. Environment administrators can optionally set an age limit from one hour to 365 days; a background task removes older email, SMS, and webhook records in bounded batches. Cleanup is disabled by default. With shared authentication enabled, the existing instance-wide mailbox limits apply to the legacy environment only.
 
 System administrators can view recent sign-ins, sign-outs, and authenticated management actions in the project workspace or through `GET /api/v1/audit`. Audit entries omit request bodies and token secrets. Recording is best effort and occurs separately from the action; failed sign-ins and individual capture requests are not currently recorded, and the log is not tamper-evident.
 

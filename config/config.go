@@ -131,6 +131,8 @@ var (
 	OpenCaptureEnvironment string
 	// ScopedCallbackPolicyFile contains administrator-approved callback destinations.
 	ScopedCallbackPolicyFile string
+	// ScopedEmailCallbackPolicyFile separately approves simulated email event destinations.
+	ScopedEmailCallbackPolicyFile string
 
 	// Webroot to define the base path for the UI and API
 	Webroot = "/"
@@ -719,6 +721,14 @@ func VerifyConfig() error {
 			return fmt.Errorf("invalid scoped callback policy: %w", err)
 		}
 	}
+	if ScopedEmailCallbackPolicyFile != "" {
+		if !WorkspaceEnabled() {
+			return errors.New("scoped email callback policy requires a project workspace")
+		}
+		if _, err := callbackpolicy.Load(ScopedEmailCallbackPolicyFile); err != nil {
+			return fmt.Errorf("invalid scoped email callback policy: %w", err)
+		}
+	}
 	if WorkspaceEnabled() && (auth.UICredentials != nil || auth.SendAPICredentials != nil || SendAPIAuthAcceptAny) {
 		return errors.New("shared authentication cannot be combined with UI or send API basic authentication")
 	}
@@ -759,10 +769,10 @@ func VerifyConfig() error {
 		return fmt.Errorf("email webhook event delay cannot be negative (%s)", EmailWebhookEventDelay)
 	}
 
-	if EmailWebhookURL != "" {
-		if !isValidURL(EmailWebhookURL) {
-			return fmt.Errorf("email webhook URL does not appear to be a valid URL (%s)", EmailWebhookURL)
-		}
+	if EmailWebhookURL != "" && !isValidURL(EmailWebhookURL) {
+		return fmt.Errorf("email webhook URL does not appear to be a valid URL (%s)", EmailWebhookURL)
+	}
+	if EmailWebhookURL != "" || ScopedEmailCallbackPolicyFile != "" {
 		if EmailWebhookSigningKey != "" {
 			der, err := base64.StdEncoding.DecodeString(EmailWebhookSigningKey)
 			if err != nil {
@@ -772,7 +782,10 @@ func VerifyConfig() error {
 			if err != nil {
 				return fmt.Errorf("[email-webhook] signing key is not a valid EC private key: %s", err)
 			}
-		} else {
+			if ScopedEmailCallbackPolicyFile != "" && emailWebhookKey.Curve != elliptic.P256() {
+				return errors.New("[email-webhook] scoped signing key must use P-256")
+			}
+		} else if EmailWebhookURL != "" {
 			var err error
 			emailWebhookKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 			if err != nil {
@@ -783,6 +796,8 @@ func VerifyConfig() error {
 				return fmt.Errorf("[email-webhook] failed to marshal public key: %s", err)
 			}
 			logger.Log().Infof("[email-webhook] generated signing key — set SENDGRID_WEBHOOK_PUBLIC_KEY=%s in Rails", base64.StdEncoding.EncodeToString(pubDER))
+		} else {
+			emailWebhookKey = nil
 		}
 	}
 

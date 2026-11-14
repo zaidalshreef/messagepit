@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -122,6 +123,18 @@ func parseDestination(raw string, allowed []string) (Destination, error) {
 func (p Policy) Destination(environmentID, rawURL string) (Destination, bool) {
 	destination, ok := p.targets[targetKey{environmentID: environmentID, rawURL: rawURL}]
 	return destination, ok
+}
+
+// EnvironmentURLs returns the approved URLs for one environment in stable order.
+func (p Policy) EnvironmentURLs(environmentID string) []string {
+	var urls []string
+	for key := range p.targets {
+		if key.environmentID == environmentID {
+			urls = append(urls, key.rawURL)
+		}
+	}
+	sort.Strings(urls)
+	return urls
 }
 
 var localRanges = []netip.Prefix{

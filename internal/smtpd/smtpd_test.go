@@ -1418,8 +1418,8 @@ func TestCmdAUTHPLAIN(t *testing.T) {
 	// Client sends Base64-encoded string: identity\0username\0password
 	invalidBase64 := "==" // Invalid Base64 string.
 	missingNUL := base64.StdEncoding.EncodeToString([]byte("valid\x00password"))
-	valid := base64.StdEncoding.EncodeToString([]byte("identity\x00valid\x00password"))
-	invalid := base64.StdEncoding.EncodeToString([]byte("identity\x00invalid\x00password"))
+	valid := base64.StdEncoding.EncodeToString([]byte("valid\x00valid\x00password"))
+	invalid := base64.StdEncoding.EncodeToString([]byte("invalid\x00invalid\x00password"))
 
 	// Corrupt credentials must return 501 syntax error.
 	cmdCode(t, tlsConn, "AUTH PLAIN", "334")
@@ -1534,8 +1534,8 @@ func TestCmdAUTHPLAINFast(t *testing.T) {
 	// Client sends "AUTH PLAIN " plus Base64-encoded string: identity\0username\0password
 	invalidBase64 := "==" // Invalid Base64 string.
 	missingNUL := base64.StdEncoding.EncodeToString([]byte("valid\x00password"))
-	valid := base64.StdEncoding.EncodeToString([]byte("identity\x00valid\x00password"))
-	invalid := base64.StdEncoding.EncodeToString([]byte("identity\x00invalid\x00password"))
+	valid := base64.StdEncoding.EncodeToString([]byte("valid\x00valid\x00password"))
+	invalid := base64.StdEncoding.EncodeToString([]byte("invalid\x00invalid\x00password"))
 
 	// Corrupt credentials must return 501 syntax error.
 	cmdCode(t, tlsConn, "AUTH PLAIN "+invalidBase64, "501")

@@ -1107,6 +1107,11 @@ func (s *session) handleAuthPlain(arg string) (bool, error) {
 	if len(parts) != 3 {
 		return false, errors.New("501 5.5.2 Syntax error (unable to parse)")
 	}
+	// This callback authenticates one identity and does not support delegation.
+	if len(parts[0]) != 0 && !bytes.Equal(parts[0], parts[1]) {
+		s.username = nil
+		return false, nil
+	}
 
 	// Validate credentials.
 	authenticated, err := s.srv.AuthHandler(s.conn.RemoteAddr(), "PLAIN", parts[1], parts[2], nil)

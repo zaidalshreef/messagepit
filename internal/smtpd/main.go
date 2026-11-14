@@ -413,9 +413,9 @@ func authHandler(remoteAddr net.Addr, mechanism string, username []byte, passwor
 	}
 	allow := auth.SMTPCredentials.Match(string(username), string(password))
 	if allow {
-		logger.Log().Debugf("[smtpd] allow %s login:%q from:%s", mechanism, string(username), cleanIP(remoteAddr))
+		logger.Log().Debugf("[smtpd] allow %s authentication from:%s", mechanism, cleanIP(remoteAddr))
 	} else {
-		logger.Log().Warnf("[smtpd] deny %s login:%q from:%s", mechanism, string(username), cleanIP(remoteAddr))
+		logger.Log().Warnf("[smtpd] deny %s authentication from:%s", mechanism, cleanIP(remoteAddr))
 	}
 
 	return allow, nil
@@ -430,8 +430,8 @@ func scopedSMTPIdentity(username []byte) string {
 }
 
 // Allow any username and password
-func authHandlerAny(remoteAddr net.Addr, mechanism string, username []byte, _ []byte, _ []byte) (bool, error) {
-	logger.Log().Debugf("[smtpd] allow %s login %q from %s", mechanism, string(username), cleanIP(remoteAddr))
+func authHandlerAny(remoteAddr net.Addr, mechanism string, _ []byte, _ []byte, _ []byte) (bool, error) {
+	logger.Log().Debugf("[smtpd] allow %s authentication from:%s", mechanism, cleanIP(remoteAddr))
 
 	return true, nil
 }

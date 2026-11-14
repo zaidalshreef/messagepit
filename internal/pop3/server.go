@@ -170,13 +170,15 @@ func handleClient(conn net.Conn) {
 
 				pass := args[0]
 				if authUser(user, pass) {
-					sendResponse(conn, "+OK signed in")
 					var err error
 					messages, err = getMessages()
 					if err != nil {
 						logger.Log().Errorf("[pop3] %s", err.Error())
+						sendResponse(conn, "-ERR unable to open maildrop")
+						continue
 					}
 					state = TRANSACTION
+					sendResponse(conn, "+OK signed in")
 				} else {
 					sendResponse(conn, "-ERR invalid password")
 					logger.Log().Warnf("[pop3] failed login from %s", conn.RemoteAddr().String())

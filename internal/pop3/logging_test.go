@@ -101,6 +101,7 @@ func TestPOP3DebugLogsDoNotExposeCredentials(t *testing.T) {
 	session([]command{
 		{"AUTH PLAIN " + authPayload, "-ERR"},
 		{"pAsS\t" + malformedPayload, "-ERR"},
+		{"PASS " + strings.Repeat(authPayload, 20), "-ERR"},
 		{"USER " + username, "+OK"},
 		{"pass " + wrongPassword, "-ERR"},
 		{"QUIT", "+OK"},

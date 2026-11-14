@@ -120,7 +120,11 @@ func handleClient(conn net.Conn) {
 		}
 
 		// Reads a line from the client
-		rawLine, err := reader.ReadString('\n')
+		rawLine, err := readPOP3CommandLine(reader)
+		if err == errPOP3CommandTooLong {
+			sendResponse(conn, "-ERR command line too long")
+			continue
+		}
 		if err != nil {
 			if err == io.EOF {
 				logger.Log().Debugf("[pop3] client disconnected: %s", conn.RemoteAddr().String())

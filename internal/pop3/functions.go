@@ -14,6 +14,39 @@ import (
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
+const (
+	maxPOP3CommandBytes = 255
+	maxPOP3DrainBytes   = 64 << 10
+)
+
+var (
+	errPOP3CommandTooLong    = errors.New("POP3 command line too long")
+	errPOP3CommandDrainLimit = errors.New("POP3 command drain limit exceeded")
+)
+
+// readPOP3CommandLine discards an oversized line without buffering it in full.
+func readPOP3CommandLine(reader *bufio.Reader) (string, error) {
+	line, err := reader.ReadSlice('\n')
+	total := len(line)
+	for err == bufio.ErrBufferFull {
+		if total >= maxPOP3DrainBytes {
+			return "", errPOP3CommandDrainLimit
+		}
+		line, err = reader.ReadSlice('\n')
+		total += len(line)
+	}
+	if err != nil {
+		return "", err
+	}
+	if total > maxPOP3DrainBytes {
+		return "", errPOP3CommandDrainLimit
+	}
+	if total > maxPOP3CommandBytes {
+		return "", errPOP3CommandTooLong
+	}
+	return string(line), nil
+}
+
 func authUser(username, password string) bool {
 	return auth.POP3Credentials.Match(username, password)
 }

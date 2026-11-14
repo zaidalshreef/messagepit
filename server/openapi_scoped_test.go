@@ -180,6 +180,9 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				t.Error("document does not explain the supported authentication modes")
 			}
 			want := map[string]map[string]string{
+				"/api/v1/environments/{env}/sms/{record}/simulate-status":                    {"post": "202"},
+				"/api/v1/environments/{env}/sms/{record}/callback":                           {"get": "200"},
+				"/api/v1/environments/{env}/messages/{record}/simulate-events":               {"post": "202"},
 				"/api/v1/environments/{env}/sms/incoming":                                    {"post": "202"},
 				"/api/v1/environments/{env}/messages/{record}/incoming":                      {"post": "202"},
 				"/api/v1/environments/{env}/email-templates":                                 {"get": "200", "post": "201"},

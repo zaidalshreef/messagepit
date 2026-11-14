@@ -20,6 +20,178 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/sms/{record}/simulate-status": {
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Queue a simulated SMS status sequence",
+        "operationId": "DevLabSimulateSMSStatus",
+        "description": "Requires environment write access and an approved SMS status receiver. Sends simulated status callbacks for the captured outgoing SMS; no carrier message is sent and the capture's status is unchanged. A 202 response confirms queueing, not receipt. Interrupted work may be replayed.",
+        "consumes": [
+          "application/json"
+        ],
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          },
+          {
+            "name": "simulation",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "account_id",
+                "callback_url",
+                "scenario"
+              ],
+              "properties": {
+                "account_id": {
+                  "type": "string",
+                  "description": "Captured account ID, or a synthetic account ID if the capture has none, up to 256 UTF-8 bytes."
+                },
+                "callback_url": {
+                  "type": "string",
+                  "description": "Exact HTTP or HTTPS SMS status receiver URL approved for this environment, up to 2048 bytes."
+                },
+                "scenario": {
+                  "type": "string",
+                  "enum": [
+                    "delivered",
+                    "failed",
+                    "unreachable",
+                    "unknown",
+                    "landline",
+                    "sent"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The simulation was queued.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid account or scenario or request",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "403": {
+            "description": "Receiver is not approved",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "409": {
+            "description": "A callback is already pending or running",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "Policy or callback capacity is unavailable",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/environments/{env}/sms/{record}/callback": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Read SMS callback activity",
+        "operationId": "DevLabSMSCallbackActivity",
+        "description": "Requires environment read access. Returns the current content-free callback report and up to 20 previous terminal sequences. Statuses describe simulated callbacks rather than carrier delivery.",
+        "produces": [
+          "application/json",
+          "text/plain"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "$ref": "#/parameters/DevLabRecordID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current and previous callback activity.",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/DevLabSMSCallbackSequence"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "previous"
+                  ],
+                  "properties": {
+                    "previous": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/definitions/DevLabSMSCallbackSequence"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "Callback activity requires a SQLite workspace",
+            "schema": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/messages/{record}/simulate-events": {
       "post": {
         "tags": [
@@ -99,8 +271,7 @@
             }
           },
           "400": {
-            "description": "Invalid recipient",
-            "scenario or request": null,
+            "description": "Invalid recipient or scenario or request",
             "schema": {
               "type": "string"
             }
@@ -4883,6 +5054,55 @@
     }
   },
   "definitions": {
+    "DevLabSMSCallbackSequence": {
+      "type": "object",
+      "required": [
+        "state",
+        "attempts"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_recorded",
+            "pending",
+            "running",
+            "completed",
+            "failed",
+            "stopped"
+          ]
+        },
+        "attempts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "status",
+              "attempt",
+              "outcome"
+            ],
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer"
+              },
+              "outcome": {
+                "type": "string"
+              },
+              "http_status": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
     "EmailTracking": {
       "description": "Application-requested engagement settings; no tracking resources are added.",
       "type": "object",

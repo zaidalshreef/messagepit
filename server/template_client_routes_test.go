@@ -1,0 +1,103 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/access"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/websession"
+)
+
+func TestEmailCaptureTemplateReadRoutes(t *testing.T) {
+	oldDB, oldTenant, oldLocal, oldOpen := config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace
+	t.Cleanup(func() {
+		config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace = oldDB, oldTenant, oldLocal, oldOpen
+	})
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "client-templates.db"))
+	config.TenantID, config.LocalAuth, config.OpenWorkspace = "", true, false
+	setup()
+	defer storage.Close()
+
+	ctx := context.Background()
+	group, err := storage.CreateGroup(ctx, "Synthetic template routes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs := make([]string, 0, 2)
+	for _, name := range []string{"First", "Second"} {
+		project, err := storage.CreateProject(ctx, group.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, err := storage.ListProjectEnvironments(ctx, project.ID)
+		if err != nil || len(items) != 1 {
+			t.Fatal("environment missing")
+		}
+		envs = append(envs, items[0].ID)
+	}
+	writer, _, err := storage.IssueServiceToken(ctx, envs[0], "writer", access.Developer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, viewer, err := storage.IssueServiceToken(ctx, envs[0], "viewer", access.Viewer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, other, err := storage.IssueServiceToken(ctx, envs[1], "other", access.Viewer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := websession.WithServicePrincipal(ctx, websession.ServicePrincipal{ID: writer.ID, EnvironmentID: writer.EnvironmentID, Role: writer.Role})
+	if _, err := storage.CreateEmailTemplate(actor, envs[0], storage.EmailTemplate{Name: "Welcome", Reference: "welcome", Subject: "Hello", Text: "Private body"}); err != nil {
+		t.Fatal(err)
+	}
+
+	router := emailCaptureRoutes()
+	request := func(method, path, token string) *httptest.ResponseRecorder {
+		t.Helper()
+		r := httptest.NewRequest(method, path, nil)
+		r.RemoteAddr = "127.0.0.1:1234"
+		if token != "" {
+			r.Header.Set("X-Postmark-Server-Token", token)
+		}
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		return w
+	}
+	var page struct {
+		TotalCount int
+		Templates  []struct {
+			TemplateID int64 `json:"TemplateId"`
+		}
+	}
+	w := request(http.MethodGet, "/templates?count=1&offset=0", viewer)
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.TotalCount != 1 || len(page.Templates) != 1 || page.Templates[0].TemplateID == 0 {
+		t.Fatalf("list route returned %d or invalid page", w.Code)
+	}
+	for _, identifier := range []string{"welcome", fmt.Sprint(page.Templates[0].TemplateID)} {
+		w := request(http.MethodGet, "/templates/"+identifier, viewer)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Private body") {
+			t.Fatalf("detail route %s returned %d", identifier, w.Code)
+		}
+	}
+	if w := request(http.MethodGet, "/templates/welcome", other); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "Private body") {
+		t.Fatalf("detail route crossed environments: %d", w.Code)
+	}
+	if w := request(http.MethodGet, "/templates", ""); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated list returned %d", w.Code)
+	}
+	for _, path := range []string{"/templates", "/templates/welcome"} {
+		if w := request(http.MethodPost, path, viewer); w.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("unsupported method at %s returned %d", path, w.Code)
+		}
+	}
+}

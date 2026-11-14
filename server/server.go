@@ -310,12 +310,7 @@ func ListenOurSMS() {
 	}
 }
 
-// ListenSendGrid starts the email API capture listener on config.SendGridListen.
-func ListenSendGrid() {
-	if config.SendGridListen == "" {
-		return
-	}
-
+func emailCaptureRoutes() *mux.Router {
 	r := mux.NewRouter()
 	r.HandleFunc("/v3/mail/send", sendgrid.CreateMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/messages", mailgun.CreateMessage).Methods("POST")
@@ -325,15 +320,25 @@ func ListenSendGrid() {
 	r.HandleFunc("/email/withTemplate", postmark.CreateTemplateMessage).Methods("POST")
 	r.HandleFunc("/email/withTemplate/", postmark.CreateTemplateMessage).Methods("POST")
 	r.HandleFunc("/email/batchWithTemplates", postmark.CreateTemplateBatch).Methods("POST")
+	r.HandleFunc("/templates", postmark.ListClientTemplates).Methods("GET")
+	r.HandleFunc("/templates/{template}", postmark.GetClientTemplate).Methods("GET")
 	r.HandleFunc("/messages/outbound", postmark.ListOutboundMessages).Methods("GET")
 	r.HandleFunc("/messages/outbound/{messageid}/details", postmark.GetOutboundMessageDetails).Methods("GET")
 	r.HandleFunc("/messages/outbound/{messageid}/dump", postmark.GetOutboundMessageDump).Methods("GET")
+	return r
+}
+
+// ListenSendGrid starts the email API capture listener on config.SendGridListen.
+func ListenSendGrid() {
+	if config.SendGridListen == "" {
+		return
+	}
 
 	server := &http.Server{
 		Addr:         config.SendGridListen,
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
-		Handler:      r,
+		Handler:      emailCaptureRoutes(),
 	}
 
 	logger.Log().Infof("[sendgrid] starting on %s", config.SendGridListen)

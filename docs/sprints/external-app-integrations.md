@@ -37,6 +37,8 @@ The abbreviated IDs above identify locally inspected commits only. Each addition
 
 For reproducibility, the selected .NET client is `MIM.Notifcations.Services/SMS/RestSms.cs` (blob `c318616cfc041a0043fad6d184eabefa6665eda8`) at commit `1737c0adbc855e0bfc535a3140805947c90f6825`; its number helper and settings type are `SMSProvider.cs` (blob `541e1ee857b8a2b3493f6904e195446a936a98c6`) and `SMSSetting.cs` (blob `96dbcfd57325272d439bcac73b4a7f9426cc2a0b`). The selected Java client is `src/main/java/sa/gov/mim/adaaworker/service/SmsService.java` (blob `c3ea03bad7c2386436e0217a6a42f5752ede9ec6`) at commit `943c3a41438c5d390e62af4cec1e72cc729ec09b`. These source observations are not runtime compatibility evidence; a shared adapter and unchanged-client drills remain unverified.
 
+The [legacy GET ingress assessment](legacy-sms-ingress-assessment.md) reproduces data loss with one synthetic URL template using the unchanged .NET client source on an available .NET 9 SDK. The target .NET 5 runtime, Java runtime, safe routing and query-log controls remain unverified. No adapter was added for these clients.
+
 ## Ordered implementation and acceptance
 
 1. Preserve the existing SMTP and Twilio contracts while completing shared-mode authorization and environment isolation.

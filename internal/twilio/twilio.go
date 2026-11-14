@@ -118,7 +118,8 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	for _, expected := range []string{"ApplicationSid", "StatusCallback"} {
+	// Preserve a single unambiguous value for each scalar message field.
+	for _, expected := range []string{"To", "From", "Body", "MessagingServiceSid", "ApplicationSid", "StatusCallback"} {
 		for field := range r.Form {
 			if field != expected && strings.EqualFold(field, expected) {
 				httpError(w, http.StatusBadRequest, "Invalid "+expected+" field name")

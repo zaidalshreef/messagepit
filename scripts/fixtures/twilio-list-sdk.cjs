@@ -13,7 +13,7 @@ const sender = "+15550001111";
 const recipient = "+15552223333";
 const captureOrigin = "http://127.0.0.1:8200";
 
-function client(accountSID, password, resourceAccountSID = accountSID) {
+function client(accountSID, password, resourceAccountSID = accountSID, injectedQuery = null) {
 	const transport = new RequestClient({ keepAlive: false });
 	return twilio(accountSID, password, {
 		accountSid: resourceAccountSID,
@@ -24,6 +24,9 @@ function client(accountSID, password, resourceAccountSID = accountSID) {
 				assert.equal(target.origin, "https://api.twilio.com", "Unexpected SDK host");
 				assert.equal(target.pathname, collection, "Unexpected SDK operation");
 				assert.ok(["get", "post"].includes(options.method.toLowerCase()), "Unexpected SDK method");
+				if (injectedQuery && options.method.toLowerCase() === "post") {
+					target.searchParams.append(injectedQuery.field, injectedQuery.value);
+				}
 				options.uri = captureOrigin + target.pathname + target.search;
 				return transport.request(options);
 			},
@@ -49,6 +52,12 @@ async function main() {
 		mismatched.messages.create({ from: sender, to: recipient, body: "Synthetic account mismatch" }),
 		(error) => error.status === 403,
 		"SDK must reject a username that differs from the request account",
+	);
+	const duplicate = client(account, secret, account, { field: "To", value: "+15554445555" });
+	await assert.rejects(
+		duplicate.messages.create({ from: sender, to: recipient, body: "Synthetic duplicate" }),
+		(error) => error.status === 400,
+		"A query value conflicting with the SDK form must be rejected",
 	);
 	const expected = new Set();
 	for (let i = 0; i < 5; i++) {
@@ -98,7 +107,7 @@ async function main() {
 	assert.deepEqual(new Set(inRange.map((message) => message.sid)), expectedDay, "SDK date range missed captures");
 	await assert.rejects(api.messages.list({ dateSent: "invalid-date" }), (error) => error.status === 400);
 	await assert.rejects(client(account, "wrong").messages.list({ limit: 10 }), (error) => error.status === 403);
-	console.log("PASS: SDK SMS create account authentication, paged list, date filters and invalid inputs");
+	console.log("PASS: SDK SMS create authentication, duplicate scalar rejection, paged list and date filters");
 }
 
 main().catch((error) => {

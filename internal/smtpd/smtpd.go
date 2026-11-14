@@ -37,7 +37,8 @@ var (
 	rcptToRE   = regexp.MustCompile(`(?i)^TO: ?<([^<>\v]+)>( |$)(.*)?`)
 	mailFromRE = regexp.MustCompile(`(?i)^FROM: ?<(|[^<>\v]+)>( |$)(.*)?`) // Delivery Status Notifications are sent with "MAIL FROM:<>"
 
-	errCommandLineTooLong = errors.New("500 5.5.2 Command line too long")
+	errCommandLineTooLong  = errors.New("500 5.5.2 Command line too long")
+	errAuthInvalidEncoding = errors.New("501 5.5.2 Syntax error (unable to decode)")
 )
 
 const maxCommandLineBytes = 16 << 10
@@ -266,6 +267,7 @@ type session struct {
 	tls            bool
 	authenticated  bool
 	authInProgress bool
+	lineHasExtraCR bool    // the last line contained CR in addition to its terminator
 	username       *string // username, nil if not authenticated
 }
 
@@ -703,6 +705,10 @@ loop:
 				s.writef("503 5.5.1 Bad sequence of commands (AUTH not permitted during mail transaction)")
 				break
 			}
+			if s.lineHasExtraCR {
+				s.writef("%s", errAuthInvalidEncoding)
+				break
+			}
 
 			// RFC 4954 requires a mechanism parameter.
 			authType, authArgs := s.parseLine(args)
@@ -839,6 +845,12 @@ func (s *session) readLine() (string, error) {
 			return "", err
 		}
 	}
+	// Keep track of stray CR before the compatibility whitespace trim.
+	raw := data[:len(data)-1] // ReadSlice consumed the terminating LF.
+	if len(raw) > 0 && raw[len(raw)-1] == '\r' {
+		raw = raw[:len(raw)-1]
+	}
+	s.lineHasExtraCR = bytes.IndexByte(raw, '\r') >= 0
 	line := strings.TrimSpace(string(data)) // Strip trailing \r\n
 
 	if Debug {
@@ -1022,6 +1034,16 @@ func (s *session) setAuthenticatedIdentity(username []byte) {
 	s.username = &name
 }
 
+// Go's base64 decoder ignores CR and LF, which are not part of an SMTP SASL response.
+func (s *session) decodeSMTPAuthResponse(value string) ([]byte, error) {
+	if !s.lineHasExtraCR && !strings.ContainsAny(value, "\r\n") {
+		if decoded, err := base64.StdEncoding.DecodeString(value); err == nil {
+			return decoded, nil
+		}
+	}
+	return nil, errAuthInvalidEncoding
+}
+
 func (s *session) handleAuthLogin(arg string) (bool, error) {
 	var err error
 
@@ -1033,9 +1055,9 @@ func (s *session) handleAuthLogin(arg string) (bool, error) {
 		}
 	}
 
-	username, err := base64.StdEncoding.DecodeString(arg)
+	username, err := s.decodeSMTPAuthResponse(arg)
 	if err != nil {
-		return false, errors.New("501 5.5.2 Syntax error (unable to decode)")
+		return false, err
 	}
 
 	s.writef("334 %s", base64.StdEncoding.EncodeToString([]byte("Password:")))
@@ -1044,9 +1066,9 @@ func (s *session) handleAuthLogin(arg string) (bool, error) {
 		return false, err
 	}
 
-	password, err := base64.StdEncoding.DecodeString(line)
+	password, err := s.decodeSMTPAuthResponse(line)
 	if err != nil {
-		return false, errors.New("501 5.5.2 Syntax error (unable to decode)")
+		return false, err
 	}
 
 	// Validate credentials.
@@ -1072,9 +1094,9 @@ func (s *session) handleAuthPlain(arg string) (bool, error) {
 		}
 	}
 
-	data, err := base64.StdEncoding.DecodeString(arg)
+	data, err := s.decodeSMTPAuthResponse(arg)
 	if err != nil {
-		return false, errors.New("501 5.5.2 Syntax error (unable to decode)")
+		return false, err
 	}
 
 	parts := bytes.Split(data, []byte{0})
@@ -1107,9 +1129,9 @@ func (s *session) handleAuthCramMD5() (bool, error) {
 		return false, errors.New("501 5.7.0 Authentication cancelled")
 	}
 
-	buf, err := base64.StdEncoding.DecodeString(data)
+	buf, err := s.decodeSMTPAuthResponse(data)
 	if err != nil {
-		return false, errors.New("501 5.5.2 Syntax error (unable to decode)")
+		return false, err
 	}
 
 	fields := strings.Split(string(buf), " ")

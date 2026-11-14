@@ -1,0 +1,11 @@
+# SMTP authentication response decoding
+
+Date: 14 November 2026. Starting candidate: `c759290`. [RFC 4954](https://datatracker.ietf.org/doc/html/rfc4954#section-4) describes SMTP SASL responses as Base64 and requires invalid decoding to fail. [RFC 4648](https://datatracker.ietf.org/doc/html/rfc4648#section-3.3) requires rejection of non-alphabet characters unless the referring protocol allows them. Go's Base64 decoder ignores CR and LF, so SMTP must reject extra carriage returns before decoding.
+
+- **FAIL, then PASS:** Local TCP tests sent an extra carriage return inside otherwise correct PLAIN, LOGIN and custom CRAM-MD5 responses. The original implementation advanced or authenticated, including with a real local-account test token and after verified STARTTLS. It now returns 501 before invoking the credential handler; a correct retry on the same connection authenticates and captures with the expected identity.
+- **FAIL, then PASS:** An initial decoder guard handled interior CR but the existing SMTP line parser trimmed leading and trailing CR before decoding. The original untrimmed line is now checked for extra CR while excluding the normal CRLF terminator. The same tests now pass for leading, interior and trailing CR in initial and challenged responses, as well as extra CR after an AUTH mechanism without an initial response.
+- **PASS:** Focused checks cover standalone, open and local-account SQLite capture, environment isolation, scoped identity, authentication requirements and STARTTLS precedence. Existing PLAIN/LOGIN/CRAM, failure-recovery, command-length, debug-redaction and scoped STARTTLS/authentication tests passed.
+
+The first failing and final checks used `go test ./internal/smtpd -run '^(TestSMTPAuthEmbeddedCRRejectedAndRecoverable|TestSMTPAuthEmbeddedCRCaptureModes|TestSMTPAuthEmbeddedCRAfterSTARTTLS)$' -count=1`; the final rerun additionally included `TestSMTPAuthExtraCRWithoutInitialResponse`.
+
+This fix addresses extra carriage returns on SMTP AUTH lines. It does not change general LF framing, existing compatibility whitespace trimming, Base64 pad-bit canonicalization, authentication delegation semantics or built-in CRAM support. No external delivery, clustered rqlite, deployed clients or full regression suite was tested.

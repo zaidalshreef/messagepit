@@ -11,7 +11,6 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/callbackpolicy"
 	"github.com/coreydaley/messagepit/internal/logger"
-	"github.com/coreydaley/messagepit/internal/receiverpolicy"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"golang.org/x/time/rate"
 )
@@ -34,7 +33,7 @@ func reserveScopedCallback(ctx context.Context, environmentID, callbackURL, acco
 	if callbackURL == "" {
 		return nil, nil
 	}
-	policy, present, err := receiverpolicy.Load(ctx, storage.SMSStatusPolicy, config.ScopedCallbackPolicyFile, environmentID)
+	policy, present, err := storage.LoadReceiverPolicy(ctx, storage.SMSStatusPolicy, config.ScopedCallbackPolicyFile, environmentID)
 	if err != nil {
 		return nil, errCallbackBusy
 	}
@@ -137,7 +136,7 @@ func authorizeScopedCallback(ctx context.Context, job *storage.ClaimedSMSCallbac
 	if incoming {
 		kind, policyFile = storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile
 	}
-	policy, present, err := receiverpolicy.Load(ctx, kind, policyFile, job.EnvironmentID)
+	policy, present, err := storage.LoadReceiverPolicy(ctx, kind, policyFile, job.EnvironmentID)
 	if err != nil && policyFile == "" {
 		return callbackpolicy.Destination{}, errCallbackStorage
 	}

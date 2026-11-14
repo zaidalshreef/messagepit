@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/config"
-	"github.com/coreydaley/messagepit/internal/receiverpolicy"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/coreydaley/messagepit/internal/websession"
 )
@@ -37,7 +36,7 @@ func SimulateInboundSMS(ctx context.Context, environmentID string, input Simulat
 	if input.CallbackURL == "" {
 		return "", ErrInboundSMSUnavailable
 	}
-	policy, present, err := receiverpolicy.Load(ctx, storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile, environmentID)
+	policy, present, err := storage.LoadReceiverPolicy(ctx, storage.IncomingSMSPolicy, config.ScopedInboundSMSPolicyFile, environmentID)
 	if err != nil || !present {
 		return "", ErrInboundSMSUnavailable
 	}

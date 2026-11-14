@@ -51,6 +51,20 @@ func LoadManagedReceiverPolicy(ctx context.Context, kind ReceiverPolicyKind, env
 	return loadManagedSetting(ctx, key, callbackpolicy.MaxPolicyBytes, ErrInvalidReceiverSettings)
 }
 
+// LoadReceiverPolicy gives an operator file precedence over managed settings.
+func LoadReceiverPolicy(ctx context.Context, kind ReceiverPolicyKind, operatorFile, environmentID string) (callbackpolicy.Policy, bool, error) {
+	if operatorFile != "" {
+		policy, err := callbackpolicy.Load(operatorFile)
+		return policy, true, err
+	}
+	document, present, err := LoadManagedReceiverPolicy(ctx, kind, environmentID)
+	if err != nil || !present {
+		return callbackpolicy.Policy{}, present, err
+	}
+	policy, err := callbackpolicy.Parse([]byte(document))
+	return policy, true, err
+}
+
 // CompareAndSwapManagedReceiverPolicy checks the environment and administrator in one transaction.
 func CompareAndSwapManagedReceiverPolicy(ctx context.Context, principal websession.Principal, kind ReceiverPolicyKind, environmentID, previous string, present bool, next string) (bool, error) {
 	key, err := managedReceiverPolicyKey(kind, environmentID)

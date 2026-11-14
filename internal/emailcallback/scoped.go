@@ -17,7 +17,6 @@ import (
 	"github.com/coreydaley/messagepit/internal/inboundemail"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailevents"
-	"github.com/coreydaley/messagepit/internal/receiverpolicy"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"golang.org/x/time/rate"
 )
@@ -85,7 +84,7 @@ func authorize(ctx context.Context, job *storage.EmailCallbackJob) (callbackpoli
 	var err error
 	if incoming {
 		var present bool
-		policy, present, err = receiverpolicy.Load(ctx, storage.IncomingEmailPolicy, config.ScopedInboundEmailPolicyFile, job.EnvironmentID)
+		policy, present, err = storage.LoadReceiverPolicy(ctx, storage.IncomingEmailPolicy, config.ScopedInboundEmailPolicyFile, job.EnvironmentID)
 		if err != nil && config.ScopedInboundEmailPolicyFile == "" {
 			return callbackpolicy.Destination{}, errStorage
 		}

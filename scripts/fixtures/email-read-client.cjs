@@ -11,7 +11,9 @@ const client = new ServerClient("synthetic-email-key", {
 		const target = new URL(url);
 		assert.equal(target.origin, origin, "Unexpected SDK host");
 		assert.ok(
-			target.pathname === "/email" || /^\/messages\/outbound\/[0-9a-f-]+\/(details|dump)$/.test(target.pathname),
+			target.pathname === "/email" ||
+				target.pathname === "/messages/outbound" ||
+				/^\/messages\/outbound\/[0-9a-f-]+\/(details|dump)$/.test(target.pathname),
 		);
 		return fetch(url, options);
 	},
@@ -31,7 +33,19 @@ async function main() {
 		Bcc: "blind@example.test",
 		Subject: "Synthetic read",
 		TextBody: "مرحبا developer",
+		Tag: "fixture-tag",
+		Metadata: { scenario: "search" },
 	});
+	const search = await client.getOutboundMessages({
+		count: 10,
+		offset: 0,
+		recipient: "recipient@example.test",
+		tag: "fixture-tag",
+	});
+	assert.equal(search.TotalCount, 1);
+	assert.equal(search.Messages[0].MessageID, sent.MessageID);
+	assert.equal(search.Messages[0].Metadata.scenario, "search");
+	assert.equal(search.Messages[0].Sandboxed, true);
 	const detail = await client.getOutboundMessageDetails(sent.MessageID);
 	const dump = await client.getOutboundMessageDump(sent.MessageID);
 	assert.equal(detail.MessageID, sent.MessageID);
@@ -44,7 +58,7 @@ async function main() {
 		client.getOutboundMessageDetails("00000000-0000-4000-8000-000000000000"),
 		(error) => error.statusCode === 404,
 	);
-	console.log("PASS: local SDK send, captured details, raw dump and missing ID");
+	console.log("PASS: local SDK send, search, captured details, raw dump and missing ID");
 }
 
 main().catch((error) => {

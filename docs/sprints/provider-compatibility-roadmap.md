@@ -18,7 +18,7 @@ Updated 14 November 2026. Provider interoperability is an active priority within
 
 [Text and HTML footer checks](email-footer-verification.md) cover a bounded JSON sending option through the existing inbox and scheduled queue, including selected SDK and template cases.
 
-[Captured email read checks](postmark-capture-verification.md#captured-message-read-follow-up) use the returned message ID to retrieve the existing local message detail or raw MIME with scoped read credentials.
+[Captured email read checks](postmark-capture-verification.md#captured-message-read-follow-up) use the returned message ID to retrieve local message detail or raw MIME; [search checks](postmark-capture-verification.md#captured-message-search-follow-up) add scoped pagination and filters over the same inbox.
 
 [SMS deletion checks](twilio-delete-verification.md) let application clients remove their own captured messages through the existing inbox and ownership rules.
 

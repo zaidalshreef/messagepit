@@ -60,7 +60,7 @@ func TestCapturedEmailReadRechecksAccess(t *testing.T) {
 	if _, err := f.db.Exec(`CREATE VIEW mailbox_data AS SELECT ID, ` + function + `(Email) AS Email, Compressed FROM mailbox_data_backing`); err != nil {
 		t.Fatal(err)
 	}
-	for _, endpoint := range []string{"details", "dump"} {
+	for _, endpoint := range []string{"details", "dump", "list"} {
 		for _, tc := range []struct {
 			name, query string
 			args        []any
@@ -85,8 +85,10 @@ func TestCapturedEmailReadRechecksAccess(t *testing.T) {
 					w := httptest.NewRecorder()
 					if endpoint == "details" {
 						GetOutboundMessageDetails(w, r)
-					} else {
+					} else if endpoint == "dump" {
 						GetOutboundMessageDump(w, r)
+					} else {
+						ListOutboundMessages(w, r)
 					}
 					responses <- w
 				}()

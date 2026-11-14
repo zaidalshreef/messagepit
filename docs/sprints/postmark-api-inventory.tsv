@@ -29,9 +29,9 @@ message-streams-api	PATCH	/message-streams/{stream_ID}	https://postmarkapp.com/d
 message-streams-api	POST	/message-streams	https://postmarkapp.com/developer/api/message-streams-api	unverified
 message-streams-api	POST	/message-streams/{stream_ID}/archive	https://postmarkapp.com/developer/api/message-streams-api	unverified
 message-streams-api	POST	/message-streams/{stream_ID}/unarchive	https://postmarkapp.com/developer/api/message-streams-api	unverified
-messages-api	GET	/messages/outbound	https://postmarkapp.com/developer/api/messages-api	unverified
-messages-api	GET	/messages/outbound/{messageid}/details	https://postmarkapp.com/developer/api/messages-api	unverified
-messages-api	GET	/messages/outbound/{messageid}/dump	https://postmarkapp.com/developer/api/messages-api	unverified
+messages-api	GET	/messages/outbound	https://postmarkapp.com/developer/api/messages-api	partial
+messages-api	GET	/messages/outbound/{messageid}/details	https://postmarkapp.com/developer/api/messages-api	partial
+messages-api	GET	/messages/outbound/{messageid}/dump	https://postmarkapp.com/developer/api/messages-api	partial
 messages-api	GET	/messages/inbound	https://postmarkapp.com/developer/api/messages-api	unverified
 messages-api	GET	/messages/inbound/{messageid}/details	https://postmarkapp.com/developer/api/messages-api	unverified
 messages-api	PUT	/messages/inbound/{messageid}/bypass	https://postmarkapp.com/developer/api/messages-api	unverified

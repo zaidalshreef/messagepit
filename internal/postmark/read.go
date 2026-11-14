@@ -22,6 +22,19 @@ type outboundAddress struct {
 	Name  *string `json:"Name"`
 }
 
+type outboundSummary struct {
+	Tag, MessageID, MessageStream string
+	To, Cc, Bcc                   []outboundAddress
+	Recipients                    []string
+	ReceivedAt, From, Subject     string
+	Attachments                   []string
+	Status                        string
+	TrackOpens                    bool
+	TrackLinks                    string
+	Metadata                      map[string]string
+	Sandboxed                     bool
+}
+
 // Parsing and returning full email bodies can use substantially more memory
 // than the capture itself, so limit simultaneous reads per process.
 var outboundReadSlots = make(chan struct{}, 4)
@@ -137,6 +150,18 @@ func readOutbound(w http.ResponseWriter, r *http.Request, dumpOnly bool) {
 		notFound()
 		return
 	}
+	text := message.Text
+	if message.TextIsGenerated {
+		text = ""
+	}
+	respond(w, http.StatusOK, struct {
+		outboundSummary
+		TextBody, HtmlBody, Body string
+		MessageEvents            []any
+	}{summarizeOutbound(message, parsedID.String()), text, message.HTML, string(raw), []any{}})
+}
+
+func summarizeOutbound(message *storage.Message, messageID string) outboundSummary {
 	to, toRecipients := outboundAddresses(message.To)
 	cc, ccRecipients := outboundAddresses(message.Cc)
 	bcc, bccRecipients := outboundAddresses(message.Bcc)
@@ -144,10 +169,6 @@ func readOutbound(w http.ResponseWriter, r *http.Request, dumpOnly bool) {
 	attachments := make([]string, 0, len(message.Attachments)+len(message.Inline))
 	for _, attachment := range append(message.Attachments, message.Inline...) {
 		attachments = append(attachments, attachment.FileName)
-	}
-	text := message.Text
-	if message.TextIsGenerated {
-		text = ""
 	}
 	from, tag := "", ""
 	if message.From != nil {
@@ -160,20 +181,8 @@ func readOutbound(w http.ResponseWriter, r *http.Request, dumpOnly bool) {
 	if metadata == nil {
 		metadata = map[string]string{}
 	}
-	respond(w, http.StatusOK, struct {
-		TextBody, HtmlBody, Body, Tag, MessageID, MessageStream string
-		To, Cc, Bcc                                             []outboundAddress
-		Recipients                                              []string
-		ReceivedAt, From, Subject                               string
-		Attachments                                             []string
-		Status                                                  string
-		TrackOpens                                              bool
-		TrackLinks                                              string
-		Metadata                                                map[string]string
-		Sandboxed                                               bool
-		MessageEvents                                           []any
-	}{text, message.HTML, string(raw), tag, parsedID.String(), "outbound", to, cc, bcc, recipients,
-		message.Date.UTC().Format(time.RFC3339Nano), from, message.Subject, attachments, "Processed", false, "None", metadata, true, []any{}})
+	return outboundSummary{tag, messageID, "outbound", to, cc, bcc, recipients,
+		message.Date.UTC().Format(time.RFC3339Nano), from, message.Subject, attachments, "Processed", false, "None", metadata, true}
 }
 
 func outboundAddresses(addresses []*mail.Address) ([]outboundAddress, []string) {

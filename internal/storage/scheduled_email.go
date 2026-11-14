@@ -47,6 +47,12 @@ type scheduledPayload struct {
 	UniqueCapture *EmailCapture  `json:"unique_capture,omitempty"`
 }
 
+type scheduledEmailInsert struct {
+	item  ScheduledEmail
+	query string
+	args  []any
+}
+
 // QueueEmailCaptures validates a batch and persists it without capturing it yet.
 // tokenID is an authenticated service token, or empty for open/standalone mode.
 func QueueEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, due time.Time) (ScheduledEmail, error) {
@@ -77,7 +83,7 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 		return empty, errors.New("scoped queue requires transactional SQLite")
 	}
 	now := time.Now().UTC()
-	if due.UnixMilli() <= 0 || due.After(now.Add(7*24*time.Hour)) {
+	if !validScheduledEmailDue(due, now) {
 		return empty, ErrInvalidScheduledEmail
 	}
 	total := 0
@@ -102,31 +108,12 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 			first = prepared
 		}
 	}
-	if ignoreExistingMessageID && (environmentID != "" || len(captures) != 1 || first.messageID == "") {
-		return empty, ErrInvalidScheduledEmail
+	entry, err := newScheduledEmailInsert(environmentID, captures, first, username, due, now, ignoreExistingMessageID)
+	if err != nil {
+		return empty, err
 	}
-	payload := scheduledPayload{Captures: captures, Username: username}
-	if ignoreExistingMessageID {
-		// Older workers reject an empty capture list instead of bypassing this policy.
-		payload.Captures = nil
-		payload.UniqueCapture = &captures[0]
-	}
-	encoded, err := json.Marshal(payload)
-	if err != nil || len(encoded) > maxScheduledPayloadBytes {
-		return empty, ErrEmailBatchTooLarge
-	}
-	subject := strings.ToValidUTF8(first.subject, "�")
-	if utf8.RuneCountInString(subject) > 256 {
-		subject = string([]rune(subject)[:256])
-	}
-	item := ScheduledEmail{ID: shortuuid.New(), Subject: subject, MessageID: first.messageID, Count: len(captures), Created: now.Truncate(time.Millisecond), Due: due.UTC().Truncate(time.Millisecond)}
-	query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Created, Due, Subject, MessageID, Count, Payload, Size)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE
-		(SELECT COUNT(*) FROM %s WHERE EnvironmentID = ?) < ? AND
-		COALESCE((SELECT SUM(Size) FROM %s WHERE EnvironmentID = ?), 0) <= ?`, tenant("scheduled_emails"), tenant("scheduled_emails"), tenant("scheduled_emails"))
-	args := []any{item.ID, environmentID, item.Created.UnixMilli(), item.Due.UnixMilli(), item.Subject, item.MessageID, item.Count, string(encoded), len(encoded), environmentID, MaxScheduledEmails, environmentID, MaxScheduledEmailBytes - len(encoded)}
 	if sqlDriver == "rqlite" {
-		result, err := db.ExecContext(ctx, query, args...)
+		result, err := db.ExecContext(ctx, entry.query, entry.args...)
 		if err != nil {
 			return empty, err
 		}
@@ -137,14 +124,14 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 		if count != 1 {
 			return empty, ErrScheduledEmailLimit
 		}
-		return item, nil
+		return entry.item, nil
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return empty, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, query, args...)
+	result, err := tx.ExecContext(ctx, entry.query, entry.args...)
 	if err != nil {
 		return empty, err
 	}
@@ -173,7 +160,40 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 	if err := tx.Commit(); err != nil {
 		return empty, err
 	}
-	return item, nil
+	return entry.item, nil
+}
+
+// The caller has validated and prepared every capture before building this row.
+func newScheduledEmailInsert(environmentID string, captures []EmailCapture, first *preparedEmail, username *string, due, now time.Time, ignoreExistingMessageID bool) (scheduledEmailInsert, error) {
+	var empty scheduledEmailInsert
+	if first == nil || len(captures) == 0 || !validScheduledEmailDue(due, now) || ignoreExistingMessageID && (environmentID != "" || len(captures) != 1 || first.messageID == "") {
+		return empty, ErrInvalidScheduledEmail
+	}
+	payload := scheduledPayload{Captures: captures, Username: username}
+	if ignoreExistingMessageID {
+		// Older workers reject an empty capture list instead of bypassing this policy.
+		payload.Captures = nil
+		payload.UniqueCapture = &captures[0]
+	}
+	encoded, err := json.Marshal(payload)
+	if err != nil || len(encoded) > maxScheduledPayloadBytes {
+		return empty, ErrEmailBatchTooLarge
+	}
+	subject := strings.ToValidUTF8(first.subject, "�")
+	if utf8.RuneCountInString(subject) > 256 {
+		subject = string([]rune(subject)[:256])
+	}
+	item := ScheduledEmail{ID: shortuuid.New(), Subject: subject, MessageID: first.messageID, Count: len(captures), Created: now.Truncate(time.Millisecond), Due: due.UTC().Truncate(time.Millisecond)}
+	query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Created, Due, Subject, MessageID, Count, Payload, Size)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE
+		(SELECT COUNT(*) FROM %s WHERE EnvironmentID = ?) < ? AND
+		COALESCE((SELECT SUM(Size) FROM %s WHERE EnvironmentID = ?), 0) <= ?`, tenant("scheduled_emails"), tenant("scheduled_emails"), tenant("scheduled_emails"))
+	args := []any{item.ID, environmentID, item.Created.UnixMilli(), item.Due.UnixMilli(), item.Subject, item.MessageID, item.Count, string(encoded), len(encoded), environmentID, MaxScheduledEmails, environmentID, MaxScheduledEmailBytes - len(encoded)}
+	return scheduledEmailInsert{item: item, query: query, args: args}, nil
+}
+
+func validScheduledEmailDue(due, now time.Time) bool {
+	return !due.IsZero() && due.UnixMilli() > 0 && !due.After(now.Add(7*24*time.Hour))
 }
 
 // ListScheduledEmails returns pending summaries from exactly one environment.

@@ -15,7 +15,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
-func TestRejectsUnsupportedTemplateAndSchedulingBeforeCapture(t *testing.T) {
+func TestRejectsUnsupportedTemplateAndInvalidSchedulingBeforeCapture(t *testing.T) {
 	oldDB, oldTenant, oldLocal, oldOpen, oldMax, oldKey := config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages, config.SendGridAPIKey
 	t.Cleanup(func() {
 		config.Database, config.TenantID, config.LocalAuth, config.OpenWorkspace, config.MaxMessages, config.SendGridAPIKey = oldDB, oldTenant, oldLocal, oldOpen, oldMax, oldKey
@@ -80,9 +80,9 @@ func TestRejectsUnsupportedTemplateAndSchedulingBeforeCapture(t *testing.T) {
 				name  string
 				value any
 			}{
-				{"template_id", "d-0123456789abcdef0123456789abcdef"}, {"send_at", 1893456000},
+				{"template_id", "d-0123456789abcdef0123456789abcdef"}, {"send_at", time.Now().Add(73 * time.Hour).Unix()},
 				{"substitutions", map[string]string{"-name-": "synthetic"}}, {"dynamic_template_data", map[string]any{"name": "synthetic"}},
-				{"template_id", nil}, {"send_at", 0},
+				{"template_id", nil}, {"send_at", nil},
 			} {
 				p := base()
 				p[field.name] = field.value
@@ -95,7 +95,7 @@ func TestRejectsUnsupportedTemplateAndSchedulingBeforeCapture(t *testing.T) {
 				name  string
 				value any
 			}{
-				{"template_id", "d-0123456789abcdef0123456789abcdef"}, {"send_at", 1893456000},
+				{"template_id", "d-0123456789abcdef0123456789abcdef"}, {"send_at", time.Now().Add(73 * time.Hour).Unix()},
 				{"dynamic_template_data", map[string]any{"name": "synthetic"}}, {"send_at", nil},
 			} {
 				p := base()

@@ -328,7 +328,7 @@ async function main() {
 	);
 	for (const [label, options] of [
 		["template", { templateId: "d-0123456789abcdef0123456789abcdef" }],
-		["global schedule", { sendAt: 1893456000 }],
+		["out-of-range global schedule", { sendAt: Math.floor(Date.now() / 1000) + 73 * 3600 }],
 		[
 			"dynamic data",
 			{
@@ -340,8 +340,13 @@ async function main() {
 			},
 		],
 		[
-			"personalized schedule",
-			{ personalizations: [{ to: "first@example.test" }, { to: "second@example.test", sendAt: 1893456000 }] },
+			"out-of-range personalized schedule",
+			{
+				personalizations: [
+					{ to: "first@example.test" },
+					{ to: "second@example.test", sendAt: Math.floor(Date.now() / 1000) + 73 * 3600 },
+				],
+			},
 		],
 	]) {
 		let unsupportedStatus;

@@ -1,9 +1,7 @@
 package sendgrid
 
 import (
-	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -18,49 +16,6 @@ func validDynamicTemplateID(id string) bool {
 	}
 	_, err := hex.DecodeString(id[2:])
 	return err == nil
-}
-
-// Go's JSON decoder accepts case variants of struct fields. Reject ambiguous
-// outer fields while retaining case-sensitive variable names inside the model.
-func uniqueDynamicObject(data []byte) bool {
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if start, err := decoder.Token(); err != nil || start != json.Delim('{') {
-		return false
-	}
-	seen := map[string]bool{}
-	for decoder.More() {
-		field, err := decoder.Token()
-		name, ok := field.(string)
-		key := strings.ToLower(name)
-		if err != nil || !ok || seen[key] {
-			return false
-		}
-		seen[key] = true
-		var value json.RawMessage
-		if decoder.Decode(&value) != nil {
-			return false
-		}
-	}
-	end, err := decoder.Token()
-	return err == nil && end == json.Delim('}')
-}
-
-func uniqueDynamicRequest(data []byte) bool {
-	if !uniqueDynamicObject(data) {
-		return false
-	}
-	var root struct {
-		Personalizations []json.RawMessage `json:"personalizations"`
-	}
-	if json.Unmarshal(data, &root) != nil {
-		return false
-	}
-	for _, item := range root.Personalizations {
-		if !uniqueDynamicObject(item) {
-			return false
-		}
-	}
-	return true
 }
 
 func prepareDynamicPersonalizations(msg *mailSendRequest, replies []address, template *storage.EmailTemplate) ([]preparedPersonalization, error) {

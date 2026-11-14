@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "$#" -ne 2 ]; then
+  echo "Usage: $0 <Go module cache> <Go build cache>" >&2
+  exit 2
+fi
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+modules="$(cd "$1" && pwd -P)"
+build_cache="$(cd "$2" && pwd -P)"
+legacy="$(mktemp -d "${TMPDIR:-/tmp}/mim-devlab-legacy-json.XXXXXXXX")"
+name="mim-devlab-json-rollback-$$"
+volume="mim-devlab-json-rollback-$$"
+created=0
+volume_created=0
+cleanup() {
+  local result=$?
+  trap - EXIT
+  if [ "$created" = 1 ] && ! docker rm -f "$name" >/dev/null 2>&1; then result=1; fi
+  if [ "$volume_created" = 1 ] && ! docker volume rm "$volume" >/dev/null 2>&1; then result=1; fi
+  if [ -d "$legacy" ]; then rm -r "$legacy"; fi
+  exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+git -C "$root" archive 479ab8929926a1d878b38aed748cd80e3aa2666e | tar -xf - -C "$legacy"
+docker volume create --label org.mim.devlab.json-rollback="$volume" "$volume" >/dev/null
+volume_created=1
+for phase in enqueue legacy resume; do
+  source_dir="$root"
+  if [ "$phase" = legacy ]; then source_dir="$legacy"; fi
+  docker run -d --pull=never --name "$name" --network none \
+    -e MP_DATABASE=/state/devlab.db -e MP_DISABLE_VERSION_CHECK=1 -e GOPROXY=off -e GOSUMDB=off \
+    -e MIM_DEVLAB_JSON_ROLLBACK_FIXTURE=1 --tmpfs /tmp:rw,exec,nosuid,size=256m,mode=1777 \
+    -v "$volume:/state" -v "$source_dir:/src:ro" -v "$root:/fixtures:ro" \
+    -v "$modules:/go/pkg/mod:ro" -v "$build_cache:/root/.cache/go-build" -w /src golang:1.25.14 \
+    go run . --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025 --sendgrid 127.0.0.1:8100 --twilio '' --oursms '' --webhook '' >/dev/null
+  created=1
+  if [ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$name")" != none ]; then
+    echo "The rollback workspace is not network-isolated." >&2
+    exit 1
+  fi
+  docker exec "$name" python3 /fixtures/scripts/fixtures/json-email-scheduling-rollback.py "$phase"
+  docker rm -f "$name" >/dev/null
+  created=0
+done

@@ -102,6 +102,7 @@ type personalization struct {
 	Headers             customHeaders     `json:"headers"`
 	TemplateID          json.RawMessage   `json:"template_id"`
 	SendAt              json.RawMessage   `json:"send_at"`
+	SendEachAt          json.RawMessage   `json:"send_each_at"`
 	Substitutions       json.RawMessage   `json:"substitutions"`
 	DynamicTemplateData json.RawMessage   `json:"dynamic_template_data"`
 	blindCopies         []mail.Address
@@ -120,6 +121,8 @@ type mailSendRequest struct {
 	Headers             customHeaders       `json:"headers"`
 	TemplateID          json.RawMessage     `json:"template_id"`
 	SendAt              json.RawMessage     `json:"send_at"`
+	SendEachAt          json.RawMessage     `json:"send_each_at"`
+	BatchID             json.RawMessage     `json:"batch_id"`
 	Substitutions       json.RawMessage     `json:"substitutions"`
 	DynamicTemplateData json.RawMessage     `json:"dynamic_template_data"`
 }
@@ -303,8 +306,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
+	if !uniqueRequestFields(b) {
+		jsonError(w, http.StatusBadRequest, "duplicate or invalid request fields")
+		return
+	}
+	dueTimes, hasSchedule, err := scheduleTimes(&msg, time.Now())
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if field := unsupportedSendGridField([]unsupportedJSONField{
-		{"send_at", msg.SendAt},
 		{"substitutions", msg.Substitutions},
 		{"dynamic_template_data", msg.DynamicTemplateData},
 	}); field != "" {
@@ -314,7 +325,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	var selectedTemplate *storage.EmailTemplate
 	if len(msg.TemplateID) != 0 {
 		var id string
-		if environmentID == "" || json.Unmarshal(msg.TemplateID, &id) != nil || !validDynamicTemplateID(id) || !uniqueDynamicRequest(b) {
+		if environmentID == "" || json.Unmarshal(msg.TemplateID, &id) != nil || !validDynamicTemplateID(id) {
 			jsonError(w, http.StatusBadRequest, "template_id is invalid or unavailable")
 			return
 		}
@@ -404,7 +415,6 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	for i, p := range msg.Personalizations {
 		if field := unsupportedSendGridField([]unsupportedJSONField{
 			{"template_id", p.TemplateID},
-			{"send_at", p.SendAt},
 		}); field != "" {
 			jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s is not supported", i, field))
 			return
@@ -533,8 +543,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	username := "sendgrid"
-	var scopedCaptures []storage.EmailCapture
-	scopedBytes := 0
+	var batchCaptures []storage.EmailCapture
+	var captureDueTimes []time.Time
+	batchBytes := 0
 	var tags []string
 	tagsUnavailable := false
 	if len(msg.Categories) > 0 {
@@ -565,13 +576,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 					capture.CaptureMetadataUnavailable = true
 				}
 			}
-			if environmentID != "" {
-				if len(mimeBytes) > storage.MaxEmailBatchBytes-scopedBytes {
+			if environmentID != "" || hasSchedule {
+				if len(mimeBytes) > storage.MaxEmailBatchBytes-batchBytes {
 					jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 					return
 				}
-				scopedBytes += len(mimeBytes)
-				scopedCaptures = append(scopedCaptures, capture)
+				batchBytes += len(mimeBytes)
+				batchCaptures = append(batchCaptures, capture)
+				if hasSchedule {
+					captureDueTimes = append(captureDueTimes, dueTimes[i])
+				}
 				continue
 			}
 			id, err := storage.StoreStandaloneEmailCapture(capture, &username)
@@ -587,16 +601,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			logger.Log().Debugf("[sendgrid] stored email %s for %s", id, to.Email)
 		}
 	}
-	if environmentID != "" {
+	if environmentID != "" || hasSchedule {
 		// Preserve the existing batch acceptance limit. The original fields are
 		// retained in X-SMTPAPI, so omit index copies that exceed the limit.
-		if blindCopyBytes > storage.MaxEmailBatchBytes-scopedBytes {
+		if blindCopyBytes > storage.MaxEmailBatchBytes-batchBytes {
 			jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 			return
 		}
-		remaining := storage.MaxEmailBatchBytes - scopedBytes - blindCopyBytes
-		for i := range scopedCaptures {
-			capture := &scopedCaptures[i]
+		remaining := storage.MaxEmailBatchBytes - batchBytes - blindCopyBytes
+		for i := range batchCaptures {
+			capture := &batchCaptures[i]
 			extra := storage.EmailCaptureWeight(storage.EmailCapture{CaptureMetadata: capture.CaptureMetadata})
 			if extra > remaining {
 				capture.CaptureMetadata = nil
@@ -606,8 +620,8 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		// Reserve the existing metadata index before adding optional tag copies.
-		for i := range scopedCaptures {
-			capture := &scopedCaptures[i]
+		for i := range batchCaptures {
+			capture := &batchCaptures[i]
 			extra := storage.EmailCaptureWeight(storage.EmailCapture{Tags: capture.Tags})
 			if extra > remaining {
 				capture.Tags = nil
@@ -617,10 +631,20 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		var ids []string
-		if config.OpenWorkspace {
-			ids, err = storage.StoreEmailCapturesInEnvironment(r.Context(), environmentID, scopedCaptures, &username)
+		if hasSchedule {
+			timed := make([]storage.TimedEmailCapture, len(batchCaptures))
+			for i, capture := range batchCaptures {
+				timed[i] = storage.TimedEmailCapture{Capture: capture, Due: captureDueTimes[i]}
+			}
+			tokenID := ""
+			if environmentID != "" && !config.OpenWorkspace {
+				tokenID = captureToken.ID
+			}
+			err = storage.StoreTimedEmailCaptures(r.Context(), environmentID, tokenID, timed, &username)
+		} else if config.OpenWorkspace {
+			ids, err = storage.StoreEmailCapturesInEnvironment(r.Context(), environmentID, batchCaptures, &username)
 		} else {
-			ids, err = storage.StoreServiceEmailCaptures(r.Context(), captureToken, scopedCaptures, &username)
+			ids, err = storage.StoreServiceEmailCaptures(r.Context(), captureToken, batchCaptures, &username)
 		}
 		if err != nil {
 			switch {
@@ -629,10 +653,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				jsonError(w, status, message)
 			case errors.Is(err, storage.ErrEmailBatchTooLarge):
 				jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
+			case errors.Is(err, storage.ErrScheduledEmailLimit):
+				jsonError(w, http.StatusTooManyRequests, "scheduled email queue is full")
 			case mimeparser.IsPartLimitError(err):
 				jsonError(w, http.StatusBadRequest, "too many MIME parts")
 			default:
-				logger.Log().Error("[sendgrid] failed to store scoped email batch")
+				logger.Log().Error("[sendgrid] failed to store email batch")
 				jsonError(w, http.StatusInternalServerError, "failed to store email")
 			}
 			return

@@ -158,6 +158,27 @@ func (c *pop3TLSClient) multiline(t *testing.T, command string) string {
 	return string(data)
 }
 
+func connectPOP3TLS(t *testing.T, addr string, roots *x509.CertPool) *pop3TLSClient {
+	t.Helper()
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr,
+		&tls.Config{RootCAs: roots, ServerName: "localhost", MinVersion: tls.VersionTLS12})
+	if err != nil {
+		t.Fatal("trusted POP3 TLS connection failed")
+	}
+	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	c := &pop3TLSClient{conn: conn, read: textproto.NewReader(bufio.NewReader(conn))}
+	greeting, err := c.read.ReadLine()
+	if err != nil || !strings.HasPrefix(greeting, "+OK") {
+		t.Fatal("POP3 greeting failed")
+	}
+	c.command(t, "USER synthetic-user", "+OK")
+	c.command(t, "PASS synthetic-password", "+OK")
+	return c
+}
+
 func startPOP3Worker(t *testing.T, addr string, cmd *exec.Cmd) {
 	t.Helper()
 	var output bytes.Buffer
@@ -199,24 +220,7 @@ func TestPOP3TLSClientAndTOP(t *testing.T) {
 		t.Fatal("untrusted POP3 certificate was not rejected")
 	}
 	connect := func(t *testing.T) *pop3TLSClient {
-		t.Helper()
-		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr,
-			&tls.Config{RootCAs: roots, ServerName: "localhost", MinVersion: tls.VersionTLS12})
-		if err != nil {
-			t.Fatal("trusted POP3 TLS connection failed")
-		}
-		if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = conn.Close() })
-		c := &pop3TLSClient{conn: conn, read: textproto.NewReader(bufio.NewReader(conn))}
-		greeting, err := c.read.ReadLine()
-		if err != nil || !strings.HasPrefix(greeting, "+OK") {
-			t.Fatal("POP3 greeting failed")
-		}
-		c.command(t, "USER synthetic-user", "+OK")
-		c.command(t, "PASS synthetic-password", "+OK")
-		return c
+		return connectPOP3TLS(t, addr, roots)
 	}
 	t.Run("bad-password-and-retry", func(t *testing.T) {
 		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", addr,

@@ -631,6 +631,7 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		return nil, err
 	}
 	obj.HTML = env.HTML
+	obj.AMPSource, obj.AMPSourceUnavailable = inspectAMPSource(env)
 	obj.Inline = []Attachment{}
 	obj.Attachments = []Attachment{}
 

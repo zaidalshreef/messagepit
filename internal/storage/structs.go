@@ -55,6 +55,10 @@ type Message struct {
 	TextIsGenerated bool `json:"-"`
 	// Message body HTML
 	HTML string
+	// AMPSource is the decoded AMP alternative, when it can be inspected safely.
+	AMPSource *string `json:",omitempty"`
+	// AMPSourceUnavailable indicates that the AMP alternative could not be inspected.
+	AMPSourceUnavailable bool `json:",omitempty"`
 	// Message size in bytes
 	Size uint64
 	// Inline message attachments

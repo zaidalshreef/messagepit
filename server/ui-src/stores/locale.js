@@ -751,6 +751,10 @@ const arabic = {
 	Preview: "معاينة",
 	"Plain text": "النص العادي",
 	"HTML source": "مصدر HTML",
+	"AMP source": "مصدر AMP",
+	"AMP is shown as decoded source. It is not rendered or validated.":
+		"يُعرض مصدر AMP بعد فك ترميزه فقط، ولا تتم معاينته أو التحقق من صحته.",
+	"AMP source is unavailable. Download the raw email to inspect it.": "مصدر AMP غير متاح. نزّل البريد الأصلي لفحصه.",
 	"This text was generated from HTML because no non-empty text version was available.":
 		"تم إنشاء هذا النص من HTML لعدم توفر نسخة نصية غير فارغة.",
 	"External images, links and forms are disabled in this preview.":

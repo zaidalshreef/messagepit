@@ -113,7 +113,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := websession.ServicePrincipal{ID: token.ID, EnvironmentID: env, Role: token.Role}
-	email := []byte("From: sender@example.test\r\nTo: receiver@example.test\r\nSubject: synthetic-marker\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: text/plain\r\n\r\nsynthetic-marker\r\n--fixture\r\nContent-Type: text/html\r\n\r\n<html><body><p>synthetic-marker</p></body></html>\r\n--fixture\r\nContent-Type: image/gif; name=logo.gif\r\nContent-Disposition: inline; filename=logo.gif\r\nContent-ID: <logo@example.test>\r\nContent-Transfer-Encoding: base64\r\n\r\nR0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==\r\n--fixture\r\nContent-Type: text/plain; name=synthetic-marker.txt\r\nContent-Disposition: attachment; filename=synthetic-marker.txt\r\n\r\nsynthetic-marker attachment\r\n--fixture--\r\n")
+	email := []byte("From: sender@example.test\r\nTo: receiver@example.test\r\nSubject: synthetic-marker\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n--fixture\r\nContent-Type: multipart/alternative; boundary=alternatives\r\n\r\n--alternatives\r\nContent-Type: text/plain\r\n\r\nsynthetic-marker\r\n--alternatives\r\nContent-Type: text/html\r\n\r\n<html><body><p>synthetic-marker</p></body></html>\r\n--alternatives\r\nContent-Type: text/x-amp-html; charset=utf-8\r\n\r\n<html>amp-private-only</html>\r\n--alternatives--\r\n--fixture\r\nContent-Type: image/gif; name=logo.gif\r\nContent-Disposition: inline; filename=logo.gif\r\nContent-ID: <logo@example.test>\r\nContent-Transfer-Encoding: base64\r\n\r\nR0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==\r\n--fixture\r\nContent-Type: text/plain; name=synthetic-marker.txt\r\nContent-Disposition: attachment; filename=synthetic-marker.txt\r\n\r\nsynthetic-marker attachment\r\n--fixture--\r\n")
 	const privateBlindAddress = "bcc-sensitive-only@example.test"
 	emailIDs, err := storage.StoreEmailCapturesInEnvironment(ctx, env, []storage.EmailCapture{{
 		Body: email, BlindCopies: []mail.Address{{Address: privateBlindAddress}},
@@ -226,8 +226,8 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 				if route.name == "SMS detail" && !strings.Contains(before.Body.String(), smsMediaURL) {
 					t.Fatal("authorized SMS detail did not include the media URL")
 				}
-				if route.name == "email detail" && !strings.Contains(before.Body.String(), privateBlindAddress) {
-					t.Fatal("authorized email detail did not include the blind recipient")
+				if route.name == "email detail" && (!strings.Contains(before.Body.String(), privateBlindAddress) || !strings.Contains(before.Body.String(), `"AMPSource"`) || !strings.Contains(before.Body.String(), "amp-private-only")) {
+					t.Fatal("authorized email detail did not include the blind recipient or AMP source")
 				}
 				arm()
 				defer unblock()
@@ -259,7 +259,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 				case <-time.After(5 * time.Second):
 					t.Fatal("read did not finish after access changed")
 				}
-				if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "synthetic-marker") || strings.Contains(w.Body.String(), "media-sensitive-only") || strings.Contains(w.Body.String(), privateBlindAddress) || strings.Contains(w.Header().Get("Content-Disposition"), "synthetic-marker") {
+				if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "synthetic-marker") || strings.Contains(w.Body.String(), "media-sensitive-only") || strings.Contains(w.Body.String(), privateBlindAddress) || strings.Contains(w.Body.String(), "amp-private-only") || strings.Contains(w.Header().Get("Content-Disposition"), "synthetic-marker") {
 					t.Errorf("read returned data after %s: HTTP %d", tc.name, w.Code)
 				}
 			})
@@ -288,7 +288,7 @@ func TestScopedRecordReadsRecheckAccess(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("read did not finish after cancellation")
 			}
-			if w.Code == http.StatusOK || strings.Contains(w.Body.String(), "synthetic-marker") || strings.Contains(w.Body.String(), privateBlindAddress) || strings.Contains(w.Header().Get("Content-Disposition"), "synthetic-marker") {
+			if w.Code == http.StatusOK || strings.Contains(w.Body.String(), "synthetic-marker") || strings.Contains(w.Body.String(), privateBlindAddress) || strings.Contains(w.Body.String(), "amp-private-only") || strings.Contains(w.Header().Get("Content-Disposition"), "synthetic-marker") {
 				t.Errorf("canceled read returned capture data: HTTP %d", w.Code)
 			}
 			if _, err := storage.GetProjectEnvironment(ctx, env); err != nil {

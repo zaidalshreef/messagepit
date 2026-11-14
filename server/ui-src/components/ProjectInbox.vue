@@ -1033,6 +1033,9 @@ onBeforeUnmount(() => {
 										...(detail.HTML ? [{ id: 'preview', label: 'Preview' }] : []),
 										...(detail.Text || !detail.HTML ? [{ id: 'text', label: 'Plain text' }] : []),
 										...(detail.HTML ? [{ id: 'source', label: 'HTML source' }] : []),
+										...(detail.AMPSource != null || detail.AMPSourceUnavailable
+											? [{ id: 'amp-source', label: 'AMP source' }]
+											: []),
 									]"
 									:key="view.id"
 									type="button"
@@ -1099,6 +1102,8 @@ onBeforeUnmount(() => {
 								:html="detail.HTML"
 								:text="detail.Text"
 								:text-generated="detail.TextIsGenerated === true"
+								:amp-source="detail.AMPSource || ''"
+								:amp-unavailable="detail.AMPSourceUnavailable === true"
 								:parts="emailParts"
 								:part-prefix="path(`/${encodeURIComponent(detail.ID)}/part/`, 'messages')"
 							/>

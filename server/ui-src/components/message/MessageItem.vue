@@ -530,6 +530,20 @@ onMounted(() => {
 			</template>
 
 			<button
+				v-if="message.AMPSource != null || message.AMPSourceUnavailable"
+				id="nav-amp-source-tab"
+				class="nav-link"
+				data-bs-toggle="tab"
+				data-bs-target="#nav-amp-source"
+				type="button"
+				role="tab"
+				aria-controls="nav-amp-source"
+				aria-selected="false"
+			>
+				{{ translate("AMP source") }}
+			</button>
+
+			<button
 				id="nav-plain-text-tab"
 				class="nav-link"
 				data-bs-toggle="tab"
@@ -737,6 +751,24 @@ onMounted(() => {
 				tabindex="0"
 			>
 				<pre class="language-html"><code class="language-html">{{ message.HTML }}</code></pre>
+			</div>
+			<div
+				v-if="message.AMPSource != null || message.AMPSourceUnavailable"
+				id="nav-amp-source"
+				class="tab-pane fade"
+				role="tabpanel"
+				aria-labelledby="nav-amp-source-tab"
+				tabindex="0"
+			>
+				<p class="small text-muted">
+					{{ translate("AMP is shown as decoded source. It is not rendered or validated.") }}
+				</p>
+				<p v-if="message.AMPSourceUnavailable" class="alert alert-warning" role="status">
+					{{ translate("AMP source is unavailable. Download the raw email to inspect it.") }}
+				</p>
+				<pre v-else class="text-wrap text-break" dir="auto">{{
+					message.AMPSource || translate("(No body)")
+				}}</pre>
 			</div>
 			<div
 				id="nav-plain-text"

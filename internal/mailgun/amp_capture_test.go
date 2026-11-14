@@ -251,7 +251,7 @@ func TestMultipartAMPCapture(t *testing.T) {
 				t.Fatal("AMP MIME order or content changed")
 			}
 			message, err := storage.ReadMessage(items[0].ID)
-			if err != nil || message.HTML != "<p>HTML fallback</p>" || strings.Contains(message.HTML, "AMP فريق") || !strings.Contains(message.Text, "Plain fallback") || len(message.Attachments) != 1 {
+			if err != nil || message.AMPSource == nil || *message.AMPSource != amp || message.AMPSourceUnavailable || message.HTML != "<p>HTML fallback</p>" || strings.Contains(message.HTML, "AMP فريق") || !strings.Contains(message.Text, "Plain fallback") || len(message.Attachments) != 1 {
 				t.Fatal("AMP was rendered as the normal fallback or the attachment was lost")
 			}
 		})
@@ -301,6 +301,10 @@ func TestMultipartAMPOnlyAndScheduling(t *testing.T) {
 			types, contents := readAMPAlternatives(t, captures[0].ID)
 			if !reflect.DeepEqual(types, []string{"text/plain", "text/x-amp-html"}) || !reflect.DeepEqual(contents, []string{"", "<html amp4email>AMP only</html>"}) {
 				t.Fatal("scheduled AMP MIME or empty fallback changed")
+			}
+			message, err := storage.ReadMessage(captures[0].ID)
+			if err != nil || message.AMPSource == nil || *message.AMPSource != "<html amp4email>AMP only</html>" || message.AMPSourceUnavailable {
+				t.Fatal("scheduled AMP source was not inspectable")
 			}
 		})
 	}

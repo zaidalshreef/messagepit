@@ -9,6 +9,8 @@ const props = defineProps({
 	html: { type: String, default: "" },
 	text: { type: String, default: "" },
 	textGenerated: { type: Boolean, default: false },
+	ampSource: { type: String, default: "" },
+	ampUnavailable: { type: Boolean, default: false },
 	parts: { type: Array, default: () => [] },
 	partPrefix: { type: String, default: "" },
 });
@@ -178,6 +180,13 @@ const preview = computed(() => {
 					></iframe>
 				</div>
 			</template>
+		</template>
+		<template v-else-if="view === 'amp-source'">
+			<p class="small text-muted">{{ t("AMP is shown as decoded source. It is not rendered or validated.") }}</p>
+			<p v-if="ampUnavailable" class="alert alert-warning" role="status">
+				{{ t("AMP source is unavailable. Download the raw email to inspect it.") }}
+			</p>
+			<pre v-else class="text-wrap text-break" dir="auto">{{ ampSource || t("(No body)") }}</pre>
 		</template>
 		<template v-else-if="view === 'text' || view === 'source'">
 			<p v-if="view === 'text' && textGenerated" class="small text-muted">

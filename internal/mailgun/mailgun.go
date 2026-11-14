@@ -376,6 +376,9 @@ func readMessage(r *http.Request) (*message, error) {
 	if err != nil {
 		return nil, err
 	}
+	if !validHeader(from.Name) {
+		return nil, errors.New("invalid sender name")
+	}
 	variableHeader, err := encodeVariableHeader(variables)
 	if err != nil {
 		return nil, err
@@ -437,6 +440,9 @@ func readMessage(r *http.Request) (*message, error) {
 				return nil, err
 			}
 			for _, address := range addresses {
+				if !validHeader(address.Name) {
+					return nil, errors.New("invalid address name")
+				}
 				if group.name != "h:Reply-To" {
 					recipientCount++
 					if recipientCount > maxRecipients {

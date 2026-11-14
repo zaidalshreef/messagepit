@@ -148,4 +148,53 @@ func TestRqliteMailgunApplicationTags(t *testing.T) {
 			t.Fatal("rqlite personalized capture did not recover")
 		}
 	})
+	t.Run("mime_recipient_batch", func(t *testing.T) {
+		raw := "From: sender@example.test\r\nTo: %recipient%\r\nSubject: MIME %recipient.name%\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello %recipient.name%"
+		fields := []testField{
+			textField("to", "one@example.test, two@example.test"), {name: "message", data: []byte(raw)},
+			textField("recipient-variables", `{"one@example.test":{"name":"One"},"two@example.test":{"name":"Two"}}`),
+		}
+		batch := func() *httptest.ResponseRecorder {
+			body, contentType := testMultipart(t, fields)
+			r := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+			r.Header.Set("Content-Type", contentType)
+			w := httptest.NewRecorder()
+			CreateMIMEMessage(w, r)
+			return w
+		}
+		if w := batch(); w.Code != http.StatusOK || storage.CountTotal() != 11 {
+			t.Fatal("rqlite did not capture both MIME recipients")
+		}
+		items, err := storage.List(0, 0, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for _, item := range items {
+			if item.Subject != "MIME One" && item.Subject != "MIME Two" {
+				continue
+			}
+			message, err := storage.ReadMessage(item.ID)
+			if err != nil || len(message.To) != 1 || message.Text != "Hello "+item.Subject[len("MIME "):] {
+				t.Fatal("rqlite personalized MIME capture was incorrect")
+			}
+			found++
+		}
+		if found != 2 {
+			t.Fatal("rqlite personalized MIME captures missing")
+		}
+		if _, err := db.Exec(`CREATE TRIGGER fail_rqlite_mime_recipient BEFORE INSERT ON mailgun_tag_rqlite_mailbox WHEN (SELECT COUNT(*) FROM mailgun_tag_rqlite_mailbox) >= 12 BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END`); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(`DROP TRIGGER IF EXISTS fail_rqlite_mime_recipient`)
+		if w := batch(); w.Code != http.StatusInternalServerError || storage.CountTotal() != 12 {
+			t.Fatal("rqlite MIME partial-failure behavior changed")
+		}
+		if _, err := db.Exec(`DROP TRIGGER fail_rqlite_mime_recipient`); err != nil {
+			t.Fatal(err)
+		}
+		if w := batch(); w.Code != http.StatusOK || storage.CountTotal() != 14 {
+			t.Fatal("rqlite MIME capture did not recover")
+		}
+	})
 }

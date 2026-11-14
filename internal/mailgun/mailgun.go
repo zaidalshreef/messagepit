@@ -81,8 +81,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 // CreateMIMEMessage captures a prebuilt MIME message and its envelope recipients.
 func CreateMIMEMessage(w http.ResponseWriter, r *http.Request) {
 	captureMessage(w, r, func(r *http.Request, correlation, _ string) ([]storage.EmailCapture, string, error) {
-		capture, id, err := readMIMEMessage(r, correlation)
-		return []storage.EmailCapture{capture}, id, err
+		return readMIMEMessage(r, correlation)
 	})
 }
 

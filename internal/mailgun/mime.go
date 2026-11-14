@@ -17,8 +17,8 @@ import (
 	"github.com/lithammer/shortuuid/v4"
 )
 
-func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture, string, error) {
-	var empty storage.EmailCapture
+func readMIMEMessage(r *http.Request, correlation string) ([]storage.EmailCapture, string, error) {
+	var empty []storage.EmailCapture
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" {
 		return empty, "", errors.New("multipart form data required")
@@ -28,6 +28,8 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 		return empty, "", err
 	}
 	var raw []byte
+	var recipientData []byte
+	recipientDataPresent := false
 	var recipients []string
 	var headers formHeaders
 	var tagValues []string
@@ -65,6 +67,11 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 			}
 			tagValues = append(tagValues, string(data))
 			tagBytes += len(name) + len(data)
+		case "recipient-variables":
+			if recipientDataPresent || part.FileName() != "" || !utf8.Valid(data) {
+				return empty, "", errors.New("invalid recipient variables")
+			}
+			recipientData, recipientDataPresent = data, true
 		default:
 			if err := headers.add(name, data, part.FileName(), true); err != nil {
 				return empty, "", err
@@ -88,6 +95,9 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	if err != nil {
 		return empty, "", err
 	}
+	if kind, _, parseErr := mime.ParseMediaType(message.Header.Get("Content-Type")); parseErr == nil && (kind == "multipart/mailgun-variables" || kind == "multipart/mailgun-recipient-variables") {
+		return empty, "", errors.New("unsupported MIME variable container")
+	}
 	if headers.hasReplyTo && len(message.Header["Reply-To"]) != 0 {
 		return empty, "", errors.New("duplicate reply-to")
 	}
@@ -108,6 +118,10 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	}
 	if _, err := mail.ParseAddress(from[0]); err != nil {
 		return empty, "", err
+	}
+	variableHeaders := message.Header[http.CanonicalHeaderKey("X-Mailgun-Recipient-Variables")]
+	if recipientDataPresent || len(variableHeaders) > 0 {
+		return buildPersonalizedMIMECaptures(r.Context(), raw, message, recipients, tags, correlation, recipientData, recipientDataPresent, variableHeaders)
 	}
 
 	// The form's To fields are envelope recipients. Preserve recipients absent
@@ -164,32 +178,44 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 	if envelopeCount == 0 || envelopeCount > maxRecipients || len(blindCopies) > maxRecipients {
 		return empty, "", errors.New("invalid recipient count")
 	}
+	raw, messageID, err := prepareMIMEHeaders(raw, message, correlation)
+	if err != nil {
+		return empty, "", err
+	}
+	if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(raw)); err != nil {
+		return empty, "", err
+	}
+	return []storage.EmailCapture{{Body: raw, BlindCopies: blindCopies, Tags: tags}}, messageID, nil
+}
+
+func prepareMIMEHeaders(raw []byte, message *mail.Message, correlation string) ([]byte, string, error) {
 	ids := message.Header["Message-Id"]
 	if len(ids) > 1 {
-		return empty, "", errors.New("duplicate message ID")
+		return nil, "", errors.New("duplicate message ID")
 	}
 	messageID := shortuuid.New() + "@devlab.invalid"
 	if len(ids) == 1 {
 		id := strings.TrimSpace(ids[0])
 		if len(id) < 3 || len(id) > 998 || id[0] != '<' || id[len(id)-1] != '>' || !validHeader(id) || strings.ContainsAny(id[1:len(id)-1], " <>\t") {
-			return empty, "", errors.New("invalid message ID")
+			return nil, "", errors.New("invalid message ID")
 		}
 		messageID = id[1 : len(id)-1]
 	} else {
+		var err error
 		raw, err = tools.SetMessageHeader(raw, "Message-ID", "<"+messageID+">")
 		if err != nil {
-			return empty, "", err
+			return nil, "", err
 		}
 	}
-	raw, err = tools.RemoveMessageHeaders(raw, []string{"Bcc", "Resent-Bcc"})
+	raw, err := tools.RemoveMessageHeaders(raw, []string{"Bcc", "Resent-Bcc"})
 	if err != nil {
-		return empty, "", err
+		return nil, "", err
 	}
 	if config.WorkspaceEnabled() {
 		if correlation == "" {
 			values := message.Header[http.CanonicalHeaderKey(storage.CorrelationHeader)]
 			if len(values) > 1 || len(values) == 1 && !storage.ValidCorrelationID(values[0]) {
-				return empty, "", errors.New("invalid MIME correlation ID")
+				return nil, "", errors.New("invalid MIME correlation ID")
 			}
 		} else {
 			raw, err = tools.RemoveMessageHeaders(raw, []string{storage.CorrelationHeader})
@@ -197,12 +223,9 @@ func readMIMEMessage(r *http.Request, correlation string) (storage.EmailCapture,
 				raw, err = tools.SetMessageHeader(raw, storage.CorrelationHeader, correlation)
 			}
 			if err != nil {
-				return empty, "", err
+				return nil, "", err
 			}
 		}
 	}
-	if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(raw)); err != nil {
-		return empty, "", err
-	}
-	return storage.EmailCapture{Body: raw, BlindCopies: blindCopies, Tags: tags}, messageID, nil
+	return raw, messageID, nil
 }

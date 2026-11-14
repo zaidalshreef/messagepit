@@ -2,6 +2,7 @@ package tools
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/mail"
 	"strings"
@@ -203,5 +204,40 @@ func TestMessageHeaderEditsRejectMalformedMessage(t *testing.T) {
 				t.Fatal("accepted malformed message")
 			}
 		})
+	}
+}
+
+func TestRewriteMessageHeadersPreservesFieldsAndBody(t *testing.T) {
+	for _, ending := range []string{"\r\n", "\n"} {
+		message, body := headerFixture([]string{ending})
+		count := 0
+		edited, err := RewriteMessageHeaders(message, func(name string, field []byte) ([]byte, error) {
+			if strings.EqualFold(name, "Bcc") {
+				count++
+				return nil, nil
+			}
+			if strings.EqualFold(name, "Subject") {
+				return []byte("Subject: Changed" + ending), nil
+			}
+			return field, nil
+		})
+		if err != nil || count != 2 {
+			t.Fatalf("rewrite failed: %v", err)
+		}
+		header, actualBody := parseHeaderFixture(t, edited)
+		if header.Get("Subject") != "Changed" || len(header["Bcc"]) != 0 || header.Get("X-Bcc") != "untouched" || !bytes.Equal(body, actualBody) {
+			t.Fatal("rewrite changed an untouched field or body")
+		}
+	}
+	failure := errors.New("synthetic rewrite failure")
+	if output, err := RewriteMessageHeaders([]byte("From: sender@example.test\r\n\r\nbody"), func(string, []byte) ([]byte, error) {
+		return nil, failure
+	}); !errors.Is(err, failure) || output != nil {
+		t.Fatal("rewrite failure returned partial output")
+	}
+	if _, err := RewriteMessageHeaders([]byte("invalid header\r\n\r\nbody"), func(_ string, field []byte) ([]byte, error) {
+		return field, nil
+	}); err == nil {
+		t.Fatal("rewrite accepted malformed headers")
 	}
 }

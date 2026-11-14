@@ -101,7 +101,10 @@ async function main() {
 		apiClient.request.request = (method, target, ...args) => {
 			const url = new URL(target, captureOrigin + "/");
 			assert.equal(url.origin, captureOrigin, "SDK attempted a non-local host.");
-			assert.equal(url.pathname, "/v3/example.test/messages", "SDK attempted an unexpected endpoint.");
+			assert.ok(
+				["/v3/example.test/messages", "/v3/example.test/messages.mime"].includes(url.pathname),
+				"SDK attempted an unexpected endpoint.",
+			);
 			assert.equal(method.toLowerCase(), "post", "SDK attempted an unexpected method.");
 			return request(method, target, ...args);
 		};
@@ -221,6 +224,76 @@ async function main() {
 			"Personalized raw MIME leaked another recipient or unused data.",
 		);
 	}
+	const mimeContent = [
+		"From: sender@example.test",
+		"To: %recipient%",
+		"Bcc: blind@example.test",
+		"Subject: MIME Batch %recipient.name%",
+		'X-Mailgun-Recipient-Variables: {"alice@example.test":{"name":"Alice MIME"},"bob@example.test":{"name":"Bob MIME"}}',
+		"MIME-Version: 1.0",
+		"Content-Type: multipart/mixed; boundary=fixture",
+		"",
+		"--fixture",
+		"Content-Type: text/plain; charset=utf-8",
+		"Content-Transfer-Encoding: base64",
+		"",
+		Buffer.from("Hello %recipient.name% from %recipient.city%").toString("base64"),
+		"--fixture",
+		"Content-Type: application/octet-stream",
+		"Content-Disposition: attachment; filename=fixture.bin",
+		"Content-Transfer-Encoding: base64",
+		"",
+		Buffer.from([0, 1, 2, 254, 255]).toString("base64"),
+		"--fixture--",
+		"",
+	].join("\r\n");
+	const mimeBatch = {
+		to: ["alice@example.test", "bob@example.test"],
+		message: mimeContent,
+		"recipient-variables": JSON.stringify({
+			"alice@example.test": { name: "ignored", city: "Riyadh", unused: "private-mime-alice" },
+			"bob@example.test": { name: "ignored", city: "Jeddah", unused: "private-mime-bob" },
+		}),
+	};
+	assert.ok(
+		(await client(writer?.secret, env).messages.create("example.test", mimeBatch)).id,
+		"SDK MIME batch failed.",
+	);
+	const afterMIME = (await api("GET", `/api/v1/environments/${env}/messages`)).messages;
+	assert.equal(afterMIME.length, 6, "Expected one MIME capture per recipient.");
+	for (const [name, email, otherEmail, city] of [
+		["Alice MIME", "alice@example.test", "bob@example.test", "Riyadh"],
+		["Bob MIME", "bob@example.test", "alice@example.test", "Jeddah"],
+	]) {
+		const entry = afterMIME.find((item) => item.Subject === `MIME Batch ${name}`);
+		assert.ok(entry, "Personalized MIME capture missing.");
+		const detail = await api("GET", `/api/v1/environments/${env}/messages/${entry.ID}`);
+		assert.equal(detail.To.length, 1);
+		assert.equal(detail.To[0].Address, email);
+		assert.equal(detail.Bcc.length, 1);
+		assert.equal(detail.Attachments.length, 1);
+		assert.match(detail.Text, new RegExp(`Hello ${name} from ${city}`));
+		const part = await fetch(
+			origin +
+				`/api/v1/environments/${env}/messages/${entry.ID}/part/${encodeURIComponent(detail.Attachments[0].PartID)}`,
+			{ headers: cookie ? { Cookie: cookie } : {} },
+		);
+		assert.equal(part.status, 200);
+		assert.deepEqual(Buffer.from(await part.arrayBuffer()), Buffer.from([0, 1, 2, 254, 255]));
+		const rawResponse = await fetch(origin + `/api/v1/environments/${env}/messages/${entry.ID}/raw`, {
+			headers: cookie ? { Cookie: cookie } : {},
+		});
+		assert.equal(rawResponse.status, 200);
+		const raw = await rawResponse.text();
+		assert.ok(
+			!raw.includes(otherEmail) &&
+				!raw.includes("blind@example.test") &&
+				!raw.toLowerCase().includes("x-mailgun-recipient-variables") &&
+				!raw.includes("private-mime-alice") &&
+				!raw.includes("private-mime-bob"),
+			"Personalized MIME exposed another recipient or private variables.",
+		);
+	}
 	async function rejected(action, expected) {
 		let status;
 		try {
@@ -238,8 +311,10 @@ async function main() {
 	);
 	if (mode === "local") {
 		await rejected(() => client(viewer.secret, env).messages.create("example.test", message), 401);
+		await rejected(() => client(viewer.secret, env).messages.create("example.test", mimeBatch), 401);
 		await api("DELETE", `/api/v1/environments/${env}/tokens/${writer.token.id}`, undefined, 204);
 		await rejected(() => client(writer.secret, env).messages.create("example.test", message), 401);
+		await rejected(() => client(writer.secret, env).messages.create("example.test", mimeBatch), 401);
 	}
 	assert.equal(
 		(await api("GET", `/api/v1/environments/${other}/messages`)).messages.length,
@@ -248,7 +323,7 @@ async function main() {
 	);
 	assert.equal(
 		(await api("GET", `/api/v1/environments/${env}/messages`)).messages.length,
-		4,
+		6,
 		"Denied request captured a message.",
 	);
 	console.log(
@@ -261,6 +336,7 @@ async function main() {
 				"variable precedence",
 				"local text fallback",
 				"individualized recipient captures",
+				"personalized MIME and header precedence",
 				"attachments and recipients",
 				"scope and credentials",
 				"no external delivery",

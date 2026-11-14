@@ -50,6 +50,35 @@ func visitMessageHeaders(msg []byte, visit func(name []byte, start, end int) boo
 	return nil
 }
 
+// RewriteMessageHeaders replaces complete header fields while preserving the
+// untouched fields and body. A nil replacement removes the field.
+func RewriteMessageHeaders(msg []byte, rewrite func(name string, field []byte) ([]byte, error)) ([]byte, error) {
+	if _, err := mail.ReadMessage(bytes.NewReader(msg)); err != nil {
+		return nil, err
+	}
+	var output []byte
+	cursor := 0
+	var rewriteErr error
+	err := visitMessageHeaders(msg, func(name []byte, start, end int) bool {
+		var replacement []byte
+		replacement, rewriteErr = rewrite(string(name), msg[start:end])
+		if rewriteErr != nil {
+			return false
+		}
+		output = append(output, msg[cursor:start]...)
+		output = append(output, replacement...)
+		cursor = end
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	if rewriteErr != nil {
+		return nil, rewriteErr
+	}
+	return append(output, msg[cursor:]...), nil
+}
+
 // RemoveMessageHeaders removes every instance of each named header.
 func RemoveMessageHeaders(msg []byte, headers []string) ([]byte, error) {
 	if _, err := mail.ReadMessage(bytes.NewReader(msg)); err != nil {

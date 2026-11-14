@@ -1,0 +1,338 @@
+package mailgun
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"mime"
+	"net/mail"
+	"net/textproto"
+	"strings"
+
+	"github.com/coreydaley/messagepit/internal/mimeparser"
+	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/tools"
+	"golang.org/x/text/encoding/ianaindex"
+	"golang.org/x/text/transform"
+)
+
+func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string) ([]storage.EmailCapture, string, error) {
+	if len(headerData) > 1 {
+		return nil, "", errPersonalizedMIME
+	}
+	variables := make(map[string]recipientVariables)
+	if apiPresent {
+		parsed, err := parseRecipientVariables(ctx, apiData)
+		if err != nil {
+			return nil, "", err
+		}
+		variables = parsed
+	}
+	if len(headerData) == 1 {
+		parsed, err := parseRecipientVariables(ctx, []byte(headerData[0]))
+		if err != nil {
+			return nil, "", err
+		}
+		for key, higher := range parsed {
+			if current, ok := variables[key]; ok {
+				for name, value := range higher.values {
+					current.values[name] = value
+				}
+				variables[key] = current
+			} else {
+				variables[key] = higher
+			}
+		}
+	}
+	if len(variables) > maxRecipients {
+		return nil, "", errPersonalizedMIME
+	}
+	for _, name := range []string{"Resent-To", "Resent-Cc", "Resent-Bcc"} {
+		if len(original.Header[name]) != 0 {
+			return nil, "", errPersonalizedMIME
+		}
+	}
+	fields := map[string][]string{"to": append([]string(nil), toFields...)}
+	if err := expandRecipientAddressField(fields, variables); err != nil {
+		return nil, "", err
+	}
+	baseAddressBytes := 0
+	for _, group := range [][]string{fields["to"], original.Header["To"]} {
+		for _, value := range group {
+			baseAddressBytes += len(value)
+			if baseAddressBytes > maxAddressBytes {
+				return nil, "", errPersonalizedMIME
+			}
+		}
+	}
+	inputAddressBytes := baseAddressBytes
+	for _, group := range [][]string{original.Header["Cc"], original.Header["Bcc"]} {
+		for _, value := range group {
+			inputAddressBytes += len(value)
+			if inputAddressBytes > maxAddressBytes {
+				return nil, "", errPersonalizedMIME
+			}
+		}
+	}
+	addresses, err := parseMIMEBatchRecipients(fields["to"])
+	if err != nil {
+		return nil, "", err
+	}
+	to := make(map[string]bool, len(addresses))
+	for _, address := range addresses {
+		to[strings.ToLower(address.Address)] = true
+	}
+	for key := range variables {
+		if !to[key] {
+			return nil, "", errPersonalizedMIME
+		}
+	}
+	if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(raw)); err != nil {
+		return nil, "", err
+	}
+	base, messageID, err := prepareMIMEHeaders(raw, original, correlation)
+	if err != nil {
+		return nil, "", err
+	}
+	captures := make([]storage.EmailCapture, 0, len(addresses))
+	remaining, total := storage.MaxEmailBatchBytes, 0
+	for _, recipient := range addresses {
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		values := variables[strings.ToLower(recipient.Address)].values
+		addressBytes := baseAddressBytes
+		blind, err := personalizedMIMEBlind(original.Header["Bcc"], recipient, values, to, &remaining, &addressBytes)
+		if err != nil {
+			return nil, "", err
+		}
+		parts := 0
+		output := &mimeOutput{limit: storage.MaxEmailBatchBytes - total}
+		if err := personalizedMIMEEntity(ctx, base, recipient, values, &remaining, &parts, 0, output); err != nil {
+			return nil, "", err
+		}
+		rendered := output.Bytes()
+		rendered, err = personalizedMIMEHeaders(rendered, recipient, values, &remaining)
+		if err != nil {
+			return nil, "", err
+		}
+		parsed, err := mail.ReadMessage(bytes.NewReader(rendered))
+		if err != nil {
+			return nil, "", errPersonalizedMIME
+		}
+		visibleCopies := make(map[string]bool)
+		copyCount := 0
+		for _, value := range parsed.Header["Cc"] {
+			if len(value) > maxAddressBytes-addressBytes {
+				return nil, "", errPersonalizedMIME
+			}
+			addressBytes += len(value)
+			if strings.TrimSpace(value) == "" {
+				continue
+			}
+			copies, err := mail.ParseAddressList(value)
+			if err != nil {
+				return nil, "", errPersonalizedMIME
+			}
+			copyCount += len(copies)
+			if copyCount > maxRecipients {
+				return nil, "", errPersonalizedMIME
+			}
+			for _, copy := range copies {
+				key := strings.ToLower(copy.Address)
+				if to[key] {
+					return nil, "", errPersonalizedMIME
+				}
+				visibleCopies[key] = true
+			}
+		}
+		filtered := blind[:0]
+		for _, copy := range blind {
+			if !visibleCopies[strings.ToLower(copy.Address)] {
+				filtered = append(filtered, copy)
+			}
+		}
+		blind = filtered
+		if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(rendered)); err != nil {
+			return nil, "", err
+		}
+		capture := storage.EmailCapture{Body: rendered, BlindCopies: blind, Tags: tags}
+		weight := storage.EmailCaptureWeight(capture)
+		if weight > storage.MaxEmailBatchBytes-total {
+			return nil, "", storage.ErrEmailBatchTooLarge
+		}
+		total += weight
+		captures = append(captures, capture)
+	}
+	return captures, messageID, nil
+}
+
+func parseMIMEBatchRecipients(fields []string) ([]*mail.Address, error) {
+	seen := make(map[string]bool)
+	var result []*mail.Address
+	total, count := 0, 0
+	for _, field := range fields {
+		total += len(field)
+		if total > maxAddressBytes || !validHeader(field) {
+			return nil, errPersonalizedMIME
+		}
+		if strings.TrimSpace(field) == "" {
+			continue
+		}
+		parsed, err := mail.ParseAddressList(field)
+		if err != nil {
+			return nil, errPersonalizedMIME
+		}
+		for _, address := range parsed {
+			count++
+			if count > maxRecipients {
+				return nil, errPersonalizedMIME
+			}
+			key := strings.ToLower(address.Address)
+			if !seen[key] {
+				seen[key] = true
+				result = append(result, address)
+			}
+		}
+	}
+	if len(result) == 0 {
+		return nil, errPersonalizedMIME
+	}
+	return result, nil
+}
+
+func personalizedMIMEBlind(fields []string, recipient *mail.Address, values map[string]string, to map[string]bool, remaining, addressBytes *int) ([]mail.Address, error) {
+	seen := make(map[string]bool)
+	var result []mail.Address
+	count := 0
+	for _, field := range fields {
+		value, err := decodePersonalizedMIMEHeader(field, recipient, values, remaining)
+		if err != nil {
+			return nil, err
+		}
+		if strings.TrimSpace(value) == "" {
+			continue
+		}
+		if len(value) > maxAddressBytes-*addressBytes {
+			return nil, errPersonalizedMIME
+		}
+		*addressBytes += len(value)
+		addresses, err := mail.ParseAddressList(value)
+		if err != nil {
+			return nil, errPersonalizedMIME
+		}
+		count += len(addresses)
+		if count > maxRecipients {
+			return nil, errPersonalizedMIME
+		}
+		for _, address := range addresses {
+			key := strings.ToLower(address.Address)
+			if to[key] {
+				return nil, errPersonalizedMIME
+			}
+			if !seen[key] {
+				seen[key] = true
+				result = append(result, *address)
+				if len(result) > maxRecipients {
+					return nil, errPersonalizedMIME
+				}
+			}
+		}
+	}
+	return result, nil
+}
+
+func decodeMIMEHeader(source string) (string, error) {
+	decoder := mime.WordDecoder{CharsetReader: func(label string, input io.Reader) (io.Reader, error) {
+		encoding, err := ianaindex.MIME.Encoding(label)
+		if err != nil || encoding == nil {
+			return nil, errPersonalizedMIME
+		}
+		return transform.NewReader(input, encoding.NewDecoder()), nil
+	}}
+	decoded, err := decoder.DecodeHeader(source)
+	if err != nil {
+		return "", errPersonalizedMIME
+	}
+	return decoded, nil
+}
+
+func decodePersonalizedMIMEHeader(source string, recipient *mail.Address, values map[string]string, remaining *int) (string, error) {
+	decoded, err := decodeMIMEHeader(source)
+	if err != nil {
+		return "", err
+	}
+	rendered, err := expandRecipientText(decoded, recipient, values, remaining)
+	if err != nil {
+		return "", err
+	}
+	if !validHeader(rendered) {
+		return "", errPersonalizedMIME
+	}
+	return rendered, nil
+}
+
+func personalizedMIMEHeaders(raw []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
+	message, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return nil, errPersonalizedMIME
+	}
+	indices := make(map[string]int)
+	raw, err = tools.RewriteMessageHeaders(raw, func(name string, field []byte) ([]byte, error) {
+		canonical := textproto.CanonicalMIMEHeaderKey(name)
+		if strings.EqualFold(name, "To") || strings.EqualFold(name, "X-Mailgun-Recipient-Variables") {
+			return nil, nil
+		}
+		index := indices[canonical]
+		indices[canonical]++
+		if index >= len(message.Header[canonical]) {
+			return nil, errPersonalizedMIME
+		}
+		source := message.Header[canonical][index]
+		decoded, err := decodeMIMEHeader(source)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.Contains(decoded, "%recipient") {
+			return field, nil
+		}
+		value, err := expandRecipientText(decoded, recipient, values, remaining)
+		if err != nil || !validHeader(value) {
+			if err != nil {
+				return nil, err
+			}
+			return nil, errPersonalizedMIME
+		}
+		if value == decoded {
+			return field, nil
+		}
+		switch strings.ToLower(name) {
+		case "content-type", "content-transfer-encoding", "content-disposition", "content-id", "mime-version", "message-id", "date", "received", "return-path", "dkim-signature", "domainkey-signature", "x-messagepit-correlation-id":
+			return nil, errPersonalizedMIME
+		case "from", "sender", "reply-to", "cc":
+			addresses, err := mail.ParseAddressList(value)
+			if err != nil || len(addresses) == 0 {
+				return nil, errPersonalizedMIME
+			}
+			formatted := make([]string, len(addresses))
+			for i, address := range addresses {
+				formatted[i] = address.String()
+			}
+			value = strings.Join(formatted, ", ")
+		default:
+			value = mime.QEncoding.Encode("utf-8", value)
+		}
+		if len(name)+2+len(value) > 998 {
+			return nil, errPersonalizedMIME
+		}
+		ending := "\n"
+		if bytes.HasSuffix(field, []byte("\r\n")) {
+			ending = "\r\n"
+		}
+		return []byte(name + ": " + value + ending), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return tools.SetMessageHeader(raw, "To", recipient.String())
+}

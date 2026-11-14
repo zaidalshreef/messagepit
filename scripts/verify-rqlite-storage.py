@@ -49,6 +49,7 @@ TESTS = [
 ]
 SUBTESTS = [
     "TestRqliteMailgunApplicationTags/recipient_batch",
+    "TestRqliteMailgunApplicationTags/mime_recipient_batch",
     "TestRqliteBlindRecipientCaptureAndRecovery/compression-0",
     "TestRqliteBlindRecipientCaptureAndRecovery/compression-1",
     "TestRqliteSMTPApplicationMetadata/compression-0",

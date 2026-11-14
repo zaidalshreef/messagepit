@@ -117,6 +117,24 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	for _, expected := range []string{"ApplicationSid", "StatusCallback"} {
+		for field := range r.Form {
+			if field != expected && strings.EqualFold(field, expected) {
+				httpError(w, http.StatusBadRequest, "Invalid "+expected+" field name")
+				return
+			}
+		}
+		if len(r.Form[expected]) > 1 {
+			httpError(w, http.StatusBadRequest, "Invalid "+expected+" value")
+			return
+		}
+	}
+	callbackURL := strings.TrimSpace(r.FormValue("StatusCallback"))
+	// There is no application registry from which to resolve an implicit URL.
+	if strings.TrimSpace(r.FormValue("ApplicationSid")) != "" && callbackURL == "" {
+		httpError(w, http.StatusBadRequest, "ApplicationSid requires an explicit StatusCallback; application callbacks are not supported")
+		return
+	}
 
 	from := strings.TrimSpace(r.FormValue("From"))
 	messagingServiceSID := strings.TrimSpace(r.FormValue("MessagingServiceSid"))
@@ -176,7 +194,6 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var reservation *scopedCallbackReservation
-	callbackURL := strings.TrimSpace(r.FormValue("StatusCallback"))
 	if environmentID != "" {
 		var reserveErr error
 		reservation, reserveErr = reserveScopedCallback(r.Context(), environmentID, callbackURL, accountSID, from, to)

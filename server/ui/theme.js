@@ -14,6 +14,9 @@
 		resolved = preference === "auto" ? (system?.matches ? "dark" : "light") : preference;
 		document.documentElement.setAttribute("data-bs-theme", resolved);
 		document.documentElement.style.colorScheme = resolved;
+		document
+			.querySelector('meta[name="theme-color"]')
+			?.setAttribute("content", resolved === "dark" ? "#1a1a1a" : "#413258");
 		document.querySelectorAll("[data-devlab-theme-select]").forEach((select) => {
 			select.value = preference;
 		});

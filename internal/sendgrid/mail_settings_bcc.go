@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/qa"
 )
 
@@ -76,11 +77,11 @@ func addMailBCC(msg *mailSendRequest, recipient *mail.Address) error {
 	for _, group := range [][]address{first.To, first.CC, first.BCC} {
 		for _, existing := range group {
 			parsed, err := mail.ParseAddress(existing.Email)
-			if err == nil && strings.EqualFold(parsed.Address, recipient.Address) {
+			if err == nil && mailaddress.Key(parsed.Address) == mailaddress.Key(recipient.Address) {
 				return errors.New("mail_settings.bcc recipient duplicates the first personalization")
 			}
 		}
 	}
-	first.BCC = append(first.BCC, address{Email: recipient.Address})
+	first.BCC = append(first.BCC, address{Email: mailaddress.Spec(recipient.Address)})
 	return nil
 }

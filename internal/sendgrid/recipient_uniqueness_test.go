@@ -41,10 +41,10 @@ func TestMailSendRejectsDuplicateRecipientsWithinPersonalization(t *testing.T) {
 				}
 			}
 			for name, duplicate := range map[string]map[string]any{
-				"to-to":        {"to": []map[string]string{{"email": "private@example.test"}, {"email": "PRIVATE@example.test"}}},
+				"to-to":        {"to": []map[string]string{{"email": "private@example.test"}, {"email": "private@EXAMPLE.test"}}},
 				"to-cc":        {"to": []map[string]string{{"email": "private@example.test"}}, "cc": []map[string]string{{"email": "private@example.test"}}},
 				"to-bcc":       {"to": []map[string]string{{"email": "private@example.test"}}, "bcc": []map[string]string{{"email": "private@example.test"}}},
-				"cc-cc":        {"to": []map[string]string{{"email": "other@example.test"}}, "cc": []map[string]string{{"email": "private@example.test"}, {"email": "PRIVATE@example.test"}}},
+				"cc-cc":        {"to": []map[string]string{{"email": "other@example.test"}}, "cc": []map[string]string{{"email": "private@example.test"}, {"email": "private@EXAMPLE.test"}}},
 				"cc-bcc":       {"to": []map[string]string{{"email": "other@example.test"}}, "cc": []map[string]string{{"email": "private@example.test"}}, "bcc": []map[string]string{{"email": "private@example.test"}}},
 				"bcc-bcc":      {"to": []map[string]string{{"email": "other@example.test"}}, "bcc": []map[string]string{{"email": "private@example.test"}, {"email": "private@example.test"}}},
 				"display-name": {"to": []map[string]string{{"email": "Test <private@example.test>"}}, "cc": []map[string]string{{"email": "private@example.test", "name": "Another name"}}},
@@ -63,7 +63,7 @@ func TestMailSendRejectsDuplicateRecipientsWithinPersonalization(t *testing.T) {
 						t.Fatalf("%s %s duplicate returned %d", name, variant, response.Code)
 					}
 					assertJSONError(t, response)
-					if strings.Contains(response.Body.String(), "private@example.test") || strings.Contains(response.Body.String(), "PRIVATE@example.test") {
+					if strings.Contains(response.Body.String(), "private@example.test") || strings.Contains(response.Body.String(), "private@EXAMPLE.test") {
 						t.Fatal("duplicate recipient leaked in the response")
 					}
 					if len(f.messages(t)) != 0 {
@@ -106,17 +106,17 @@ func TestMailSendRejectsDuplicateRecipientsWithinPersonalization(t *testing.T) {
 	}
 }
 
-func TestMailSendRejectsUnicodeFoldDuplicateRecipients(t *testing.T) {
+func TestMailSendRejectsDuplicateUnicodeRecipients(t *testing.T) {
 	for _, mode := range []string{"standalone", "open", "local"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newScheduledJSONFixture(t, mode)
 			body := validPayload(t, map[string]any{"personalizations": []map[string]any{{
 				"to": []map[string]string{{"email": "userσ@example.test"}},
-				"cc": []map[string]string{{"email": "userς@example.test"}},
+				"cc": []map[string]string{{"email": "userσ@EXAMPLE.test"}},
 			}}})
 			response := f.request(body)
 			if response.Code != http.StatusBadRequest || len(f.messages(t)) != 0 {
-				t.Fatalf("Unicode-fold duplicate returned %d", response.Code)
+				t.Fatalf("Unicode duplicate returned %d", response.Code)
 			}
 			assertJSONError(t, response)
 			if strings.Contains(response.Body.String(), "userσ") || strings.Contains(response.Body.String(), "userς") {
@@ -128,7 +128,7 @@ func TestMailSendRejectsUnicodeFoldDuplicateRecipients(t *testing.T) {
 			}
 			atLimit := validPayload(t, map[string]any{"personalizations": []map[string]any{{
 				"to": []map[string]string{{"email": "userσ@example.test"}}, "cc": copies,
-				"bcc": []map[string]string{{"email": "userς@example.test"}},
+				"bcc": []map[string]string{{"email": "userσ@EXAMPLE.test"}},
 			}}})
 			if response := f.request(atLimit); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "contains duplicate recipients") || len(f.messages(t)) != 0 {
 				t.Fatal("duplicate at recipient limit was not rejected")
@@ -144,15 +144,15 @@ func TestMailSendRejectsUnicodeFoldDuplicateRecipients(t *testing.T) {
 	}
 }
 
-func TestMailSendRejectsUnicodeFoldDuplicateReplyAddresses(t *testing.T) {
+func TestMailSendRejectsDuplicateUnicodeReplyAddresses(t *testing.T) {
 	for _, mode := range []string{"standalone", "open", "local"} {
 		for name, fields := range map[string]map[string]any{
-			"direct": {"reply_to_list": []map[string]string{{"email": "userσ@example.test"}, {"email": "userς@example.test"}}},
+			"direct": {"reply_to_list": []map[string]string{{"email": "userσ@example.test"}, {"email": "userσ@EXAMPLE.test"}}},
 			"after substitution": {
-				"reply_to_list": []map[string]string{{"email": "user-a-@example.test"}, {"email": "user-b-@example.test"}},
+				"reply_to_list": []map[string]string{{"email": "user-a-@example.test"}, {"email": "user-b-@EXAMPLE.test"}},
 				"personalizations": []map[string]any{{
 					"to":            []map[string]string{{"email": "recipient@example.test"}},
-					"substitutions": map[string]string{"-a-": "σ", "-b-": "ς"},
+					"substitutions": map[string]string{"-a-": "σ", "-b-": "σ"},
 				}},
 			},
 		} {
@@ -160,7 +160,7 @@ func TestMailSendRejectsUnicodeFoldDuplicateReplyAddresses(t *testing.T) {
 				f := newScheduledJSONFixture(t, mode)
 				response := f.request(validPayload(t, fields))
 				if response.Code != http.StatusBadRequest || len(f.messages(t)) != 0 {
-					t.Fatalf("Unicode-fold duplicate reply-to returned %d", response.Code)
+					t.Fatalf("Unicode duplicate reply-to returned %d", response.Code)
 				}
 				assertJSONError(t, response)
 				if strings.Contains(response.Body.String(), "userσ") || strings.Contains(response.Body.String(), "userς") {

@@ -18,6 +18,7 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
@@ -230,7 +231,7 @@ func validateReplyAddresses(replies []address) error {
 		if err != nil {
 			return errors.New("invalid reply-to address")
 		}
-		key := mailadapter.FoldCase(parsed.Address)
+		key := mailaddress.Key(parsed.Address)
 		if _, exists := seen[key]; exists {
 			return errors.New("duplicate reply-to address")
 		}
@@ -539,7 +540,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 					jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d].%s[%d] is invalid", i, recipients.name, j))
 					return
 				}
-				key := mailadapter.FoldCase(parsed.Address)
+				key := mailaddress.Key(parsed.Address)
 				if _, exists := seenRecipients[key]; exists {
 					jsonError(w, http.StatusBadRequest, fmt.Sprintf("personalizations[%d] contains duplicate recipients", i))
 					return

@@ -1,7 +1,8 @@
 # Email recipient identity
 
-The local multipart and MIME email capture paths compare the parsed mailbox
-local part exactly and compare ASCII domain letters without regard to case.
+The local multipart, MIME, and JSON email capture paths compare the parsed
+mailbox local part exactly and compare ASCII domain letters without regard to
+case.
 For example, `User@example.test` and `user@example.test` remain distinct,
 while `User@EXAMPLE.test` is the same recipient as `User@example.test`.
 Recipient-variable lookup, visible/blind classification and local callback
@@ -12,8 +13,8 @@ domain folding or IDNA conversion. This is DevLab's local capture behavior;
 matching details of external providers have not been verified.
 
 The changes preserve existing valid scheduled payloads, authorization checks,
-recipient limits, and local-only simulation. The separate JSON email adapter's recipient validation and the SMTP adapter's own recipient matching are
-unchanged.
+recipient limits, and local-only simulation. The SMTP adapter's own recipient
+matching is unchanged.
 
 ## Focused checks
 
@@ -40,6 +41,32 @@ successful retry. Existing focused tests for legacy scheduled payloads,
 callback rollback, queue capacity and recipient-variable recovery passed.
 The callback targets in these tests are synthetic; no event was sent to a real
 provider. A full regression suite was not run.
+
+## JSON email client recipient comparison
+
+Recipient uniqueness inside one personalization, Reply-To uniqueness, and the
+per-request blind-copy setting use the same parsed-mailbox rule. Existing
+clients that previously received a duplicate error for case-distinct local
+parts can now capture both. Repeated local parts with only ASCII domain-case
+changes remain duplicates; separate personalizations remain independent.
+Quoted local parts keep their valid addr-spec when the blind-copy setting is
+added. JSON field-name duplicate detection retains its separate Unicode folding
+rules and application-defined keys keep their existing treatment.
+
+Before this change, `TestSendGridDistinctRecipientIdentity`,
+`TestSendGridDistinctReplyIdentity`, and `TestSendGridDistinctGlobalBCCIdentity`
+all failed in standalone, open and local modes with duplicate errors. The same
+focused tests passed after the correction; later additions also checked
+validation-only requests and simulated callbacks. Domain-case duplicate,
+recipient-limit, scoped authorization, scheduled queue rollback/recovery,
+Reply-To substitution and JSON-field duplicate checks passed. Old tests that
+expected whole-address Unicode folding were updated to use true same-local-part,
+domain-case duplicates; they do not establish external provider equivalence.
+
+The upstream [personalization documentation](https://www.twilio.com/docs/sendgrid/for-developers/sending-email/personalizations)
+requires recipient uniqueness but does not specify the Unicode/local-part
+comparison used here. This is a local identity rule, not a claim about a real
+provider's matching behavior or delivery.
 
 ## Quoted callback recipients
 

@@ -117,7 +117,7 @@ func TestReplyAddressesAndValidation(t *testing.T) {
 				"invalid email":     {"reply_to_list": []map[string]string{{"email": "not-an-email"}}},
 				"folded email":      {"reply_to": map[string]string{"email": "one@example.test\r\n\t"}},
 				"name injection":    {"reply_to": map[string]string{"email": "one@example.test", "name": "Admin\r\nBcc: hidden@example.test"}},
-				"duplicate address": {"reply_to_list": []map[string]string{{"email": "same@example.test"}, {"email": "SAME@example.test"}}},
+				"duplicate address": {"reply_to_list": []map[string]string{{"email": "same@example.test"}, {"email": "same@EXAMPLE.test"}}},
 				"too many":          {"reply_to_list": tooMany},
 			}
 			for name, fields := range invalid {

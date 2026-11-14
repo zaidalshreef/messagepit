@@ -2,7 +2,9 @@ package callbackpolicy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
 	"os"
@@ -75,6 +77,49 @@ func TestPolicyRejectsInvalidConfiguration(t *testing.T) {
 		if _, err := Load(writePolicy(t, content)); err == nil {
 			t.Fatalf("accepted invalid policy %q", content[:min(len(content), 100)])
 		}
+	}
+}
+
+func TestPolicyRejectsAmbiguousFields(t *testing.T) {
+	target := `{"environment_id":"a","url":"http://receiver.test/status","allowed_ips":["127.0.0.1/32"]}`
+	for name, content := range map[string]string{
+		"duplicate root":            `{"targets":[],"targets":[` + target + `]}`,
+		"case variant root":         `{"targets":[],"TARGETS":[` + target + `]}`,
+		"Unicode case variant root": `{"targets":[],"target\u017f":[` + target + `]}`,
+		"escaped duplicate root":    `{"targets":[],"\u0074argets":[` + target + `]}`,
+		"duplicate URL":             `{"targets":[{"environment_id":"a","url":"http://other.test/","url":"http://receiver.test/status","allowed_ips":["127.0.0.1/32"]}]}`,
+		"case variant URL":          `{"targets":[{"environment_id":"a","url":"http://other.test/","URL":"http://receiver.test/status","allowed_ips":["127.0.0.1/32"]}]}`,
+		"case variant environment":  `{"targets":[{"environment_id":"other","ENVIRONMENT_ID":"a","url":"http://receiver.test/status","allowed_ips":["127.0.0.1/32"]}]}`,
+		"case variant ranges":       `{"targets":[{"environment_id":"a","url":"http://receiver.test/status","allowed_ips":["10.0.0.0/8"],"ALLOWED_IPS":["127.0.0.1/32"]}]}`,
+		"unpaired surrogate":        `{"targets":[{"environment_id":"a\ud800","url":"http://receiver.test/status","allowed_ips":["127.0.0.1/32"]}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := Load(writePolicy(t, content)); err == nil {
+				t.Fatal("accepted an ambiguous policy")
+			}
+		})
+	}
+	if _, err := Load(writePolicy(t, `{"targets":[`+target+`]}`)); err != nil {
+		t.Fatalf("valid policy rejected: %v", err)
+	}
+}
+
+func TestPolicyAcceptsDocumentedMaximumTargetsAndRanges(t *testing.T) {
+	allowed := make([]string, 32)
+	for i := range allowed {
+		allowed[i] = "127.0.0.1/32"
+	}
+	targets := make([]map[string]any, 100)
+	for i := range targets {
+		targets[i] = map[string]any{"environment_id": "a", "url": fmt.Sprintf("http://receiver.test/%d", i), "allowed_ips": allowed}
+	}
+	data, err := json.Marshal(map[string]any{"targets": targets})
+	if err != nil || len(data) > maxPolicyBytes {
+		t.Fatalf("invalid maximum-size fixture: %v", err)
+	}
+	policy, err := Load(writePolicy(t, string(data)))
+	if err != nil || len(policy.EnvironmentURLs("a")) != 100 {
+		t.Fatalf("valid policy at documented limits failed: %v", err)
 	}
 }
 

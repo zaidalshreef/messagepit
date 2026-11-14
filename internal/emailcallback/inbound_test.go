@@ -134,6 +134,48 @@ func TestIncomingEmailStopsWhenPolicyIsWithdrawn(t *testing.T) {
 	}
 }
 
+func TestIncomingEmailStopsOnAmbiguousPolicyAndRecovers(t *testing.T) {
+	events := make(chan struct{}, 1)
+	fixture := incomingEmailFixture(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		events <- struct{}{}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	record := fixture.capture(t)
+	actor := openIncomingActor()
+	if _, err := SimulateIncomingEmail(actor, storage.LegacyEnvironmentID, record, fixture.server.URL, "receiver@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	valid, err := os.ReadFile(fixture.policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ambiguous := strings.Replace(string(valid), `{"targets":`, `{"TARGETS":[],"targets":`, 1)
+	if err := os.WriteFile(fixture.policy, []byte(ambiguous), 0600); err != nil {
+		t.Fatal(err)
+	}
+	Start()
+	fixture.waitState(t, record, "stopped")
+	select {
+	case <-events:
+		t.Fatal("ambiguous policy permitted a queued callback")
+	default:
+	}
+	if _, err := SimulateIncomingEmail(actor, storage.LegacyEnvironmentID, record, fixture.server.URL, "receiver@example.test"); !errors.Is(err, ErrIncomingEmailUnavailable) {
+		t.Fatalf("ambiguous incoming policy returned %v", err)
+	}
+	if err := os.WriteFile(fixture.policy, valid, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SimulateIncomingEmail(actor, storage.LegacyEnvironmentID, record, fixture.server.URL, "receiver@example.test"); err != nil {
+		t.Fatalf("corrected incoming policy did not recover: %v", err)
+	}
+	select {
+	case <-events:
+	case <-time.After(5 * time.Second):
+		t.Fatal("corrected incoming policy did not deliver")
+	}
+}
+
 func TestIncomingEmailStopsWhenSourceChanges(t *testing.T) {
 	var attempts atomic.Int32
 	fixture := incomingEmailFixture(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

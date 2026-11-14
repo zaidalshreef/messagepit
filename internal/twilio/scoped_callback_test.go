@@ -358,6 +358,46 @@ func TestScopedCallbackFailsClosedWhenPolicyBecomesUnavailable(t *testing.T) {
 	}
 }
 
+func TestScopedCallbackRecoversAfterAmbiguousPolicyIsCorrected(t *testing.T) {
+	oldDB := config.Database
+	config.Database = filepath.Join(t.TempDir(), "ambiguous-policy.db")
+	t.Cleanup(func() { config.Database = oldDB })
+	_, _ = scopedCallbackSetup(t, true)
+	var received atomic.Int32
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		received.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer receiver.Close()
+	target := receiver.URL + "/status"
+	path := setScopedPolicy(t, storage.LegacyEnvironmentID, target)
+	valid, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ambiguous := fmt.Sprintf(`{"targets":[],"targets":[{"environment_id":%q,"url":%q,"allowed_ips":["127.0.0.1/32"]}]}`, storage.LegacyEnvironmentID, target)
+	if err := os.WriteFile(path, []byte(ambiguous), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if response := scopedSend(t, target, "", "+15552223333"); response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("ambiguous policy returned %d", response.Code)
+	}
+	stats, err := storage.GetSMSMailboxStats()
+	if err != nil || stats.Total != 0 || received.Load() != 0 {
+		t.Fatal("ambiguous policy allowed a capture or callback")
+	}
+	if err := os.WriteFile(path, valid, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if response := scopedSend(t, target, "", "+15552223333"); response.Code != http.StatusCreated {
+		t.Fatalf("corrected policy returned %d", response.Code)
+	}
+	waitForScopedCallbacks(t)
+	if received.Load() != 3 {
+		t.Fatalf("corrected policy delivered %d events, want 3", received.Load())
+	}
+}
+
 func TestScopedCallbackFailureLogDoesNotExposeMessageOrSecrets(t *testing.T) {
 	secret, _ := scopedCallbackSetup(t, false)
 	var logs callbackLogBuffer

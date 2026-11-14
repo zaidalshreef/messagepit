@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/tools"
 )
 
@@ -55,6 +56,23 @@ func Load(path string) (Policy, error) {
 	data, err := io.ReadAll(io.LimitReader(file, maxPolicyBytes+1))
 	if err != nil || len(data) > maxPolicyBytes {
 		return Policy{}, errors.New("callback policy cannot be read or is too large")
+	}
+	if qa.ValidateStrictJSON(context.Background(), data, maxPolicyBytes) != nil {
+		return Policy{}, errors.New("invalid callback policy JSON")
+	}
+	// The struct decoder also matches field names case-insensitively. A policy
+	// has one root field and at most three fields per target, so additional case
+	// variants must be rejected before they can override an approval.
+	var shape map[string][]map[string]json.RawMessage
+	if json.Unmarshal(data, &shape) != nil || len(shape) != 1 {
+		return Policy{}, errors.New("invalid callback policy fields")
+	}
+	for _, targets := range shape {
+		for _, target := range targets {
+			if len(target) > 3 {
+				return Policy{}, errors.New("invalid callback policy fields")
+			}
+		}
 	}
 	var input policyFile
 	decoder := json.NewDecoder(strings.NewReader(string(data)))

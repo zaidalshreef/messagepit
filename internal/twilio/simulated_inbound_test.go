@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -88,6 +89,54 @@ func TestSimulatedInboundUsesSeparatePolicyAndRetriesSignedEvent(t *testing.T) {
 	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &fetched) != nil || fetched.Direction != "inbound" || fetched.Status != "received" {
 		t.Fatalf("incoming message fetch returned the wrong direction or state: %d %s", w.Code, w.Body.String())
 	}
+}
+
+func TestSimulatedInboundRecoversAfterAmbiguousPolicyIsCorrected(t *testing.T) {
+	oldDB, oldInbound := config.Database, config.ScopedInboundSMSPolicyFile
+	config.Database = filepath.Join(t.TempDir(), "ambiguous-inbound.db")
+	t.Cleanup(func() { config.Database, config.ScopedInboundSMSPolicyFile = oldDB, oldInbound })
+	_, _ = scopedCallbackSetup(t, true)
+	events := make(chan string, 1)
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		events <- r.FormValue("Body")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer receiver.Close()
+	target := receiver.URL + "/incoming"
+	path := setScopedPolicy(t, storage.LegacyEnvironmentID, target)
+	config.ScopedInboundSMSPolicyFile, config.ScopedCallbackPolicyFile = path, ""
+	valid, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ambiguous := strings.Replace(string(valid), `{"targets":`, `{"TARGETS":[],"targets":`, 1)
+	if err := os.WriteFile(path, []byte(ambiguous), 0600); err != nil {
+		t.Fatal(err)
+	}
+	actor := websession.WithPrincipal(context.Background(), websession.Principal{Issuer: websession.OpenIssuer, Subject: "synthetic", Admin: true})
+	input := SimulatedInboundSMS{From: "sender", To: "recipient", Body: "Synthetic reply", AccountSID: "ACsynthetic", CallbackURL: target}
+	if _, err := SimulateInboundSMS(actor, storage.LegacyEnvironmentID, input); !errors.Is(err, ErrInboundSMSUnavailable) {
+		t.Fatalf("ambiguous policy returned %v", err)
+	}
+	if stats, err := storage.GetSMSMailboxStats(); err != nil || stats.Total != 0 {
+		t.Fatal("ambiguous incoming policy left a capture")
+	}
+	if err := os.WriteFile(path, valid, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SimulateInboundSMS(actor, storage.LegacyEnvironmentID, input); err != nil {
+		t.Fatalf("corrected incoming policy did not recover: %v", err)
+	}
+	select {
+	case body := <-events:
+		if body != input.Body {
+			t.Fatal("corrected policy delivered the wrong message")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("corrected incoming policy did not deliver")
+	}
+	waitForScopedCallbacks(t)
 }
 
 func TestSimulatedInboundSegments(t *testing.T) {

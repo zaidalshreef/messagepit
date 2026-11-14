@@ -128,3 +128,45 @@ func TestScopedInboundEmailPolicyConfiguration(t *testing.T) {
 		t.Fatalf("malformed incoming email policy was accepted: %v", err)
 	}
 }
+
+func TestScopedPoliciesRejectAmbiguousConfiguration(t *testing.T) {
+	resetAuthentication(t)
+	oldOpen, oldLocal := OpenWorkspace, LocalAuth
+	oldSMS, oldEmail, oldIncomingSMS, oldIncomingEmail := ScopedCallbackPolicyFile, ScopedEmailCallbackPolicyFile, ScopedInboundSMSPolicyFile, ScopedInboundEmailPolicyFile
+	oldURL, oldSigning, oldKey := EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey
+	t.Cleanup(func() {
+		OpenWorkspace, LocalAuth = oldOpen, oldLocal
+		ScopedCallbackPolicyFile, ScopedEmailCallbackPolicyFile, ScopedInboundSMSPolicyFile, ScopedInboundEmailPolicyFile = oldSMS, oldEmail, oldIncomingSMS, oldIncomingEmail
+		EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = oldURL, oldSigning, oldKey
+	})
+	OpenWorkspace, LocalAuth = true, false
+	ScopedCallbackPolicyFile, ScopedEmailCallbackPolicyFile, ScopedInboundSMSPolicyFile, ScopedInboundEmailPolicyFile = "", "", "", ""
+	EmailWebhookURL, EmailWebhookSigningKey, emailWebhookKey = "", "", nil
+	path := filepath.Join(t.TempDir(), "policy.json")
+	for _, tc := range []struct {
+		name string
+		file *string
+	}{
+		{"SMS status", &ScopedCallbackPolicyFile},
+		{"email events", &ScopedEmailCallbackPolicyFile},
+		{"incoming SMS", &ScopedInboundSMSPolicyFile},
+		{"incoming email", &ScopedInboundEmailPolicyFile},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			*tc.file = path
+			defer func() { *tc.file = "" }()
+			if err := os.WriteFile(path, []byte(`{"targets":[],"TARGETS":[]}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := VerifyConfig(); err == nil || !strings.Contains(err.Error(), "policy") {
+				t.Fatalf("ambiguous policy was accepted: %v", err)
+			}
+			if err := os.WriteFile(path, []byte(`{"targets":[]}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := VerifyConfig(); err != nil {
+				t.Fatalf("corrected policy was rejected: %v", err)
+			}
+		})
+	}
+}

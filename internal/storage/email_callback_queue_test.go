@@ -425,6 +425,39 @@ func TestEmailCallbackPolicyFailureDoesNotStoreCapture(t *testing.T) {
 	}
 }
 
+func TestEmailCallbackRecoversAfterAmbiguousPolicyIsCorrected(t *testing.T) {
+	emailCallbackWorkspace(t)
+	path := config.ScopedEmailCallbackPolicyFile
+	valid, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ambiguous := strings.Replace(string(valid), `{"targets":`, `{"TARGETS":[],"targets":`, 1)
+	if err := os.WriteFile(path, []byte(ambiguous), 0600); err != nil {
+		t.Fatal(err)
+	}
+	body := []byte("From: sender@example.test\r\nTo: receiver@example.test\r\nSubject: Synthetic\r\n\r\nBody")
+	if _, err := StoreInEnvironment(context.Background(), LegacyEnvironmentID, &body, nil); !errors.Is(err, ErrEmailCallbackUnavailable) {
+		t.Fatalf("ambiguous policy returned %v", err)
+	}
+	if messages, err := ListEnvironmentMessages(LegacyEnvironmentID, 0, 0, 10); err != nil || len(messages) != 0 {
+		t.Fatal("ambiguous policy left a captured message")
+	}
+	var jobs int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM email_callback_jobs`).Scan(&jobs); err != nil || jobs != 0 {
+		t.Fatal("ambiguous policy left queued callbacks")
+	}
+	if err := os.WriteFile(path, valid, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := StoreInEnvironment(context.Background(), LegacyEnvironmentID, &body, nil); err != nil {
+		t.Fatalf("capture did not recover after policy correction: %v", err)
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM email_callback_jobs`).Scan(&jobs); err != nil || jobs != 1 {
+		t.Fatal("corrected policy did not queue the event")
+	}
+}
+
 func TestEmailCallbackActivityRejectsCorruptReports(t *testing.T) {
 	emailCallbackWorkspace(t)
 	body := []byte("From: sender@example.test\r\nTo: receiver@example.test\r\nSubject: Synthetic\r\n\r\nBody")

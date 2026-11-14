@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
@@ -27,6 +28,8 @@ import (
 
 // apiVersion is the Twilio REST API version MessagePit emulates.
 const apiVersion = "2010-04-01"
+
+const maxTwilioBodyCharacters = 1600
 
 // twilioMessageResponse mirrors the shape of a real Twilio Messages API response.
 type twilioMessageResponse struct {
@@ -122,6 +125,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	if (from == "" && messagingServiceSID == "") || to == "" || (strings.TrimSpace(body) == "" && len(mediaURLs) == 0) {
 		httpError(w, http.StatusBadRequest, "From or MessagingServiceSid, To, and either Body or MediaUrl are required")
+		return
+	}
+	if !utf8.ValidString(body) {
+		twilioError(w, http.StatusBadRequest, 30400, "Invalid Body value")
+		return
+	}
+	// Count Unicode scalar values without altering the captured content. Twilio's
+	// exact counting for combined and supplementary characters is not specified.
+	if utf8.RuneCountInString(body) > maxTwilioBodyCharacters {
+		twilioError(w, http.StatusBadRequest, 21617, "The message body exceeds 1600 characters")
 		return
 	}
 

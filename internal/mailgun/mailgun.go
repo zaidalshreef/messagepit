@@ -57,6 +57,11 @@ func jsonError(w http.ResponseWriter, code int, message string) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
 }
 
+// Every capture is already local; this option does not change delivery behavior.
+func validTestMode(values []string) bool {
+	return len(values) == 0 || len(values) == 1 && (values[0] == "yes" || values[0] == "true" || values[0] == "no")
+}
+
 // CreateMessage captures the supported multipart Mailgun send fields.
 func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	captureMessage(w, r, func(r *http.Request, correlation, environmentID string) ([]storage.EmailCapture, string, time.Time, error) {
@@ -295,13 +300,13 @@ func readMessage(r *http.Request) (*message, error) {
 		if part.FileName() != "" || !utf8.Valid(data) {
 			return nil, errors.New("invalid form field")
 		}
-		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || strings.HasPrefix(name, "t:") || name == "o:tag" || name == "o:deliverytime" {
+		if strings.HasPrefix(name, "h:") || strings.HasPrefix(name, "v:") || strings.HasPrefix(name, "t:") || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" {
 			optionBytes += len(name) + len(data)
 		}
 		switch {
 		case strings.HasPrefix(name, "h:") && strings.EqualFold(name[2:], "Reply-To"):
 			fields["h:Reply-To"] = append(fields["h:Reply-To"], string(data))
-		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "o:deliverytime" || name == "template" || name == "t:variables" || name == "t:text" || name == "recipient-variables":
+		case name == "from" || name == "to" || name == "cc" || name == "bcc" || name == "subject" || name == "text" || name == "html" || name == "o:tag" || name == "o:deliverytime" || name == "o:testmode" || name == "template" || name == "t:variables" || name == "t:text" || name == "recipient-variables":
 			fields[name] = append(fields[name], string(data))
 		case strings.HasPrefix(name, "h:"):
 			if err := headers.add(name, data, part.FileName(), false); err != nil {
@@ -324,8 +329,11 @@ func readMessage(r *http.Request) (*message, error) {
 	}
 	// Preserve the existing variable-only and Reply-To behavior. Requests using
 	// custom headers or tags must also fit the combined option budget.
-	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["o:deliverytime"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0) && optionBytes > maxCustomHeaderBytes {
+	if (len(headers.items) > 0 || len(fields["o:tag"]) > 0 || len(fields["o:deliverytime"]) > 0 || len(fields["o:testmode"]) > 0 || len(fields["template"]) > 0 || len(fields["t:variables"]) > 0 || len(fields["t:text"]) > 0) && optionBytes > maxCustomHeaderBytes {
 		return nil, errors.New("custom options too large")
+	}
+	if !validTestMode(fields["o:testmode"]) {
+		return nil, errors.New("invalid test mode option")
 	}
 	tags, err := formTags(fields["o:tag"])
 	if err != nil {

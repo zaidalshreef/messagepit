@@ -37,6 +37,7 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 	variables := make(map[string]string)
 	var variableBytes int
 	var tagValues []string
+	var testMode []string
 	var optionBytes int
 	var schedule string
 	var hasSchedule bool
@@ -84,6 +85,12 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 			}
 			hasSchedule, schedule = true, string(data)
 			optionBytes += len(name) + len(data)
+		case "o:testmode":
+			if part.FileName() != "" || !utf8.Valid(data) {
+				return empty, "", errors.New("invalid test mode option")
+			}
+			testMode = append(testMode, string(data))
+			optionBytes += len(name) + len(data)
 		default:
 			if strings.HasPrefix(name, "v:") {
 				key := strings.TrimPrefix(name, "v:")
@@ -110,6 +117,9 @@ func readMIMEMessage(r *http.Request, correlation string, due *time.Time) ([]sto
 	}
 	if headers.bytes+optionBytes+variableBytes > maxCustomHeaderBytes {
 		return empty, "", errors.New("custom options too large")
+	}
+	if !validTestMode(testMode) {
+		return empty, "", errors.New("invalid test mode option")
 	}
 	if hasSchedule {
 		*due, err = mailadapter.ParseScheduledTime(schedule, time.Now())

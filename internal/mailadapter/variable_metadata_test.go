@@ -37,7 +37,7 @@ func TestVariableMetadataRejectsAmbiguity(t *testing.T) {
 		{`{"":"value"}`},
 		{`[]`}, {`null`}, {`{"a":`}, {string([]byte{0xff})},
 		{`{"large":"` + strings.Repeat("x", 11<<10) + `"}`},
-		{strings.Repeat(" ", maxVariableHeaderBytes+1)},
+		{strings.Repeat(" ", MaxJSONHeaderBytes+1)},
 	}
 	for _, input := range tests {
 		if got, err := VariableMetadata(context.Background(), input); err == nil || got != nil {

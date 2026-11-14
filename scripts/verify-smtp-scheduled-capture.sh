@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != smtpapi ] && [ "$3" != substitutions ]; }; then
-  echo "Usage: $0 <Go module cache> <Go build cache> [smtpapi|substitutions]" >&2
+if [ "$#" -lt 2 ] || [ "$#" -gt 3 ] || { [ "$#" -eq 3 ] && [ "$3" != smtpapi ] && [ "$3" != substitutions ] && [ "$3" != recipient-variables ]; }; then
+  echo "Usage: $0 <Go module cache> <Go build cache> [smtpapi|substitutions|recipient-variables]" >&2
   exit 2
 fi
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -26,6 +26,7 @@ for mode in standalone open local; do
   envs=(-e MP_DATABASE=/tmp/devlab.db -e MP_DISABLE_VERSION_CHECK=1 -e GOPROXY=off -e GOSUMDB=off -e "MIM_DEVLAB_SMTP_SCHEDULE_FIXTURE=$mode")
   if [ "${3:-}" = smtpapi ]; then envs+=(-e MIM_DEVLAB_SMTP_API_FIXTURE=1); fi
   if [ "${3:-}" = substitutions ]; then envs+=(-e MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE=1); fi
+  if [ "${3:-}" = recipient-variables ]; then envs+=(-e MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE=1); fi
   if [ "$mode" = open ]; then
     envs+=(-e MP_OPEN_WORKSPACE=true)
   elif [ "$mode" = local ]; then

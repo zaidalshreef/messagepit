@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" -eq 4 ] && [ "$4" != smtpapi ] && [ "$4" != substitutions ]; }; then
-  echo "Usage: $0 <Playwright CLI wrapper> <Go module cache> <Go build cache> [smtpapi|substitutions]" >&2
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" -eq 4 ] && [ "$4" != smtpapi ] && [ "$4" != substitutions ] && [ "$4" != recipient-variables ]; }; then
+  echo "Usage: $0 <Playwright CLI wrapper> <Go module cache> <Go build cache> [smtpapi|substitutions|recipient-variables]" >&2
   exit 2
 fi
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -14,6 +14,10 @@ browser_fixture="$root/scripts/fixtures/smtp-scheduled.browser.js"
 if [ "${4:-}" = substitutions ]; then
   evidence="../smtp-event-metadata-evidence"
   browser_fixture="$root/scripts/fixtures/smtp-substitutions.browser.js"
+fi
+if [ "${4:-}" = recipient-variables ]; then
+  evidence="../smtp-recipient-variables-evidence"
+  browser_fixture="$root/scripts/fixtures/smtp-recipient-variables.browser.js"
 fi
 mkdir -p "$evidence"
 name="mim-devlab-smtp-browser-$$"
@@ -41,6 +45,7 @@ for mode in open local standalone; do
   envs=(-e MP_DATABASE=/tmp/devlab.db -e MP_DISABLE_VERSION_CHECK=1 -e GOPROXY=off -e GOSUMDB=off -e "MIM_DEVLAB_SMTP_SCHEDULE_FIXTURE=$mode" -e MIM_DEVLAB_SMTP_SCHEDULE_BROWSER=1)
   if [ "${4:-}" = smtpapi ]; then envs+=(-e MIM_DEVLAB_SMTP_API_FIXTURE=1); fi
   if [ "${4:-}" = substitutions ]; then envs+=(-e MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE=1); fi
+  if [ "${4:-}" = recipient-variables ]; then envs+=(-e MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE=1); fi
   if [ "$mode" = open ]; then
     envs+=(-e MP_OPEN_WORKSPACE=true)
   elif [ "$mode" = local ]; then

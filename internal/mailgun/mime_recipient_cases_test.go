@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"mime"
 	"net/http"
+	"net/mail"
 	"strings"
 	"testing"
 
@@ -69,6 +70,53 @@ func TestMIMERecipientHeaderPrecedenceAndScope(t *testing.T) {
 				other, err := storage.ListEnvironmentMessages(h.other, 0, 0, 0)
 				if err != nil || len(other) != 0 {
 					t.Fatal("MIME batch escaped its environment")
+				}
+			}
+		})
+	}
+}
+
+func TestMIMERecipientEventHeaderKeepsJSONStringsAndNumbers(t *testing.T) {
+	for _, mode := range []string{"open", "local", "standalone"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newTemplateHarness(t, mode)
+			raw := "From: sender@example.test\r\nTo: %recipient%\r\nSubject: Hello %recipient.name%\r\n" +
+				"X-SMTPAPI: {\"category\":\"%recipient.name%\",\"unique_args\":{\"city\":\"\\u0025recipient.city\\u0025\",\"encoded\":\"=?UTF-8?Q?literal?=\",\"number\":9007199254740993}}\r\n\r\nSynthetic\r\n"
+			if w := requestPersonalizedMIME(t, h, mimeBatchFields(raw), h.env, h.writer); w.Code != http.StatusOK {
+				t.Fatalf("personalized event header returned %d", w.Code)
+			}
+			items := batchCaptures(t, h)
+			if len(items) != 2 {
+				t.Fatalf("got %d captures, want 2", len(items))
+			}
+			for _, item := range items {
+				message, err := storage.ReadMessage(item.ID)
+				if err != nil || len(message.To) != 1 {
+					t.Fatal("personalized MIME capture was unreadable")
+				}
+				name, city := "Alice", "Riyadh"
+				if message.To[0].Address == "bob@example.test" {
+					name, city = "Bob", "Jeddah"
+				}
+				stored, err := storage.GetMessageRaw(item.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				parsed, err := mail.ReadMessage(bytes.NewReader(stored))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var event struct {
+					Category string                     `json:"category"`
+					Args     map[string]json.RawMessage `json:"unique_args"`
+				}
+				if json.Unmarshal([]byte(parsed.Header.Get("X-SMTPAPI")), &event) != nil {
+					t.Fatal("personalized event header was not valid JSON")
+				}
+				var encoded, gotCity string
+				if json.Unmarshal(event.Args["encoded"], &encoded) != nil || json.Unmarshal(event.Args["city"], &gotCity) != nil ||
+					event.Category != name || gotCity != city || encoded != "=?UTF-8?Q?literal?=" || string(event.Args["number"]) != "9007199254740993" {
+					t.Fatal("personalization changed a literal string or numeric value")
 				}
 			}
 		})

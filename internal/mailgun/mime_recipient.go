@@ -3,6 +3,7 @@ package mailgun
 import (
 	"bytes"
 	"context"
+	"errors"
 	"mime"
 	"net/mail"
 	"net/textproto"
@@ -15,6 +16,28 @@ import (
 )
 
 var errPersonalizedMIME = mailadapter.ErrPersonalizedMIME
+
+// PrepareSMTPRecipientMIME applies the same recipient-variable format used by
+// MIME uploads to one SMTP envelope. It prepares captures without storing or
+// sending them; the caller owns authorization, scheduling and atomic writes.
+func PrepareSMTPRecipientMIME(ctx context.Context, raw []byte, recipients []string) ([]storage.EmailCapture, error) {
+	message, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return nil, errPersonalizedMIME
+	}
+	headers := textproto.MIMEHeader(message.Header).Values("X-Mailgun-Recipient-Variables")
+	if len(headers) != 1 {
+		return nil, errPersonalizedMIME
+	}
+	captures, _, err := buildPersonalizedMIMECaptures(ctx, raw, message, recipients, nil, "", nil, false, headers)
+	if err != nil {
+		if errors.Is(err, storage.ErrEmailBatchTooLarge) || mimeparser.IsPartLimitError(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
+		return nil, errPersonalizedMIME
+	}
+	return captures, nil
+}
 
 func buildPersonalizedMIMECaptures(ctx context.Context, raw []byte, original *mail.Message, toFields []string, tags []string, correlation string, apiData []byte, apiPresent bool, headerData []string) ([]storage.EmailCapture, string, error) {
 	if len(headerData) > 1 {
@@ -286,6 +309,9 @@ func personalizedMIMEHeaders(ctx context.Context, raw []byte, recipient *mail.Ad
 			return nil, errPersonalizedMIME
 		}
 		source := message.Header[canonical][index]
+		if strings.EqualFold(name, "X-SMTPAPI") {
+			return personalizeSMTPAPIHeader(ctx, name, source, field, recipient, values, remaining)
+		}
 		if strings.EqualFold(name, "X-Mailgun-Variables") {
 			decoded, err := decodeMIMEHeader(source)
 			if err != nil {

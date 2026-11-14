@@ -1,0 +1,45 @@
+package smtpd
+
+import (
+	"bytes"
+	"context"
+	"net/mail"
+	"time"
+
+	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailgun"
+	"github.com/coreydaley/messagepit/internal/storage"
+)
+
+// smtpVariableRecipientCaptures prepares each recipient before any write.
+func smtpVariableRecipientCaptures(raw []byte, envelope []string, due time.Time) ([]storage.TimedEmailCapture, error) {
+	addresses, err := smtpExpandedRecipients(envelope)
+	if err != nil {
+		return nil, err
+	}
+	recipients := make([]string, len(addresses))
+	for i, address := range addresses {
+		recipients[i] = address.String()
+	}
+	captures, err := mailgun.PrepareSMTPRecipientMIME(context.Background(), raw, recipients)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]storage.TimedEmailCapture, 0, len(captures))
+	total := 0
+	for _, capture := range captures {
+		message, err := mail.ReadMessage(bytes.NewReader(capture.Body))
+		if err != nil {
+			return nil, mailadapter.ErrPersonalizedMIME
+		}
+		capture.CaptureMetadata, capture.CaptureMetadataUnavailable = smtpApplicationMetadata(message.Header)
+		capture.Tags, capture.CaptureTagsUnavailable = smtpApplicationTags(message.Header)
+		weight := storage.EmailCaptureWeight(capture)
+		if weight > storage.MaxEmailBatchBytes-total {
+			return nil, storage.ErrEmailBatchTooLarge
+		}
+		total += weight
+		result = append(result, storage.TimedEmailCapture{Capture: capture, Due: due})
+	}
+	return result, nil
+}

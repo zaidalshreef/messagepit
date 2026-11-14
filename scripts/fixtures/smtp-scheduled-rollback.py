@@ -17,6 +17,7 @@ if (os.environ.get("MIM_DEVLAB_SMTP_ROLLBACK_FIXTURE") != "1"
 phase = sys.argv[1]
 smtp_api = os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1"
 substitutions = os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1"
+recipient_variables = os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1"
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -36,18 +37,29 @@ for attempt in range(100):
         raise AssertionError("Rollback fixture did not become ready")
     time.sleep(.25)
 
-if substitutions:
+if substitutions or recipient_variables:
     if phase == "enqueue":
         if get("/api/v1/messages")["messages"] or get("/api/v1/scheduled-emails")["scheduled"]:
             raise AssertionError("Rollback fixture is not empty")
         due = int(time.time()) + 3600
-        header = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},
-                             "send_each_at": [due, due], "unique_args": {"flow": "-name-"}})
-        raw = ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Welcome -name-\r\n"
-               "Message-ID: <substitution-rollback@example.test>\r\n"
-               f"X-SMTPAPI: {header}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello -name-\r\n").encode()
+        if recipient_variables:
+            header = json.dumps({"alice@example.test": {"name": "Alice"}, "badr@example.test": {"name": "Badr"}})
+            scheduled = email.utils.format_datetime(datetime.datetime.fromtimestamp(due, datetime.timezone.utc))
+            raw = ("From: sender@example.test\r\nTo: %recipient%\r\nSubject: Welcome %recipient.name%\r\n"
+                   "Message-ID: <recipient-variable-rollback@example.test>\r\n"
+                   f"X-Mailgun-Recipient-Variables: {header}\r\nX-Mailgun-Deliver-By: {scheduled}\r\n"
+                   "X-Mailgun-Variables: {\"flow\":\"%recipient.name%\"}\r\n"
+                   "Content-Type: text/plain; charset=utf-8\r\n\r\nHello %recipient.name%\r\n").encode()
+            envelope = ["alice@example.test", "badr@example.test"]
+        else:
+            header = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},
+                                 "send_each_at": [due, due], "unique_args": {"flow": "-name-"}})
+            raw = ("From: sender@example.test\r\nTo: placeholder@example.test\r\nSubject: Welcome -name-\r\n"
+                   "Message-ID: <substitution-rollback@example.test>\r\n"
+                   f"X-SMTPAPI: {header}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello -name-\r\n").encode()
+            envelope = ["placeholder@example.test"]
         with smtplib.SMTP("127.0.0.1", 1025, timeout=10) as smtp:
-            if smtp.sendmail("sender@example.test", ["placeholder@example.test"], raw):
+            if smtp.sendmail("sender@example.test", envelope, raw):
                 raise AssertionError("Personalized rollback message was not accepted")
         pending = get("/api/v1/scheduled-emails")["scheduled"]
         if len(pending) != 1 or pending[0]["count"] != 2 or get("/api/v1/messages")["messages"]:

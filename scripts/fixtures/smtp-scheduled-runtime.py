@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise scheduled SMTP using a disposable network-isolated workspace."""
+import base64
 import datetime
 import email
 import email.policy
@@ -103,10 +104,10 @@ def message(subject, message_id, schedule=None):
             "X-PM-Metadata-Scenario: smtp-schedule-runtime\r\n\r\nSynthetic body\r\n").encode()
 
 
-def submit(smtp, body):
+def submit(smtp, body, recipients=("recipient@example.test", "blind@example.test")):
     if smtp.mail("sender@example.test")[0] != 250:
         raise AssertionError("SMTP sender was rejected")
-    for address in ("recipient@example.test", "blind@example.test"):
+    for address in recipients:
         if smtp.rcpt(address)[0] != 250:
             raise AssertionError("SMTP recipient was rejected")
     status, reply = smtp.data(body)
@@ -126,7 +127,131 @@ def connect(tls=False):
     return smtp
 
 
+def recipient_variable_message(message_id, entries, schedule=None):
+    fields = [json.dumps(address) + ":" + json.dumps({"name": name, "id": marker, "unused": "private-" + marker},
+                                                       ensure_ascii=True, separators=(",", ":"))
+              for address, name, marker in entries]
+    variables = "{" + ",\r\n ".join(fields) + "}"
+    event = json.dumps({"category": "smtp-%recipient.id%", "unique_args": {"event": "%recipient.id%"}}, separators=(",", ":"))
+    date_header = f"X-Mailgun-Deliver-By: {schedule}\r\n" if schedule else ""
+    attachment = base64.b64encode(b"Attachment %recipient.name%").decode("ascii")
+    return ("From: sender@example.test\r\nTo: %recipient%\r\nSubject: Welcome %recipient.name%\r\n"
+            f"Message-ID: <{message_id}>\r\nX-Mailgun-Recipient-Variables: {variables}\r\n"
+            "X-Mailgun-Variables: {\"personal\":\"%recipient.name%\",\"id\":\"%recipient.id%\",\"unsafe\":\"<img src=x onerror=alert(1)>\"}\r\n"
+            f"X-PM-Metadata-Team: quality\r\nX-SMTPAPI: {event}\r\n{date_header}"
+            "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=outer\r\n\r\n"
+            "--outer\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello %recipient.name%\r\n"
+            "--outer\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello %recipient.name%</p>\r\n"
+            "--outer\r\nContent-Type: text/plain; name=fixture.txt\r\nContent-Disposition: attachment; filename=fixture.txt\r\n"
+            f"Content-Transfer-Encoding: base64\r\n\r\n{attachment}\r\n--outer--\r\n").encode("utf-8")
+
+
 queue_path = base + "/scheduled-emails"
+if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1" and os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") != "1":
+    if MODE == "open":
+        group = request("POST", "/api/v1/groups", {"name": "Other recipient-variable fixture"}, expected=201)["id"]
+        project = request("POST", f"/api/v1/groups/{group}/projects", {"name": "Other project"}, expected=201)["id"]
+        other = "/api/v1/environments/" + request("GET", f"/api/v1/projects/{project}/environments")["environments"][0]["id"]
+    immediate = [("alice@example.test", "Alice", "runtimealice"), ("badr@example.test", "بدر", "runtimebadr")]
+    delayed = [("tls-one@example.test", "TLS One", "runtimetlsone"), ("tls-two@example.test", "TLS Two", "runtimetlstwo")]
+    canceled = [("carol@example.test", "Carol", "runtimecarol"), ("dana@example.test", "Dana", "runtimedana")]
+    with connect() as plain:
+        invalid = b"From: sender@example.test\r\nTo: %recipient%\r\nSubject: Invalid\r\nX-Mailgun-Recipient-Variables: {bad}\r\n\r\nBody\r\n"
+        try:
+            submit(plain, invalid, [item[0] for item in immediate])
+        except smtplib.SMTPDataError as error:
+            if error.smtp_code != 550:
+                raise AssertionError("Invalid recipient variables did not return 550") from error
+        else:
+            raise AssertionError("Invalid recipient variables were accepted")
+        submit(plain, recipient_variable_message("recipient-immediate@example.test", immediate), [item[0] for item in immediate])
+        cancel_id = submit(plain, recipient_variable_message("recipient-canceled@example.test", canceled, rfc_date(3600)), [item[0] for item in canceled])
+    with connect(tls=True) as secure:
+        job = submit(secure, recipient_variable_message("recipient-delayed@example.test", delayed, rfc_date(8)), [item[0] for item in delayed])
+    pending = request("GET", queue_path)["scheduled"]
+    if len(pending) != 2 or {item["id"] for item in pending} != {job, cancel_id} or any(item["count"] != 2 for item in pending):
+        raise AssertionError("Recipient-variable batches were not queued separately")
+    request("DELETE", queue_path + "/" + cancel_id, expected=204)
+    deadline = time.monotonic() + 20
+    while True:
+        pending = request("GET", queue_path)["scheduled"]
+        records = request("GET", base + "/messages")["messages"]
+        if not pending and len(records) == 4:
+            break
+        if time.monotonic() > deadline:
+            raise AssertionError("Scheduled recipient-variable batch did not release")
+        time.sleep(.25)
+    expected = {address: (name, marker) for address, name, marker in immediate + delayed}
+    for item in records:
+        path = f"/api/v1/message/{item['ID']}" if MODE == "standalone" else f"{base}/messages/{item['ID']}"
+        detail = request("GET", path)
+        raw = request("GET", path + "/raw")
+        if len(detail.get("To", [])) != 1 or detail["To"][0]["Address"] not in expected:
+            raise AssertionError("Recipient-variable capture has the wrong recipient")
+        address = detail["To"][0]["Address"]
+        name, marker = expected[address]
+        if detail["Subject"] != "Welcome " + name or "Hello " + name not in detail["Text"] or "Hello " + name not in detail["HTML"]:
+            raise AssertionError("Recipient-variable subject or body was incorrect")
+        if detail.get("CaptureMetadata") != {"personal": name, "id": marker, "unsafe": "<img src=x onerror=alert(1)>", "team": "quality", "event": marker}:
+            raise AssertionError("Recipient-variable metadata was incorrect")
+        if detail.get("CaptureMetadataUnavailable") or "smtp-" + marker not in detail.get("Tags", []):
+            raise AssertionError("Recipient-variable tag or metadata status was incorrect")
+        if b"x-mailgun-recipient-variables" in raw.lower() or b"private-" in raw:
+            raise AssertionError("Private recipient variables remained in the capture")
+        for other_address in expected:
+            if other_address != address and other_address.encode() in raw:
+                field = next(line.decode("utf-8", "replace") for line in raw.splitlines() if other_address.encode() in line)
+                raise AssertionError(f"Raw capture for {address} contains other recipient {other_address}: {field}")
+        parsed = email.message_from_bytes(raw, policy=email.policy.default)
+        attachments = [part.get_payload(decode=True) for part in parsed.walk() if part.get_content_disposition() == "attachment"]
+        if attachments != [b"Attachment %recipient.name%"]:
+            raise AssertionError("Recipient-variable capture changed the attachment")
+        search_path = "/api/v1/search" if MODE == "standalone" else base + "/messages"
+        query = urllib.parse.urlencode({"query": marker})
+        found = request("GET", search_path + "?" + query)["messages"]
+        if len(found) != 1 or found[0]["ID"] != item["ID"]:
+            raise AssertionError("Recipient-variable metadata search found the wrong capture")
+        if other and request("GET", other + "/messages?" + query)["messages"]:
+            raise AssertionError("Recipient-variable metadata search crossed environments")
+    if token:
+        reader = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        public_origin = os.environ["MP_LOCAL_PUBLIC_URL"]
+        reader_headers = {"Origin": public_origin, "Host": urllib.parse.urlparse(public_origin).netloc, "Authorization": "Bearer " + viewer["secret"]}
+
+        def reader_get(path):
+            req = urllib.request.Request(ORIGIN + path, headers=reader_headers, method="GET")
+            try:
+                response = reader.open(req, timeout=10)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                return response.status, response.read()
+
+        query = urllib.parse.urlencode({"query": "runtimealice"})
+        status, body = reader_get(base + "/messages?" + query)
+        found = json.loads(body)["messages"] if status == 200 else []
+        if len(found) != 1 or found[0]["To"][0]["Address"] != "alice@example.test":
+            raise AssertionError("Authorized viewer could not search recipient metadata")
+        status, body = reader_get(base + "/messages/" + found[0]["ID"])
+        if status != 200 or json.loads(body).get("CaptureMetadata", {}).get("event") != "runtimealice":
+            raise AssertionError("Authorized viewer could not inspect recipient metadata")
+        status, _ = reader_get(other + "/messages?" + query)
+        if status != 404:
+            raise AssertionError("Viewer searched another environment's recipient metadata")
+        request("DELETE", base + "/tokens/" + viewer["token"]["id"], expected=204)
+        status, _ = reader_get(base + "/messages?" + query)
+        if status != 401:
+            raise AssertionError("Revoked viewer still searched recipient metadata")
+        request("DELETE", base + "/tokens/" + token["token"]["id"], expected=204)
+        try:
+            with connect() as denied:
+                submit(denied, recipient_variable_message("recipient-revoked@example.test", immediate), [item[0] for item in immediate])
+        except smtplib.SMTPException:
+            pass
+        else:
+            raise AssertionError("Revoked SMTP credential submitted a recipient-variable capture")
+    print(json.dumps({"result": "PASS", "mode": MODE, "checks": ["folded recipient variables", "plaintext", "verified STARTTLS", "metadata and tags", "privacy", "attachments", "queue release and cancellation", "scope and credential denial"]}))
+    sys.exit(0)
 if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") != "1":
     if MODE == "open":
         group = request("POST", "/api/v1/groups", {"name": "Other substitution fixture"}, expected=201)["id"]
@@ -185,7 +310,7 @@ if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" and os.environ
             "to": ["tls-one@example.test", "tls-two@example.test"],
             "sub": {"-name-": ["TLS One", "TLS Two"], "-id-": ["tlsone", "tlstwo"]},
             "unique_args": {"flow": "-id-"},
-        }))
+        }), ["placeholder@example.test"])
     pending = request("GET", queue_path)["scheduled"]
     records = request("GET", base + "/messages")["messages"]
     if len(pending) != 1 or pending[0]["id"] != job or pending[0]["count"] != 2 or len(records) != 3:
@@ -331,7 +456,12 @@ if os.environ.get("MIM_DEVLAB_SMTP_API_FIXTURE") == "1" and os.environ.get("MIM_
     sys.exit(0)
 if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
     with connect(tls=True) as smtp:
-        if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1":
+        if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1":
+            immediate = [("alice@example.test", "Alice", "browseralice"), ("badr@example.test", "Badr", "browserbadr")]
+            delayed = [("carol@example.test", "Carol", "browsercarol"), ("dana@example.test", "Dana", "browserdana")]
+            submit(smtp, recipient_variable_message("browser-recipient-immediate@example.test", immediate), [item[0] for item in immediate])
+            job = submit(smtp, recipient_variable_message("browser-recipient-delayed@example.test", delayed, rfc_date(3600)), [item[0] for item in delayed])
+        elif os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1":
             options = json.dumps({"to": ["alice@example.test", "badr@example.test"], "sub": {"-name-": ["Alice", "Badr"]},
                                   "send_each_at": [0, int(time.time()) + 3600],
                                   "unique_args": {"identity": "browser-id--name-", "unsafe": "<img src=x onerror=alert(1)>"}})
@@ -349,7 +479,7 @@ if os.environ.get("MIM_DEVLAB_SMTP_SCHEDULE_BROWSER") == "1":
         else:
             job = submit(smtp, message("Scheduled SMTP browser", "browser@example.test", rfc_date(300)))
     pending = request("GET", queue_path)["scheduled"]
-    expected_messages = 1 if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" else 0
+    expected_messages = 2 if os.environ.get("MIM_DEVLAB_SMTP_RECIPIENT_VARIABLES_FIXTURE") == "1" else 1 if os.environ.get("MIM_DEVLAB_SMTP_SUBSTITUTIONS_FIXTURE") == "1" else 0
     if len(pending) != 1 or pending[0]["id"] != job or len(request("GET", base + "/messages")["messages"]) != expected_messages:
         raise AssertionError("Scheduled SMTP browser fixture was not queued")
     print(json.dumps({"result": "PASS", "mode": MODE, "check": "SMTP browser seed"}))

@@ -14,7 +14,8 @@ import (
 	"golang.org/x/text/transform"
 )
 
-const maxVariableHeaderBytes = 32 << 10
+// MaxJSONHeaderBytes bounds one unfolded JSON header.
+const MaxJSONHeaderBytes = 32 << 10
 
 var errVariableMetadata = errors.New("invalid application metadata headers")
 
@@ -32,15 +33,24 @@ func DecodeMIMEHeader(source string) (string, error) {
 
 // VariableHeaderObject validates one unfolded application-variable JSON object.
 func VariableHeaderObject(ctx context.Context, source string) (map[string]json.RawMessage, error) {
-	if len(source) > maxVariableHeaderBytes {
+	if len(source) > MaxJSONHeaderBytes {
 		return nil, errVariableMetadata
 	}
 	decoded, err := DecodeMIMEHeader(source)
-	if err != nil || qa.ValidateStrictJSON(ctx, []byte(decoded), maxVariableHeaderBytes) != nil {
+	if err != nil {
+		return nil, errVariableMetadata
+	}
+	return JSONHeaderObject(ctx, decoded)
+}
+
+// JSONHeaderObject validates raw JSON without interpreting MIME encoded words
+// inside its string values.
+func JSONHeaderObject(ctx context.Context, source string) (map[string]json.RawMessage, error) {
+	if qa.ValidateStrictJSON(ctx, []byte(source), MaxJSONHeaderBytes) != nil {
 		return nil, errVariableMetadata
 	}
 	var fields map[string]json.RawMessage
-	if json.Unmarshal([]byte(decoded), &fields) != nil || fields == nil {
+	if json.Unmarshal([]byte(source), &fields) != nil || fields == nil {
 		return nil, errVariableMetadata
 	}
 	return fields, nil
@@ -52,7 +62,7 @@ func VariableMetadata(ctx context.Context, headers []string) (map[string]string,
 	inputBytes := 0
 	for _, header := range headers {
 		inputBytes += len(header)
-		if inputBytes > maxVariableHeaderBytes {
+		if inputBytes > MaxJSONHeaderBytes {
 			return nil, errVariableMetadata
 		}
 		object, err := VariableHeaderObject(ctx, header)

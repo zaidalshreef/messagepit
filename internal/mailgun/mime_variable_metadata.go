@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 // Personalize JSON values before serializing them, never the JSON source.
@@ -20,20 +21,9 @@ func personalizeMIMEVariableHeader(ctx context.Context, name, source, decoded st
 		}
 		return original, nil
 	}
-	result := make(map[string]any, len(object))
-	changed := false
-	for key, raw := range object {
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.UseNumber()
-		var value any
-		if decoder.Decode(&value) != nil {
-			return nil, errPersonalizedMIME
-		}
-		value, modified, err := personalizeJSONValue(value, recipient, values, remaining)
-		if err != nil {
-			return nil, err
-		}
-		result[key], changed = value, changed || modified
+	result, changed, err := personalizeHeaderObject(object, recipient, values, remaining)
+	if err != nil {
+		return nil, err
 	}
 	if !changed {
 		return original, nil
@@ -61,6 +51,56 @@ func personalizeMIMEVariableHeader(ctx context.Context, name, source, decoded st
 		output.WriteString("}" + ending)
 	}
 	return output.Bytes(), nil
+}
+
+// The event header is a single JSON object, so unlike variable headers it
+// must never be split into multiple fields.
+func personalizeSMTPAPIHeader(ctx context.Context, name, source string, original []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
+	object, err := mailadapter.JSONHeaderObject(ctx, source)
+	if err != nil {
+		if strings.Contains(source, "%recipient") {
+			return nil, errPersonalizedMIME
+		}
+		return original, nil
+	}
+	result, changed, err := personalizeHeaderObject(object, recipient, values, remaining)
+	if err != nil {
+		return nil, err
+	}
+	if !changed {
+		return original, nil
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return nil, errPersonalizedMIME
+	}
+	if len(encoded) > mailadapter.MaxJSONHeaderBytes {
+		return nil, storage.ErrEmailBatchTooLarge
+	}
+	ending := "\n"
+	if bytes.HasSuffix(original, []byte("\r\n")) {
+		ending = "\r\n"
+	}
+	return []byte(name + ": " + string(encoded) + ending), nil
+}
+
+func personalizeHeaderObject(object map[string]json.RawMessage, recipient *mail.Address, values map[string]string, remaining *int) (map[string]any, bool, error) {
+	result := make(map[string]any, len(object))
+	changed := false
+	for key, raw := range object {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		var value any
+		if decoder.Decode(&value) != nil {
+			return nil, false, errPersonalizedMIME
+		}
+		value, modified, err := personalizeJSONValue(value, recipient, values, remaining)
+		if err != nil {
+			return nil, false, err
+		}
+		result[key], changed = value, changed || modified
+	}
+	return result, changed, nil
 }
 
 func personalizeJSONValue(value any, recipient *mail.Address, values map[string]string, remaining *int) (any, bool, error) {

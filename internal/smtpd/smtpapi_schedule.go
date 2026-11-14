@@ -12,13 +12,12 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/mailevents"
-	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
 var errSMTPAPI = errors.New("invalid SMTP API header")
 
-const maxSMTPAPIHeaderBytes = 32 << 10
+const maxSMTPAPIHeaderBytes = mailadapter.MaxJSONHeaderBytes
 
 type smtpAPIOptions struct {
 	scheduled  bool
@@ -73,28 +72,9 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 			return options, errSMTPAPI
 		}
 	}
-	limit := config.SMTPMaxRecipients
-	if limit == 0 {
-		limit = 100
-	}
-	if limit > storage.MaxEmailBatchMessages {
-		limit = storage.MaxEmailBatchMessages
-	}
-	if len(recipients) == 0 || len(recipients) > limit {
-		return options, errSMTPAPI
-	}
-	seen := make(map[string]bool, len(recipients))
-	for _, value := range recipients {
-		address, err := mail.ParseAddress(value)
-		if err != nil || address.Address == "" || config.SMTPAllowedRecipientsRegexp != nil && !config.SMTPAllowedRecipientsRegexp.MatchString(address.Address) {
-			return options, errSMTPAPI
-		}
-		key := strings.ToLower(address.Address)
-		if seen[key] {
-			return options, errSMTPAPI
-		}
-		seen[key] = true
-		options.recipients = append(options.recipients, address)
+	options.recipients, err = smtpExpandedRecipients(recipients)
+	if err != nil {
+		return options, err
 	}
 	options.due = make([]time.Time, len(recipients))
 	for i := range options.due {
@@ -154,17 +134,45 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 	return options, nil
 }
 
+func smtpExpandedRecipients(recipients []string) ([]*mail.Address, error) {
+	limit := config.SMTPMaxRecipients
+	if limit == 0 {
+		limit = 100
+	}
+	if limit > storage.MaxEmailBatchMessages {
+		limit = storage.MaxEmailBatchMessages
+	}
+	if len(recipients) == 0 || len(recipients) > limit {
+		return nil, errSMTPAPI
+	}
+	seen := make(map[string]bool, len(recipients))
+	result := make([]*mail.Address, 0, len(recipients))
+	for _, value := range recipients {
+		address, err := mail.ParseAddress(value)
+		if err != nil || address.Address == "" || config.SMTPAllowedRecipientsRegexp != nil && !config.SMTPAllowedRecipientsRegexp.MatchString(address.Address) {
+			return nil, errSMTPAPI
+		}
+		key := strings.ToLower(address.Address)
+		if seen[key] {
+			return nil, errSMTPAPI
+		}
+		seen[key] = true
+		result = append(result, address)
+	}
+	return result, nil
+}
+
 // smtpAPIFields applies the same strict header rules to routing and metadata.
 func smtpAPIFields(headers mail.Header) (map[string]json.RawMessage, error) {
 	values := textproto.MIMEHeader(headers).Values(mailevents.SMTPAPIHeader)
 	if len(values) == 0 || len(values) == 1 && strings.TrimSpace(values[0]) == "" {
 		return nil, nil
 	}
-	if len(values) != 1 || qa.ValidateStrictJSON(context.Background(), []byte(values[0]), maxSMTPAPIHeaderBytes) != nil {
+	if len(values) != 1 {
 		return nil, errSMTPAPI
 	}
-	var raw map[string]json.RawMessage
-	if json.Unmarshal([]byte(values[0]), &raw) != nil || raw == nil {
+	raw, err := mailadapter.JSONHeaderObject(context.Background(), values[0])
+	if err != nil {
 		return nil, errSMTPAPI
 	}
 	fields := make(map[string]json.RawMessage, len(raw))

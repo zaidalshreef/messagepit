@@ -130,6 +130,12 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		stats.LogSMTPRejected()
 		return "", errors.New("550 5.6.0 invalid SMTP API routing or schedule")
 	}
+	recipientVariables := textproto.MIMEHeader(msg.Header).Values("X-Mailgun-Recipient-Variables")
+	if len(recipientVariables) > 1 || len(recipientVariables) != 0 && options.expanded {
+		stats.LogSMTPRejected()
+		return "", errors.New("550 5.6.0 invalid or conflicting recipient variables")
+	}
+	personalized := len(recipientVariables) != 0
 	if options.scheduled && !options.expanded {
 		due = options.globalDue
 	}
@@ -138,7 +144,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			options.due[i] = due
 		}
 	}
-	if (!due.IsZero() || options.expanded) && environmentID == "" && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
+	if (!due.IsZero() || options.expanded || personalized) && environmentID == "" && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
 		stats.LogSMTPRejected()
 		return "", errors.New("550 5.7.0 scheduled capture unavailable with SMTP relay or forwarding")
 	}
@@ -160,18 +166,26 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		messageID = shortuuid.New() + "@messagepit"
 		// add unique ID
 		data = append([]byte("Message-ID: <"+messageID+">\r\n"), data...)
-	} else if due.IsZero() && !options.expanded && config.IgnoreDuplicateIDs && environmentID == "" {
+	} else if due.IsZero() && !options.expanded && !personalized && config.IgnoreDuplicateIDs && environmentID == "" {
 		if storage.MessageIDExists(messageID) {
 			logger.Log().Debugf("[smtpd] duplicate message found, ignoring %s", messageID)
 			stats.LogSMTPIgnored()
 			return "", nil
 		}
 	}
-	if options.expanded {
-		captures, err := smtpAPIRecipientCaptures(data, msg.Header, options)
+	if options.expanded || personalized {
+		var captures []storage.TimedEmailCapture
+		if personalized {
+			captures, err = smtpVariableRecipientCaptures(data, to, due)
+		} else {
+			captures, err = smtpAPIRecipientCaptures(data, msg.Header, options)
+		}
 		if err != nil {
-			if errors.Is(err, errSMTPAPI) {
+			if errors.Is(err, errSMTPAPI) || errors.Is(err, mailadapter.ErrPersonalizedMIME) {
 				stats.LogSMTPRejected()
+				if personalized {
+					return "", errors.New("550 5.6.0 invalid recipient-variable capture")
+				}
 				return "", errors.New("550 5.6.0 invalid SMTP API routing or schedule")
 			}
 			return "", smtpCaptureError(err, environmentID)

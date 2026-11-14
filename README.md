@@ -148,6 +148,8 @@ Set `--twilio-callback-delay` (`MP_TWILIO_CALLBACK_DELAY`, e.g. `750ms`) to spac
 
 Project workspaces can opt in to simulated status callbacks under **Settings → Integration → SMS status receivers**. A workspace administrator can approve exact receiver URLs and their IP ranges separately for each environment. Saving does not contact receivers, and changes take effect without another restart. In an open workspace, settings are available without sign-in. Without a policy file or saved status policy, scoped messages are captured as before and a submitted `StatusCallback` is ignored. A saved empty policy denies requested callbacks. The standalone `MP_TWILIO_WEBHOOK_URL` is not a default for project workspaces. Incoming SMS, email events and webhook replay use separate policies. Other SMS adapters do not issue these callbacks.
 
+Application-owned callback lookup is not supported. A nonempty `ApplicationSid` therefore requires an explicit `StatusCallback`; otherwise the request is rejected before capture. When both are supplied, the explicit callback takes precedence and follows the existing receiver policy, which may leave callbacks disabled when no policy is configured. See [application callback checks](docs/sprints/sms-application-callback-validation.md).
+
 Alternatively, a server operator can create a separate policy file readable by DevLab, replace the environment ID and destination with the test environment and application receiver, then set `MP_SCOPED_CALLBACK_POLICY_FILE` (or `--scoped-callback-policy-file`) to its path. An operator file takes precedence over saved settings and makes the Settings list read-only:
 
 ```json

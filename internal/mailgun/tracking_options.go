@@ -54,7 +54,8 @@ func parseTrackingOptions(fields map[string][]string) (string, *bool, string, er
 	return global, opens, links, nil
 }
 
-func captureTrackingOptions(fields map[string][]string) (*storage.EmailTracking, error) {
+// CaptureTrackingOptions translates supported request values to shared settings.
+func CaptureTrackingOptions(fields map[string][]string) (*storage.EmailTracking, error) {
 	global, opens, links, err := parseTrackingOptions(fields)
 	if err != nil {
 		return nil, err

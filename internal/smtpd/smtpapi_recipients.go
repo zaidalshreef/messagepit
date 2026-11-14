@@ -95,14 +95,19 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 		if err != nil {
 			return nil, errSMTPAPI
 		}
-		capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
+		parsed, err := mail.ReadMessage(bytes.NewReader(body))
+		var tracking *storage.EmailTracking
+		trackingUnavailable := true
+		if err == nil {
+			tracking, trackingUnavailable = smtpTracking(parsed.Header)
+		}
+		capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking, TrackingUnavailable: trackingUnavailable}
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, storage.ErrEmailBatchTooLarge
 		}
 		total += weight
 		captures = append(captures, storage.TimedEmailCapture{Capture: capture, Due: options.due[i]})
-		parsed, err := mail.ReadMessage(bytes.NewReader(body))
 		if err != nil {
 			results = append(results, metadataResult{unavailable: true})
 		} else {

@@ -128,7 +128,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID string, due *ti
 	if !validTestMode(testMode) {
 		return empty, "", errors.New("invalid test mode option")
 	}
-	tracking, err := captureTrackingOptions(trackingFields)
+	tracking, err := CaptureTrackingOptions(trackingFields)
 	if err != nil {
 		return empty, "", err
 	}

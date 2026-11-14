@@ -5798,6 +5798,10 @@
         "Tracking": {
           "$ref": "#/definitions/EmailTracking"
         },
+        "TrackingUnavailable": {
+          "description": "The message contained ambiguous or unsupported requested tracking settings.",
+          "type": "boolean"
+        },
         "Attachments": {
           "description": "Message attachments",
           "type": "array",

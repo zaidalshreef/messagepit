@@ -319,6 +319,8 @@ const arabic = {
 	"Requested engagement settings": "إعدادات التفاعل المطلوبة",
 	"The application requested these settings. DevLab does not add tracking pixels or rewrite links.":
 		"طلب التطبيق هذه الإعدادات. لا يضيف DevLab وحدات تتبع ولا يعيد كتابة الروابط.",
+	"Some requested tracking settings could not be interpreted. Check the original email headers.":
+		"تعذّر تفسير بعض إعدادات التتبع المطلوبة. راجع ترويسات الرسالة الأصلية.",
 	"Open tracking": "تتبع الفتح",
 	"Overall tracking": "التتبع العام",
 	"Link tracking": "تتبع الروابط",

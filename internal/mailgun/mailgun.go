@@ -337,7 +337,7 @@ func readMessage(r *http.Request) (*message, error) {
 	if !validTestMode(fields["o:testmode"]) {
 		return nil, errors.New("invalid test mode option")
 	}
-	tracking, err := captureTrackingOptions(fields)
+	tracking, err := CaptureTrackingOptions(fields)
 	if err != nil {
 		return nil, err
 	}

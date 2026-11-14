@@ -60,13 +60,13 @@ func TestMultipartTrackingGlobalDefaults(t *testing.T) {
 		{"no", "disabled", "none", &disabled},
 		{"htmlonly", "html-only", "html-only", nil},
 	} {
-		tracking, err := captureTrackingOptions(map[string][]string{"o:tracking": {tc.input}})
+		tracking, err := CaptureTrackingOptions(map[string][]string{"o:tracking": {tc.input}})
 		if err != nil || tracking == nil || tracking.Global != tc.global || tracking.Links != tc.links || !storage.ValidEmailTracking(tracking) ||
 			(tc.opens == nil) != (tracking.Opens == nil) || tc.opens != nil && *tc.opens != *tracking.Opens {
 			t.Fatalf("global tracking %q produced invalid settings", tc.input)
 		}
 	}
-	tracking, err := captureTrackingOptions(nil)
+	tracking, err := CaptureTrackingOptions(nil)
 	if err != nil || tracking != nil {
 		t.Fatal("omitted tracking options became explicit")
 	}

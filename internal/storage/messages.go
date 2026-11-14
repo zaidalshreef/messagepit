@@ -134,6 +134,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		CaptureMetadataUnavailable: capture.CaptureMetadataUnavailable,
 		CaptureTagsUnavailable:     capture.CaptureTagsUnavailable,
 		Tracking:                   capture.Tracking,
+		TrackingUnavailable:        capture.TrackingUnavailable,
 	}
 	if len(capture.BlindCopies) > 0 {
 		obj.BccFromEnvelope = true
@@ -615,6 +616,7 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 		CaptureMetadataUnavailable: meta.CaptureMetadataUnavailable,
 		CaptureTagsUnavailable:     meta.CaptureTagsUnavailable,
 		Tracking:                   meta.Tracking,
+		TrackingUnavailable:        meta.TrackingUnavailable,
 	}
 	if meta.BccFromEnvelope {
 		obj.Bcc = meta.Bcc

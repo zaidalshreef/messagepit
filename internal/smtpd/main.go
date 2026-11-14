@@ -350,7 +350,8 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 
 	metadata, unavailable := smtpApplicationMetadata(msg.Header)
 	tags, tagsUnavailable := smtpApplicationTags(msg.Header)
-	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable}
+	tracking, trackingUnavailable := smtpTracking(msg.Header)
+	capture := storage.EmailCapture{Body: data, CaptureMetadata: metadata, CaptureMetadataUnavailable: unavailable, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking, TrackingUnavailable: trackingUnavailable}
 	if environmentID != "" {
 		capture.CallbackRecipients = make([]string, 0, len(to))
 		for _, value := range to {

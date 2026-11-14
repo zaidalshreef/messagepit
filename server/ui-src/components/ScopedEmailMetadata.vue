@@ -35,5 +35,5 @@ const rows = computed(() =>
 			</dd>
 		</div>
 	</dl>
-	<EmailTrackingSettings :tracking="message.Tracking" />
+	<EmailTrackingSettings :tracking="message.Tracking" :unavailable="message.TrackingUnavailable" />
 </template>

@@ -449,7 +449,7 @@ onMounted(() => {
 					:metadata="message.CaptureMetadata"
 					:unavailable="message.CaptureMetadataUnavailable"
 				/>
-				<EmailTrackingSettings :tracking="message.Tracking" />
+				<EmailTrackingSettings :tracking="message.Tracking" :unavailable="message.TrackingUnavailable" />
 			</div>
 			<div
 				v-if="(message.Attachments && message.Attachments.length) || (message.Inline && message.Inline.length)"

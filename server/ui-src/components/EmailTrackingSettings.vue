@@ -2,7 +2,10 @@
 import { computed } from "vue";
 import { t } from "../stores/locale";
 
-const props = defineProps({ tracking: { type: Object, default: null } });
+const props = defineProps({
+	tracking: { type: Object, default: null },
+	unavailable: { type: Boolean, default: false },
+});
 const links = computed(() => {
 	const names = {
 		none: "None",
@@ -19,12 +22,15 @@ const global = computed(() => {
 </script>
 
 <template>
-	<section v-if="tracking" class="mt-3 mb-3" :aria-label="t('Requested engagement settings')">
+	<section v-if="tracking || unavailable" class="mt-3 mb-3" :aria-label="t('Requested engagement settings')">
 		<h4 class="h6">{{ t("Requested engagement settings") }}</h4>
-		<p class="small text-muted mb-2">
+		<p v-if="unavailable" class="small text-muted mb-2">
+			{{ t("Some requested tracking settings could not be interpreted. Check the original email headers.") }}
+		</p>
+		<p v-if="tracking" class="small text-muted mb-2">
 			{{ t("The application requested these settings. DevLab does not add tracking pixels or rewrite links.") }}
 		</p>
-		<dl class="small mb-0">
+		<dl v-if="tracking" class="small mb-0">
 			<div v-if="tracking.global">
 				<dt class="d-inline">{{ t("Overall tracking") }}:</dt>
 				<dd class="d-inline ms-1">{{ t(global) }}</dd>

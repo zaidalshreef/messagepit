@@ -44,6 +44,8 @@ type Message struct {
 	CaptureMetadataUnavailable bool `json:",omitempty"`
 	// Tracking records application-requested tracking settings, not actual engagement.
 	Tracking *EmailTracking `json:",omitempty"`
+	// TrackingUnavailable indicates ambiguous or unsupported requested settings.
+	TrackingUnavailable bool `json:",omitempty"`
 	// Message body text
 	Text string
 	// TextIsGenerated indicates that the parser generated Text from HTML.
@@ -264,6 +266,7 @@ type Metadata struct {
 	CaptureMetadataUnavailable bool              `json:"CaptureMetadataUnavailable,omitempty"`
 	CaptureTagsUnavailable     bool              `json:"CaptureTagsUnavailable,omitempty"`
 	Tracking                   *EmailTracking    `json:"Tracking,omitempty"`
+	TrackingUnavailable        bool              `json:"TrackingUnavailable,omitempty"`
 }
 
 // EmailTracking stores the application's requested engagement settings.

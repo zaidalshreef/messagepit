@@ -57,6 +57,10 @@ type recordExecer interface {
 // saveRecord atomically saves a scoped record and its ownership, or saves a
 // standalone record without changing the existing standalone workflow.
 func saveRecord(ctx context.Context, environmentID, tokenID, kind, id, correlationID string, save func(recordExecer) error) error {
+	return saveRecordWithNotification(ctx, environmentID, tokenID, kind, id, correlationID, true, save)
+}
+
+func saveRecordWithNotification(ctx context.Context, environmentID, tokenID, kind, id, correlationID string, notifyCapture bool, save func(recordExecer) error) error {
 	if environmentID == "" {
 		return save(db)
 	}
@@ -77,7 +81,7 @@ func saveRecord(ctx context.Context, environmentID, tokenID, kind, id, correlati
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if kind == "sms" {
+	if kind == "sms" && notifyCapture {
 		scopedevents.NotifyCapture(environmentID, kind, id)
 	} else {
 		scopedevents.Notify(environmentID)

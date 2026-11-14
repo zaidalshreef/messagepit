@@ -119,7 +119,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 // StoreSMS saves an inbound SMS message to the database.
 // Returns the database ID of the saved message.
 func StoreSMS(from, to, body, accountSID string, mediaURLs ...string) (string, error) {
-	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, false, mediaURLs, "", nil)
+	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, false, mediaURLs, "", nil, nil)
 }
 
 // StoreSMSInEnvironment atomically saves an SMS and its environment ownership.
@@ -127,7 +127,7 @@ func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, a
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, false, mediaURLs, "", nil)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, false, mediaURLs, "", nil, nil)
 }
 
 // StoreSMSWithCallbackInEnvironment atomically saves a capture and its pending callback report.
@@ -135,7 +135,7 @@ func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, false, mediaURLs, "", nil)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, false, mediaURLs, "", nil, nil)
 }
 
 // StoreServiceSMS saves using a previously authenticated service identity.
@@ -144,7 +144,7 @@ func StoreServiceSMS(ctx context.Context, token ServiceToken, from, to, body, ac
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, false, mediaURLs, "", nil)
+	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, false, mediaURLs, "", nil, nil)
 }
 
 // NewTwilioSMSID makes the ID available before signing its callback events.
@@ -167,7 +167,7 @@ func StoreTwilioSMS(ctx context.Context, environmentID string, token *ServiceTok
 	if err != nil {
 		return "", err
 	}
-	return storeTwilioSMS(ctx, environmentID, token, correlationID, callback, message, id, nil)
+	return storeTwilioSMS(ctx, environmentID, token, correlationID, callback, message, id, nil, nil)
 }
 
 // StoreTwilioSMSWithCallback commits a capture and its prepared callback together.
@@ -175,10 +175,10 @@ func StoreTwilioSMSWithCallback(ctx context.Context, environmentID string, token
 	if environmentID == "" || job.RecordID == "" || job.EnvironmentID != environmentID {
 		return "", ErrInvalidSMSCallbackJob
 	}
-	return storeTwilioSMS(ctx, environmentID, token, correlationID, true, message, job.RecordID, &job)
+	return storeTwilioSMS(ctx, environmentID, token, correlationID, true, message, job.RecordID, &job, nil)
 }
 
-func storeTwilioSMS(ctx context.Context, environmentID string, token *ServiceToken, correlationID string, callback bool, message SMSMessage, id string, job *SMSCallbackJob) (string, error) {
+func storeTwilioSMS(ctx context.Context, environmentID string, token *ServiceToken, correlationID string, callback bool, message SMSMessage, id string, job *SMSCallbackJob, schedule *scheduledSMSInsert) (string, error) {
 	tokenID := ""
 	if token != nil {
 		if token.ID == "" || token.EnvironmentID == "" || token.EnvironmentID != environmentID {
@@ -192,17 +192,17 @@ func storeTwilioSMS(ctx context.Context, environmentID string, token *ServiceTok
 	if message.Feedback != "" && message.Feedback != "unconfirmed" {
 		return "", errors.New("invalid initial SMS feedback")
 	}
-	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.Feedback == "unconfirmed", message.MediaURLs, id, job)
+	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.Feedback == "unconfirmed", message.MediaURLs, id, job, schedule)
 }
 
-func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback, feedback bool, mediaURLs []string, id string, job *SMSCallbackJob) (string, error) {
+func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback, feedback bool, mediaURLs []string, id string, job *SMSCallbackJob, schedule *scheduledSMSInsert) (string, error) {
 	if id == "" {
 		id = shortuuid.New()
 	}
 	created := time.Now()
 
-	err := saveRecord(ctx, environmentID, tokenID, "sms", id, correlationID, func(execer recordExecer) error {
-		if err := insertSMS(ctx, execer, id, from, to, body, accountSID, messagingServiceSID, created.UnixMilli(), feedback, mediaURLs...); err != nil {
+	err := saveRecordWithNotification(ctx, environmentID, tokenID, "sms", id, correlationID, schedule == nil, func(execer recordExecer) error {
+		if err := insertSMSWithSchedule(ctx, execer, id, from, to, body, accountSID, messagingServiceSID, created.UnixMilli(), feedback, schedule, mediaURLs...); err != nil {
 			return err
 		}
 		if callback {
@@ -235,7 +235,9 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 	}
 
 	broadcast("sms", c)
-	sendWebhook(c)
+	if schedule == nil {
+		sendWebhook(c)
+	}
 
 	markDatabaseAction()
 
@@ -493,6 +495,10 @@ func storeSMSBatch(ctx context.Context, environmentID, tokenID, from string, rec
 }
 
 func insertSMS(ctx context.Context, execer recordExecer, id, from, to, body, accountSID, messagingServiceSID string, created int64, feedback bool, mediaURLs ...string) error {
+	return insertSMSWithSchedule(ctx, execer, id, from, to, body, accountSID, messagingServiceSID, created, feedback, nil, mediaURLs...)
+}
+
+func insertSMSWithSchedule(ctx context.Context, execer recordExecer, id, from, to, body, accountSID, messagingServiceSID string, created int64, feedback bool, schedule *scheduledSMSInsert, mediaURLs ...string) error {
 	if err := ValidateSMSMediaURLs(mediaURLs); err != nil {
 		return err
 	}
@@ -507,11 +513,26 @@ func insertSMS(ctx context.Context, execer recordExecer, id, from, to, body, acc
 	if feedback {
 		confirmedAt = 0
 	}
-	_, err = execer.ExecContext(ctx, fmt.Sprintf( // #nosec
-		`INSERT INTO %s (ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, FeedbackConfirmedAt) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-		tenant("sms_mailbox"),
-	), id, from, to, body, accountSID, created, string(mediaJSON), messagingServiceSID, confirmedAt)
-	return err
+	query := fmt.Sprintf(`INSERT INTO %s (ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, FeedbackConfirmedAt`, tenant("sms_mailbox"))
+	args := []any{id, from, to, body, accountSID, created, string(mediaJSON), messagingServiceSID, confirmedAt}
+	if schedule == nil {
+		_, err = execer.ExecContext(ctx, query+`) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`, args...)
+		return err
+	}
+	query += fmt.Sprintf(`, ScheduledAt, ScheduledWork, ScheduledWorkNext) SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ? WHERE ? > CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) AND (SELECT COUNT(*) FROM %s WHERE ScheduledWorkNext > 0) < ?`, tenant("sms_mailbox"))
+	args = append(args, schedule.due, schedule.work, schedule.due, schedule.due, MaxScheduledSMS)
+	result, err := execer.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return ErrScheduledSMSUnavailable
+	}
+	return nil
 }
 
 func decodeSMSMedia(value string) ([]string, error) {

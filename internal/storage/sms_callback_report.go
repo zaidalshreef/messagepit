@@ -70,7 +70,7 @@ func validSMSCallbackReport(state CallbackState, attempts []SMSCallbackAttempt) 
 	}
 	for _, attempt := range attempts {
 		switch attempt.Status {
-		case "queued", "sent", "delivered", "failed", "undelivered", "received":
+		case "queued", "sent", "delivered", "failed", "undelivered", "received", "canceled":
 		default:
 			return false
 		}

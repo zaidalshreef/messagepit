@@ -69,7 +69,11 @@ type ClaimedSMSCallbackJob struct {
 }
 
 func validSMSCallbackJob(job SMSCallbackJob) bool {
-	if job.RecordID == "" || job.EnvironmentID == "" || job.CallbackURL == "" || len(job.CallbackURL) > 2048 ||
+	return validSMSCallbackJobForMode(job, false)
+}
+
+func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
+	if job.RecordID == "" || (job.EnvironmentID == "" && (!allowStandalone || job.TokenID != "")) || job.CallbackURL == "" || len(job.CallbackURL) > 2048 ||
 		len(job.Events) == 0 || len(job.Events) > 3 || job.Delay < 0 || job.Delay > 10*time.Second {
 		return false
 	}
@@ -96,6 +100,10 @@ func validSMSCallbackJob(job SMSCallbackJob) bool {
 		}
 		switch event.Status {
 		case "queued", "sent", "delivered", "failed", "undelivered":
+		case "canceled":
+			if len(job.Events) != 1 {
+				return false
+			}
 		default:
 			return false
 		}

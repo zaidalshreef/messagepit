@@ -8,6 +8,8 @@
 
 **State projection prerequisite — PASS, scheduling still rejected:** Focused tests seed scheduled and canceled timestamps directly and verify fetch/list state, the transition at the due time, simulated send time and segment estimates, scope isolation and safe failure on corrupt timestamps in the three SQLite modes. The existing rqlite list/reconnect regression also passed. These checks do not create a scheduled request or establish queue, callback, notification, cancellation or restart behavior.
 
+**Storage lifecycle prerequisite — PASS, scheduling still rejected:** Internal storage checks now persist a bounded scheduled resource and its optional pre-signed callback data without publishing a capture notification at submission. SQLite checks cover all three modes, cancellation authorization and account scope, a 20-way cancellation race, capacity, ownership failure and in-flight credential-revocation rollback, callback report staging, and restart. The callback work does not occupy the active callback queue while waiting. The isolated rqlite store/cancel/reconnect check first failed because its numeric `EXISTS` result could not scan into a Go boolean; scanning an integer and rerunning the same target passed, including ten competing cancellations. These checks do not yet release scheduled work or deliver its callbacks.
+
 The existing building blocks are not a complete scheduler:
 
 - SMS create returns an immediately stored SID, while fetch, list and date filtering derive simulated status from creation time. Scheduled and canceled states must persist and appear consistently in all these paths. The existing email queue keeps pending email outside its mailbox, so using it unchanged would not provide this resource contract.

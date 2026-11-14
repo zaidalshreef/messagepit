@@ -15,4 +15,4 @@ On starting commit `56820e4`, one inline attachment can be listed twice by both 
 {"From":"sender@example.test","To":"to@example.test","HtmlBody":"<img src=\"cid:inline-1\">","Attachments":[{"Name":"inline.txt","Content":"eA==","ContentType":"application/octet-stream","ContentID":"cid:inline-1"}]}
 ```
 
-Both responses showed `Attachments: ["inline.txt", "inline.txt"]` for that one part. The inline-ID branch was tested against the original source using a Go overlay; the new unprefixed-ID behavior is not required to reproduce it. This read-summary defect is a separate follow-up.
+Both responses showed `Attachments: ["inline.txt", "inline.txt"]` for that one part. The inline-ID branch was tested against the original source using a Go overlay; the new unprefixed-ID behavior is not required to reproduce it. A [separate follow-up](email-attachment-summary.md) fixes the read-summary defect.

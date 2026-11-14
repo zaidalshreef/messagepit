@@ -167,8 +167,17 @@ func summarizeOutbound(message *storage.Message, messageID string) outboundSumma
 	bcc, bccRecipients := outboundAddresses(message.Bcc)
 	recipients := append(append(toRecipients, ccRecipients...), bccRecipients...)
 	attachments := make([]string, 0, len(message.Attachments)+len(message.Inline))
-	for _, attachment := range append(message.Attachments, message.Inline...) {
-		attachments = append(attachments, attachment.FileName)
+	seenParts := make(map[string]bool)
+	for _, parts := range [][]storage.Attachment{message.Attachments, message.Inline} {
+		for _, attachment := range parts {
+			if attachment.PartID != "" {
+				if seenParts[attachment.PartID] {
+					continue
+				}
+				seenParts[attachment.PartID] = true
+			}
+			attachments = append(attachments, attachment.FileName)
+		}
 	}
 	from, tag := "", ""
 	if message.From != nil {

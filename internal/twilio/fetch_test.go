@@ -248,7 +248,7 @@ func TestFetchReportsServiceAndFailureScenarios(t *testing.T) {
 	if service.Code != http.StatusCreated || json.Unmarshal(service.Body.Bytes(), &sent) != nil {
 		t.Fatal("service capture failed")
 	}
-	if got := request(sent.SID); got.Status != "accepted" || got.From != "" {
+	if got := request(sent.SID); got.Status != "accepted" || got.From != nil {
 		t.Fatal("service fetch did not retain its initial unselected sender")
 	}
 	db := openFetchFixtureDB(t, config.Database, 5*time.Second)
@@ -260,7 +260,7 @@ func TestFetchReportsServiceAndFailureScenarios(t *testing.T) {
 		if _, err := db.Exec(`UPDATE sms_mailbox SET Created = ? WHERE ID = ?`, time.Now().Add(-tc.age).UnixMilli(), sent.SID); err != nil {
 			t.Fatal(err)
 		}
-		if got := request(sent.SID); got.Status != tc.want || got.From != "" {
+		if got := request(sent.SID); got.Status != tc.want || got.From != nil {
 			t.Fatalf("service simulation returned %q, want %q", got.Status, tc.want)
 		}
 	}

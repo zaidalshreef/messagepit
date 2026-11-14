@@ -36,7 +36,7 @@ const maxTwilioBodyCharacters = 1600
 type twilioMessageResponse struct {
 	SID                 string  `json:"sid"`
 	AccountSID          string  `json:"account_sid"`
-	From                string  `json:"from"`
+	From                *string `json:"from"`
 	MessagingServiceSID string  `json:"messaging_service_sid,omitempty"`
 	To                  string  `json:"to"`
 	Body                string  `json:"body"`
@@ -53,6 +53,13 @@ type twilioMessageResponse struct {
 	DateSent            *string `json:"date_sent"`
 	APIVersion          string  `json:"api_version"`
 	URI                 string  `json:"uri"`
+}
+
+func optionalSMSSender(from string) *string {
+	if from == "" {
+		return nil
+	}
+	return &from
 }
 
 // CreateMessage handles POST /2010-04-01/Accounts/{AccountSid}/Messages.json
@@ -290,7 +297,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	resp := twilioMessageResponse{
 		SID:                 id,
 		AccountSID:          accountSID,
-		From:                from,
+		From:                optionalSMSSender(from),
 		MessagingServiceSID: messagingServiceSID,
 		To:                  to,
 		Body:                body,

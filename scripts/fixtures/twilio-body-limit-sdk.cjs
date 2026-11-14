@@ -60,18 +60,25 @@ async function main() {
 	const senderlessAfter = await api.messages(senderless.sid).fetch();
 	assert.equal(senderlessAfter.status, "delivered");
 	assert.equal(senderlessAfter.numSegments, "2");
-	assert.equal(senderlessAfter.from, "");
+	assert.equal(senderless.from, null);
+	assert.equal(senderlessAfter.from, null);
 	expected.add(senderless.sid);
 	const explicit = await api.messages.create({ ...input, body: "x".repeat(161), messagingServiceSid });
 	assert.equal(explicit.numSegments, "2");
+	assert.equal(explicit.from, input.from);
+	assert.equal((await api.messages(explicit.sid).fetch()).from, input.from);
 	expected.add(explicit.sid);
 	const captures = await api.messages.list({ limit: 10 });
 	assert.deepEqual(new Set(captures.map((message) => message.sid)), expected);
 	for (const message of captures) assertUnpriced(message);
+	assert.equal(captures.find((message) => message.sid === senderless.sid).from, null);
+	assert.equal(captures.find((message) => message.sid === explicit.sid).from, input.from);
+	assert.equal((await api.messages(senderless.sid).update({ body: "" })).from, null);
+	assert.equal((await api.messages(explicit.sid).update({ body: "" })).from, input.from);
 	const updated = await api.messages([...expected][0]).update({ body: "" });
 	assertUnpriced(updated);
 	assert.equal(updated.body, "");
-	console.log("PASS: SDK body limits, unpriced responses and sender-less service segment timing");
+	console.log("PASS: SDK body limits, unpriced responses and sender-less service response fields");
 }
 
 main().catch((error) => {

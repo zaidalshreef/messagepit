@@ -35,7 +35,7 @@ func TestSenderlessServiceSegmentTiming(t *testing.T) {
 			body := strings.Repeat("a", 161)
 			senderless := url.Values{"From": {""}, "MessagingServiceSid": {service}}
 			created := checkServiceSegmentResponse(t, "senderless create", createSMSBodyForLimitTest(f, body, f.writer, senderless), "accepted", "0")
-			if created.From != "" {
+			if created.From != nil {
 				t.Fatal("senderless create claimed a selected sender")
 			}
 			id := created.SID
@@ -69,7 +69,7 @@ func TestSenderlessServiceSegmentTiming(t *testing.T) {
 			checkServiceSegmentResponse(t, "queued fetch", fetchSMSBodyForLimitTest(f, id, f.viewer), "queued", "0")
 			setAge(id, 150*time.Minute)
 			sent := checkServiceSegmentResponse(t, "simulated sent fetch", fetchSMSBodyForLimitTest(f, id, f.viewer), "sent", "2")
-			if sent.From != "" || sent.Body != "" {
+			if sent.From != nil || sent.Body != "" {
 				t.Fatal("simulated progress changed the selected sender or redaction")
 			}
 			setAge(id, 4*time.Hour)
@@ -104,7 +104,7 @@ func TestSenderlessServiceSegmentTiming(t *testing.T) {
 			config.TwilioCallbackDelay = 0
 			instant := checkServiceSegmentResponse(t, "zero delay create", createSMSBodyForLimitTest(f, body, f.writer, senderless), "accepted", "0")
 			after := checkServiceSegmentResponse(t, "zero delay fetch", fetchSMSBodyForLimitTest(f, instant.SID, f.viewer), "delivered", "2")
-			if after.From != "" {
+			if after.From != nil {
 				t.Fatal("zero delay claimed a selected sender")
 			}
 		})

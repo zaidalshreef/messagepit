@@ -155,11 +155,11 @@ async function main() {
 		body: "Synthetic service sender",
 	});
 	assert.equal(serviceOnly.status, "accepted", "Service-selected sender returned the wrong initial state");
-	assert.equal(serviceOnly.from, "", "Simulator invented a sender");
+	assert.equal(serviceOnly.from, null, "Simulator invented a sender");
 	assert.equal(serviceOnly.messagingServiceSid, messagingServiceSid, "SDK response lost the service ID");
 	const fetchedService = await viewerClient.messages(serviceOnly.sid).fetch();
 	assert.equal(fetchedService.messagingServiceSid, messagingServiceSid, "SDK fetch lost the service ID");
-	assert.equal(fetchedService.from, "", "SDK fetch invented a service sender");
+	assert.equal(fetchedService.from, null, "SDK fetch invented a service sender");
 	const storedService = await api("GET", `/api/v1/environments/${env}/sms/${serviceOnly.sid}`);
 	assert.equal(storedService.From, "", "Stored capture invented a sender");
 	assert.equal(storedService.MessagingServiceSID, messagingServiceSid, "Stored capture lost the service ID");

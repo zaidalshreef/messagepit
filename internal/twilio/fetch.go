@@ -108,7 +108,7 @@ func capturedMessageResponse(message storage.SMSMessage, account string, now tim
 	}
 	segments := smsResponseSegments(message, sentAt != nil)
 	return twilioMessageResponse{
-		SID: message.ID, AccountSID: account, From: message.From, MessagingServiceSID: message.MessagingServiceSID,
+		SID: message.ID, AccountSID: account, From: optionalSMSSender(message.From), MessagingServiceSID: message.MessagingServiceSID,
 		To: message.To, Body: message.Body, NumMedia: strconv.Itoa(len(message.MediaURLs)),
 		Status: step.Status, Direction: direction, NumSegments: segments,
 		ErrorCode: errorCode, ErrorMessage: errorMessage,

@@ -28,15 +28,21 @@ func TestRqliteSenderlessServiceSegmentTiming(t *testing.T) {
 	defer storage.Close()
 	f := smsListFixture{mode: "standalone"}
 	created := checkServiceSegmentResponse(t, "rqlite create", createSMSBodyForLimitTest(f, strings.Repeat("a", 161), "", url.Values{"From": {""}, "MessagingServiceSid": {"MG0123456789abcdef0123456789abcdef"}}), "accepted", "0")
-	checkServiceSegmentResponse(t, "rqlite accepted fetch", fetchSMSBodyForLimitTest(f, created.SID, ""), "accepted", "0")
+	accepted := checkServiceSegmentResponse(t, "rqlite accepted fetch", fetchSMSBodyForLimitTest(f, created.SID, ""), "accepted", "0")
+	if created.From != nil || accepted.From != nil {
+		t.Fatal("rqlite initial response claimed a selected sender")
+	}
 	storage.Close()
 	if err := storage.InitDB(); err != nil {
 		t.Fatal(err)
 	}
-	checkServiceSegmentResponse(t, "rqlite recovered fetch", fetchSMSBodyForLimitTest(f, created.SID, ""), "accepted", "0")
+	recovered := checkServiceSegmentResponse(t, "rqlite recovered fetch", fetchSMSBodyForLimitTest(f, created.SID, ""), "accepted", "0")
+	if recovered.From != nil {
+		t.Fatal("rqlite reconnect claimed a selected sender")
+	}
 	config.TwilioCallbackDelay = 0
 	sent := checkServiceSegmentResponse(t, "rqlite zero-delay fetch", fetchSMSBodyForLimitTest(f, created.SID, ""), "delivered", "2")
-	if sent.From != "" {
+	if sent.From != nil {
 		t.Fatal("rqlite response claimed a selected sender")
 	}
 }

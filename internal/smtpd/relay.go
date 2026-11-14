@@ -94,6 +94,7 @@ func createRelaySMTPClient(config config.SMTPRelayConfigStruct, addr string) (*s
 	// Set the hostname for HELO/EHLO
 	if hostname, err := os.Hostname(); err == nil {
 		if err := client.Hello(hostname); err != nil {
+			_ = client.Close()
 			return nil, fmt.Errorf("error saying HELO/EHLO to %s: %v", addr, err)
 		}
 	}

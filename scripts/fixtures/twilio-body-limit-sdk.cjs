@@ -37,10 +37,17 @@ async function main() {
 	await ready();
 	const input = { from: "+15550001111", to: "+15552223333" };
 	const expected = new Set();
+	const assertUnpriced = (message) => {
+		assert.equal(message.price, null);
+		assert.equal(message.priceUnit, null);
+	};
 	for (const body of ["a".repeat(1600), "🙂".repeat(1600)]) {
 		const message = await api.messages.create({ ...input, body });
 		assert.equal(message.body, body);
-		assert.equal((await api.messages(message.sid).fetch()).body, body);
+		assertUnpriced(message);
+		const fetched = await api.messages(message.sid).fetch();
+		assert.equal(fetched.body, body);
+		assertUnpriced(fetched);
 		expected.add(message.sid);
 	}
 	for (const body of ["a".repeat(1601), "م".repeat(1601), "🙂".repeat(1601)]) {
@@ -48,7 +55,11 @@ async function main() {
 	}
 	const captures = await api.messages.list({ limit: 10 });
 	assert.deepEqual(new Set(captures.map((message) => message.sid)), expected);
-	console.log("PASS: SDK boundary, Unicode approximation, error shape, fetch and list");
+	for (const message of captures) assertUnpriced(message);
+	const updated = await api.messages([...expected][0]).update({ body: "" });
+	assertUnpriced(updated);
+	assert.equal(updated.body, "");
+	console.log("PASS: SDK boundary, Unicode approximation, error shape and unpriced create/fetch/list/update");
 }
 
 main().catch((error) => {

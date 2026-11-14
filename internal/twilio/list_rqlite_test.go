@@ -33,6 +33,7 @@ func TestRqliteTwilioListAndReconnect(t *testing.T) {
 		if w.Code != http.StatusCreated {
 			t.Fatalf("capture returned %d", w.Code)
 		}
+		assertUnknownSMSPrice(t, "rqlite create", w)
 	}
 	check := func() {
 		t.Helper()
@@ -53,6 +54,9 @@ func TestRqliteTwilioListAndReconnect(t *testing.T) {
 			for _, message := range page.Messages {
 				if message.Body != "synthetic rqlite" || seen[message.SID] {
 					t.Fatal("rqlite list changed or repeated a capture")
+				}
+				if message.Price != nil || message.PriceUnit != nil {
+					t.Fatal("rqlite list invented an amount or currency")
 				}
 				seen[message.SID] = true
 			}

@@ -32,6 +32,7 @@ const apiVersion = "2010-04-01"
 const maxTwilioBodyCharacters = 1600
 
 // twilioMessageResponse mirrors the shape of a real Twilio Messages API response.
+// The simulator has no billed amount or currency, so these fields remain null.
 type twilioMessageResponse struct {
 	SID                 string  `json:"sid"`
 	AccountSID          string  `json:"account_sid"`
@@ -43,8 +44,8 @@ type twilioMessageResponse struct {
 	Status              string  `json:"status"`
 	Direction           string  `json:"direction"`
 	NumSegments         string  `json:"num_segments"`
-	Price               string  `json:"price"`
-	PriceUnit           string  `json:"price_unit"`
+	Price               *string `json:"price"`
+	PriceUnit           *string `json:"price_unit"`
 	ErrorCode           any     `json:"error_code"`
 	ErrorMessage        any     `json:"error_message"`
 	DateCreated         string  `json:"date_created"`
@@ -280,8 +281,6 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		Status:              status,
 		Direction:           "outbound-api",
 		NumSegments:         smsResponseSegments(body, len(mediaURLs)),
-		Price:               "0",
-		PriceUnit:           "USD",
 		ErrorCode:           nil,
 		ErrorMessage:        nil,
 		DateCreated:         now,

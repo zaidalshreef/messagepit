@@ -28,6 +28,8 @@ func TestSMSMediaOrdinalsValidation(t *testing.T) {
 		{"preserved", "[0,2,9]", 3, []int{0, 2, 9}, true},
 		{"empty", "[]", 0, []int{}, true},
 		{"null", "null", 0, nil, false},
+		{"null member", "[null]", 1, nil, false},
+		{"embedded null", "[null,1]", 2, nil, false},
 		{"misaligned", "[]", 1, nil, false},
 		{"duplicates", "[1,1]", 2, nil, false},
 		{"unsorted", "[3,2]", 2, nil, false},

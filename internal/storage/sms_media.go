@@ -43,15 +43,21 @@ func decodeSMSMediaOrdinals(value string, count int) ([]int, error) {
 		}
 		return ordinals, nil
 	}
-	var ordinals []int
-	if err := json.Unmarshal([]byte(value), &ordinals); err != nil || ordinals == nil || len(ordinals) != count {
+	var encoded []*int
+	if err := json.Unmarshal([]byte(value), &encoded); err != nil || encoded == nil || len(encoded) != count {
 		return nil, unreadableCapture("SMS")
 	}
+	ordinals := make([]int, 0, len(encoded))
 	previous := -1
-	for _, ordinal := range ordinals {
+	for _, item := range encoded {
+		if item == nil {
+			return nil, unreadableCapture("SMS")
+		}
+		ordinal := *item
 		if ordinal <= previous || ordinal >= MaxSMSMediaURLs {
 			return nil, unreadableCapture("SMS")
 		}
+		ordinals = append(ordinals, ordinal)
 		previous = ordinal
 	}
 	return ordinals, nil

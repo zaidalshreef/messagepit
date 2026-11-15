@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func pngWithExif(t *testing.T, source image.Image, exif []byte) []byte {
+func pngWithExif(t testing.TB, source image.Image, exif []byte) []byte {
 	t.Helper()
 	var raw bytes.Buffer
 	if err := png.Encode(&raw, source); err != nil {
@@ -60,7 +60,13 @@ func TestPNGExifOrientation(t *testing.T) {
 }
 
 func TestPNGExifMalformedAndBounded(t *testing.T) {
-	valid := pngWithExif(t, image.NewRGBA(image.Rect(0, 0, 2, 2)), tiffBlock(binary.LittleEndian, 6, 0))
+	source := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	for y := range 2 {
+		for x := range 2 {
+			source.Set(x, y, color.RGBA{R: 255, A: 255})
+		}
+	}
+	valid := pngWithExif(t, source, tiffBlock(binary.LittleEndian, 6, 0))
 	brokenCRC := append([]byte(nil), valid...)
 	brokenCRC[41] ^= 1
 	oversized := pngWithExif(t, image.NewRGBA(image.Rect(0, 0, 2, 2)), make([]byte, 65536))
@@ -75,6 +81,18 @@ func TestPNGExifMalformedAndBounded(t *testing.T) {
 		if got := readOrientation(data); got != 0 {
 			t.Fatalf("%s: got %d", name, got)
 		}
+	}
+	output, err := Generate(brokenCRC, 2, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := jpeg.Decode(bytes.NewReader(output))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, g, b, _ := result.At(0, 0).RGBA()
+	if r < 60000 || g < 60000 || b < 60000 {
+		t.Fatal("invalid PNG did not produce the blank placeholder")
 	}
 }
 

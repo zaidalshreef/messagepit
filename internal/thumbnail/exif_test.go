@@ -307,15 +307,19 @@ func fillRun(n int) []byte {
 	return b
 }
 
-// exifSegmentEnd returns the offset in data at which the Exif TIFF payload
-// ends, or -1 if there is no Exif segment. It relies on findExifSegment
-// returning a sub-slice of data.
+// exifSegmentEnd returns the offset after the Exif payload (and PNG CRC), or
+// -1 if there is no Exif segment. Both readers return a sub-slice of data.
 func exifSegmentEnd(data []byte) int {
 	seg := findExifSegment(data)
+	crcBytes := 0
+	if bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		seg = findPNGExifSegment(data)
+		crcBytes = 4
+	}
 	if seg == nil {
 		return -1
 	}
-	return cap(data) - cap(seg) + len(seg)
+	return cap(data) - cap(seg) + len(seg) + crcBytes
 }
 
 func FuzzReadOrientation(f *testing.F) {
@@ -327,6 +331,7 @@ func FuzzReadOrientation(f *testing.F) {
 	f.Add(jpegWithSegments(f, []byte{0xFF, 0xD0, 0xFF, 0xE0, 0x00, 0x01}))
 	f.Add(jpegWithSegments(f, maximalExif(8)))
 	f.Add(jpegWithSegments(f, fillRun(1<<16), exifApp1(tiffBlock(le, 6, 0))))
+	f.Add(pngWithExif(f, image.NewRGBA(image.Rect(0, 0, 2, 3)), tiffBlock(le, 6, 0)))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
 		o := readOrientation(data)

@@ -68,29 +68,37 @@ func compile(definition Definition) ([]compiledTemplate, error) {
 	}
 	compiled := make([]compiledTemplate, 0, 3)
 	for index, source := range []string{definition.Subject, definition.Text, definition.HTML} {
-		if !utf8.ValidString(source) || !safeSyntax(source) {
-			return nil, ErrInvalid
-		}
-		indexed := usesLoopIndex(source)
-		renderSource, validationSource, helpers, err := expandTemplateHelpers(source, alias, arrayAlias, indexed)
+		item, err := compileTemplateSource(source, alias, arrayAlias, index != 2)
 		if err != nil {
-			return nil, ErrInvalid
-		}
-		// Never use the library's default file-backed partial provider.
-		template, err := mustache.ParseStringPartialsRaw(renderSource, &mustache.StaticProvider{}, index != 2)
-		if err != nil || !validTags(template.Tags(), 0, indexed) {
-			return nil, ErrInvalid
-		}
-		item := compiledTemplate{render: template, helpers: helpers, alias: alias, arrayAlias: arrayAlias, indexed: indexed}
-		if len(helpers) != 0 {
-			item.validation, err = mustache.ParseStringPartialsRaw(validationSource, &mustache.StaticProvider{}, index != 2)
-			if err != nil {
-				return nil, ErrInvalid
-			}
+			return nil, err
 		}
 		compiled = append(compiled, item)
 	}
 	return compiled, nil
+}
+
+func compileTemplateSource(source, alias, arrayAlias string, raw bool) (compiledTemplate, error) {
+	if !utf8.ValidString(source) || !safeSyntax(source) {
+		return compiledTemplate{}, ErrInvalid
+	}
+	indexed := usesLoopIndex(source)
+	renderSource, validationSource, helpers, err := expandTemplateHelpers(source, alias, arrayAlias, indexed)
+	if err != nil {
+		return compiledTemplate{}, ErrInvalid
+	}
+	// Never use the library's default file-backed partial provider.
+	template, err := mustache.ParseStringPartialsRaw(renderSource, &mustache.StaticProvider{}, raw)
+	if err != nil || !validTags(template.Tags(), 0, indexed) {
+		return compiledTemplate{}, ErrInvalid
+	}
+	item := compiledTemplate{render: template, helpers: helpers, alias: alias, arrayAlias: arrayAlias, indexed: indexed}
+	if len(helpers) != 0 {
+		item.validation, err = mustache.ParseStringPartialsRaw(validationSource, &mustache.StaticProvider{}, raw)
+		if err != nil {
+			return compiledTemplate{}, ErrInvalid
+		}
+	}
+	return item, nil
 }
 
 // Disallow custom delimiters and partials, and bound parser recursion before parsing.
@@ -174,24 +182,9 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	if len(raw) == 0 {
-		raw = json.RawMessage(`{}`)
-	}
-	if err := qa.ValidateStrictJSON(context.Background(), raw, maxModelBytes); err != nil {
-		return Definition{}, ErrInvalid
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var model any
-	if decoder.Decode(&model) != nil {
-		return Definition{}, ErrInvalid
-	}
-	if _, ok := model.(map[string]any); !ok {
-		return Definition{}, ErrInvalid
-	}
-	nodes, largestArray := 0, 1
-	if !validModel(model, 0, &nodes, &largestArray) {
-		return Definition{}, ErrInvalid
+	model, largestArray, err := parseTemplateModel(raw)
+	if err != nil {
+		return Definition{}, err
 	}
 	work := 0
 	for _, template := range compiled {
@@ -237,6 +230,29 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 		return Definition{}, ErrInvalid
 	}
 	return result, nil
+}
+
+func parseTemplateModel(raw json.RawMessage) (any, int, error) {
+	if len(raw) == 0 {
+		raw = json.RawMessage(`{}`)
+	}
+	if err := qa.ValidateStrictJSON(context.Background(), raw, maxModelBytes); err != nil {
+		return nil, 0, ErrInvalid
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var model any
+	if decoder.Decode(&model) != nil {
+		return nil, 0, ErrInvalid
+	}
+	if _, ok := model.(map[string]any); !ok {
+		return nil, 0, ErrInvalid
+	}
+	nodes, largestArray := 0, 1
+	if !validModel(model, 0, &nodes, &largestArray) {
+		return nil, 0, ErrInvalid
+	}
+	return model, largestArray, nil
 }
 
 func emptyNulls(value any) any {

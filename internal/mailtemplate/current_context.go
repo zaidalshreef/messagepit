@@ -135,10 +135,14 @@ func unwrapContext(value any) any {
 // Pick names absent from the source to preserve application fields named
 // Dctx or Darr and the original tag-length limits.
 func contextAliases(definition Definition) (string, string) {
+	return contextAliasesForSources([]string{definition.Subject, definition.Text, definition.HTML})
+}
+
+func contextAliasesForSources(sources []string) (string, string) {
 	used := make(map[string]bool)
-	for _, source := range []string{definition.Subject, definition.Text, definition.HTML} {
+	for _, source := range sources {
 		for i := 0; i+4 <= len(source); i++ {
-			if source[i] == 'Q' {
+			if source[i] == 'Q' && aliasByte(source[i+1]) && aliasByte(source[i+2]) && aliasByte(source[i+3]) {
 				used[source[i:i+4]] = true
 			}
 		}
@@ -160,6 +164,10 @@ func contextAliases(definition Definition) (string, string) {
 		}
 	}
 	return "", ""
+}
+
+func aliasByte(value byte) bool {
+	return value >= 'a' && value <= 'z' || value >= 'A' && value <= 'Z' || value >= '0' && value <= '9'
 }
 
 func usesLoopIndex(source string) bool {

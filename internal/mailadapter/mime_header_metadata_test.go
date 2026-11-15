@@ -89,14 +89,18 @@ func TestMIMEHeaderMetadataRejectsInvalidTags(t *testing.T) {
 	}
 }
 
-func TestMIMEHeaderMetadataDecodedAggregateBound(t *testing.T) {
-	// UTF-16BE encoded words can decode to more UTF-8 bytes than their source.
-	content := `{"v":"` + strings.Repeat("ࠀ", 3000) + `"}`
+func encodedUTF16BEWord(content string) string {
 	var utf16 []byte
 	for _, char := range content {
 		utf16 = append(utf16, byte(char>>8), byte(char))
 	}
-	encoded := "=?UTF-16BE?B?" + base64.StdEncoding.EncodeToString(utf16) + "?="
+	return "=?UTF-16BE?B?" + base64.StdEncoding.EncodeToString(utf16) + "?="
+}
+
+func TestMIMEHeaderMetadataDecodedAggregateBound(t *testing.T) {
+	// UTF-16BE encoded words can decode to more UTF-8 bytes than their source.
+	content := `{"v":"` + strings.Repeat("ࠀ", 3000) + `"}`
+	encoded := encodedUTF16BEWord(content)
 	decoded, err := DecodeMIMEHeader(encoded)
 	if err != nil || decoded != content {
 		t.Fatal("invalid encoded-word test fixture")
@@ -111,6 +115,29 @@ func TestMIMEHeaderMetadataDecodedAggregateBound(t *testing.T) {
 	}
 	if got, err := MIMEHeaderMetadata(context.Background(), headers); err == nil || got != nil {
 		t.Fatal("decoded aggregate above 32 KiB was accepted")
+	}
+}
+
+func TestMIMEHeaderMetadataPreservesVariableOnlyHeaders(t *testing.T) {
+	content := `{"v":"` + strings.Repeat("ࠀ", 3000) + `"}`
+	encoded := encodedUTF16BEWord(content)
+	decoded, err := DecodeMIMEHeader(encoded)
+	if err != nil || decoded != content {
+		t.Fatal("invalid encoded-word test fixture")
+	}
+	second := "{}" + strings.Repeat(" ", MaxJSONHeaderBytes-len(encoded)-2)
+	if len(decoded)+len(second) <= MaxJSONHeaderBytes {
+		t.Fatal("test fixture did not exceed the decoded aggregate limit")
+	}
+	variables := []string{encoded, second}
+	want, err := VariableMetadata(context.Background(), variables)
+	if err != nil || want["v"] != strings.Repeat("ࠀ", 3000) {
+		t.Fatal("previous variable-only behavior rejected the test fixture")
+	}
+	headers := mail.Header{textproto.CanonicalMIMEHeaderKey("X-Mailgun-Variables"): variables}
+	got, err := MIMEHeaderMetadata(context.Background(), headers)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatal("variable-only headers changed behavior")
 	}
 }
 

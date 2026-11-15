@@ -15,6 +15,9 @@ func MIMEHeaderMetadata(ctx context.Context, headers mail.Header) (map[string]st
 	values := textproto.MIMEHeader(headers)
 	variables := values.Values("X-Mailgun-Variables")
 	tags := values.Values("X-SES-MESSAGE-TAGS")
+	if len(tags) == 0 {
+		return VariableMetadata(ctx, variables)
+	}
 	var decodedTags []string
 	encodedBytes, decodedBytes := 0, 0
 	for i, group := range [][]string{variables, tags} {

@@ -1221,6 +1221,9 @@ onBeforeUnmount(() => {
 								:message="detail"
 								:body-url="path(`/${encodeURIComponent(detail.ID)}/body`, 'webhooks')"
 								:assertion-url="path(`/${encodeURIComponent(detail.ID)}/assert-json`, 'webhooks')"
+								:schema-assertion-url="
+									path(`/${encodeURIComponent(detail.ID)}/assert-schema`, 'webhooks')
+								"
 								:header-assertion-url="
 									path(`/${encodeURIComponent(detail.ID)}/assert-header`, 'webhooks')
 								"

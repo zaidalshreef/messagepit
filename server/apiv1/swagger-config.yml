@@ -1637,6 +1637,66 @@ paths:
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - $ref: '#/parameters/DevLabRecordID'
+  /api/v1/environments/{env}/webhooks/{record}/assert-schema:
+    post:
+      tags:
+      - Scoped workspace
+      summary: Check a captured webhook against a JSON schema
+      operationId: DevLabAssertWebhookSchema
+      description: Validates a bounded local subset of JSON Schema 2020-12 without loading references. Inspect matched and reason; HTTP 200 also represents a mismatch. Captured content and schema are not returned.
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Schema check result, including mismatches.
+          schema:
+            type: object
+            required: [matched, reason]
+            properties:
+              matched:
+                type: boolean
+              reason:
+                type: string
+                enum: [match, mismatch]
+        '400':
+          description: Invalid request or unsupported schema.
+          schema:
+            type: string
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '422':
+          description: Captured body is not supported JSON or exceeds a check limit.
+          schema:
+            type: string
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+        '503':
+          description: The process is at webhook-check capacity.
+          headers:
+            Retry-After:
+              type: string
+              description: Suggested delay in seconds before retrying.
+          schema:
+            type: string
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabRecordID'
+      - name: assertion
+        in: body
+        required: true
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            schema_json:
+              type: string
+              description: Schema encoded as JSON text, up to 8192 UTF-8 bytes.
+          required: [schema_json]
   /api/v1/environments/{env}/webhooks/{record}/assert-json:
     post:
       tags:

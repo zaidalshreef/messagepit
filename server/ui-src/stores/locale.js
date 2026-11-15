@@ -728,6 +728,17 @@ const arabic = {
 	"Browser replay cannot send a body with GET or HEAD.":
 		"لا يمكن لإعادة الإرسال من المتصفح إرسال محتوى مع GET أو HEAD.",
 	"No request body.": "لا يحتوي الطلب على محتوى.",
+	"Check a JSON schema": "فحص مخطط JSON",
+	"Check the captured body against supported JSON Schema 2020-12 keywords. References are not fetched.":
+		"افحص المحتوى المستقبَل باستخدام الكلمات المدعومة من JSON Schema 2020-12. لا تُجلب المراجع الخارجية.",
+	"Supports types, properties, required fields, items, scalar choices, and size and number limits. Patterns, formats, and combinations are unavailable.":
+		"يدعم الأنواع والخصائص والحقول المطلوبة والعناصر والخيارات البسيطة وحدود الأحجام والأرقام. الأنماط والتنسيقات والدمج غير مدعومة.",
+	"Captured bodies must be at most 64 KiB.": "يجب ألا يزيد حجم المحتوى المستقبَل عن 64 كيبوبايت.",
+	"JSON schema": "مخطط JSON",
+	"Check schema": "فحص المخطط",
+	"Body matches the schema.": "المحتوى يطابق المخطط.",
+	"Body does not match the schema.": "المحتوى لا يطابق المخطط.",
+	"Enter a valid, supported JSON schema.": "أدخل مخطط JSON صالحًا ومدعومًا.",
 	"Check a JSON value": "فحص قيمة JSON",
 	"Compare a value in this captured body. The check does not contact another service.":
 		"قارن قيمة في المحتوى المستقبَل. لا يتصل الفحص بأي خدمة أخرى.",

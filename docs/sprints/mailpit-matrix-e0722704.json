@@ -1,0 +1,188 @@
+{
+  "reference": "Mailpit v1.33.1 (3bc38efc5c4687659b9099eb2c8d8f6e76113f11)",
+  "reference_binary_sha256": "07689c5ee40a18141185282adb616b60ad8aa3c4f04158a14b178c7b5e2efb0e",
+  "devlab_revision": "e0722704066b6d604eb1928becb58e14dce591c7",
+  "devlab_binary_sha256": "1d45988ba99efd657da6cb047b1b095d33839026da5f4d40f1b712557f09db46",
+  "observations": {
+    "mailpit": {
+      "smtp_capture": {
+        "ehlo": 250,
+        "rejected": {}
+      },
+      "list_pages": {
+        "subjects": [
+          "Matrix third",
+          "Matrix second",
+          "مفدار – compat"
+        ],
+        "counts": [
+          2,
+          1
+        ],
+        "totals": [
+          3,
+          3
+        ]
+      },
+      "search_subject": {
+        "count": 1,
+        "subjects": [
+          "Matrix second"
+        ]
+      },
+      "search_unicode": {
+        "count": 1,
+        "subjects": [
+          "مفدار – compat"
+        ]
+      },
+      "detail": {
+        "subject": "مفدار – compat",
+        "from": {
+          "Name": "André",
+          "Address": "sender@example.test"
+        },
+        "bcc": [
+          "hidden@example.test",
+          "old@example.test"
+        ],
+        "text": "Synthetic compatibility fixture.",
+        "attachment_name": "café.txt",
+        "attachment_type": "text/plain",
+        "attachment_size": 20
+      },
+      "headers_and_downloads": {
+        "bcc": [
+          "old@example.test, hidden@example.test"
+        ],
+        "part_status": 200,
+        "part_bytes": "73796e746865746963206174746163686d656e74",
+        "raw_status": 200,
+        "raw_subject": "مفدار – compat",
+        "raw_attachment_bytes": [
+          "73796e746865746963206174746163686d656e74"
+        ]
+      },
+      "pop3": {
+        "bad_password_accepted": false,
+        "count": 3,
+        "list_count": 3,
+        "uidl_count": 3,
+        "unique_uidls": 3,
+        "subjects": [
+          "Matrix second",
+          "Matrix third",
+          "مفدار – compat"
+        ]
+      },
+      "read_and_delete": {
+        "unread_status": 200,
+        "unread": 3,
+        "read_status": 200,
+        "after_read": 2,
+        "delete_status": 200,
+        "remaining": [
+          "Matrix third",
+          "مفدار – compat"
+        ]
+      },
+      "unknown_delete_field": {
+        "status": 200,
+        "remaining": 0
+      }
+    },
+    "devlab": {
+      "smtp_capture": {
+        "ehlo": 250,
+        "rejected": {}
+      },
+      "list_pages": {
+        "subjects": [
+          "Matrix third",
+          "Matrix second",
+          "مفدار – compat"
+        ],
+        "counts": [
+          2,
+          1
+        ],
+        "totals": [
+          3,
+          3
+        ]
+      },
+      "search_subject": {
+        "count": 1,
+        "subjects": [
+          "Matrix second"
+        ]
+      },
+      "search_unicode": {
+        "count": 1,
+        "subjects": [
+          "مفدار – compat"
+        ]
+      },
+      "detail": {
+        "subject": "مفدار – compat",
+        "from": {
+          "Name": "André",
+          "Address": "sender@example.test"
+        },
+        "bcc": [
+          "hidden@example.test",
+          "old@example.test"
+        ],
+        "text": "Synthetic compatibility fixture.",
+        "attachment_name": "café.txt",
+        "attachment_type": "text/plain",
+        "attachment_size": 20
+      },
+      "headers_and_downloads": {
+        "bcc": [
+          "old@example.test, hidden@example.test"
+        ],
+        "part_status": 200,
+        "part_bytes": "73796e746865746963206174746163686d656e74",
+        "raw_status": 200,
+        "raw_subject": "مفدار – compat",
+        "raw_attachment_bytes": [
+          "73796e746865746963206174746163686d656e74"
+        ]
+      },
+      "pop3": {
+        "bad_password_accepted": false,
+        "count": 3,
+        "list_count": 3,
+        "uidl_count": 3,
+        "unique_uidls": 3,
+        "subjects": [
+          "Matrix second",
+          "Matrix third",
+          "مفدار – compat"
+        ]
+      },
+      "read_and_delete": {
+        "unread_status": 200,
+        "unread": 3,
+        "read_status": 200,
+        "after_read": 2,
+        "delete_status": 200,
+        "remaining": [
+          "Matrix third",
+          "مفدار – compat"
+        ]
+      },
+      "unknown_delete_field": {
+        "status": 400,
+        "remaining": 2
+      }
+    }
+  },
+  "unexpected_differences": [],
+  "expected_value_failures": {
+    "mailpit": [],
+    "devlab": []
+  },
+  "expected_strict_delete_difference": true
+}

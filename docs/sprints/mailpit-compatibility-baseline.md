@@ -19,3 +19,32 @@ On the same date, the changes based on `c427f14` corrected Bcc header compositio
 These checks close the two observed fixture failures, not the complete SMTP, MIME, browser, or upstream compatibility scope. The older enmime version does not provide Mailpit's newer MIME-part-count option; this change does not add that separate limit.
 
 The Bcc fix applies to new captures. A missing envelope recipient cannot be reconstructed from an older captured email alone if it was not stored in that email.
+
+## Selected versioned matrix fixture
+
+The reusable [`verify-mailpit-matrix.py`](../../scripts/verify-mailpit-matrix.py) compares the selected standalone workflows using a pinned Mailpit v1.33.1 macOS ARM64 binary and a separately supplied DevLab binary. It verifies the reference binary SHA-256, starts each native process with separate temporary SQLite data, and enables HTTP, SMTP and POP3 on distinct loopback ports. It checks that its own process holds those listeners before sending requests or mutating data, disables unrelated DevLab listeners and stops its processes on normal completion or interruption. The client does not use a proxy or follow redirects. Forced termination or machine failure can interrupt cleanup. No SMTP relay or forwarding is configured.
+
+The fixture reuses the original synthetic MIME message, with two additional messages for pagination and updates. It compares SMTP acceptance, list and search results, selected message and Bcc fields, headers, raw MIME and attachment bytes, POP3 authentication/listing/retrieval, read-state updates and selected deletion. It also checks an intentional malformed-delete difference on disposable data. Results contain the binary hashes and a caller-supplied DevLab commit label; that label alone does not prove how the binary was built.
+
+On macOS ARM64 with Python 3.11 or later and `lsof`, run it with binaries built or obtained separately:
+
+```sh
+python3 scripts/verify-mailpit-matrix.py --mailpit /path/to/pinned/mailpit \
+  --devlab /path/to/devlab --devlab-revision FULL_SOURCE_COMMIT
+```
+
+The fixture prints its observations and exits nonzero for an unexpected mismatch, an unmet expected result or a fixture error. It is a selected local comparison, not full Mailpit protocol, API, security or deployment parity.
+
+### Preliminary integrated-search run
+
+On 15 November 2026, the selected cases passed against DevLab source `e0722704066b6d604eb1928becb58e14dce591c7`, built as a temporary native binary with SHA-256 `1d45988ba99efd657da6cb047b1b095d33839026da5f4d40f1b712557f09db46`, and the pinned upstream binary. The [recorded observations](mailpit-matrix-e0722704.json) include the expected difference for `DELETE /api/v1/messages` with an unknown `ID` field: Mailpit returned 200 and deleted both remaining synthetic messages, while DevLab returned 400 and retained them. No other selected mismatch was observed. This source predates the subsequent malformed-metadata follow-up.
+
+### Final selected matrix run
+
+On 15 November 2026, the selected comparison passed against DevLab source `7e0103d7fe9ac4658513755824d1236dc69fccac` and the same pinned Mailpit v1.33.1 binary. The DevLab binary SHA-256 was `f1838d1838ea067cec0297dd1401ee08e0313d554e986baec7d22f518c06c5b3`; the fixture SHA-256 was `a1b0700d343d19dc8168049bca57ba7d8a51e58c0b160670ac5f7f5b4c4d87db`. The [final observations](mailpit-matrix-7e0103d7.json) record no unexpected differences or failed expectations. The malformed-delete behavior remains the intentional difference described above.
+
+The candidate was cross-built from that source with Go 1.25.14 in the existing source-mounted development container, using `GOPROXY=off`, `GOOS=darwin`, `GOARCH=arm64`, `CGO_ENABLED=0` and `GOFLAGS=-buildvcs=false`, then run as a temporary native process on the host. Both applications used independent synthetic databases and loopback listeners, and their processes and temporary workspaces were cleaned up. No delivery service was configured. The final source includes the scoped search fixes; the [Unicode](scoped-unicode-address-search-verification.md) and [decoded address](scoped-decoded-address-search-verification.md) checks provide their separate evidence, because this standalone comparison does not exercise scoped address filters.
+
+The two systems do not have equivalent workspace models. In DevLab local-account mode the legacy instance-wide mailbox is restricted to system administrators; other authorized users use project/environment routes. Open-workspace mode has no sign-in. DevLab rejects unscoped POP3 credentials when either workspace mode is enabled, while the compared standalone mode can enable POP3. These are deliberate local boundaries, not upstream parity assertions; see the [scoped access](scoped-channel-access-verification.md) and [mailbox protocol](mailbox-protocol-decision.md) checks.
+
+The comparison does not cover every API route, SMTP authentication or TLS, POP3 TLS, concurrent mailbox mutation, provider delivery, browsers or deployed applications. The [scoped Unicode address-filter checks](scoped-unicode-address-search-verification.md) exercise a DevLab-only workspace behavior without a comparable upstream project API. Dynamic IDs, dates and server-generated `Received` headers are not compared as byte-identical values.

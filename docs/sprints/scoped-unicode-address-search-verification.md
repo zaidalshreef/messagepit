@@ -1,0 +1,11 @@
+# Scoped Unicode address-filter search
+
+Scoped email address and display-name filters now preserve the input's non-ASCII case before comparing it to the original captured metadata. ASCII letters continue to match without regard to case. For example, `from:ÉLODIE` matches `Élodie`, while `from:élodie` does not. This matches the existing scoped `subject:` case behavior. SQLite documents that its default [`LIKE` case handling](https://www.sqlite.org/lang_expr.html#the_like_glob_regexp_match_and_extract_operators) covers ASCII, not general Unicode case folding.
+
+This changes project-workspace filtering only; the standalone search path retains its previous query normalization and wildcard behavior. The filter reads the stored address metadata directly, so it does not require a schema change, rewrite or reindex. Older captures that lack an address in their stored metadata cannot gain it from this change. Unqualified email text search uses the separately lowercased search index, so it can differ from address filters. Unicode normalization, full case folding and other search backends are not claimed.
+
+- **FAIL, then PASS:** the original SQLite tests could not find exact-cased synthetic `Élodie`, `Ömer`, `Ñora`, `Ümit` or `Åsa` names using the corresponding scoped address filters; a negated filter also selected the wrong capture. The focused rerun checks each filter, Arabic text, mixed ASCII case, exact non-ASCII case, an opposite-case mismatch, negative filters and another environment.
+- **FAIL, then PASS:** a scoped API request initially returned zero for `from:ÉLODIE`. With the fix, three one-item cursor pages return the three intended captures in deterministic equal-timestamp order with total three, exclude the other environment and reject its reused cursor. Role revocation prevents later access. The page/count result uses each response's existing SQLite snapshot, not a cross-request snapshot.
+- **PASS:** race-enabled checks covered both new tests alongside the existing scoped literal-search, standalone wildcard, email alternative-search and scoped literal API tests.
+
+All fixtures use synthetic content and temporary SQLite databases in the existing development container. The broader M3.4 search checkpoint, concurrent multi-page snapshots, deployed access and full Unicode case-folding behavior remain open.

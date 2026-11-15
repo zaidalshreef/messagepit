@@ -471,6 +471,12 @@ func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sq
 		}
 		q.Where("("+strings.Join(conditions, join)+")", values...)
 	}
+	addressFilter := cleanString
+	if literal {
+		// SQLite LIKE folds ASCII only. Keep the original non-ASCII case so
+		// the query can match the unmodified stored address metadata.
+		addressFilter = cleanStringPreserveCase
+	}
 
 	for _, w := range args {
 		if cleanString(w) == "" {
@@ -494,17 +500,17 @@ func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sq
 		}
 
 		if strings.HasPrefix(lw, "to:") {
-			addMatch([]string{"ToJSON"}, cleanString(w[3:]), exclude)
+			addMatch([]string{"ToJSON"}, addressFilter(w[3:]), exclude)
 		} else if strings.HasPrefix(lw, "from:") {
-			addMatch([]string{"FromJSON"}, cleanString(w[5:]), exclude)
+			addMatch([]string{"FromJSON"}, addressFilter(w[5:]), exclude)
 		} else if strings.HasPrefix(lw, "cc:") {
-			addMatch([]string{"CcJSON"}, cleanString(w[3:]), exclude)
+			addMatch([]string{"CcJSON"}, addressFilter(w[3:]), exclude)
 		} else if strings.HasPrefix(lw, "bcc:") {
-			addMatch([]string{"BccJSON"}, cleanString(w[4:]), exclude)
+			addMatch([]string{"BccJSON"}, addressFilter(w[4:]), exclude)
 		} else if strings.HasPrefix(lw, "reply-to:") {
-			addMatch([]string{"ReplyToJSON"}, cleanString(w[9:]), exclude)
+			addMatch([]string{"ReplyToJSON"}, addressFilter(w[9:]), exclude)
 		} else if strings.HasPrefix(lw, "addressed:") {
-			addMatch([]string{"ToJSON", "FromJSON", "CcJSON", "BccJSON", "ReplyToJSON"}, cleanString(w[10:]), exclude)
+			addMatch([]string{"ToJSON", "FromJSON", "CcJSON", "BccJSON", "ReplyToJSON"}, addressFilter(w[10:]), exclude)
 		} else if strings.HasPrefix(lw, "subject:") {
 			addMatch([]string{"Subject"}, w[8:], exclude)
 		} else if strings.HasPrefix(lw, "message-id:") {

@@ -102,6 +102,11 @@ func createSearchText(env *enmime.Envelope, metadata Metadata) string {
 
 // CleanString removes unwanted characters from stored search text and search queries
 func cleanString(str string) string {
+	return strings.ToLower(cleanStringPreserveCase(str))
+}
+
+// cleanStringPreserveCase retains non-ASCII case for SQLite LIKE filters.
+func cleanStringPreserveCase(str string) string {
 	// replace \uFEFF with space, see https://github.com/golang/go/issues/42274#issuecomment-1017258184
 	str = strings.ReplaceAll(str, string('\uFEFF'), " ")
 
@@ -110,7 +115,7 @@ func cleanString(str string) string {
 	str = re.ReplaceAllString(str, " ")
 
 	// remove duplicate whitespace and trim
-	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(str)), " "))
+	return strings.Join(strings.Fields(strings.TrimSpace(str)), " ")
 }
 
 // LogMessagesDeleted logs the number of messages deleted

@@ -31,7 +31,9 @@ async function main() {
 		await new Promise((resolve) => setTimeout(resolve, 250));
 	}
 	const message = {
-		from: "sender@example.test", subject: "Synthetic SDK blind copy", text: "Synthetic text",
+		from: "sender@example.test",
+		subject: "Synthetic SDK blind copy",
+		text: "Synthetic text",
 		personalizations: [{ to: [{ email: "first@example.test" }] }, { to: [{ email: "second@example.test" }] }],
 		mailSettings: { bcc: { enable: true, email: "audit@example.test" } },
 	};
@@ -58,7 +60,9 @@ async function main() {
 	message.mailSettings.bcc.email = "first@example.test";
 	await assert.rejects(mail.send(message), (error) => error.code === 400);
 	assert.equal((await (await fetch(origin + "/api/v1/messages")).json()).messages.length, 4);
-	console.log("PASS: local SDK blind-copy setting, first personalization, disabled setting, validation-only mode and duplicate rejection");
+	console.log(
+		"PASS: local SDK blind-copy setting, first personalization, disabled setting, validation-only mode and duplicate rejection",
+	);
 }
 
 main().catch((error) => {

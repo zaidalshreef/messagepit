@@ -29,12 +29,14 @@ async function main() {
 		dateCreatedAfter: new Date("2024-01-09T00:00:00Z"),
 		pageSize: 2,
 	});
-	assert.deepEqual(requests, [{
-		DateCreated: "2024-01-09T22:30:00Z",
-		"DateCreated<": "2024-01-11T00:00:00Z",
-		"DateCreated>": "2024-01-09T00:00:00Z",
-		PageSize: 2,
-	}]);
+	assert.deepEqual(requests, [
+		{
+			DateCreated: "2024-01-09T22:30:00Z",
+			"DateCreated<": "2024-01-11T00:00:00Z",
+			"DateCreated>": "2024-01-09T00:00:00Z",
+			PageSize: 2,
+		},
+	]);
 	process.stdout.write("SDK media-date parameters: PASS (fake transport)\n");
 }
 main().catch((error) => {

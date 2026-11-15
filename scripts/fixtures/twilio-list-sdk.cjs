@@ -21,9 +21,14 @@ function client(accountSID, password, resourceAccountSID = accountSID, injectedQ
 			request(options) {
 				const target = new URL(options.uri);
 				const collection = `/2010-04-01/Accounts/${resourceAccountSID}/Messages.json`;
-				const messagePath = new RegExp(`^/2010-04-01/Accounts/${resourceAccountSID}/Messages/(SM|MM)[0-9a-f]{32}(?:\\.json|/Media(?:\\.json|/ME[0-9a-f]{32}\\.json))$`);
+				const messagePath = new RegExp(
+					`^/2010-04-01/Accounts/${resourceAccountSID}/Messages/(SM|MM)[0-9a-f]{32}(?:\\.json|/Media(?:\\.json|/ME[0-9a-f]{32}\\.json))$`,
+				);
 				assert.equal(target.origin, "https://api.twilio.com", "Unexpected SDK host");
-				assert.ok(target.pathname === collection || messagePath.test(target.pathname), "Unexpected SDK operation");
+				assert.ok(
+					target.pathname === collection || messagePath.test(target.pathname),
+					"Unexpected SDK operation",
+				);
 				assert.ok(["get", "post", "delete"].includes(options.method.toLowerCase()), "Unexpected SDK method");
 				if (injectedQuery && options.method.toLowerCase() === "post") {
 					target.searchParams.append(injectedQuery.field, injectedQuery.value);
@@ -109,7 +114,12 @@ async function main() {
 	await assert.rejects(api.messages.list({ dateSent: "invalid-date" }), (error) => error.status === 400);
 	await assert.rejects(client(account, "wrong").messages.list({ limit: 10 }), (error) => error.status === 403);
 	const urls = ["https://media.example.test/one?token=synthetic-one", "https://media.example.test/two"];
-	const mediaMessage = await api.messages.create({ from: sender, to: recipient, body: "Synthetic media", mediaUrl: urls });
+	const mediaMessage = await api.messages.create({
+		from: sender,
+		to: recipient,
+		body: "Synthetic media",
+		mediaUrl: urls,
+	});
 	const page = await api.messages(mediaMessage.sid).media.page({ pageSize: 1 });
 	assert.equal(page.instances.length, 1, "First media page was not bounded");
 	const next = await page.nextPage();
@@ -133,7 +143,10 @@ async function main() {
 	assert.equal(detail.headers.get("cache-control"), "no-store");
 	assert.equal(detail.headers.get("x-mim-devlab-simulation"), "true");
 	assert.equal((await detail.json()).source_url, urls[0], "Raw metadata lost the source reference");
-	const content = await fetch(captureOrigin + items[0].uri.slice(0, -5), { headers: { authorization }, redirect: "manual" });
+	const content = await fetch(captureOrigin + items[0].uri.slice(0, -5), {
+		headers: { authorization },
+		redirect: "manual",
+	});
 	assert.equal(content.status, 501, "Unavailable content should be explicit");
 	assert.equal(content.headers.get("location"), null, "Unavailable content must not redirect");
 	await assert.rejects(otherAccount.messages(mediaMessage.sid).media.list(), (error) => error.status === 404);

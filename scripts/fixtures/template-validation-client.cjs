@@ -9,20 +9,26 @@ assert.equal(origin.protocol, "http:");
 assert.equal(origin.hostname, "127.0.0.1");
 assert.equal(origin.pathname, "/");
 assert.equal(origin.username + origin.password + origin.search + origin.hash, "");
-const client = (token, environment) => new ServerClient(token || "synthetic-open-token", {
-	requestHost: origin.host,
-	useHttps: false,
-	fetch: (url, options) => {
-		const target = new URL(url);
-		assert.equal(target.origin, origin.origin);
-		assert.ok(["/templates/welcome", "/templates/validate"].includes(target.pathname));
-		return fetch(url, { ...options, headers: { ...options.headers, "X-DevLab-Environment": environment } });
-	},
-});
+const client = (token, environment) =>
+	new ServerClient(token || "synthetic-open-token", {
+		requestHost: origin.host,
+		useHttps: false,
+		fetch: (url, options) => {
+			const target = new URL(url);
+			assert.equal(target.origin, origin.origin);
+			assert.ok(["/templates/welcome", "/templates/validate"].includes(target.pathname));
+			return fetch(url, { ...options, headers: { ...options.headers, "X-DevLab-Environment": environment } });
+		},
+	});
 async function main() {
 	const reader = client(fixture.viewer, fixture.environment);
 	const template = await reader.getTemplate("welcome");
-	const options = { Subject: template.Subject, TextBody: template.TextBody, HtmlBody: template.HtmlBody, TestRenderModel: { name: "<علي>" } };
+	const options = {
+		Subject: template.Subject,
+		TextBody: template.TextBody,
+		HtmlBody: template.HtmlBody,
+		TestRenderModel: { name: "<علي>" },
+	};
 	const result = await reader.validateTemplate(options);
 	assert.equal(result.AllContentIsValid, true);
 	assert.equal(result.Subject.RenderedContent, "Hello <علي>");
@@ -53,7 +59,10 @@ async function main() {
 	assert.equal(invalidLayout.AllContentIsValid, false);
 	assert.equal(invalidLayout.TextBody.ContentIsValid, false);
 	assert.equal((await reader.validateTemplate(options)).AllContentIsValid, true);
-	await assert.rejects(() => client(fixture.otherViewer, fixture.other).getTemplate("welcome"), (error) => error.statusCode === 404);
+	await assert.rejects(
+		() => client(fixture.otherViewer, fixture.other).getTemplate("welcome"),
+		(error) => error.statusCode === 404,
+	);
 	fs.writeFileSync("/exchange/done", "ok");
 	console.log("Official SDK: scoped template validation and recovery passed");
 }

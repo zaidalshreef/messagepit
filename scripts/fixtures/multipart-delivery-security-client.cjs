@@ -20,10 +20,31 @@ client.request.request = (method, target, ...args) => {
 };
 async function main() {
 	const options = { "o:require-tls": "yes", "o:skip-verification": "no", "o:dkim": "true" };
-	await client.messages.create("example.test", { from: "sender@example.test", to: "recipient@example.test", subject: "SDK form", text: "Synthetic", ...options });
-	await client.messages.create("example.test", { to: "recipient@example.test", message: "From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: SDK MIME\r\n\r\nSynthetic", ...options });
-	await assert.rejects(() => client.messages.create("example.test", { from: "sender@example.test", to: "recipient@example.test", subject: "Invalid", text: "Synthetic", "o:dkim": "invalid" }));
+	await client.messages.create("example.test", {
+		from: "sender@example.test",
+		to: "recipient@example.test",
+		subject: "SDK form",
+		text: "Synthetic",
+		...options,
+	});
+	await client.messages.create("example.test", {
+		to: "recipient@example.test",
+		message: "From: sender@example.test\r\nTo: recipient@example.test\r\nSubject: SDK MIME\r\n\r\nSynthetic",
+		...options,
+	});
+	await assert.rejects(() =>
+		client.messages.create("example.test", {
+			from: "sender@example.test",
+			to: "recipient@example.test",
+			subject: "Invalid",
+			text: "Synthetic",
+			"o:dkim": "invalid",
+		}),
+	);
 	fs.writeFileSync("/exchange/done", "ok");
 	console.log("Official SDK: multipart and MIME requested security and invalid-option rejection passed");
 }
-main().catch((error) => { console.error("SDK fixture failed:", error.message); process.exitCode = 1; });
+main().catch((error) => {
+	console.error("SDK fixture failed:", error.message);
+	process.exitCode = 1;
+});

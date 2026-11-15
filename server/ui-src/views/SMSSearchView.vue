@@ -24,6 +24,7 @@ const normalizedMessages = computed(() =>
 		Read: msg.Read,
 		Created: msg.Created,
 		Schedule: msg.Schedule,
+		Queue: msg.Queue,
 		From: {
 			Name: "",
 			Address: msg.From || t(msg.MessagingServiceSID ? "Sender not selected" : "Sender not supplied"),

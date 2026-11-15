@@ -6,6 +6,7 @@ import AppLayout from "../components/AppLayout.vue";
 import EnvironmentCredentials from "../components/EnvironmentCredentials.vue";
 import EnvironmentIntegration from "../components/EnvironmentIntegration.vue";
 import EnvironmentRetention from "../components/EnvironmentRetention.vue";
+import EnvironmentSMSQueueSettings from "../components/EnvironmentSMSQueueSettings.vue";
 import EnvironmentEmailStreams from "../components/EnvironmentEmailStreams.vue";
 import EnvironmentWorkspace from "../components/EnvironmentWorkspace.vue";
 import { useCommon } from "../composables/useCommon";
@@ -37,6 +38,7 @@ const integrationSettings = ref(null);
 const environmentWorkspace = ref(null);
 const emailStreams = ref(null);
 const environmentCredentials = ref(null);
+const smsQueueSettings = ref(null);
 const scopeReady = ref(false);
 const scopeExpanded = ref(false);
 const workspaceView = ref("captures");
@@ -56,6 +58,7 @@ const membershipRole = computed(
 		)?.role,
 );
 const canManage = computed(() => user.value?.admin || membershipRole.value === "admin");
+const canManageQueue = computed(() => !!user.value?.admin || openWorkspace);
 const canWrite = computed(() => user.value?.admin || ["admin", "developer"].includes(membershipRole.value));
 const roleLabel = computed(() => {
 	if (openWorkspace) return t("Open workspace");
@@ -73,6 +76,7 @@ function openEnvironmentSettings() {
 function confirmScopeChange() {
 	return (
 		environmentCredentials.value?.confirmScopeChange() !== false &&
+		smsQueueSettings.value?.confirmScopeChange() !== false &&
 		environmentWorkspace.value?.confirmScopeChange() !== false &&
 		emailStreams.value?.confirmScopeChange() !== false
 	);
@@ -701,6 +705,12 @@ onMounted(async () => {
 								:scope-pending="busy"
 							/>
 							<EnvironmentRetention :environment="environment" />
+							<EnvironmentSMSQueueSettings
+								ref="smsQueueSettings"
+								:environment="environment"
+								:can-manage="canManageQueue"
+								:scope-pending="busy"
+							/>
 						</details>
 					</template>
 					<div v-else class="card devlab-empty-project">

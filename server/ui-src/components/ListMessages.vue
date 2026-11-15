@@ -5,6 +5,7 @@ import { pagination } from "../stores/pagination";
 import { useCommon } from "../composables/useCommon";
 import { tagSearchRoute } from "../composables/emailTagSearch";
 import SMSScheduleStatus from "./SMSScheduleStatus.vue";
+import SMSQueueStatus from "./SMSQueueStatus.vue";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 
@@ -145,6 +146,7 @@ function selectRange(e, id) {
 						<b>{{ message.Subject !== "" ? message.Subject : "[ no subject ]" }}</b>
 					</div>
 					<SMSScheduleStatus :schedule="message.Schedule || null" />
+					<SMSQueueStatus :queue="message.Queue || null" />
 					<div v-if="message.Snippet !== ''" class="small text-muted text-truncate">
 						{{ message.Snippet }}
 					</div>

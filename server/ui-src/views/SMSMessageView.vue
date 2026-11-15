@@ -7,6 +7,7 @@ import DevLabBrand from "../components/DevLabBrand.vue";
 import SMSMediaLinks from "../components/SMSMediaLinks.vue";
 import SMSFeedback from "../components/SMSFeedback.vue";
 import SMSScheduleStatus from "../components/SMSScheduleStatus.vue";
+import SMSQueueStatus from "../components/SMSQueueStatus.vue";
 import { useCommon } from "../composables/useCommon";
 import { smsStore } from "../stores/sms";
 import { t } from "../stores/locale";
@@ -294,6 +295,7 @@ onUnmounted(() => {
 									<b>{{ msg.Body || (msg.MediaCount ? t("Media links") : "[ no message ]") }}</b>
 								</div>
 								<SMSScheduleStatus :schedule="msg.Schedule || null" />
+								<SMSQueueStatus :queue="msg.Queue || null" />
 							</div>
 						</RouterLink>
 					</div>
@@ -348,6 +350,10 @@ onUnmounted(() => {
 								<tr v-if="message.Schedule">
 									<th class="text-muted fw-normal">{{ t("Schedule") }}</th>
 									<td><SMSScheduleStatus :schedule="message.Schedule" /></td>
+								</tr>
+								<tr v-if="message.Queue">
+									<th class="text-muted fw-normal">{{ t("SMS queue") }}</th>
+									<td><SMSQueueStatus :queue="message.Queue" detailed /></td>
 								</tr>
 								<tr v-if="message.AccountSID">
 									<th class="text-muted fw-normal">Account</th>

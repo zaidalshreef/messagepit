@@ -19,11 +19,14 @@ with tempfile.TemporaryDirectory(prefix="devlab-sms-ui-") as temporary:
     shutil.copytree(root / "server" / "ui-src", target / "server" / "ui-src")
     for name in ("esbuild.config.mjs", "package.json"):
         shutil.copy2(root / name, target / name)
-    shutil.copy2(root / "scripts" / "fixtures" / "sms-schedule-status-check.cjs", target / "scripts" / "fixtures")
+    for name in ("sms-schedule-status-check.cjs", "sms-queue-settings-check.cjs"):
+        shutil.copy2(root / "scripts" / "fixtures" / name, target / "scripts" / "fixtures")
     if os.uname().sysname == "Darwin":
         subprocess.run(["cp", "-cR", str(modules), str(target / "node_modules")], check=True)
     else:
         shutil.copytree(modules, target / "node_modules", symlinks=True)
     subprocess.run(["node", "esbuild.config.mjs"], cwd=target, env=dict(os.environ, MINIFY="true"), check=True)
     subprocess.run(["node", "scripts/fixtures/sms-schedule-status-check.cjs"], cwd=target,
+                   env=dict(os.environ, DEVLAB_SMS_SCHEDULE_UI_FIXTURE="1"), check=True)
+    subprocess.run(["node", "scripts/fixtures/sms-queue-settings-check.cjs"], cwd=target,
                    env=dict(os.environ, DEVLAB_SMS_SCHEDULE_UI_FIXTURE="1"), check=True)

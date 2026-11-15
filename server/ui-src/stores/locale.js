@@ -136,6 +136,50 @@ const arabic = {
 	"Simulated SMS released": "تم إصدار الرسالة النصية المحاكية",
 	"Schedule status unavailable": "حالة الجدولة غير متاحة",
 	"Scheduled time": "الوقت المجدول",
+	"Waiting for scheduled release": "بانتظار إصدار الرسالة المجدولة",
+	"In simulated SMS queue": "في قائمة انتظار الرسائل المحاكاة",
+	"Released from simulated SMS queue": "غادرت قائمة انتظار الرسائل المحاكاة",
+	"Expired in simulated SMS queue": "انتهت صلاحية الرسالة في قائمة الانتظار المحاكاة",
+	"Simulated SMS queue canceled": "أُلغيت الرسالة في قائمة الانتظار المحاكاة",
+	"Simulated SMS queue stopped": "توقفت الرسالة في قائمة الانتظار المحاكاة",
+	"SMS queue status unavailable": "حالة قائمة انتظار الرسائل غير متاحة",
+	"SMS queue": "قائمة انتظار الرسائل النصية",
+	"Queue validity: {seconds} seconds": "مدة صلاحية قائمة الانتظار: {seconds} ثانية",
+	"Queue entered:": "دخول قائمة الانتظار:",
+	"Queue expiry:": "انتهاء صلاحية قائمة الانتظار:",
+	"Queue resolved:": "انتهاء معالجة قائمة الانتظار:",
+	"Error code: {code}": "رمز الخطأ: {code}",
+	"Simulated SMS queue": "قائمة انتظار الرسائل النصية المحاكاة",
+	"These test settings apply only to new SMS messages. A hold longer than the validity period can simulate queue expiry. No SMS is sent.":
+		"تسري إعدادات الاختبار هذه على الرسائل النصية الجديدة فقط. يمكن أن يؤدي احتجاز الرسالة لمدة أطول من صلاحيتها إلى محاكاة انتهاء صلاحيتها في قائمة الانتظار. لا تُرسل أي رسالة نصية.",
+	"Ask a workspace administrator to manage SMS queue settings.":
+		"اطلب من مسؤول مساحة العمل إدارة إعدادات قائمة انتظار الرسائل النصية.",
+	"Loading SMS queue settings…": "جارٍ تحميل إعدادات قائمة انتظار الرسائل النصية…",
+	"Simulated SMS queue hold (seconds)": "مدة احتجاز الرسائل في قائمة الانتظار المحاكاة (بالثواني)",
+	"Use 0 for no hold. The hold applies to new messages with a validity period.":
+		"استخدم 0 لعدم الاحتجاز. تسري مدة الاحتجاز على الرسائل الجديدة التي لها مدة صلاحية.",
+	"Default validity period (seconds)": "مدة الصلاحية الافتراضية (بالثواني)",
+	"Use 0 to leave messages without a validity period unchanged. An explicit period takes precedence.":
+		"استخدم 0 لترك الرسائل التي لا تتضمن مدة صلاحية دون تغيير. للمدة المحددة في الرسالة الأولوية.",
+	"Save queue settings": "حفظ إعدادات قائمة الانتظار",
+	"SMS queue settings saved for new messages.": "حُفظت إعدادات قائمة الانتظار للرسائل الجديدة.",
+	"Unable to load SMS queue settings. Check access and try again.":
+		"تعذر تحميل إعدادات قائمة انتظار الرسائل النصية. تحقق من صلاحيات الوصول وحاول مجددًا.",
+	"Enter a whole number from 0 to 36,000 seconds for each setting.":
+		"أدخل عددًا صحيحًا من 0 إلى 36,000 ثانية لكل إعداد.",
+	"SMS queue settings changed elsewhere. Reload before saving.":
+		"تغيرت إعدادات قائمة انتظار الرسائل في مكان آخر. أعد تحميلها قبل الحفظ.",
+	"Could not confirm the SMS queue settings. Reload before saving.":
+		"تعذر تأكيد إعدادات قائمة انتظار الرسائل. أعد تحميلها قبل الحفظ.",
+	"An interrupted SMS queue save may have been applied. Reload saved settings before saving.":
+		"قد يكون حُفظ تغيير إعدادات قائمة انتظار الرسائل الذي انقطع. أعد تحميل الإعدادات المحفوظة قبل الحفظ.",
+	"Settings reloaded. An earlier save may still finish; reload again if another change is reported.":
+		"أُعيد تحميل الإعدادات. قد تكتمل عملية حفظ سابقة؛ أعد التحميل إذا ظهر تغيير آخر.",
+	"Wait for the SMS queue settings save to finish before leaving.":
+		"انتظر اكتمال حفظ إعدادات قائمة انتظار الرسائل قبل المغادرة.",
+	"The SMS queue settings save may have been applied. Leave before reviewing it?":
+		"قد يكون حُفظ تغيير إعدادات قائمة انتظار الرسائل. هل تريد المغادرة قبل مراجعته؟",
+	"Discard unsaved SMS queue settings?": "هل تريد تجاهل إعدادات قائمة انتظار الرسائل غير المحفوظة؟",
 	"Simulate SMS status": "محاكاة حالة الرسائل النصية",
 	"Receipt time (UTC, optional)": "وقت تقرير التسليم (UTC، اختياري)",
 	"Use a synthetic UTC time for the delivery receipt sent to your test receiver.":

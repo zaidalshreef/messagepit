@@ -210,13 +210,15 @@ if ! "$activation_ok"; then
 fi
 
 ready=false
-for attempt in {1..30}; do
+remaining_checks=30
+while ((remaining_checks > 0)); do
   if systemctl is-active --quiet "$container_unit" &&
     [[ $(podman inspect --format '{{.State.Status}}' mim-devlab-podman 2>/dev/null || true) == running ]] &&
     curl --fail --silent --show-error --max-time 4 --resolve devmsg.mim.gov.sa:443:127.0.0.1 "$origin/readyz" >/dev/null; then
     ready=true
     break
   fi
+  remaining_checks=$((remaining_checks - 1))
   sleep 2
 done
 if ! "$ready"; then

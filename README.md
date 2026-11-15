@@ -837,6 +837,8 @@ SMTP advertises `PIPELINING` after EHLO so compatible clients can send a group o
 
 SMTP `SIZE` declarations accept one to twenty decimal digits and are checked against a configured maximum without integer overflow. A malformed or repeated declaration is rejected; the actual DATA size remains independently enforced. See [SMTP size checks](docs/sprints/smtp-size-declaration-verification.md).
 
+SMTP advertises `SMTPUTF8` and `8BITMIME`. The optional `SMTPUTF8` MAIL parameter is valueless; repeated declarations or declarations with a value are rejected. Selected Arabic envelope, header and body captures are covered by [SMTPUTF8 checks](docs/sprints/smtputf8-parameter-verification.md).
+
 SMTP envelope addresses can contain spaces and angle brackets inside a quoted local part, such as `"User <Name>"@example.test`. Spaces outside the quoted local part remain invalid. See [quoted SMTP address checks](docs/sprints/email-recipient-identity-verification.md#quoted-spaces-in-smtp-envelopes) for the tested subset.
 
 SMTP capture compares parsed mailbox local parts exactly and ASCII domain letters without regard to case. For example, `User@example.test` and `user@example.test` are distinct recipients; changing only the domain's letter case identifies the same mailbox. This rule also applies to personalized and scheduled SMTP captures and their blind-copy checks.

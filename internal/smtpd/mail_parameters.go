@@ -7,21 +7,29 @@ import (
 )
 
 var errInvalidSizeDeclaration = errors.New("501 5.5.4 Syntax error in parameters or arguments (invalid SIZE parameter)")
+var errInvalidSMTPUTF8Declaration = errors.New("501 5.5.4 Syntax error in parameters or arguments (invalid SMTPUTF8 parameter)")
 
-// validateMailSize checks the optional RFC 1870 declaration without converting
-// an otherwise valid 20-digit value into a machine-sized integer.
-func validateMailSize(parameters string, maximum int) error {
+// Validate supported MAIL parameters while preserving existing handling of
+// unrelated parameters. Avoid integer conversion of a valid 20-digit SIZE.
+func validateMailParameters(parameters string, maximum int) error {
 	var size string
-	seen := false
+	seenSize, seenSMTPUTF8 := false, false
 	for _, parameter := range strings.FieldsFunc(parameters, func(r rune) bool { return r == ' ' || r == ',' }) {
 		name, value, hasValue := strings.Cut(parameter, "=")
+		if strings.EqualFold(name, "SMTPUTF8") {
+			if seenSMTPUTF8 || hasValue {
+				return errInvalidSMTPUTF8Declaration
+			}
+			seenSMTPUTF8 = true
+			continue
+		}
 		if !strings.EqualFold(name, "SIZE") {
 			continue
 		}
-		if seen || !hasValue || len(value) == 0 || len(value) > 20 {
+		if seenSize || !hasValue || len(value) == 0 || len(value) > 20 {
 			return errInvalidSizeDeclaration
 		}
-		seen = true
+		seenSize = true
 		for i := 0; i < len(value); i++ {
 			if value[i] < '0' || value[i] > '9' {
 				return errInvalidSizeDeclaration

@@ -489,8 +489,8 @@ loop:
 					break
 				}
 
-				if err := validateMailSize(match[3], s.srv.MaxSize); err != nil {
-					// A failed size declaration must not retain a previous sender.
+				if err := validateMailParameters(match[3], s.srv.MaxSize); err != nil {
+					// A failed MAIL declaration must not retain a previous sender.
 					resetTransaction()
 					s.writef("%s", err.Error())
 					break

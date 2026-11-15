@@ -93,7 +93,7 @@ func TestSMTPEventMetadataBoundsAndConflicts(t *testing.T) {
 
 func TestSMTPEventMetadataScheduledRecipients(t *testing.T) {
 	fixture := newSMTPScheduleFixture(t, "local")
-	header := smtpAPIHeader(t, map[string]any{
+	header := "X-SES-MESSAGE-TAGS: batch=scheduled_capture\r\n" + smtpAPIHeader(t, map[string]any{
 		"to":           []string{"alice@example.test", "badr@example.test"},
 		"sub":          map[string][]string{"-name-": {"Alice", "Badr"}, "-nested-": {"one", "two"}, "-private-": {"alicequeuedmarker", "badrqueuedmarker"}},
 		"unique_args":  map[string]string{"recipient": "-private-"},
@@ -107,7 +107,7 @@ func TestSMTPEventMetadataScheduledRecipients(t *testing.T) {
 		t.Fatalf("got %d immediate captures, want 1", len(items))
 	}
 	message, err := storage.ReadMessage(items[0].ID)
-	if err != nil || message.CaptureMetadata["recipient"] != "alicequeuedmarker" || message.CaptureMetadataUnavailable {
+	if err != nil || message.CaptureMetadata["recipient"] != "alicequeuedmarker" || message.CaptureMetadata["batch"] != "scheduled_capture" || message.CaptureMetadataUnavailable {
 		t.Fatalf("immediate recipient metadata = %v, %v", message.CaptureMetadata, err)
 	}
 	storage.StartScheduledEmailWorker()
@@ -128,7 +128,7 @@ func TestSMTPEventMetadataScheduledRecipients(t *testing.T) {
 		if message.To[0].Address == "badr@example.test" {
 			want, other = other, want
 		}
-		if message.CaptureMetadataUnavailable || message.CaptureMetadata["recipient"] != want {
+		if message.CaptureMetadataUnavailable || message.CaptureMetadata["recipient"] != want || message.CaptureMetadata["batch"] != "scheduled_capture" {
 			t.Fatalf("scheduled metadata = %v, want %q", message.CaptureMetadata, want)
 		}
 		raw, err := storage.GetMessageRaw(item.ID)

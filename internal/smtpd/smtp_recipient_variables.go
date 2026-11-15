@@ -26,13 +26,16 @@ func smtpVariableRecipientCaptures(environmentID string, raw []byte, envelope []
 		return nil, err
 	}
 	result := make([]storage.TimedEmailCapture, 0, len(captures))
+	metadataResults := make([]smtpMetadataResult, 0, len(captures))
 	total := 0
 	for _, capture := range captures {
 		message, err := mail.ReadMessage(bytes.NewReader(capture.Body))
 		if err != nil {
 			return nil, mailadapter.ErrPersonalizedMIME
 		}
-		capture.CaptureMetadata, capture.CaptureMetadataUnavailable = smtpApplicationMetadata(message.Header)
+		metadata, unavailable := smtpApplicationMetadata(message.Header)
+		metadataResults = append(metadataResults, smtpMetadataResult{fields: metadata, unavailable: capture.CaptureMetadataUnavailable || unavailable})
+		capture.CaptureMetadata, capture.CaptureMetadataUnavailable = smtpApplicationMetadata(smtpHeadersBeforeMessageTags(message.Header))
 		capture.Tags, capture.CaptureTagsUnavailable = smtpApplicationTags(message.Header)
 		capture.Tracking, capture.TrackingUnavailable = smtpTracking(message.Header)
 		capture.DeliverySecurity, capture.DeliverySecurityUnavailable = mailgun.MIMEHeaderDeliverySecurity(message.Header)
@@ -43,5 +46,6 @@ func smtpVariableRecipientCaptures(environmentID string, raw []byte, envelope []
 		total += weight
 		result = append(result, storage.TimedEmailCapture{Capture: capture, Due: due})
 	}
+	applySMTPMetadata(result, metadataResults, total)
 	return result, nil
 }

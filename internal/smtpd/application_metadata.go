@@ -2,8 +2,10 @@ package smtpd
 
 import (
 	"context"
+	"maps"
 	"mime"
 	"net/mail"
+	"net/textproto"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,7 +52,7 @@ func smtpBaseApplicationMetadata(headers mail.Header) (map[string]string, bool) 
 	if unavailable {
 		return nil, true
 	}
-	variables, err := mailadapter.VariableMetadata(context.Background(), headers["X-Mailgun-Variables"])
+	variables, err := mailadapter.MIMEHeaderMetadata(context.Background(), headers)
 	if err != nil {
 		return nil, true
 	}
@@ -70,6 +72,65 @@ func smtpBaseApplicationMetadata(headers mail.Header) (map[string]string, bool) 
 		return nil, true
 	}
 	return fields, false
+}
+
+// smtpHeadersBeforeMessageTags estimates the same metadata budget as before
+// message tags were interpreted. Captured MIME keeps its original headers.
+func smtpHeadersBeforeMessageTags(headers mail.Header) mail.Header {
+	baseline := maps.Clone(headers)
+	for name := range baseline {
+		if strings.EqualFold(name, "X-SES-MESSAGE-TAGS") {
+			delete(baseline, name)
+		}
+	}
+	return baseline
+}
+
+// Keep one otherwise-valid bounded capture when only new tag metadata would
+// make it exceed the existing batch limit.
+func omitOversizedSMTPMessageTags(capture *storage.EmailCapture, headers mail.Header) {
+	if len(textproto.MIMEHeader(headers).Values("X-SES-MESSAGE-TAGS")) == 0 || storage.EmailCaptureWeight(*capture) <= storage.MaxEmailBatchBytes {
+		return
+	}
+	baseline := *capture
+	baseline.CaptureMetadata, baseline.CaptureMetadataUnavailable = smtpApplicationMetadata(smtpHeadersBeforeMessageTags(headers))
+	if storage.EmailCaptureWeight(baseline) <= storage.MaxEmailBatchBytes {
+		capture.CaptureMetadata, capture.CaptureMetadataUnavailable = nil, true
+	}
+}
+
+type smtpMetadataResult struct {
+	fields      map[string]string
+	unavailable bool
+}
+
+// applySMTPMetadata retains the already-reserved batch and adds derived
+// metadata only while it fits; incomplete maps are never exposed as complete.
+func applySMTPMetadata(captures []storage.TimedEmailCapture, results []smtpMetadataResult, total int) {
+	for i, result := range results {
+		if result.unavailable {
+			capture := &captures[i].Capture
+			before := storage.EmailCaptureWeight(*capture)
+			capture.CaptureMetadata, capture.CaptureMetadataUnavailable = nil, true
+			total += storage.EmailCaptureWeight(*capture) - before
+		}
+	}
+	for i, result := range results {
+		if result.unavailable {
+			continue
+		}
+		capture := &captures[i].Capture
+		before := storage.EmailCaptureWeight(*capture)
+		candidate := *capture
+		candidate.CaptureMetadata, candidate.CaptureMetadataUnavailable = result.fields, false
+		after := storage.EmailCaptureWeight(candidate)
+		if after-before > storage.MaxEmailBatchBytes-total {
+			candidate.CaptureMetadata, candidate.CaptureMetadataUnavailable = nil, true
+			after = storage.EmailCaptureWeight(candidate)
+		}
+		*capture = candidate
+		total += after - before
+	}
 }
 
 func smtpEventArguments(headers mail.Header) (map[string]string, bool) {

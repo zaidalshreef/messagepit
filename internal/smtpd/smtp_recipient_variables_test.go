@@ -54,6 +54,7 @@ func TestSMTPRecipientVariablesCapture(t *testing.T) {
 			fixture := newSMTPScheduleFixture(t, mode)
 			header := smtpRecipientVariablesHeader() +
 				"X-Mailgun-Variables: {\"personal\":\"%recipient.name%\",\"account\":\"%recipient.id%\"}\r\n" +
+				"X-SES-MESSAGE-TAGS: recipient_id=%recipient.id%, stage=qa\r\n" +
 				"X-PM-Metadata-Team: quality\r\n" +
 				"X-SMTPAPI: {\"category\":\"run-%recipient.id%\",\"unique_args\":{\"flow\":\"common\",\"event_id\":\"\\u0025recipient.id\\u0025\"}}\r\n"
 			id, err := sendSMTPRecipientVariables(t, fixture, header, []string{"alice@example.test", "badr@example.test"})
@@ -76,7 +77,7 @@ func TestSMTPRecipientVariablesCapture(t *testing.T) {
 				if message.Subject != "مرحبا "+name || !strings.Contains(message.Text, "Hello "+name+"; id "+account) || !strings.Contains(message.HTML, "Hello "+name) {
 					t.Fatal("subject or MIME content was not personalized")
 				}
-				want := map[string]string{"personal": name, "account": account, "team": "quality", "flow": "common", "event_id": account}
+				want := map[string]string{"personal": name, "account": account, "team": "quality", "flow": "common", "event_id": account, "recipient_id": account, "stage": "qa"}
 				if message.CaptureMetadataUnavailable || !reflect.DeepEqual(message.CaptureMetadata, want) {
 					t.Fatalf("recipient metadata = %v, want %v", message.CaptureMetadata, want)
 				}
@@ -88,7 +89,7 @@ func TestSMTPRecipientVariablesCapture(t *testing.T) {
 					t.Fatal("recipient substitution modified the attachment")
 				}
 				raw, err := storage.GetMessageRaw(item.ID)
-				if err != nil || bytes.Contains(bytes.ToLower(raw), []byte("x-mailgun-recipient-variables")) ||
+				if err != nil || !bytes.Contains(raw, []byte("recipient_id="+account)) || bytes.Contains(bytes.ToLower(raw), []byte("x-mailgun-recipient-variables")) ||
 					bytes.Contains(raw, []byte("aliceprivateunused")) || bytes.Contains(raw, []byte("badrprivateunused")) ||
 					bytes.Contains(raw, []byte(other)) || !bytes.Contains(raw, []byte("Preamble")) || !bytes.Contains(raw, []byte("Epilogue")) {
 					t.Fatal("recipient variables leaked or MIME structure changed")

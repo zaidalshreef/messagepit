@@ -397,6 +397,9 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(recipient.Address))
 		}
 	}
+	if options.batchID != "" || !due.IsZero() || environmentID != "" && !options.bypassList {
+		omitOversizedSMTPMessageTags(&capture, msg.Header)
+	}
 	var id string
 	if options.batchID != "" {
 		tokenID := ""

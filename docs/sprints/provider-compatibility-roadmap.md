@@ -1,6 +1,6 @@
 # Provider compatibility roadmap
 
-Updated 14 November 2026. Provider interoperability is an active priority within the broader MIM DevLab developer platform. Use the [Mailgun](mailgun-parity-plan.md) and [Postmark](postmark-simulator-plan.md) references to identify useful shared workflows and implement local compatibility where applications need it. Complete one workflow and its verification before starting another. An inventory row is a research or test target, not a claim of support or a mandate to duplicate provider-specific products. Use synthetic, local clients and isolated workspaces; record each SDK version, endpoint, supported fields, response and failure behavior. Keep application repositories unchanged and configure them at runtime for future integration drills.
+Updated 15 November 2026. Provider interoperability is an active priority within the broader MIM DevLab developer platform. Use the [Mailgun](mailgun-parity-plan.md) and [Postmark](postmark-simulator-plan.md) references to identify useful shared workflows and implement local compatibility where applications need it. Complete one workflow and its verification before starting another. An inventory row is a research or test target, not a claim of support or a mandate to duplicate provider-specific products. Use synthetic, local clients and isolated workspaces; record each SDK version, endpoint, supported fields, response and failure behavior. Keep application repositories unchanged and configure them at runtime for future integration drills.
 
 [Scoped simulated email events](scoped-email-event-workflow.md) now use one approved-destination workflow for selected SMTP and email API captures, with optional signing, recipient isolation, retries and restart recovery. They do not establish full webhook compatibility for every provider.
 
@@ -60,7 +60,7 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [SMS smart-encoding checks](sms-smart-encoding-verification.md) support an explicit text-only local character-substitution request using a pinned map and the existing inbox and segment estimate. Media combinations and service-level defaults remain unsupported.
 
-[Forced-MMS checks](sms-force-mms-verification.md) reject an unsupported request instead of treating it as ordinary SMS; existing media URL capture remains available.
+[Forced-MMS simulation](sms-forced-mms-workflow.md) supports an explicit local text-only mode through the existing capture and callback workflow. The [earlier rejection checks](sms-force-mms-verification.md) describe the prior implementation; real carrier conversion and delivery remain outside the simulation.
 
 [Manual SMS status simulations](simulated-sms-status-workflow.md) reuse the approved status receiver and durable queue for existing outgoing captures, with bounded activity history.
 

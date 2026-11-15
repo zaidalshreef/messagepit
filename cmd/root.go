@@ -167,6 +167,8 @@ func init() {
 	rootCmd.Flags().StringVar(&config.ScopedInboundEmailPolicyFile, "scoped-inbound-email-policy-file", config.ScopedInboundEmailPolicyFile, "Administrator-managed destinations for simulated incoming email")
 	rootCmd.Flags().StringVar(&config.ScopedWebhookReplayPolicyFile, "scoped-webhook-replay-policy-file", config.ScopedWebhookReplayPolicyFile, "Administrator-managed destinations for captured webhook replay")
 	rootCmd.Flags().DurationVar(&config.TwilioCallbackDelay, "twilio-callback-delay", config.TwilioCallbackDelay, "Delay between SMS status callbacks in the queued/sent/delivered progression")
+	rootCmd.Flags().DurationVar(&config.SMSQueueHold, "sms-queue-hold", config.SMSQueueHold, "Standalone simulated SMS queue hold for requests with a validity period")
+	rootCmd.Flags().IntVar(&config.SMSDefaultValiditySeconds, "sms-default-validity", config.SMSDefaultValiditySeconds, "Standalone local default SMS validity in seconds; 0 preserves omitted-option behavior")
 
 	// Email API capture listener
 	rootCmd.Flags().StringVar(&config.SendGridListen, "sendgrid", config.SendGridListen, "SendGrid, Mailgun and Postmark email API bind interface and port (empty to disable)")
@@ -400,6 +402,22 @@ func initConfigFromEnv() {
 			os.Exit(1)
 		}
 		config.TwilioCallbackDelay = d
+	}
+	if v := os.Getenv("MP_SMS_QUEUE_HOLD"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			logger.Log().Error("[env] MP_SMS_QUEUE_HOLD is not a valid duration")
+			os.Exit(1)
+		}
+		config.SMSQueueHold = d
+	}
+	if v := os.Getenv("MP_SMS_DEFAULT_VALIDITY"); v != "" {
+		seconds, err := strconv.Atoi(v)
+		if err != nil {
+			logger.Log().Error("[env] MP_SMS_DEFAULT_VALIDITY is not an integer")
+			os.Exit(1)
+		}
+		config.SMSDefaultValiditySeconds = seconds
 	}
 
 	// SendGrid Email Sending API stub

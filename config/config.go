@@ -288,6 +288,11 @@ var (
 	// (queued → sent → delivered). Zero fires them back to back.
 	TwilioCallbackDelay time.Duration
 
+	// SMSQueueHold is the standalone simulated outgoing-queue hold.
+	SMSQueueHold time.Duration
+	// SMSDefaultValiditySeconds enables a standalone local default when nonzero.
+	SMSDefaultValiditySeconds int
+
 	// EmailWebhookURL is the URL to POST SendGrid-style event webhooks after capturing an email.
 	// When set, MessagePit fires a "delivered" event signed with the ECDSA key.
 	EmailWebhookURL string
@@ -780,6 +785,15 @@ func VerifyConfig() error {
 
 	if TwilioCallbackDelay < 0 {
 		return fmt.Errorf("Twilio callback delay cannot be negative (%s)", TwilioCallbackDelay)
+	}
+	if SMSQueueHold < 0 || SMSQueueHold > 10*time.Hour || SMSQueueHold%time.Millisecond != 0 {
+		return fmt.Errorf("SMS queue hold must be between 0 and 10h in whole milliseconds (%s)", SMSQueueHold)
+	}
+	if SMSDefaultValiditySeconds < 0 || SMSDefaultValiditySeconds > 36000 {
+		return fmt.Errorf("SMS default validity must be between 0 and 36000 seconds")
+	}
+	if WorkspaceEnabled() && (SMSQueueHold != 0 || SMSDefaultValiditySeconds != 0) {
+		return fmt.Errorf("standalone SMS queue settings cannot be used with a workspace; configure each environment instead")
 	}
 
 	if EmailWebhookEventDelay < 0 {

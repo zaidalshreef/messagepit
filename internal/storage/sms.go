@@ -78,13 +78,16 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 		var msg SMSMessageSummary
 		var created float64
 		var read int
-		var mediaJSON, forcedMMS string
+		var mediaJSON, forcedMMS, queue string
 		var scheduled, canceled, released, stopped string
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
 		if msg.Schedule, scanErr = smsScheduleFromValues(scheduled, canceled, released, stopped, msg.Direction); scanErr != nil {
+			return
+		}
+		if msg.Queue, scanErr = smsQueueView(queue, msg.Direction, msg.Schedule); scanErr != nil {
 			return
 		}
 		media, err := decodeSMSMedia(mediaJSON)
@@ -124,7 +127,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 // StoreSMS saves an inbound SMS message to the database.
 // Returns the database ID of the saved message.
 func StoreSMS(from, to, body, accountSID string, mediaURLs ...string) (string, error) {
-	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, false, false, mediaURLs, "", nil, nil)
+	return storeSMS(context.Background(), "", "", "", from, to, body, accountSID, "", false, false, false, mediaURLs, "", nil, nil, nil)
 }
 
 // StoreSMSInEnvironment atomically saves an SMS and its environment ownership.
@@ -132,7 +135,7 @@ func StoreSMSInEnvironment(ctx context.Context, environmentID, from, to, body, a
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, false, false, mediaURLs, "", nil, nil)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", false, false, false, mediaURLs, "", nil, nil, nil)
 }
 
 // StoreSMSWithCallbackInEnvironment atomically saves a capture and its pending callback report.
@@ -140,7 +143,7 @@ func StoreSMSWithCallbackInEnvironment(ctx context.Context, environmentID, from,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, false, false, mediaURLs, "", nil, nil)
+	return storeSMS(ctx, environmentID, "", correlationID, from, to, body, accountSID, "", true, false, false, mediaURLs, "", nil, nil, nil)
 }
 
 // StoreServiceSMS saves using a previously authenticated service identity.
@@ -149,7 +152,7 @@ func StoreServiceSMS(ctx context.Context, token ServiceToken, from, to, body, ac
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, false, false, mediaURLs, "", nil, nil)
+	return storeSMS(ctx, token.EnvironmentID, token.ID, correlationID, from, to, body, accountSID, "", callback, false, false, mediaURLs, "", nil, nil, nil)
 }
 
 // NewTwilioSMSID makes the ID available before signing its callback events.
@@ -200,17 +203,20 @@ func storeTwilioSMS(ctx context.Context, environmentID string, token *ServiceTok
 	if message.Feedback != "" && message.Feedback != "unconfirmed" {
 		return "", errors.New("invalid initial SMS feedback")
 	}
-	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.Feedback == "unconfirmed", message.ForcedMMS, message.MediaURLs, id, job, schedule)
+	return storeSMS(ctx, environmentID, tokenID, correlationID, message.From, message.To, message.Body, message.AccountSID, message.MessagingServiceSID, callback, message.Feedback == "unconfirmed", message.ForcedMMS, message.MediaURLs, id, job, schedule, message.QueueOptions)
 }
 
-func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback, feedback, forcedMMS bool, mediaURLs []string, id string, job *SMSCallbackJob, schedule *scheduledSMSInsert) (string, error) {
+func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, to, body, accountSID, messagingServiceSID string, callback, feedback, forcedMMS bool, mediaURLs []string, id string, job *SMSCallbackJob, schedule *scheduledSMSInsert, options *SMSQueueOptions) (string, error) {
 	if id == "" {
 		id = shortuuid.New()
 	}
 	created := time.Now()
 
-	err := saveRecordWithNotification(ctx, environmentID, tokenID, "sms", id, correlationID, schedule == nil, func(execer recordExecer) error {
+	err := saveRecordWithNotification(ctx, environmentID, tokenID, "sms", id, correlationID, schedule == nil || schedule.immediate, func(execer recordExecer) error {
 		if err := insertSMSWithSchedule(ctx, execer, id, from, to, body, accountSID, messagingServiceSID, created.UnixMilli(), feedback, forcedMMS, schedule, mediaURLs...); err != nil {
+			return err
+		}
+		if err := checkSMSQueueSettingsSnapshot(ctx, execer, environmentID, options); err != nil {
 			return err
 		}
 		if callback {
@@ -242,12 +248,17 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 		Read:                false,
 		Created:             created,
 	}
-	if schedule != nil {
+	if schedule != nil && !schedule.immediate {
 		c.Schedule = &SMSSchedule{State: "scheduled", Due: time.UnixMilli(schedule.due)}
+	}
+	if schedule != nil && schedule.queue != "" {
+		if saved, err := GetSMSContext(ctx, id); err == nil {
+			c.Queue = saved.Queue
+		}
 	}
 
 	broadcast("sms", c)
-	if schedule == nil {
+	if schedule == nil || schedule.immediate {
 		sendWebhook(c)
 	}
 
@@ -297,14 +308,17 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 		var msg SMSMessageSummary
 		var created float64
 		var read int
-		var mediaJSON, forcedMMS string
+		var mediaJSON, forcedMMS, queue string
 		var scheduled, canceled, released, stopped string
 
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
 		if msg.Schedule, scanErr = smsScheduleFromValues(scheduled, canceled, released, stopped, msg.Direction); scanErr != nil {
+			return
+		}
+		if msg.Queue, scanErr = smsQueueView(queue, msg.Direction, msg.Schedule); scanErr != nil {
 			return
 		}
 		media, err := decodeSMSMedia(mediaJSON)
@@ -341,13 +355,13 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var msg SMSMessage
 	var created float64
 	var read int
-	var mediaJSON, mediaTypesJSON, forcedMMS string
+	var mediaJSON, mediaTypesJSON, forcedMMS, queue string
 	var feedbackTimestamp, scheduledTimestamp, canceledTimestamp, releasedTimestamp, stoppedTimestamp string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT), %s, %s, DeclaredMediaContentTypes, COALESCE(CAST(ForcedMMS AS TEXT), '') FROM %s AS m WHERE ID = ?`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox")), // #nosec
+		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT), %s, %s, DeclaredMediaContentTypes, COALESCE(CAST(ForcedMMS AS TEXT), ''), QueueState FROM %s AS m WHERE ID = ?`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp, &releasedTimestamp, &stoppedTimestamp, &mediaTypesJSON, &forcedMMS)
+	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp, &releasedTimestamp, &stoppedTimestamp, &mediaTypesJSON, &forcedMMS, &queue)
 	if err != nil {
 		return msg, err
 	}
@@ -362,6 +376,10 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 		return SMSMessage{}, err
 	}
 	msg.Schedule = smsScheduleView(msg.ScheduledAt, msg.CanceledAt, msg.ReleasedAt, msg.StoppedAt)
+	msg.Queue, err = smsQueueView(queue, msg.Direction, msg.Schedule)
+	if err != nil {
+		return SMSMessage{}, err
+	}
 	msg.FeedbackConfirmedAt, err = strconv.ParseInt(feedbackTimestamp, 10, 64)
 	if err != nil || msg.FeedbackConfirmedAt < -1 {
 		return SMSMessage{}, unreadableCapture("SMS")
@@ -396,7 +414,7 @@ func validForcedMMS(value, direction string) bool {
 }
 
 func smsSummaryColumns() string {
-	return fmt.Sprintf(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID, m.Direction, CAST(m.ScheduledAt AS TEXT), CAST(m.CanceledAt AS TEXT), %s, %s, COALESCE(CAST(m.ForcedMMS AS TEXT), '')`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"))
+	return fmt.Sprintf(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID, m.Direction, CAST(m.ScheduledAt AS TEXT), CAST(m.CanceledAt AS TEXT), %s, %s, COALESCE(CAST(m.ForcedMMS AS TEXT), ''), m.QueueState`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"))
 }
 
 func smsScheduleFromValues(scheduledValue, canceledValue, releasedValue, stoppedValue, direction string) (*SMSSchedule, error) {
@@ -586,7 +604,42 @@ func insertSMSWithSchedule(ctx context.Context, execer recordExecer, id, from, t
 		_, err = execer.ExecContext(ctx, query+`) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`, args...)
 		return err
 	}
-	query += fmt.Sprintf(`, ScheduledAt, ScheduledWork, ScheduledWorkNext) SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? > CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) AND (SELECT COUNT(*) FROM %s WHERE ScheduledWorkNext > 0) < ?`, tenant("sms_mailbox"))
+	if schedule.queue != "" {
+		now := `CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)`
+		if schedule.immediate {
+			ready := schedule.options.HoldMilliseconds
+			validity := int64(schedule.options.ValiditySeconds) * 1000
+			queueExpr := `json_set(?, '$.entered_at', ` + now + `, '$.deadline', ` + now + ` + ?, '$.ready_at', ` + now + ` + ?`
+			if ready == 0 {
+				queueExpr += `, '$.outcome', 'handed_off', '$.resolved_at', ` + now
+			}
+			queueExpr += `)`
+			if schedule.direct {
+				query += `, QueueState) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ` + queueExpr + `)`
+				args = append(args, schedule.queue, validity, ready)
+				_, err := execer.ExecContext(ctx, query, args...)
+				return err
+			}
+			query += fmt.Sprintf(`, ScheduledAt, ScheduledWork, ScheduledWorkNext, QueueState) SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 0, ?, %s + ?, %s WHERE (SELECT COUNT(*) FROM %s WHERE ScheduledAt = 0 AND ScheduledWorkNext > 0) < ?`, now, queueExpr, tenant("sms_mailbox"))
+			args = append(args, schedule.work, min(ready, validity), schedule.queue, validity, ready, MaxScheduledSMS)
+		} else {
+			query += fmt.Sprintf(`, ScheduledAt, ScheduledWork, ScheduledWorkNext, QueueState) SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? > %s AND (SELECT COUNT(*) FROM %s WHERE ScheduledAt > 0 AND ScheduledWorkNext > 0) < ?`, now, tenant("sms_mailbox"))
+			args = append(args, schedule.due, schedule.work, schedule.due, schedule.queue, schedule.due, MaxScheduledSMS)
+		}
+		result, err := execer.ExecContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		count, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return ErrScheduledSMSUnavailable
+		}
+		return nil
+	}
+	query += fmt.Sprintf(`, ScheduledAt, ScheduledWork, ScheduledWorkNext) SELECT ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ? WHERE ? > CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) AND (SELECT COUNT(*) FROM %s WHERE ScheduledAt > 0 AND ScheduledWorkNext > 0) < ?`, tenant("sms_mailbox"))
 	args = append(args, schedule.due, schedule.work, schedule.due, schedule.due, MaxScheduledSMS)
 	result, err := execer.ExecContext(ctx, query, args...)
 	if err != nil {

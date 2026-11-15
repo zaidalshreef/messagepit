@@ -48,10 +48,6 @@ func TestSMSCreateValidityPeriod(t *testing.T) {
 				code        int
 				message     string
 			}{
-				{"valid_lower", url.Values{"ValidityPeriod": {"1"}}, nil, 400, "not supported"},
-				{"valid_upper", url.Values{"ValidityPeriod": {"36000"}}, nil, 400, "not supported"},
-				{"valid_leading_zero", url.Values{"ValidityPeriod": {"00060"}}, nil, 400, "not supported"},
-				{"valid_query", nil, url.Values{"ValidityPeriod": {"60"}}, 400, "not supported"},
 				{"zero", url.Values{"ValidityPeriod": {"0"}}, nil, 21624, "Invalid ValidityPeriod"},
 				{"too_large", url.Values{"ValidityPeriod": {"36001"}}, nil, 21624, "Invalid ValidityPeriod"},
 				{"empty", url.Values{"ValidityPeriod": {""}}, nil, 21624, "Invalid ValidityPeriod"},
@@ -116,24 +112,8 @@ func TestSMSCreateValidityPeriod(t *testing.T) {
 					t.Fatal("invalid credential bypassed authorization")
 				}
 			}
-			if mode != "standalone" {
-				policy := config.ScopedCallbackPolicyFile
-				config.ScopedCallbackPolicyFile = policy + ".missing"
-				unsupported := base(false)
-				unsupported.Set("ValidityPeriod", "60")
-				response := requestScalarSMS(f, unsupported, nil, f.writer)
-				config.ScopedCallbackPolicyFile = policy
-				if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "not supported") {
-					t.Fatal("unsupported option reached unavailable callback policy")
-				}
-			}
 			if _, err := db.Exec(`CREATE TRIGGER reject_validity_sms BEFORE INSERT ON sms_mailbox BEGIN SELECT RAISE(ABORT, 'synthetic-storage-failure'); END`); err != nil {
 				t.Fatal(err)
-			}
-			unsupported := base(false)
-			unsupported.Set("ValidityPeriod", "60")
-			if response := requestScalarSMS(f, unsupported, nil, f.writer); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "not supported") {
-				t.Fatal("unsupported option reached unavailable storage")
 			}
 			failed := requestScalarSMS(f, base(false), nil, f.writer)
 			if failed.Code != http.StatusInternalServerError || strings.Contains(failed.Body.String(), "synthetic-storage-failure") {

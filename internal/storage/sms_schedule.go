@@ -27,8 +27,9 @@ var (
 
 // ScheduledSMSCallback contains pre-signed events, never the signing credential.
 type ScheduledSMSCallback struct {
-	Job      SMSCallbackJob   `json:"job"`
-	Canceled SMSCallbackEvent `json:"canceled"`
+	Job      SMSCallbackJob    `json:"job"`
+	Canceled SMSCallbackEvent  `json:"canceled"`
+	Expired  *SMSCallbackEvent `json:"expired,omitempty"`
 }
 
 // scheduledSMSWork is private durable state, not an API response.
@@ -44,8 +45,12 @@ type scheduledSMSWork struct {
 }
 
 type scheduledSMSInsert struct {
-	due  int64
-	work string
+	due       int64
+	work      string
+	immediate bool
+	direct    bool
+	queue     string
+	options   *SMSQueueOptions
 }
 
 // StoreScheduledTwilioSMS persists the resource and its pending release together.
@@ -82,6 +87,50 @@ func StoreScheduledTwilioSMS(ctx context.Context, environmentID string, token *S
 		return "", ErrInvalidScheduledSMS
 	}
 	schedule := &scheduledSMSInsert{due: due.UnixMilli(), work: string(work)}
+	if message.QueueOptions != nil && message.QueueOptions.ValiditySeconds > 0 {
+		schedule.queue, err = initialSMSQueue(message.QueueOptions)
+		if err != nil {
+			return "", err
+		}
+		schedule.options = message.QueueOptions
+	}
+	return storeTwilioSMS(ctx, environmentID, token, correlationID, environmentID != "" && callback != nil, message, id, nil, schedule)
+}
+
+// StoreQueuedTwilioSMS commits an immediate capture and its durable queue work.
+func StoreQueuedTwilioSMS(ctx context.Context, environmentID string, token *ServiceToken, correlationID string, message SMSMessage, id string, callback *ScheduledSMSCallback) (string, error) {
+	if config.WorkspaceEnabled() {
+		if environmentID == "" {
+			return "", ErrEnvironmentNotFound
+		}
+		if !config.OpenWorkspace && token == nil {
+			return "", ErrInvalidToken
+		}
+	} else if environmentID != "" || token != nil {
+		return "", ErrEnvironmentNotFound
+	}
+	if len(id) != 34 || (!strings.HasPrefix(id, "SM") && !strings.HasPrefix(id, "MM")) || (message.ForcedMMS && !strings.HasPrefix(id, "MM")) || (message.Direction != "" && message.Direction != "outbound") {
+		return "", ErrInvalidScheduledSMS
+	}
+	if _, err := hex.DecodeString(id[2:]); err != nil {
+		return "", ErrInvalidScheduledSMS
+	}
+	queue, err := initialSMSQueue(message.QueueOptions)
+	if err != nil {
+		return "", err
+	}
+	tokenID := ""
+	if token != nil {
+		tokenID = token.ID
+	}
+	if callback != nil && !validScheduledSMSCallback(*callback, environmentID, tokenID, id, message) {
+		return "", ErrInvalidScheduledSMS
+	}
+	work, err := json.Marshal(scheduledSMSWork{EnvironmentID: environmentID, TokenID: tokenID, Callback: callback})
+	if err != nil || len(work) > 32000 {
+		return "", ErrInvalidScheduledSMS
+	}
+	schedule := &scheduledSMSInsert{work: string(work), immediate: true, direct: callback == nil && message.QueueOptions.HoldMilliseconds == 0, queue: queue, options: message.QueueOptions}
 	return storeTwilioSMS(ctx, environmentID, token, correlationID, environmentID != "" && callback != nil, message, id, nil, schedule)
 }
 
@@ -95,6 +144,20 @@ func validScheduledSMSCallback(callback ScheduledSMSCallback, environmentID, tok
 		return false
 	}
 	all := append(append([]SMSCallbackEvent(nil), job.Events...), callback.Canceled)
+	if message.Queue != nil || message.QueueOptions != nil && message.QueueOptions.ValiditySeconds > 0 {
+		if callback.Expired == nil || callback.Expired.Status != "failed" {
+			return false
+		}
+		expired := job
+		expired.Events = []SMSCallbackEvent{job.Events[0], *callback.Expired}
+		params, err := url.ParseQuery(callback.Expired.Body)
+		if err != nil || params.Get("ErrorCode") != "30036" || !validSMSCallbackJobForMode(expired, allowStandalone) {
+			return false
+		}
+		all = append(all, *callback.Expired)
+	} else if callback.Expired != nil {
+		return false
+	}
 	if !smsCallbackServiceMatches(all, message.MessagingServiceSID) || !smsCallbackMMSMatches(all, message.ForcedMMS) {
 		return false
 	}
@@ -163,7 +226,8 @@ func CancelScheduledTwilioSMS(ctx context.Context, token ServiceToken, account, 
 				broadcast("sms_update", struct {
 					ID       string
 					Schedule *SMSSchedule
-				}{ID: id, Schedule: message.Schedule})
+					Queue    *SMSQueue
+				}{ID: id, Schedule: message.Schedule, Queue: message.Queue})
 			}
 			markDatabaseAction()
 		}

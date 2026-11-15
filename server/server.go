@@ -428,6 +428,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/incoming-email-receiver-settings", middleWareFunc(auditMutation("environment.incoming_email_receiver_settings", apiv1.IncomingEmailReceiverSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/incoming-sms-receiver-settings", middleWareFunc(auditMutation("environment.incoming_sms_receiver_settings", apiv1.IncomingSMSReceiverSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/sms-status-receiver-settings", middleWareFunc(auditMutation("environment.sms_status_receiver_settings", apiv1.SMSStatusReceiverSettings))).Methods("GET", "PUT")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/sms-queue-settings", middleWareFunc(auditMutation("environment.sms_queue_settings", apiv1.SMSQueueSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-event-receiver-settings", middleWareFunc(auditMutation("environment.email_event_receiver_settings", apiv1.EmailEventReceiverSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}", middleWareFunc(apiv1.EnvironmentMessages)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}", middleWareFunc(apiv1.EnvironmentMessage)).Methods("GET")

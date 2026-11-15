@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"sort"
@@ -82,12 +83,19 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	}
 
+	if r.Body != nil && r.Body != http.NoBody && r.ContentLength != 0 {
+		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mediaType != "application/x-www-form-urlencoded" {
+			httpError(w, http.StatusUnsupportedMediaType, "SMS create requires a URL-encoded form body")
+			return
+		}
+	}
 	if err := r.ParseForm(); err != nil {
 		httpError(w, http.StatusBadRequest, "invalid form data")
 		return
 	}
 
-	// An expiry cannot be honored without an outgoing message queue.
+	validitySeconds, validityPresent := 0, false
 	for field := range r.Form {
 		if field != "ValidityPeriod" && strings.EqualFold(field, "ValidityPeriod") {
 			httpError(w, http.StatusBadRequest, "Invalid ValidityPeriod field name")
@@ -95,6 +103,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if values, present := r.Form["ValidityPeriod"]; present {
+		validityPresent = true
 		if len(values) != 1 {
 			httpError(w, http.StatusBadRequest, "Invalid ValidityPeriod value")
 			return
@@ -105,8 +114,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			twilioError(w, http.StatusBadRequest, 21624, "Invalid ValidityPeriod value")
 			return
 		}
-		httpError(w, http.StatusBadRequest, "ValidityPeriod is not supported by this simulator")
-		return
+		validitySeconds = seconds
 	}
 
 	// Do not accept privacy instructions unless this simulator can honor them.
@@ -246,6 +254,27 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	options := &storage.SMSQueueOptions{}
+	if environmentID == "" {
+		options.HoldMilliseconds = config.SMSQueueHold.Milliseconds()
+		if !validityPresent {
+			validitySeconds = config.SMSDefaultValiditySeconds
+		}
+	} else {
+		settings, value, present, err := storage.LoadManagedSMSQueueSettings(r.Context(), environmentID)
+		if err != nil {
+			httpError(w, http.StatusServiceUnavailable, "SMS queue settings are unavailable")
+			return
+		}
+		options.HoldMilliseconds = int64(settings.HoldSeconds) * 1000
+		options.SettingsValue, options.SettingsPresent, options.CheckSettings = value, present, true
+		if !validityPresent {
+			validitySeconds = settings.DefaultValiditySeconds
+		}
+	}
+	options.ValiditySeconds = validitySeconds
+	queueManaged := validitySeconds > 0
+
 	var reservation *scopedCallbackReservation
 	if environmentID != "" {
 		var reserveErr error
@@ -272,14 +301,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		ctx, correlationID = context.Background(), ""
 	}
 	message := storage.SMSMessage{
-		From: from, To: to, Body: body, AccountSID: accountSID, MessagingServiceSID: messagingServiceSID, MediaURLs: mediaURLs, ForcedMMS: forcedMMS,
+		From: from, To: to, Body: body, AccountSID: accountSID, MessagingServiceSID: messagingServiceSID, MediaURLs: mediaURLs, ForcedMMS: forcedMMS, QueueOptions: options,
 	}
 	if feedback {
 		message.Feedback = "unconfirmed"
 	}
 	var id string
 	var err error
-	if sendAt != nil {
+	if sendAt != nil || queueManaged {
 		id, err = storage.NewTwilioSMSID(forcedMMS || len(mediaURLs) != 0)
 		if err == nil {
 			target := callbackURL
@@ -299,8 +328,16 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				job := storage.SMSCallbackJob{RecordID: id, EnvironmentID: environmentID, TokenID: captureToken.ID,
 					CallbackURL: target, Events: signedSMSCallbackEvents(id, accountSID, to, from, messagingServiceSID, target, signingKey, forcedMMS, progressionFor(to)), Delay: delay}
 				scheduledCallback = &storage.ScheduledSMSCallback{Job: job, Canceled: signedSMSCallbackEvent(id, accountSID, to, from, messagingServiceSID, target, signingKey, forcedMMS, statusStep{Status: "canceled"})}
+				if queueManaged {
+					expired := signedSMSCallbackEvent(id, accountSID, to, from, messagingServiceSID, target, signingKey, forcedMMS, statusStep{Status: "failed", ErrorCode: 30036, ErrorMsg: "Message expired in the simulated outgoing queue"})
+					scheduledCallback.Expired = &expired
+				}
 			}
-			id, err = storage.StoreScheduledTwilioSMS(ctx, environmentID, token, correlationID, message, id, *sendAt, scheduledCallback)
+			if sendAt != nil {
+				id, err = storage.StoreScheduledTwilioSMS(ctx, environmentID, token, correlationID, message, id, *sendAt, scheduledCallback)
+			} else {
+				id, err = storage.StoreQueuedTwilioSMS(ctx, environmentID, token, correlationID, message, id, scheduledCallback)
+			}
 		}
 	} else if reservation == nil {
 		id, err = storage.StoreTwilioSMS(ctx, environmentID, token, correlationID, false, message)
@@ -329,7 +366,15 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, storage.ErrScheduledSMSUnavailable) {
-			httpError(w, http.StatusServiceUnavailable, "scheduled SMS service is unavailable")
+			if sendAt == nil {
+				httpError(w, http.StatusServiceUnavailable, "SMS queue is unavailable")
+			} else {
+				httpError(w, http.StatusServiceUnavailable, "scheduled SMS service is unavailable")
+			}
+			return
+		}
+		if errors.Is(err, storage.ErrSMSQueueSettingsChanged) {
+			httpError(w, http.StatusServiceUnavailable, "SMS queue settings changed; retry the request")
 			return
 		}
 		if errors.Is(err, storage.ErrSMSCallbackQueueFull) {
@@ -347,12 +392,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 
 	// Prefer the per-request StatusCallback URL (mirrors real Twilio behaviour),
 	// fall back to the globally configured MP_TWILIO_WEBHOOK_URL.
-	if sendAt == nil && environmentID == "" {
+	if sendAt == nil && !queueManaged && environmentID == "" {
 		if callbackURL == "" {
 			callbackURL = config.TwilioWebhookURL
 		}
 		fireSMSCallback(id, accountSID, to, from, messagingServiceSID, callbackURL, forcedMMS)
-	} else if sendAt == nil && reservation != nil {
+	} else if sendAt == nil && !queueManaged && reservation != nil {
 		reservation.start(id)
 	}
 
@@ -384,7 +429,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	if sendAt != nil || smartEncoded || forcedMMS {
+	if sendAt != nil || smartEncoded || forcedMMS || queueManaged {
 		w.Header().Set("X-MIM-DevLab-Simulation", "true")
 	}
 	w.WriteHeader(http.StatusCreated)

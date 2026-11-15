@@ -29,6 +29,12 @@ func scheduledSMSRecovery(ctx context.Context) {
 			if err := storage.NotifyScheduledSMSRelease(ctx, claim); err != nil && ctx.Err() == nil {
 				logger.Log().Warn("[sms-schedule] capture notification was not emitted")
 			}
+			if claim.Queue != nil && claim.Queue.State == "queued" {
+				if err := storage.DeferScheduledSMSQueue(ctx, claim); err != nil {
+					releaseScheduledClaim(claim)
+				}
+				continue
+			}
 			if claim.Callback == nil {
 				if err := storage.FinishScheduledSMSWork(ctx, claim, time.Now()); err != nil {
 					releaseScheduledClaim(claim)

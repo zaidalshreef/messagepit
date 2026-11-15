@@ -409,6 +409,37 @@ paths:
         '404': {$ref: '#/responses/DevLabNotFound'}
         '409': {description: Stale revision or operator-managed settings.}
         '503': {description: Receiver settings are unavailable.}
+  /api/v1/environments/{env}/sms-queue-settings:
+    get:
+      tags: [Scoped workspace]
+      summary: Read simulated SMS queue settings
+      operationId: DevLabGetSMSQueueSettings
+      description: Workspace administrator only. Values apply to future captures in this environment.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200': {description: Current settings, schema: {$ref: '#/definitions/DevLabSMSQueueSettings'}}
+        '403': {description: Workspace administrator access is required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '503': {description: Settings are unavailable.}
+    put:
+      tags: [Scoped workspace]
+      summary: Replace simulated SMS queue settings
+      operationId: DevLabSetSMSQueueSettings
+      description: Supply both values and the current revision. Zero default validity preserves omitted-option behavior.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: settings
+        in: body
+        required: true
+        schema: {$ref: '#/definitions/DevLabSMSQueueSettings'}
+      responses:
+        '200': {description: Saved settings, schema: {$ref: '#/definitions/DevLabSMSQueueSettings'}}
+        '400': {description: Invalid settings.}
+        '403': {description: Workspace administrator access or valid origin required.}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: Stale revision.}
+        '503': {description: Settings are unavailable.}
   /api/v1/environments/{env}/sms-status-receiver-settings:
     get:
       tags: [Scoped workspace]
@@ -2714,6 +2745,14 @@ definitions:
       results:
         type: array
         items: {type: boolean}
+  DevLabSMSQueueSettings:
+    type: object
+    additionalProperties: false
+    required: [revision, hold_seconds, default_validity_seconds]
+    properties:
+      revision: {type: string, minLength: 1}
+      hold_seconds: {type: integer, minimum: 0, maximum: 36000}
+      default_validity_seconds: {type: integer, minimum: 0, maximum: 36000}
   DevLabReceiverSettings:
     type: object
     properties:

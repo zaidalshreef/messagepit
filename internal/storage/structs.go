@@ -177,6 +177,10 @@ type SMSMessage struct {
 	MessagingServiceSID string `json:",omitempty"`
 	// Schedule describes a locally simulated scheduled resource, when present.
 	Schedule *SMSSchedule `json:",omitempty"`
+	// Queue describes a locally simulated outgoing queue when validity is enabled.
+	Queue *SMSQueue `json:",omitempty"`
+	// QueueOptions are transient create-time settings, never an API response.
+	QueueOptions *SMSQueueOptions `json:"-"`
 	// Scheduled timestamps are private millisecond timestamps for local simulation.
 	ScheduledAt int64 `json:"-"`
 	CanceledAt  int64 `json:"-"`
@@ -210,6 +214,8 @@ type SMSMessageSummary struct {
 	MessagingServiceSID string `json:",omitempty"`
 	// Schedule describes a locally simulated scheduled resource, when present.
 	Schedule *SMSSchedule `json:",omitempty"`
+	// Queue describes a locally simulated outgoing queue when validity is enabled.
+	Queue *SMSQueue `json:",omitempty"`
 	// Read status
 	Read bool
 	// Received date & time
@@ -220,6 +226,26 @@ type SMSMessageSummary struct {
 type SMSSchedule struct {
 	State string    `json:"state"`
 	Due   time.Time `json:"due"`
+}
+
+// SMSQueue exposes the persisted local queue outcome, not carrier delivery.
+type SMSQueue struct {
+	State           string     `json:"state"`
+	ValiditySeconds int        `json:"validity_seconds"`
+	EnteredAt       *time.Time `json:"entered_at,omitempty"`
+	Deadline        *time.Time `json:"deadline,omitempty"`
+	ResolvedAt      *time.Time `json:"resolved_at,omitempty"`
+	ErrorCode       int        `json:"error_code,omitempty"`
+	readyAt         int64
+}
+
+// SMSQueueOptions carries a validated setting snapshot into a capture transaction.
+type SMSQueueOptions struct {
+	ValiditySeconds  int
+	HoldMilliseconds int64
+	SettingsValue    string
+	SettingsPresent  bool
+	CheckSettings    bool
 }
 
 // SMSMailboxStats for quick SMS total/unread lookups

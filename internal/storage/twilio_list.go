@@ -44,6 +44,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			COALESCE(length(CAST(m.MessagingServiceSID AS BLOB)), 0) + COALESCE(length(CAST(m.MediaURLs AS BLOB)), 0) +
 			COALESCE(length(CAST(m.Direction AS BLOB)), 0) + COALESCE(length(CAST(m.OriginalSegments AS BLOB)), 0) + COALESCE(length(CAST(m.Read AS BLOB)), 0) +
 			COALESCE(length(CAST(m.ForcedMMS AS BLOB)), 0) +
+			COALESCE(length(CAST(m.QueueState AS BLOB)), 0) +
 			COALESCE(length(CAST(m.ScheduledAt AS BLOB)), 0) + COALESCE(length(CAST(m.CanceledAt AS BLOB)), 0) + COALESCE(length(CAST(m.ScheduledWork AS BLOB)), 0) +
 			COALESCE(length(CAST(m.Created AS BLOB)), 0) + COALESCE(length(CAST(m.ID AS BLOB)), 0) + 512 AS weight
 		FROM %s m WHERE m.AccountSID = ?`, tenant("sms_mailbox"))
@@ -81,7 +82,8 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		CASE WHEN r.running <= b.value THEN CAST(m.CanceledAt AS TEXT) END,
 		CASE WHEN r.running <= b.value THEN %s END,
 		CASE WHEN r.running <= b.value THEN %s END,
-		CASE WHEN r.running <= b.value THEN COALESCE(CAST(m.ForcedMMS AS TEXT), '') END
+		CASE WHEN r.running <= b.value THEN COALESCE(CAST(m.ForcedMMS AS TEXT), '') END,
+		CASE WHEN r.running <= b.value THEN m.QueueState END
 	FROM ranked r JOIN %s m ON m.ID = r.ID CROSS JOIN budget b
 	WHERE r.running - r.weight <= b.value ORDER BY r.Created DESC, r.ID DESC`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox"))
 	scanLimit := limit
@@ -102,11 +104,11 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			break
 		}
 		var message SMSMessage
-		var id, from, to, body, media, service, direction, scheduled, canceled, released, stopped, forcedMMS sql.NullString
+		var id, from, to, body, media, service, direction, scheduled, canceled, released, stopped, forcedMMS, queue sql.NullString
 		var read, segments sql.NullInt64
 		var created sql.NullFloat64
 		var running int64
-		if err := rows.Scan(&id, &created, &running, &from, &to, &body, &read, &media, &service, &direction, &segments, &scheduled, &canceled, &released, &stopped, &forcedMMS); err != nil {
+		if err := rows.Scan(&id, &created, &running, &from, &to, &body, &read, &media, &service, &direction, &segments, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue); err != nil {
 			return TwilioSMSPage{}, unreadableCapture("SMS")
 		}
 		if running > maxSMSListPageBytes {
@@ -116,7 +118,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			hasMore = true
 			break
 		}
-		if !id.Valid || !created.Valid || !from.Valid || !to.Valid || !body.Valid || !read.Valid || !media.Valid || !service.Valid || !direction.Valid || !segments.Valid || !scheduled.Valid || !canceled.Valid || !released.Valid || !stopped.Valid || !forcedMMS.Valid || !validForcedMMS(forcedMMS.String, direction.String) || segments.Int64 < 0 || !validSMSDirection(direction.String) {
+		if !id.Valid || !created.Valid || !from.Valid || !to.Valid || !body.Valid || !read.Valid || !media.Valid || !service.Valid || !direction.Valid || !segments.Valid || !scheduled.Valid || !canceled.Valid || !released.Valid || !stopped.Valid || !forcedMMS.Valid || !queue.Valid || !validForcedMMS(forcedMMS.String, direction.String) || segments.Int64 < 0 || !validSMSDirection(direction.String) {
 			return TwilioSMSPage{}, unreadableCapture("SMS")
 		}
 		message.ID = id.String
@@ -126,6 +128,11 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		message.OriginalSegments = int(segments.Int64)
 		message.ForcedMMS = forcedMMS.String == "1"
 		message.ScheduledAt, message.CanceledAt, message.ReleasedAt, message.StoppedAt, err = parseScheduledSMSTimes(scheduled.String, canceled.String, released.String, stopped.String, direction.String)
+		if err != nil {
+			return TwilioSMSPage{}, err
+		}
+		message.Schedule = smsScheduleView(message.ScheduledAt, message.CanceledAt, message.ReleasedAt, message.StoppedAt)
+		message.Queue, err = smsQueueView(queue.String, message.Direction, message.Schedule)
 		if err != nil {
 			return TwilioSMSPage{}, err
 		}

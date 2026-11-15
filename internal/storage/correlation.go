@@ -135,6 +135,7 @@ type CorrelationSummary struct {
 	SnippetIsUTF8 bool         `json:"snippet_is_utf8"`
 	Created       time.Time    `json:"created"`
 	Schedule      *SMSSchedule `json:"schedule,omitempty"`
+	Queue         *SMSQueue    `json:"queue,omitempty"`
 }
 
 func correlationAPIKind(kind string) string {
@@ -296,7 +297,8 @@ func listCorrelationTimeline(ctx context.Context, environmentID, correlationID s
 		CASE WHEN c.Kind = 'sms' THEN CAST(s.CanceledAt AS TEXT) ELSE '0' END,
 		CASE WHEN c.Kind = 'sms' THEN ` + scheduledSMSStateSQL("s", "released_at") + ` ELSE '0' END,
 		CASE WHEN c.Kind = 'sms' THEN ` + scheduledSMSStateSQL("s", "stopped_at") + ` ELSE '0' END,
-		CASE WHEN c.Kind = 'sms' THEN s.Direction ELSE 'outbound' END` + base
+		CASE WHEN c.Kind = 'sms' THEN s.Direction ELSE 'outbound' END,
+		CASE WHEN c.Kind = 'sms' THEN s.QueueState ELSE '' END` + base
 	args := []any{environmentID, correlationID}
 	if after != nil {
 		query += ` AND (c.Created < ? OR (c.Created = ? AND c.Kind > ?) OR (c.Created = ? AND c.Kind = ? AND c.RecordID > ?))`
@@ -323,12 +325,17 @@ func listCorrelationTimeline(ctx context.Context, environmentID, correlationID s
 		}
 		var item CorrelationSummary
 		var created int64
-		var scheduled, canceled, released, stopped, direction string
-		if err := rows.Scan(&item.Kind, &item.ID, &created, &item.Title, &item.Snippet, &scheduled, &canceled, &released, &stopped, &direction); err != nil {
+		var scheduled, canceled, released, stopped, direction, queue string
+		if err := rows.Scan(&item.Kind, &item.ID, &created, &item.Title, &item.Snippet, &scheduled, &canceled, &released, &stopped, &direction, &queue); err != nil {
 			rows.Close()
 			return nil, 0, "", err
 		}
 		item.Schedule, err = smsScheduleFromValues(scheduled, canceled, released, stopped, direction)
+		if err != nil {
+			rows.Close()
+			return nil, 0, "", err
+		}
+		item.Queue, err = smsQueueView(queue, direction, item.Schedule)
 		if err != nil {
 			rows.Close()
 			return nil, 0, "", err

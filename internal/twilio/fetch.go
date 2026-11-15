@@ -152,6 +152,12 @@ func simulatedSentTime(message storage.SMSMessage, status string) (time.Time, bo
 	if message.Direction == "inbound" || (status != "sent" && status != "delivered" && status != "undelivered") {
 		return time.Time{}, false
 	}
+	if message.Queue != nil {
+		if message.Queue.State != "handed_off" || message.Queue.ResolvedAt == nil {
+			return time.Time{}, false
+		}
+		return *message.Queue.ResolvedAt, true
+	}
 	sent := message.Created
 	if message.ScheduledAt > 0 {
 		if message.ReleasedAt == 0 {
@@ -180,6 +186,9 @@ func CapturedSMSSegmentCount(message storage.SMSMessage) int {
 }
 
 func smsResponseSegments(message storage.SMSMessage, simulatedSent bool) string {
+	if !simulatedSent && (message.Queue != nil || message.QueueOptions != nil && message.QueueOptions.ValiditySeconds > 0) {
+		return "0"
+	}
 	if message.ScheduledAt > 0 && !simulatedSent {
 		return "0"
 	}
@@ -214,6 +223,30 @@ func simulatedState(message storage.SMSMessage, now time.Time) (statusStep, time
 			return statusStep{Status: "scheduled"}, message.Created
 		}
 		start = time.UnixMilli(message.ReleasedAt)
+	}
+	if message.Queue != nil {
+		switch message.Queue.State {
+		case "queued":
+			return statusStep{Status: "queued"}, *message.Queue.EnteredAt
+		case "expired":
+			return statusStep{Status: "failed", ErrorCode: 30036, ErrorMsg: "Message expired in the simulated outgoing queue"}, *message.Queue.ResolvedAt
+		case "handed_off":
+			start = *message.Queue.ResolvedAt
+			steps := progressionFor(message.To)
+			index := int64(1)
+			delay := config.TwilioCallbackDelay
+			if delay > 0 && now.After(start) {
+				index += int64(now.Sub(start) / delay)
+			}
+			if delay <= 0 || index >= int64(len(steps)) {
+				index = int64(len(steps) - 1)
+			}
+			updated := start
+			if delay > 0 {
+				updated = start.Add(time.Duration(index-1) * delay)
+			}
+			return steps[index], updated
+		}
 	}
 	steps := progressionFor(message.To)
 	delay := config.TwilioCallbackDelay

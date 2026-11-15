@@ -28,6 +28,7 @@ type ClaimedScheduledSMSWork struct {
 	ReleasedNow   bool
 	Callback      *ScheduledSMSCallback
 	Step          int
+	Queue         *SMSQueue
 	work          scheduledSMSWork
 	encoded       string
 	next          int64
@@ -92,7 +93,7 @@ func ClaimScheduledSMSWork(ctx context.Context, now time.Time) (*ClaimedSchedule
 		return invalidScheduledSnapshot(ctx, id, encoded, next, now, err)
 	}
 	work, err := decodeScheduledSMSWork(encoded, message)
-	if err != nil || message.ScheduledAt == 0 || work.StoppedAt != 0 || work.LeaseUntil != 0 && work.LeaseUntil != next || (message.CanceledAt != 0 && (work.ReleasedAt != 0 || work.Step != 0)) {
+	if err != nil || message.ScheduledAt == 0 && message.Queue == nil || work.StoppedAt != 0 || work.LeaseUntil != 0 && work.LeaseUntil != next || (message.CanceledAt != 0 && (work.ReleasedAt != 0 || work.Step != 0)) {
 		return invalidScheduledSnapshot(ctx, id, encoded, next, now, ErrInvalidScheduledSMS)
 	}
 	if work.EnvironmentID == "" && config.WorkspaceEnabled() || work.EnvironmentID != "" && !config.WorkspaceEnabled() {
@@ -110,12 +111,23 @@ func ClaimScheduledSMSWork(ctx context.Context, now time.Time) (*ClaimedSchedule
 	}
 	dbNow := `CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)`
 	setWork := `json_set(?, '$.lease_until', ` + dbNow + ` + 30000)`
-	release := message.CanceledAt == 0 && message.ReleasedAt == 0
+	release := message.ScheduledAt != 0 && message.CanceledAt == 0 && message.ReleasedAt == 0
 	if release {
 		setWork = `json_set(?, '$.lease_until', ` + dbNow + ` + 30000, '$.released_at', ` + dbNow + `)`
 	}
-	query = fmt.Sprintf(`UPDATE %s AS m SET ScheduledWork = %s, ScheduledWorkNext = %s + 30000 WHERE ID = ? AND ScheduledWork = ? AND ScheduledWorkNext = ? AND ScheduledAt = ? AND CanceledAt = ? AND ScheduledWorkNext <= %s`, tenant("sms_mailbox"), setWork, dbNow, dbNow)
+	setQueue := `QueueState`
+	queueDecision := message.Queue != nil && message.Queue.State == "queued"
+	if release && message.Queue != nil {
+		hold := `CAST(json_extract(QueueState, '$.hold_ms') AS INTEGER)`
+		setQueue = `json_set(QueueState, '$.entered_at', ` + dbNow + `, '$.deadline', ` + dbNow + ` + CAST(json_extract(QueueState, '$.validity_seconds') AS INTEGER) * 1000, '$.ready_at', ` + dbNow + ` + ` + hold + `, '$.outcome', CASE WHEN ` + hold + ` = 0 THEN 'handed_off' ELSE '' END, '$.resolved_at', CASE WHEN ` + hold + ` = 0 THEN ` + dbNow + ` ELSE 0 END)`
+	} else if queueDecision {
+		setQueue = `json_set(QueueState, '$.outcome', CASE WHEN ` + dbNow + ` >= CAST(json_extract(QueueState, '$.deadline') AS INTEGER) THEN 'expired' ELSE 'handed_off' END, '$.resolved_at', ` + dbNow + `)`
+	}
+	query = fmt.Sprintf(`UPDATE %s AS m SET ScheduledWork = %s, ScheduledWorkNext = %s + 30000, QueueState = %s WHERE ID = ? AND ScheduledWork = ? AND ScheduledWorkNext = ? AND ScheduledAt = ? AND CanceledAt = ? AND ScheduledWorkNext <= %s`, tenant("sms_mailbox"), setWork, dbNow, setQueue, dbNow)
 	args := []any{string(leased), id, encoded, next, message.ScheduledAt, message.CanceledAt}
+	if queueDecision {
+		query += ` AND QueueState != '' AND (` + dbNow + ` >= CAST(json_extract(QueueState, '$.ready_at') AS INTEGER) OR ` + dbNow + ` >= CAST(json_extract(QueueState, '$.deadline') AS INTEGER)) AND json_extract(QueueState, '$.outcome') = ''`
+	}
 	if release {
 		authorization, authorizationArgs := scheduledReleaseAuthorization(work.EnvironmentID, work.TokenID)
 		query += ` AND ScheduledAt <= ` + dbNow + ` AND (` + authorization + `)`
@@ -153,8 +165,44 @@ func ClaimScheduledSMSWork(ctx context.Context, now time.Time) (*ClaimedSchedule
 	if json.Unmarshal([]byte(claimed), &claimedWork) != nil || claimedWork.LeaseToken != work.LeaseToken || claimedWork.LeaseUntil != claimNext {
 		return nil, ErrInvalidScheduledSMS
 	}
+	message, err = GetSMSContext(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if queueDecision {
+		if work.EnvironmentID != "" {
+			scopedevents.Notify(work.EnvironmentID)
+		} else {
+			broadcast("sms_update", struct {
+				ID    string
+				Queue *SMSQueue
+			}{ID: id, Queue: message.Queue})
+			markDatabaseAction()
+		}
+	}
+	callback := claimedWork.Callback
+	if message.Queue != nil && message.Queue.State == "expired" && callback != nil {
+		if callback.Expired == nil {
+			return nil, ErrInvalidScheduledSMS
+		}
+		selected := *callback
+		selected.Job.Events = []SMSCallbackEvent{callback.Job.Events[0], *callback.Expired}
+		callback = &selected
+	}
 	return &ClaimedScheduledSMSWork{ID: id, EnvironmentID: work.EnvironmentID, Canceled: message.CanceledAt != 0, ReleasedNow: release,
-		Callback: claimedWork.Callback, Step: claimedWork.Step, work: claimedWork, encoded: claimed, next: claimNext}, nil
+		Callback: callback, Step: claimedWork.Step, Queue: message.Queue, work: claimedWork, encoded: claimed, next: claimNext}, nil
+}
+
+// DeferScheduledSMSQueue leaves newly entered work for the first queue decision.
+func DeferScheduledSMSQueue(ctx context.Context, claim *ClaimedScheduledSMSWork) error {
+	if claim == nil || claim.Queue == nil || claim.Queue.State != "queued" || claim.Queue.Deadline == nil {
+		return ErrInvalidScheduledSMS
+	}
+	next := min(claim.Queue.readyAt, claim.Queue.Deadline.UnixMilli())
+	return ReleaseScheduledSMSWork(ctx, claim, time.UnixMilli(next))
 }
 
 func invalidScheduledSnapshot(ctx context.Context, id, encoded string, next int64, now time.Time, cause error) (*ClaimedScheduledSMSWork, error) {
@@ -245,9 +293,10 @@ func NotifyScheduledSMSRelease(ctx context.Context, claim *ClaimedScheduledSMSWo
 	broadcast("sms_update", struct {
 		ID       string
 		Schedule *SMSSchedule
-	}{ID: claim.ID, Schedule: message.Schedule})
+		Queue    *SMSQueue
+	}{ID: claim.ID, Schedule: message.Schedule, Queue: message.Queue})
 	sendWebhook(&SMSMessageSummary{ID: message.ID, From: message.From, To: message.To, Body: message.Body, Direction: message.Direction,
-		MediaCount: len(message.MediaURLs), ForcedMMS: message.ForcedMMS, MessagingServiceSID: message.MessagingServiceSID, Schedule: message.Schedule, Read: message.Read, Created: message.Created})
+		MediaCount: len(message.MediaURLs), ForcedMMS: message.ForcedMMS, MessagingServiceSID: message.MessagingServiceSID, Schedule: message.Schedule, Queue: message.Queue, Read: message.Read, Created: message.Created})
 	return nil
 }
 
@@ -266,7 +315,7 @@ func ScheduledSMSClaimActive(ctx context.Context, claim *ClaimedScheduledSMSWork
 }
 
 func finishedScheduledSMSWork(claim *ClaimedScheduledSMSWork) (string, error) {
-	if claim.Canceled {
+	if claim.Canceled || claim.work.ReleasedAt == 0 {
 		return "", nil
 	}
 	encoded, err := json.Marshal(scheduledSMSWork{ReleasedAt: claim.work.ReleasedAt})

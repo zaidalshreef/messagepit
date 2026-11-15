@@ -1,5 +1,7 @@
 # SMS validity-period guard
 
+This is historical evidence for the temporary rejection guard. The later [local queue workflow](sms-validity-queue-workflow.md) supersedes it for supported URL-encoded requests; the failure and rerun below remain recorded.
+
 The SMS create endpoint has no outgoing message queue or queue-expiry simulation. The provider's [message reference](https://www.twilio.com/docs/messaging/api/message-resource#create-a-message-resource) describes `ValidityPeriod` as 1–36,000 whole seconds in its outgoing queue. When this field is supplied in the URL-encoded form or query, the simulator now returns HTTP 400 before reserving a callback or storing an immediate or scheduled message. A single canonical value outside that range, empty, or not ASCII digits returns the documented [invalid-value code 21624](https://www.twilio.com/docs/api/errors/21624). A valid value returns a local `ValidityPeriod is not supported by this simulator` error. Duplicate values, including across query and form, and differently capitalized field names return a local ambiguity error. The response does not echo submitted content.
 
 Omitting the option retains the existing capture and simulated callback behavior. The endpoint does not parse JSON or multipart body fields: if required message fields are supplied in the query, a `ValidityPeriod` present only in one of those unsupported body formats is not inspected. This guard covers the URL-encoded form and query only; it is not a claim of expiry support or complete provider parity.

@@ -216,6 +216,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID, domain string,
 					captures[i].Tracking, captures[i].TrackingUnavailable = MIMEHeaderTracking(message.Header)
 				}
 				captures[i].DeliverySecurity, captures[i].DeliverySecurityUnavailable = mergeDeliverySecurity(message.Header, security)
+				omitOversizedMIMEHeaderMetadata(&captures[i], message.Header, remaining)
 			}
 			weight := storage.EmailCaptureWeight(captures[i])
 			if !formSecurity && weight > remaining && captures[i].DeliverySecurity != nil {
@@ -312,7 +313,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID, domain string,
 	if err != nil {
 		return empty, "", err
 	}
-	metadata, metadataErr := mailadapter.VariableMetadata(r.Context(), updated.Header["X-Mailgun-Variables"])
+	metadata, metadataErr := mailadapter.MIMEHeaderMetadata(r.Context(), updated.Header)
 	capture := storage.EmailCapture{Body: raw, BlindCopies: blindCopies, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags, Tracking: tracking, DeliverySecurity: security}
 	capture.Source = captureSource(domain, envelope)
 	if config.WorkspaceEnabled() {
@@ -320,15 +321,18 @@ func readMIMEMessage(r *http.Request, correlation, environmentID, domain string,
 	}
 	if !formTracking {
 		capture.Tracking, capture.TrackingUnavailable = MIMEHeaderTracking(updated.Header)
+		omitOversizedMIMEHeaderMetadata(&capture, updated.Header, storage.MaxEmailBatchBytes)
 		if storage.EmailCaptureWeight(capture) > storage.MaxEmailBatchBytes && capture.Tracking != nil {
 			capture.Tracking, capture.TrackingUnavailable = nil, true
 		}
 	}
 	capture.DeliverySecurity, capture.DeliverySecurityUnavailable = mergeDeliverySecurity(updated.Header, security)
+	omitOversizedMIMEHeaderMetadata(&capture, updated.Header, storage.MaxEmailBatchBytes)
 	if !formSecurity && storage.EmailCaptureWeight(capture) > storage.MaxEmailBatchBytes && capture.DeliverySecurity != nil {
 		capture.DeliverySecurity, capture.DeliverySecurityUnavailable = nil, true
 	}
 	addMIMEHeaderTags(&capture, updated.Header, storage.MaxEmailBatchBytes)
+	omitOversizedMIMEHeaderMetadata(&capture, updated.Header, storage.MaxEmailBatchBytes)
 	return []storage.EmailCapture{capture}, messageID, nil
 }
 

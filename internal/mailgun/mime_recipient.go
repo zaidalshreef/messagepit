@@ -144,7 +144,8 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		if err != nil {
 			return nil, "", err
 		}
-		rendered, err = personalizedMIMEHeaders(ctx, rendered, recipient, values, &remaining)
+		var metadataAmbiguous bool
+		rendered, metadataAmbiguous, err = personalizedMIMEHeaders(ctx, rendered, recipient, values, &remaining)
 		if err != nil {
 			return nil, "", err
 		}
@@ -201,8 +202,11 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		if _, err := mimeparser.New().ReadEnvelope(bytes.NewReader(rendered)); err != nil {
 			return nil, "", err
 		}
-		metadata, metadataErr := mailadapter.VariableMetadata(ctx, parsed.Header["X-Mailgun-Variables"])
-		capture := storage.EmailCapture{Body: rendered, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil, Tags: tags}
+		metadata, metadataErr := mailadapter.MIMEHeaderMetadata(ctx, parsed.Header)
+		if metadataAmbiguous {
+			metadata = nil
+		}
+		capture := storage.EmailCapture{Body: rendered, BlindCopies: blind, CaptureMetadata: metadata, CaptureMetadataUnavailable: metadataErr != nil || metadataAmbiguous, Tags: tags}
 		if domain != "" {
 			capture.Source = captureSource(domain, []string{mailaddress.Spec(recipient.Address)})
 		}
@@ -210,6 +214,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 			capture.CallbackRecipients = []string{mailaddress.Spec(recipient.Address)}
 		}
 		addMIMEHeaderTags(&capture, parsed.Header, storage.MaxEmailBatchBytes-total)
+		omitOversizedMIMEHeaderMetadata(&capture, parsed.Header, storage.MaxEmailBatchBytes-total)
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, "", storage.ErrEmailBatchTooLarge
@@ -318,11 +323,12 @@ func decodePersonalizedMIMEHeader(source string, recipient *mail.Address, values
 	return rendered, nil
 }
 
-func personalizedMIMEHeaders(ctx context.Context, raw []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, error) {
+func personalizedMIMEHeaders(ctx context.Context, raw []byte, recipient *mail.Address, values map[string]string, remaining *int) ([]byte, bool, error) {
 	message, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
-		return nil, errPersonalizedMIME
+		return nil, false, errPersonalizedMIME
 	}
+	var metadataAmbiguous bool
 	indices := make(map[string]int)
 	raw, err = tools.RewriteMessageHeaders(raw, func(name string, field []byte) ([]byte, error) {
 		canonical := textproto.CanonicalMIMEHeaderKey(name)
@@ -353,12 +359,24 @@ func personalizedMIMEHeaders(ctx context.Context, raw []byte, recipient *mail.Ad
 		}
 		decoded, err := decodeMIMEHeader(source)
 		if err != nil {
+			if strings.EqualFold(name, "X-SES-MESSAGE-TAGS") && !strings.Contains(source, "%recipient") {
+				return field, nil
+			}
 			return nil, err
 		}
 		if !strings.Contains(decoded, "%recipient") {
 			return field, nil
 		}
-		value, err := expandRecipientText(decoded, recipient, values, remaining)
+		var format func(string) string
+		if strings.EqualFold(name, "X-SES-MESSAGE-TAGS") {
+			format = func(value string) string {
+				if strings.ContainsAny(value, ",=") {
+					metadataAmbiguous = true
+				}
+				return value
+			}
+		}
+		value, err := expandRecipientTextWith(decoded, recipient, values, remaining, format)
 		if err != nil || !validHeader(value) {
 			if err != nil {
 				return nil, err
@@ -394,7 +412,8 @@ func personalizedMIMEHeaders(ctx context.Context, raw []byte, recipient *mail.Ad
 		return []byte(name + ": " + value + ending), nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return tools.SetMessageHeader(raw, "To", recipient.String())
+	raw, err = tools.SetMessageHeader(raw, "To", recipient.String())
+	return raw, metadataAmbiguous, err
 }

@@ -1,0 +1,18 @@
+[Unit]
+Description=MIM DevLab
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=mim-devlab
+WorkingDirectory=/var/lib/mim-devlab
+EnvironmentFile=/etc/mim-devlab/mim-devlab.env
+ExecStart=/opt/mim-devlab/current/mim-devlab
+Restart=on-failure
+RestartSec=3
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

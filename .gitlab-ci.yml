@@ -1,6 +1,7 @@
 stages:
   - verify
   - build
+  - deploy
 
 default:
   tags:
@@ -61,8 +62,25 @@ binary:
     CGO_ENABLED: "0"
   script:
     - mkdir -p build
-    - go build -trimpath -o build/messagepit .
+    - go build -trimpath -ldflags "-s -w -X github.com/coreydaley/messagepit/config.Version=$CI_COMMIT_SHA" -o build/messagepit .
   artifacts:
     paths:
       - build/messagepit
     expire_in: 7 days
+
+deploy-qa:
+  stage: deploy
+  tags:
+    - ansible
+  dependencies:
+    - binary
+  resource_group: mim-devlab-qa
+  environment:
+    name: qa/mim-devlab
+    url: http://192.168.122.63:8025
+  script:
+    - bash deploy/gitlab-deploy-qa.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true

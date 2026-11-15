@@ -85,7 +85,7 @@
         ],
         "summary": "Add a locally suppressed recipient",
         "operationId": "DevLabAddEmailSuppression",
-        "description": "Requires environment write access. Idempotently adds one address. Supported JSON email sends reject the whole message if any recipient is listed; SMTP and other APIs are unaffected.",
+        "description": "Requires environment write access. Idempotently adds one address. Supported JSON sends reject a message with any listed recipient. Multipart and MIME sends reject the whole request if any recipient is listed, including scheduled requests at submission. SMTP and other email APIs are unaffected.",
         "parameters": [
           {
             "$ref": "#/parameters/DevLabEnvironmentID"

@@ -95,7 +95,14 @@ onBeforeUnmount(() => controller.abort());
 				<p class="small text-muted">
 					{{
 						t(
-							"This list affects local sends through the /email compatible API. It does not affect SMTP or other email APIs. No real message is sent.",
+							"The list applies to /email and supported multipart and MIME sends in this environment. A listed recipient rejects the entire multipart or MIME request with HTTP 422; nothing is captured or queued.",
+						)
+					}}
+				</p>
+				<p class="small text-muted">
+					{{
+						t(
+							"Scheduled sends are checked on submission; queued messages are not rechecked. Validation-only requests skip the list. SMTP, personalized JSON and standalone sends are unaffected. This local simulation may differ from real services and sends no real email.",
 						)
 					}}
 				</p>

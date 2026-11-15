@@ -69,15 +69,24 @@ type scheduledEmailInsert struct {
 // QueueEmailCaptures validates a batch and persists it without capturing it yet.
 // tokenID is an authenticated service token, or empty for open/standalone mode.
 func QueueEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, due time.Time) (ScheduledEmail, error) {
-	return queueEmailCaptures(ctx, environmentID, tokenID, captures, username, due, false)
+	return queueEmailCaptures(ctx, environmentID, tokenID, captures, username, due, false, false)
+}
+
+// QueueEmailCapturesRejectingSuppressions checks the complete envelope at
+// submission time, atomically with inserting the scheduled batch.
+func QueueEmailCapturesRejectingSuppressions(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, due time.Time) (ScheduledEmail, error) {
+	if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
+		return ScheduledEmail{}, err
+	}
+	return queueEmailCaptures(ctx, environmentID, tokenID, captures, username, due, false, true)
 }
 
 // QueueStandaloneUniqueEmailCapture preserves SMTP's configured duplicate-ID policy.
 func QueueStandaloneUniqueEmailCapture(ctx context.Context, capture EmailCapture, username *string, due time.Time) (ScheduledEmail, error) {
-	return queueEmailCaptures(ctx, "", "", []EmailCapture{capture}, username, due, true)
+	return queueEmailCaptures(ctx, "", "", []EmailCapture{capture}, username, due, true, false)
 }
 
-func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, due time.Time, ignoreExistingMessageID bool) (ScheduledEmail, error) {
+func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, due time.Time, ignoreExistingMessageID, rejectSuppressed bool) (ScheduledEmail, error) {
 	var empty ScheduledEmail
 	if len(captures) == 0 || len(captures) > MaxEmailBatchMessages || due.IsZero() {
 		return empty, ErrInvalidScheduledEmail
@@ -126,6 +135,14 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 			captures[i].CallbackRecipientSelectionKnown = true
 		}
 	}
+	var recipientKeys [][]string
+	if rejectSuppressed {
+		var err error
+		recipientKeys, err = emailSuppressionKeys(captures)
+		if err != nil {
+			return empty, err
+		}
+	}
 	entry, err := newScheduledEmailInsert(environmentID, captures, first, username, due, now, ignoreExistingMessageID)
 	if err != nil {
 		return empty, err
@@ -149,6 +166,28 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 		return empty, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if rejectSuppressed {
+		// Lock before reading the list so a concurrent mutation cannot race the
+		// acceptance decision and insertion of the scheduled entry.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("email_suppressions")+` WHERE 0`); err != nil {
+			return empty, err
+		}
+		if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+			return empty, err
+		}
+		suppressed, err := emailSuppressedCaptures(ctx, tx, environmentID, recipientKeys)
+		if err != nil {
+			return empty, err
+		}
+		for _, blocked := range suppressed {
+			if blocked {
+				if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+					return empty, err
+				}
+				return empty, ErrEmailRecipientSuppressed
+			}
+		}
+	}
 	result, err := tx.ExecContext(ctx, entry.query, entry.args...)
 	if err != nil {
 		return empty, err

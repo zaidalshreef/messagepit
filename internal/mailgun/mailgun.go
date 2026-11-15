@@ -205,14 +205,16 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		w.Header().Set(mailadapter.ValidatedHeader, "true")
 	} else if !due.IsZero() && due.After(time.Now()) {
 		var item storage.ScheduledEmail
-		item, err = storage.QueueEmailCaptures(r.Context(), token.EnvironmentID, token.ID, captures, &username, due)
+		if config.WorkspaceEnabled() {
+			item, err = storage.QueueEmailCapturesRejectingSuppressions(r.Context(), token.EnvironmentID, token.ID, captures, &username, due)
+		} else {
+			item, err = storage.QueueEmailCaptures(r.Context(), token.EnvironmentID, token.ID, captures, &username, due)
+		}
 		if err == nil {
 			scheduledID = item.ID
 		}
-	} else if config.OpenWorkspace {
-		_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, captures, &username)
 	} else if config.WorkspaceEnabled() {
-		_, err = storage.StoreServiceEmailCaptures(r.Context(), token, captures, &username)
+		err = storage.StoreEmailCapturesRejectingSuppressions(r.Context(), token.EnvironmentID, token.ID, captures, &username)
 	} else {
 		total := 0
 		for _, capture := range captures {
@@ -238,8 +240,17 @@ func captureMessage(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 	}
 	if err != nil {
 		switch {
+		case errors.Is(err, storage.ErrEmailRecipientSuppressed):
+			w.Header().Set("X-MIM-DevLab-Simulation", "true")
+			w.Header().Set("Cache-Control", "no-store")
+			jsonError(w, http.StatusUnprocessableEntity, "a recipient is suppressed in this local environment")
 		case errors.Is(err, storage.ErrInvalidToken):
 			jsonError(w, http.StatusUnauthorized, "invalid service credential")
+		case errors.Is(err, storage.ErrEnvironmentNotFound):
+			code, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+			jsonError(w, code, message)
+		case errors.Is(err, storage.ErrEmailSuppressionsUnavailable):
+			jsonError(w, http.StatusNotImplemented, "suppression store is unavailable")
 		case errors.Is(err, storage.ErrEmailBatchTooLarge), errors.Is(err, storage.ErrEmailCallbackTooLarge):
 			jsonError(w, http.StatusRequestEntityTooLarge, "message too large")
 		case errors.Is(err, storage.ErrScheduledEmailLimit):

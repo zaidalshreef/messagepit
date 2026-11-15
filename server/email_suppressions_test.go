@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -120,6 +122,29 @@ func TestEnvironmentEmailSuppressions(t *testing.T) {
 	if w := compatible(http.MethodPost, "/email", message); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `"ErrorCode":406`) || storage.CountTotal() != 0 {
 		t.Fatalf("workspace suppression did not block the local send: %d %s", w.Code, w.Body.String())
 	}
+	multipartSend := func() *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		for name, value := range map[string]string{"from": "sender@example.test", "to": "test@example.test", "subject": "Synthetic", "text": "Synthetic"} {
+			if err := form.WriteField(name, value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/v3/example.test/messages", &body)
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		r.SetBasicAuth("api", writerSecret)
+		w := httptest.NewRecorder()
+		emailCaptureRoutes().ServeHTTP(w, r)
+		return w
+	}
+	if w := multipartSend(); w.Code != http.StatusUnprocessableEntity || w.Header().Get("X-MIM-DevLab-Simulation") != "true" || storage.CountTotal() != 0 {
+		t.Fatalf("workspace suppression did not block the multipart send: %d %s", w.Code, w.Body.String())
+	}
 	if w := request(http.MethodDelete, environments[0], valid, viewer); w.Code != http.StatusNotFound {
 		t.Fatalf("viewer deleted recipient: %d", w.Code)
 	}
@@ -131,6 +156,9 @@ func TestEnvironmentEmailSuppressions(t *testing.T) {
 	}
 	if w := compatible(http.MethodPost, "/email", message); w.Code != http.StatusOK || storage.CountTotal() != 1 {
 		t.Fatalf("local send did not recover after removal: %d %s", w.Code, w.Body.String())
+	}
+	if w := multipartSend(); w.Code != http.StatusOK || storage.CountTotal() != 2 {
+		t.Fatalf("multipart send did not recover after removal: %d %s", w.Code, w.Body.String())
 	}
 	if err := storage.RevokeServiceToken(ctx, environments[0], writer.ID); err != nil {
 		t.Fatal(err)

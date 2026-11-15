@@ -3,8 +3,10 @@ import { ref } from "vue";
 const storageKey = "mim-devlab-locale";
 const arabic = {
 	"Suppressed recipients": "المستلمون المستبعدون",
-	"This list affects local sends through the /email compatible API. It does not affect SMTP or other email APIs. No real message is sent.":
-		"تؤثر هذه القائمة في الإرسال المحلي عبر واجهة API المتوافقة مع /email فقط. ولا تؤثر في SMTP أو واجهات البريد الأخرى. لا تُرسل رسالة حقيقية.",
+	"The list applies to /email and supported multipart and MIME sends in this environment. A listed recipient rejects the entire multipart or MIME request with HTTP 422; nothing is captured or queued.":
+		"تسري القائمة في هذه البيئة على طلبات /email وطلبات الإرسال المدعومة متعددة الأجزاء ورسائل MIME. يُرفض طلب الإرسال متعدد الأجزاء أو MIME بالكامل برمز HTTP 422 إذا تضمّن مستلمًا في القائمة؛ ولا تُحفظ رسالة ولا تُضاف إلى قائمة الانتظار.",
+	"Scheduled sends are checked on submission; queued messages are not rechecked. Validation-only requests skip the list. SMTP, personalized JSON and standalone sends are unaffected. This local simulation may differ from real services and sends no real email.":
+		"تُفحص الرسائل المجدولة عند إرسال الطلب؛ ولا يُعاد فحص الرسائل الموجودة في قائمة الانتظار. تتجاوز طلبات التحقق فقط القائمة، ولا تتأثر طلبات SMTP وJSON المخصصة والإرسال في الوضع المستقل. قد تختلف هذه المحاكاة المحلية عن الخدمات الحقيقية، ولا ترسل بريدًا حقيقيًا.",
 	"Loading suppressed recipients…": "جارٍ تحميل المستلمين المستبعدين…",
 	"Saving changes…": "جارٍ حفظ التغييرات…",
 	"Email address": "عنوان البريد الإلكتروني",

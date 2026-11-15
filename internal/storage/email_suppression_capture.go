@@ -18,13 +18,17 @@ type EmailCaptureSuppressionResult struct {
 	Suppressed bool
 }
 
+// ErrEmailRecipientSuppressed means at least one recipient in the submitted
+// envelope is on the environment's local suppression list.
+var ErrEmailRecipientSuppressed = errors.New("email recipient is suppressed")
+
 // StoreEmailCapturesInEnvironmentWithSuppressions applies local suppressions
 // to open-workspace captures. Any listed recipient rejects the whole message.
 func StoreEmailCapturesInEnvironmentWithSuppressions(ctx context.Context, environmentID string, captures []EmailCapture, username *string) ([]EmailCaptureSuppressionResult, error) {
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return storeEmailBatchWithSuppressions(ctx, environmentID, "", captures, username)
+	return storeEmailBatchWithSuppressions(ctx, environmentID, "", captures, username, false)
 }
 
 // StoreServiceEmailCapturesWithSuppressions applies the same policy and rechecks
@@ -33,10 +37,33 @@ func StoreServiceEmailCapturesWithSuppressions(ctx context.Context, token Servic
 	if token.ID == "" || token.EnvironmentID == "" {
 		return nil, ErrInvalidToken
 	}
-	return storeEmailBatchWithSuppressions(ctx, token.EnvironmentID, token.ID, captures, username)
+	return storeEmailBatchWithSuppressions(ctx, token.EnvironmentID, token.ID, captures, username, false)
 }
 
-func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string) ([]EmailCaptureSuppressionResult, error) {
+// StoreEmailCapturesRejectingSuppressions rejects the entire capture batch if
+// any recipient in any explicit envelope is locally suppressed.
+func StoreEmailCapturesRejectingSuppressions(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string) error {
+	if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
+		return err
+	}
+	_, err := storeEmailBatchWithSuppressions(ctx, environmentID, tokenID, captures, username, true)
+	return err
+}
+
+func validateSuppressionWriteScope(environmentID, tokenID string) error {
+	if !config.WorkspaceEnabled() || sqlDriver != "sqlite" || db == nil {
+		return ErrEmailSuppressionsUnavailable
+	}
+	if environmentID == "" {
+		return ErrEnvironmentNotFound
+	}
+	if !config.OpenWorkspace && tokenID == "" {
+		return ErrInvalidToken
+	}
+	return nil
+}
+
+func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, rejectBatch bool) ([]EmailCaptureSuppressionResult, error) {
 	if !config.WorkspaceEnabled() || sqlDriver != "sqlite" || db == nil {
 		return nil, ErrEmailSuppressionsUnavailable
 	}
@@ -44,25 +71,9 @@ func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID
 	if err != nil {
 		return nil, err
 	}
-	// These wrappers require an explicit envelope so no blind recipient can be
-	// silently omitted while checking the suppression list.
-	keys := make([][]string, len(prepared))
-	for i, message := range prepared {
-		if message.callbackSource == nil || len(message.callbackSource.recipients) == 0 {
-			return nil, errors.New("missing capture recipients")
-		}
-		source := message.callbackSource
-		recipients, err := emailCallbackRecipients(source.metadata, source.recipients, source.raw)
-		if err != nil || len(recipients) == 0 {
-			return nil, errors.New("invalid capture recipients")
-		}
-		for _, recipient := range recipients {
-			parsed, err := mail.ParseAddress(recipient)
-			if err != nil || parsed.Name != "" {
-				return nil, errors.New("invalid capture recipients")
-			}
-			keys[i] = append(keys[i], mailaddress.Key(parsed.Address))
-		}
+	keys, err := emailSuppressionKeys(captures)
+	if err != nil {
+		return nil, err
 	}
 	// Policy loading may use the database's single connection. Its error only
 	// matters if at least one capture is accepted after suppression checks.
@@ -78,25 +89,21 @@ func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID
 	if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
 		return nil, err
 	}
+	suppressed, err := emailSuppressedCaptures(ctx, tx, environmentID, keys)
+	if err != nil {
+		return nil, err
+	}
 	results := make([]EmailCaptureSuppressionResult, len(prepared))
 	accepted := make([]*preparedEmail, 0, len(prepared))
-	known := make(map[string]bool)
-	checked := make(map[string]bool)
 	for i, message := range prepared {
-		for _, key := range keys[i] {
-			if !checked[key] {
-				query := `SELECT EXISTS(SELECT 1 FROM ` + tenant("email_suppressions") + ` WHERE EnvironmentID = ? AND AddressKey = ?)`
-				var suppressed bool
-				if err := tx.QueryRowContext(ctx, query, environmentID, key).Scan(&suppressed); err != nil {
+		if suppressed[i] {
+			if rejectBatch {
+				if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
 					return nil, err
 				}
-				known[key] = suppressed
-				checked[key] = true
+				return nil, ErrEmailRecipientSuppressed
 			}
-			if known[key] {
-				results[i].Suppressed = true
-				break
-			}
+			results[i].Suppressed = true
 		}
 		if !results[i].Suppressed {
 			results[i].ID = message.id
@@ -127,6 +134,52 @@ func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID
 	}
 	for _, message := range accepted {
 		scopedevents.NotifyCapture(environmentID, "email", message.id)
+	}
+	return results, nil
+}
+
+// These checks use the explicit envelope, including any blind copies; MIME
+// headers alone cannot establish the actual recipients of a provider request.
+func emailSuppressionKeys(captures []EmailCapture) ([][]string, error) {
+	keys := make([][]string, len(captures))
+	for i, capture := range captures {
+		if len(capture.CallbackRecipients) == 0 {
+			return nil, errors.New("missing capture recipients")
+		}
+		recipients, err := emailCallbackRecipients(Metadata{}, capture.CallbackRecipients, nil)
+		if err != nil || len(recipients) == 0 {
+			return nil, errors.New("invalid capture recipients")
+		}
+		for _, recipient := range recipients {
+			parsed, err := mail.ParseAddress(recipient)
+			if err != nil || parsed.Name != "" {
+				return nil, errors.New("invalid capture recipients")
+			}
+			keys[i] = append(keys[i], mailaddress.Key(parsed.Address))
+		}
+	}
+	return keys, nil
+}
+
+// emailSuppressedCaptures must run after acquiring the SQLite write lock.
+func emailSuppressedCaptures(ctx context.Context, tx *sql.Tx, environmentID string, keys [][]string) ([]bool, error) {
+	results := make([]bool, len(keys))
+	known := make(map[string]bool)
+	query := `SELECT EXISTS(SELECT 1 FROM ` + tenant("email_suppressions") + ` WHERE EnvironmentID = ? AND AddressKey = ?)`
+	for i, group := range keys {
+		for _, key := range group {
+			suppressed, checked := known[key]
+			if !checked {
+				if err := tx.QueryRowContext(ctx, query, environmentID, key).Scan(&suppressed); err != nil {
+					return nil, err
+				}
+				known[key] = suppressed
+			}
+			if suppressed {
+				results[i] = true
+				break
+			}
+		}
 	}
 	return results, nil
 }

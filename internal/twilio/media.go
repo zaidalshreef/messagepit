@@ -25,7 +25,7 @@ type simulatedMedia struct {
 	URI                 string  `json:"uri"`
 }
 
-// IDs are stable for the immutable ordered references belonging to a capture.
+// IDs use each reference's original ordinal, which remains stable after deletion.
 func simulatedMediaSID(messageID string, index int) string {
 	key := "mim-devlab-sms-media/v1\x00" + messageID + "\x00" + strconv.Itoa(index)
 	sum := sha256.Sum256([]byte(key))
@@ -37,7 +37,7 @@ func simulatedMediaBase(account, messageID string) string {
 }
 
 func mediaForCapture(message storage.SMSMessage, account string, index int) simulatedMedia {
-	sid := simulatedMediaSID(message.ID, index)
+	sid := simulatedMediaSID(message.ID, message.MediaOrdinals[index])
 	created := message.Created.UTC().Format(time.RFC1123Z)
 	media := simulatedMedia{
 		SID: sid, AccountSID: account, ParentSID: message.ID, SourceURL: message.MediaURLs[index],
@@ -51,16 +51,28 @@ func mediaForCapture(message storage.SMSMessage, account string, index int) simu
 
 func mediaIndex(message storage.SMSMessage, sid string) int {
 	for index := range message.MediaURLs {
-		if simulatedMediaSID(message.ID, index) == sid {
+		if simulatedMediaSID(message.ID, message.MediaOrdinals[index]) == sid {
 			return index
 		}
 	}
 	return -1
 }
 
+func readMediaCapture(w http.ResponseWriter, r *http.Request) (storage.SMSMessage, bool) {
+	message, ok := readCapturedSMS(w, r)
+	if !ok {
+		return storage.SMSMessage{}, false
+	}
+	if len(message.MediaOrdinals) != len(message.MediaURLs) {
+		httpError(w, http.StatusInternalServerError, "unable to read media")
+		return storage.SMSMessage{}, false
+	}
+	return message, true
+}
+
 // ListMedia returns local metadata for the captured URL references.
 func ListMedia(w http.ResponseWriter, r *http.Request) {
-	message, ok := readCapturedSMS(w, r)
+	message, ok := readMediaCapture(w, r)
 	if !ok {
 		return
 	}
@@ -138,7 +150,7 @@ func ListMedia(w http.ResponseWriter, r *http.Request) {
 
 // FetchMedia returns metadata for one captured URL reference.
 func FetchMedia(w http.ResponseWriter, r *http.Request) {
-	message, ok := readCapturedSMS(w, r)
+	message, ok := readMediaCapture(w, r)
 	if !ok {
 		return
 	}
@@ -159,7 +171,7 @@ func FetchMedia(w http.ResponseWriter, r *http.Request) {
 
 // FetchMediaContent makes clear that reference capture does not store bytes.
 func FetchMediaContent(w http.ResponseWriter, r *http.Request) {
-	message, ok := readCapturedSMS(w, r)
+	message, ok := readMediaCapture(w, r)
 	if !ok {
 		return
 	}

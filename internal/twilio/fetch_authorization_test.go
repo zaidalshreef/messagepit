@@ -80,7 +80,7 @@ func TestFetchRechecksRevocationAndOwnershipAfterReading(t *testing.T) {
 	if _, err := database.Exec(`ALTER TABLE sms_mailbox RENAME TO sms_mailbox_backing`); err != nil {
 		t.Fatal(err)
 	}
-	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext, DeclaredMediaContentTypes, ForcedMMS, QueueState FROM sms_mailbox_backing`
+	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext, DeclaredMediaContentTypes, ForcedMMS, QueueState, MediaOrdinals FROM sms_mailbox_backing`
 	if _, err := database.Exec(view); err != nil {
 		t.Fatal(err)
 	}

@@ -84,11 +84,47 @@ def verify_connected_peer(process, connection):
     raise RuntimeError("fixture process does not own the connected peer")
 
 
+def verified_connection(process, port, timeout=5):
+    connection = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    try:
+        verify_connected_peer(process, connection)
+    except BaseException:
+        connection.close()
+        raise
+    return connection
+
+
+class FixtureSMTP(smtplib.SMTP):
+    def __init__(self, process, port):
+        self.fixture_process = process
+        try:
+            super().__init__("127.0.0.1", port, timeout=5)
+        except BaseException:
+            self.close()
+            raise
+
+    def _get_socket(self, _host, port, timeout):
+        return verified_connection(self.fixture_process, port, timeout)
+
+
+class FixturePOP3(poplib.POP3):
+    def __init__(self, process, port):
+        self.fixture_process = process
+        self.sock = self.file = None
+        try:
+            super().__init__("127.0.0.1", port, timeout=5)
+        except BaseException:
+            self.close()
+            raise
+
+    def _create_socket(self, timeout):
+        return verified_connection(self.fixture_process, self.port, timeout)
+
+
 def response(process, port, path, method="GET", body=None):
     # Keep the verified connection open: a replacement listener cannot receive
     # bytes sent on an established socket, and http.client must not reconnect.
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
-        verify_connected_peer(process, sock)
+    with verified_connection(process, port) as sock:
         client = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         client.auto_open = 0
         client.sock = sock
@@ -175,8 +211,7 @@ def inspect(port, smtp_port, pop_port, process, observations):
     initial = json_response(process, port, "/api/v1/messages")
     if initial["total"] != 0:
         raise RuntimeError("refusing to use a nonempty mailbox")
-    with contextlib.closing(smtplib.SMTP("127.0.0.1", smtp_port, timeout=5)) as smtp:
-        verify_connected_peer(process, smtp.sock)
+    with contextlib.closing(FixtureSMTP(process, smtp_port)) as smtp:
         ehlo, _ = smtp.ehlo("compat.example.test")
         rejected = smtp.sendmail(
             "sender@example.test", ["developer@example.test", "old@example.test", "hidden@example.test"], BASELINE,
@@ -227,16 +262,14 @@ def inspect(port, smtp_port, pop_port, process, observations):
         "raw_attachment_bytes": [item.hex() for item in raw_attachments],
     }
 
-    with contextlib.closing(poplib.POP3("127.0.0.1", pop_port, timeout=5)) as wrong_client:
-        verify_connected_peer(process, wrong_client.sock)
+    with contextlib.closing(FixturePOP3(process, pop_port)) as wrong_client:
         wrong_client.user(POP_USER)
         try:
             wrong_client.pass_("synthetic-wrong-password")
             bad_password_accepted = True
         except poplib.error_proto:
             bad_password_accepted = False
-    with contextlib.closing(poplib.POP3("127.0.0.1", pop_port, timeout=5)) as client:
-        verify_connected_peer(process, client.sock)
+    with contextlib.closing(FixturePOP3(process, pop_port)) as client:
         client.user(POP_USER)
         client.pass_(POP_PASSWORD)
         count, _ = client.stat()
@@ -328,7 +361,8 @@ def main():
               "observations": observations, "unexpected_differences": differences,
               "expected_value_failures": expected_failures, "expected_strict_delete_difference": expected_delete}
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    if differences or any(expected_failures.values()) or not expected_delete:
+    if (differences or any(expected_failures.values()) or not expected_delete
+            or any("fixture_error" in results for results in observations.values())):
         raise SystemExit(1)
 
 

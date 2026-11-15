@@ -50,19 +50,23 @@ const arabic = {
 	"Local copy created, but its details could not be opened. Refresh the inbox to find it.":
 		"تم إنشاء النسخة المحلية، لكن تعذر فتح تفاصيلها. حدّث صندوق الوارد للعثور عليها.",
 	"Simulate email events": "محاكاة أحداث البريد الإلكتروني",
-	"Send simulated events to an approved receiver. The chosen recipient and application event metadata are included; the email body and attachments are not sent automatically.":
-		"أرسل أحداثًا محاكاة إلى مستقبل معتمد. تتضمن الأحداث المستلم المحدد وبيانات الحدث من التطبيق؛ لا يُرسل محتوى الرسالة ومرفقاتها تلقائيًا.",
+	"Send simulated events to an approved receiver. The chosen recipient is included; application event metadata may be included. The email body and attachments are not sent automatically.":
+		"أرسل أحداثًا محاكاة إلى مستقبل معتمد. يتضمن الحدث المستلم المحدد؛ وقد يتضمن بيانات الحدث من التطبيق. لا يُرسل محتوى الرسالة ومرفقاتها تلقائيًا.",
+	"Device and location details are simulated. This does not change the suppression list or confirm delivery.":
+		"تفاصيل الجهاز والموقع محاكاة. لا تغيّر هذه العملية قائمة الاستبعاد ولا تؤكد التسليم.",
 	"Recipient for this simulation": "المستلم لهذه المحاكاة",
 	"Event format": "صيغة الحدث",
 	"Event array": "مصفوفة أحداث",
 	"Single event object": "كائن حدث واحد",
-	"Only delivery and bounce scenarios are available in single-object format.":
-		"لا تتوفر في صيغة الحدث الواحد إلا محاكاة التسليم والارتداد.",
-	"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata. This simulation does not change suppression or confirm delivery.":
-		"حدث الكائن الواحد غير موقّع. قد يتضمن المرسل والموضوع وعلامة واحدة وبيانات التطبيق المحفوظة. لا تغيّر المحاكاة حالة الاستبعاد ولا تؤكد التسليم.",
+	"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata.":
+		"حدث الكائن الواحد غير موقّع. قد يتضمن المرسل والموضوع وعلامة واحدة وبيانات التطبيق المحفوظة.",
+	"Test link (optional)": "رابط الاختبار (اختياري)",
+	"Use an HTTP or HTTPS link, or leave blank for a sample. The approved receiver gets the link; DevLab does not open it.":
+		"استخدم رابط HTTP أو HTTPS، أو اتركه فارغًا لاستخدام رابط تجريبي. يتلقى المستقبل المعتمد الرابط؛ لا يفتحه DevLab.",
 	"Delivery scenario": "سيناريو التسليم",
 	Blocked: "حُظرت الرسالة",
-	"Check the recipient and scenario, then try again.": "تحقق من المستلم والسيناريو، ثم حاول مجددًا.",
+	"Check the recipient, scenario and test link, then try again.":
+		"تحقق من المستلم والسيناريو ورابط الاختبار، ثم حاول مجددًا.",
 	"This receiver is not approved for email events in this environment.":
 		"هذا المستقبل غير معتمد لأحداث البريد الإلكتروني في هذه البيئة.",
 	"This email changed before the simulation was queued. Refresh it and try again.":
@@ -1082,6 +1086,7 @@ const arabic = {
 	Unsubscribed: "أُلغي الاشتراك",
 	"Group unsubscribed": "أُلغي الاشتراك في المجموعة",
 	"Group resubscribed": "أُعيد الاشتراك في المجموعة",
+	Resubscribed: "أُعيد الاشتراك",
 	Pending: "في الانتظار",
 	"In progress": "قيد التنفيذ",
 	Completed: "مكتمل",

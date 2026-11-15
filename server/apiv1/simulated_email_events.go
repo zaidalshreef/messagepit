@@ -29,7 +29,7 @@ func EnvironmentSimulatedEmailEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	const limit = 4096
+	const limit = 32 << 10
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil || qa.ValidateStrictJSON(r.Context(), data, limit) != nil || !validEmailEventRequestFields(data) {
 		if recheckEmailEventWriter(w, r, r.Context(), environment.ID) {
@@ -42,6 +42,7 @@ func EnvironmentSimulatedEmailEvents(w http.ResponseWriter, r *http.Request) {
 		CallbackURL string          `json:"callback_url"`
 		Scenario    string          `json:"scenario"`
 		EventFormat json.RawMessage `json:"event_format"`
+		LinkURL     json.RawMessage `json:"link_url"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -58,9 +59,16 @@ func EnvironmentSimulatedEmailEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	linkURL := ""
+	if len(input.LinkURL) != 0 && (bytes.Equal(bytes.TrimSpace(input.LinkURL), []byte("null")) || json.Unmarshal(input.LinkURL, &linkURL) != nil) {
+		if recheckEmailEventWriter(w, r, r.Context(), environment.ID) {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+		}
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	jobID, err := emailcallback.SimulateEmailEventsWithFormat(ctx, environment.ID, id, input.CallbackURL, input.Recipient, input.Scenario, format)
+	jobID, err := emailcallback.SimulateEmailEventsWithOptions(ctx, environment.ID, id, input.CallbackURL, input.Recipient, input.Scenario, format, linkURL)
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return
 	}
@@ -105,7 +113,7 @@ func validEmailEventRequestFields(data []byte) bool {
 	seen := make(map[string]bool, len(fields))
 	for name := range fields {
 		canonical := ""
-		for _, allowed := range []string{"recipient", "callback_url", "scenario", "event_format"} {
+		for _, allowed := range []string{"recipient", "callback_url", "scenario", "event_format", "link_url"} {
 			if strings.EqualFold(name, allowed) {
 				canonical = allowed
 				break

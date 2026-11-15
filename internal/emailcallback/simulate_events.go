@@ -27,10 +27,17 @@ func SimulateEmailEvents(ctx context.Context, environmentID, recordID, target, r
 
 // SimulateEmailEventsWithFormat queues a supported local event format.
 func SimulateEmailEventsWithFormat(ctx context.Context, environmentID, recordID, target, recipient, scenario, format string) (string, error) {
+	return SimulateEmailEventsWithOptions(ctx, environmentID, recordID, target, recipient, scenario, format, "")
+}
+
+// SimulateEmailEventsWithOptions can supply a link for a simulated click.
+// The link is included in event data only; it is never requested.
+func SimulateEmailEventsWithOptions(ctx context.Context, environmentID, recordID, target, recipient, scenario, format, linkURL string) (string, error) {
 	if environmentID == "" || recordID == "" || recordID == "latest" || target == "" || len(target) > 2048 || !inboundemail.ValidRecipient(recipient) || !mailevents.ValidScenario(scenario) {
 		return "", ErrEventSimulationInvalid
 	}
-	if format != "" && format != "array" && format != "object" || format == "object" && scenario != mailevents.ScenarioDelivered && scenario != mailevents.ScenarioBounce {
+	if format != "" && format != "array" && format != "object" || format == "object" && !validObjectScenario(scenario) ||
+		linkURL != "" && (scenario != mailevents.ScenarioClick || !mailevents.ValidClickURL(linkURL)) {
 		return "", ErrEventSimulationInvalid
 	}
 	policy, present, err := storage.LoadReceiverPolicy(ctx, storage.EmailEventPolicy, config.ScopedEmailCallbackPolicyFile, environmentID)
@@ -47,7 +54,7 @@ func SimulateEmailEventsWithFormat(ctx context.Context, environmentID, recordID,
 	}
 	defer func() { <-emailSourceSlots }()
 	if format == "object" {
-		return simulateObjectEmailEvent(ctx, environmentID, recordID, target, recipient, scenario)
+		return simulateObjectEmailEvent(ctx, environmentID, recordID, target, recipient, scenario, linkURL)
 	}
 	raw, err := storage.ReadIncomingEmailSource(ctx, environmentID, recordID)
 	if err != nil {
@@ -61,7 +68,7 @@ func SimulateEmailEventsWithFormat(ctx context.Context, environmentID, recordID,
 	categories, arguments, scalar := mailevents.EventMetadata(parsed.Header.Get(mailevents.SMTPAPIHeader), parsed.Header.Get("X-Notification-Id"))
 	message := mailevents.Message{
 		Email: recipient, Scenario: scenario, MessageID: strings.Trim(parsed.Header.Get("Message-ID"), "<>"),
-		Categories: categories, CategoryIsScalar: scalar, UniqueArgs: arguments,
+		Categories: categories, CategoryIsScalar: scalar, UniqueArgs: arguments, ClickURL: linkURL,
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err
@@ -71,4 +78,15 @@ func SimulateEmailEventsWithFormat(ctx context.Context, environmentID, recordID,
 		return "", ErrEventSimulationUnavailable
 	}
 	return id, err
+}
+
+func validObjectScenario(scenario string) bool {
+	switch scenario {
+	case mailevents.ScenarioDelivered, mailevents.ScenarioBounce, mailevents.ScenarioOpen,
+		mailevents.ScenarioClick, mailevents.ScenarioSpamReport, mailevents.ScenarioUnsubscribe,
+		mailevents.ScenarioGroupResubscribe:
+		return true
+	default:
+		return false
+	}
 }

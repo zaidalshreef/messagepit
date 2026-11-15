@@ -13,6 +13,7 @@ const emit = defineEmits(["queued"]);
 const { resolve } = useCommon();
 const recipient = ref(props.initialRecipient);
 const destination = ref("");
+const testLink = ref("");
 const eventFormat = ref("array");
 const scenario = ref("delivered");
 const pending = ref(false);
@@ -32,15 +33,26 @@ const scenarios = [
 	["group_unsubscribe", "Group unsubscribed"],
 	["group_resubscribe", "Group resubscribed"],
 ];
+const objectScenarios = new Set([
+	"delivered",
+	"bounce",
+	"open",
+	"click",
+	"spamreport",
+	"unsubscribe",
+	"group_resubscribe",
+]);
 const availableScenarios = computed(() =>
 	eventFormat.value === "object"
-		? scenarios.filter(([value]) => value === "delivered" || value === "bounce")
+		? scenarios
+				.filter(([value]) => objectScenarios.has(value))
+				.map(([value, label]) => [value, value === "group_resubscribe" ? "Resubscribed" : label])
 		: scenarios,
 );
 
 function changeFormat() {
 	message.value = "";
-	if (eventFormat.value === "object" && !["delivered", "bounce"].includes(scenario.value)) {
+	if (eventFormat.value === "object" && !objectScenarios.has(scenario.value)) {
 		scenario.value = "delivered";
 	}
 }
@@ -54,6 +66,7 @@ async function submit() {
 	messageError.value = false;
 	const payload = { recipient: recipient.value, callback_url: destination.value, scenario: scenario.value };
 	if (eventFormat.value === "object") payload.event_format = "object";
+	if (scenario.value === "click" && testLink.value) payload.link_url = testLink.value;
 	try {
 		const response = await axios.post(
 			resolve(
@@ -71,7 +84,7 @@ async function submit() {
 		messageError.value = true;
 		switch (error.response?.status) {
 			case 400:
-				message.value = "Check the recipient and scenario, then try again.";
+				message.value = "Check the recipient, scenario and test link, then try again.";
 				break;
 			case 403:
 				message.value = "This receiver is not approved for email events in this environment.";
@@ -103,7 +116,12 @@ onBeforeUnmount(() => controller?.abort());
 		<p id="email-events-disclosure" class="small text-muted mt-2 mb-3">
 			{{
 				t(
-					"Send simulated events to an approved receiver. The chosen recipient and application event metadata are included; the email body and attachments are not sent automatically.",
+					"Send simulated events to an approved receiver. The chosen recipient is included; application event metadata may be included. The email body and attachments are not sent automatically.",
+				)
+			}}
+			{{
+				t(
+					"Device and location details are simulated. This does not change the suppression list or confirm delivery.",
 				)
 			}}
 		</p>
@@ -143,6 +161,7 @@ onBeforeUnmount(() => controller?.abort());
 					class="form-select"
 					:aria-describedby="eventFormat === 'object' ? 'email-events-object-disclosure' : undefined"
 					:disabled="pending"
+					@change="message = ''"
 				>
 					<option v-for="[value, label] in availableScenarios" :key="value" :value="value">
 						{{ t(label) }}
@@ -155,12 +174,33 @@ onBeforeUnmount(() => controller?.abort());
 				class="col-12 small text-muted"
 				role="status"
 			>
-				{{ t("Only delivery and bounce scenarios are available in single-object format.") }}
 				{{
 					t(
-						"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata. This simulation does not change suppression or confirm delivery.",
+						"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata.",
 					)
 				}}
+			</div>
+			<div v-if="scenario === 'click'" class="col-12">
+				<label class="form-label" for="email-events-link">{{ t("Test link (optional)") }}</label>
+				<input
+					id="email-events-link"
+					v-model.trim="testLink"
+					class="form-control"
+					dir="ltr"
+					type="url"
+					maxlength="2048"
+					placeholder="https://example.com/"
+					autocomplete="off"
+					aria-describedby="email-events-link-help"
+					:disabled="pending"
+				/>
+				<p id="email-events-link-help" class="form-text mb-0">
+					{{
+						t(
+							"Use an HTTP or HTTPS link, or leave blank for a sample. The approved receiver gets the link; DevLab does not open it.",
+						)
+					}}
+				</p>
 			</div>
 			<div class="col-12">
 				<label class="form-label" for="email-events-url">{{ t("Approved receiver URL") }}</label>

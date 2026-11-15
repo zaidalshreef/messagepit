@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -62,8 +63,13 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 		data   map[string]any
 		header http.Header
 	}
-	events := make(chan received, 2)
+	events := make(chan received, 8)
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			t.Error("simulation fetched the clicked link")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		var event map[string]any
 		if json.NewDecoder(r.Body).Decode(&event) != nil {
 			t.Error("expected one JSON object")
@@ -74,7 +80,14 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer receiver.Close()
-	policy, _ := json.Marshal(map[string]any{"targets": []any{map[string]any{"environment_id": storage.LegacyEnvironmentID, "url": receiver.URL, "allowed_ips": []string{"127.0.0.1/32"}}}})
+	longReceiver := receiver.URL + "/?callback="
+	longReceiver += strings.Repeat("a", 2048-len(longReceiver))
+	longLink := receiver.URL + "/clicked-link?value="
+	longLink += strings.Repeat("b", 2048-len(longLink))
+	policy, _ := json.Marshal(map[string]any{"targets": []any{
+		map[string]any{"environment_id": storage.LegacyEnvironmentID, "url": receiver.URL, "allowed_ips": []string{"127.0.0.1/32"}},
+		map[string]any{"environment_id": storage.LegacyEnvironmentID, "url": longReceiver, "allowed_ips": []string{"127.0.0.1/32"}},
+	}})
 	policyPath := filepath.Join(t.TempDir(), "policy.json")
 	if err := os.WriteFile(policyPath, policy, 0600); err != nil {
 		t.Fatal(err)
@@ -90,7 +103,11 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 	router := apiRoutes()
 	request := func(scenario, format string, actor context.Context) *httptest.ResponseRecorder {
 		t.Helper()
-		body, _ := json.Marshal(map[string]string{"recipient": "recipient@example.test", "callback_url": receiver.URL, "scenario": scenario, "event_format": format})
+		payload := map[string]string{"recipient": "recipient@example.test", "callback_url": receiver.URL, "scenario": scenario, "event_format": format}
+		if scenario == "click" {
+			payload["link_url"] = receiver.URL + "/clicked-link?synthetic=1"
+		}
+		body, _ := json.Marshal(payload)
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(body))).WithContext(actor)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, r)
@@ -115,7 +132,7 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("request with writer revoked during body read returned %d", w.Code)
 	}
-	for _, invalid := range [][2]string{{"open", "object"}, {"delivered", "unknown"}} {
+	for _, invalid := range [][2]string{{"deferred", "object"}, {"delivered", "unknown"}} {
 		if w := request(invalid[0], invalid[1], open); w.Code != http.StatusBadRequest {
 			t.Fatalf("invalid format/scenario returned %d", w.Code)
 		}
@@ -126,6 +143,10 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 		`"event_format":""}`,
 		`"event_format":"object","EVENT_FORMAT":"array"}`,
 		`"RECIPIENT":"other@example.test"}`,
+		`"link_url":null}`,
+		`"link_url":42}`,
+		`"link_url":"https://example.test/"}`,
+		`"link_url":"","LINK_URL":""}`,
 	} {
 		payload := prefix + suffix
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload)).WithContext(open)
@@ -135,11 +156,20 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 			t.Fatalf("ambiguous or null request returned %d", w.Code)
 		}
 	}
+	for _, link := range []string{"javascript:alert(1)", "http:///missing-host", "https://example.test/has space", strings.Repeat("a", 2049)} {
+		payload, _ := json.Marshal(map[string]string{"recipient": "recipient@example.test", "callback_url": receiver.URL, "scenario": "click", "event_format": "object", "link_url": link})
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(payload))).WithContext(open)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("invalid click link returned %d", w.Code)
+		}
+	}
 	activity, err := storage.ReadEmailCallbackActivity(ctx, storage.LegacyEnvironmentID, record)
 	if err != nil || activity.Total != 0 {
 		t.Fatal("invalid requests created callback activity")
 	}
-	for _, scenario := range []string{"delivered", "bounce"} {
+	for _, scenario := range []string{"delivered", "bounce", "open", "click", "spamreport", "unsubscribe", "group_resubscribe"} {
 		w := request(scenario, "object", open)
 		var result struct {
 			ID string `json:"id"`
@@ -148,18 +178,49 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 			t.Fatalf("object event returned %d: %s", w.Code, w.Body.String())
 		}
 	}
+	escapedASCII := func(value string) string {
+		var result strings.Builder
+		result.Grow(6*len(value) + 2)
+		result.WriteByte('"')
+		for _, c := range []byte(value) {
+			fmt.Fprintf(&result, `\u%04x`, c)
+		}
+		result.WriteByte('"')
+		return result.String()
+	}
+	longRequest := `{"recipient":"recipient@example.test","callback_url":` + escapedASCII(longReceiver) + `,"scenario":"click","event_format":"object","link_url":` + escapedASCII(longLink) + `}`
+	if len(longRequest) <= 24<<10 || len(longRequest) > 32<<10 {
+		t.Fatal("escaped URL fixture is outside the intended request boundary")
+	}
+	r = httptest.NewRequest(http.MethodPost, path, strings.NewReader(longRequest)).WithContext(open)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, r)
+	if w.Code != http.StatusAccepted {
+		t.Fatalf("valid long URLs returned %d", w.Code)
+	}
 	emailcallback.Start()
-	seen := map[string]bool{}
-	for range 2 {
+	seen := map[string]int{}
+	for range 8 {
 		select {
 		case event := <-events:
 			name, _ := event.data["RecordType"].(string)
-			seen[name] = true
-			if event.data["MessageID"] != clientID || event.data["Tag"] != "fixture" || event.header.Get("X-MIM-DevLab-Simulation") != "true" || event.header.Get("X-Twilio-Email-Event-Webhook-Signature") != "" {
+			seen[name]++
+			reactivated := name == "SubscriptionChange" && event.data["SuppressSending"] == false
+			if event.header.Get("X-MIM-DevLab-Simulation") != "true" || event.header.Get("X-Twilio-Email-Event-Webhook-Signature") != "" {
 				t.Fatalf("unexpected object event: %#v", event.data)
 			}
-			if metadata, ok := event.data["Metadata"].(map[string]any); !ok || metadata["flow"] != "test" {
+			metadata, ok := event.data["Metadata"].(map[string]any)
+			if !ok || reactivated && (event.data["MessageID"] != nil || event.data["Tag"] != nil || len(metadata) != 0) || !reactivated && (event.data["MessageID"] != clientID || event.data["Tag"] != "fixture" || metadata["flow"] != "test") {
 				t.Fatal("captured application metadata was not included")
+			}
+			if name == "Click" && event.data["OriginalLink"] != receiver.URL+"/clicked-link?synthetic=1" && event.data["OriginalLink"] != longLink {
+				t.Fatal("click event did not include the chosen test link")
+			}
+			if name == "SpamComplaint" && (event.data["Email"] != "recipient@example.test" || event.data["CanActivate"] != false) {
+				t.Fatal("complaint event has incorrect synthetic fields")
+			}
+			if name == "SubscriptionChange" && event.data["Recipient"] != "recipient@example.test" {
+				t.Fatal("subscription event has an incorrect recipient")
 			}
 			encoded, _ := json.Marshal(event.data)
 			if strings.Contains(string(encoded), "Private body") || strings.Contains(string(encoded), "original@example.test") {
@@ -169,7 +230,11 @@ func TestSimulatedEmailObjectEventsAPI(t *testing.T) {
 			t.Fatal("object event was not delivered to the approved local receiver")
 		}
 	}
-	if !seen["Delivery"] || !seen["Bounce"] {
+	if seen["Delivery"] != 1 || seen["Bounce"] != 1 || seen["Open"] != 1 || seen["Click"] != 2 || seen["SpamComplaint"] != 1 || seen["SubscriptionChange"] != 2 {
 		t.Fatalf("missing requested event types: %#v", seen)
+	}
+	suppressions, err := storage.ListEmailSuppressions(ctx, storage.LegacyEnvironmentID)
+	if err != nil || len(suppressions) != 0 {
+		t.Fatalf("simulated events changed the suppression list: %v", err)
 	}
 }

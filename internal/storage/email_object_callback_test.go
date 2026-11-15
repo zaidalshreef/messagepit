@@ -43,13 +43,43 @@ func objectCallbackEvent(t *testing.T, serverID int64, name string) mailevents.P
 		"MessageID": "original@example.test", "Tag": "", "Details": "Simulated",
 		"Metadata": map[string]string{}, "Recipient": "selected@example.test", "DeliveredAt": time.Now().UTC().Format(time.RFC3339Nano),
 	}
-	if name == "bounce" {
+	if name == "bounce" || name == "spamreport" {
 		delete(payload, "Recipient")
 		delete(payload, "DeliveredAt")
 		payload["RecordType"], payload["Email"], payload["BouncedAt"] = "Bounce", "selected@example.test", time.Now().UTC().Format(time.RFC3339Nano)
 		payload["ID"], payload["Type"], payload["TypeCode"], payload["Name"] = 5, "HardBounce", 1, "Hard bounce"
 		payload["Description"], payload["From"], payload["Subject"] = "Simulated", "sender@example.test", "Synthetic"
 		payload["DumpAvailable"], payload["Inactive"], payload["CanActivate"] = false, true, true
+		if name == "spamreport" {
+			payload["RecordType"], payload["Type"], payload["TypeCode"], payload["Name"] = "SpamComplaint", "SpamComplaint", 100001, "Spam complaint"
+			payload["CanActivate"] = false
+		}
+	}
+	if name == "open" || name == "click" {
+		delete(payload, "ServerID")
+		delete(payload, "DeliveredAt")
+		delete(payload, "Details")
+		payload["RecordType"] = "Open"
+		payload["ReceivedAt"] = time.Now().UTC().Format(time.RFC3339Nano)
+		payload["Platform"], payload["UserAgent"] = "Unknown", ""
+		payload["Client"] = map[string]string{"Name": "", "Company": "", "Family": ""}
+		payload["OS"] = map[string]string{"Name": "", "Company": "", "Family": ""}
+		payload["Geo"] = map[string]string{"CountryISOCode": "", "Country": "", "RegionISOCode": "", "Region": "", "City": "", "Zip": "", "Coords": "", "IP": ""}
+		if name == "open" {
+			payload["FirstOpen"], payload["ReadSeconds"] = true, 0
+		} else {
+			payload["RecordType"], payload["ClickLocation"], payload["OriginalLink"] = "Click", "HTML", "https://example.com/"
+		}
+	}
+	if name == "unsubscribe" || name == "group_resubscribe" {
+		delete(payload, "DeliveredAt")
+		delete(payload, "Details")
+		payload["RecordType"], payload["ChangedAt"] = "SubscriptionChange", time.Now().UTC().Format(time.RFC3339Nano)
+		payload["Origin"], payload["SuppressSending"], payload["SuppressionReason"] = "Recipient", true, "ManualSuppression"
+		if name == "group_resubscribe" {
+			payload["Origin"], payload["SuppressSending"] = "Admin", false
+			payload["MessageID"], payload["Tag"], payload["SuppressionReason"] = nil, nil, nil
+		}
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -64,9 +94,9 @@ func TestObjectEmailCallbackQueueAndRecovery(t *testing.T) {
 	t.Cleanup(func() { config.EmailWebhookSigningKey = oldSigning; config.SetEmailWebhookPrivateKey(oldKey) })
 	config.EmailWebhookSigningKey = "synthetic-configured-key"
 	config.SetEmailWebhookPrivateKey(nil)
-	for _, name := range []string{"delivered", "bounce"} {
+	for _, name := range []string{"delivered", "bounce", "open", "click", "spamreport", "unsubscribe", "group_resubscribe"} {
 		event := objectCallbackEvent(t, serverID, name)
-		id, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1:19081/events", "selected@example.test", event, source)
+		id, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1:19081/events", "selected@example.test", event, source, serverID)
 		if err != nil || id == "" {
 			t.Fatalf("queue %s: %v", name, err)
 		}
@@ -107,7 +137,7 @@ func TestObjectEmailCallbackRejectsAmbiguousPayloads(t *testing.T) {
 	} {
 		invalid := event
 		invalid.Body = json.RawMessage(body)
-		if _, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", invalid, source); err == nil {
+		if _, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", invalid, source, serverID); err == nil {
 			t.Fatal("accepted an ambiguous or mismatched object")
 		}
 	}
@@ -122,10 +152,165 @@ func TestObjectEmailCallbackRejectsAmbiguousPayloads(t *testing.T) {
 	}
 }
 
+func TestObjectEmailCallbackRejectsInvalidNewEvents(t *testing.T) {
+	cases := []struct {
+		name, scenario string
+		change         func(map[string]any)
+	}{
+		{"open wrong recipient", "open", func(p map[string]any) { p["Recipient"] = "other@example.test" }},
+		{"open missing time", "open", func(p map[string]any) { delete(p, "ReceivedAt") }},
+		{"open invalid time", "open", func(p map[string]any) { p["ReceivedAt"] = "yesterday" }},
+		{"open null first flag", "open", func(p map[string]any) { p["FirstOpen"] = nil }},
+		{"open false first flag", "open", func(p map[string]any) { p["FirstOpen"] = false }},
+		{"open nonnumeric duration", "open", func(p map[string]any) { p["ReadSeconds"] = "0" }},
+		{"open duration", "open", func(p map[string]any) { p["ReadSeconds"] = 1 }},
+		{"open foreign server field", "open", func(p map[string]any) { p["ServerID"] = 1 }},
+		{"open fake user agent", "open", func(p map[string]any) { p["UserAgent"] = "synthetic browser" }},
+		{"open fake client", "open", func(p map[string]any) { p["Client"].(map[string]any)["Name"] = "browser" }},
+		{"open null client property", "open", func(p map[string]any) { p["Client"].(map[string]any)["Name"] = nil }},
+		{"open extra client property", "open", func(p map[string]any) { p["Client"].(map[string]any)["IP"] = "" }},
+		{"open missing OS property", "open", func(p map[string]any) { delete(p["OS"].(map[string]any), "Family") }},
+		{"open fake location", "open", func(p map[string]any) { p["Geo"].(map[string]any)["IP"] = "192.0.2.10" }},
+		{"open null metadata value", "open", func(p map[string]any) { p["Metadata"] = map[string]any{"key": nil} }},
+		{"click unsafe scheme", "click", func(p map[string]any) { p["OriginalLink"] = "javascript:alert(1)" }},
+		{"click missing host", "click", func(p map[string]any) { p["OriginalLink"] = "https:///path" }},
+		{"click wrong location", "click", func(p map[string]any) { p["ClickLocation"] = "Text" }},
+		{"click foreign first flag", "click", func(p map[string]any) { p["FirstOpen"] = true }},
+		{"complaint wrong type", "spamreport", func(p map[string]any) { p["TypeCode"] = 1 }},
+		{"complaint active", "spamreport", func(p map[string]any) { p["Inactive"] = false }},
+		{"complaint reactivatable", "spamreport", func(p map[string]any) { p["CanActivate"] = true }},
+		{"complaint exposes content", "spamreport", func(p map[string]any) { p["Content"] = "private" }},
+		{"complaint foreign recipient", "spamreport", func(p map[string]any) { p["Email"] = "other@example.test" }},
+		{"unsubscribe wrong origin", "unsubscribe", func(p map[string]any) { p["Origin"] = "Admin" }},
+		{"unsubscribe wrong flag", "unsubscribe", func(p map[string]any) { p["SuppressSending"] = false }},
+		{"unsubscribe null reason", "unsubscribe", func(p map[string]any) { p["SuppressionReason"] = nil }},
+		{"resubscribe message ID is not null", "group_resubscribe", func(p map[string]any) { p["MessageID"] = "" }},
+		{"resubscribe tag is not null", "group_resubscribe", func(p map[string]any) { p["Tag"] = "" }},
+		{"resubscribe reason is not null", "group_resubscribe", func(p map[string]any) { p["SuppressionReason"] = "" }},
+		{"resubscribe metadata", "group_resubscribe", func(p map[string]any) { p["Metadata"] = map[string]any{"key": "value"} }},
+		{"resubscribe wrong flag", "group_resubscribe", func(p map[string]any) { p["SuppressSending"] = true }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			event := objectCallbackEvent(t, 42, tc.scenario)
+			if !validEmailObjectEvent(event, "selected@example.test") {
+				t.Fatal("valid fixture was rejected")
+			}
+			var body map[string]any
+			if err := json.Unmarshal(event.Body, &body); err != nil {
+				t.Fatal(err)
+			}
+			tc.change(body)
+			var err error
+			event.Body, err = json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if validEmailObjectEvent(event, "selected@example.test") {
+				t.Fatal("invalid event was accepted")
+			}
+		})
+	}
+	for _, scenario := range []string{"open", "click", "spamreport", "unsubscribe", "group_resubscribe"} {
+		event := objectCallbackEvent(t, 42, scenario)
+		body := string(event.Body)
+		if !strings.Contains(body, `"RecordType":`) {
+			t.Fatal("fixture has no record type")
+		}
+		// Exact duplicate keys and case-variant foreign keys are both rejected.
+		for _, replacement := range []string{`"RecordType":"foreign","RecordType":`, `"recordtype":"foreign","RecordType":`} {
+			invalid := event
+			invalid.Body = json.RawMessage(strings.Replace(body, `"RecordType":`, replacement, 1))
+			if validEmailObjectEvent(invalid, "selected@example.test") {
+				t.Fatalf("%s accepted an ambiguous record type", scenario)
+			}
+		}
+	}
+	// The clicked link is data, never fetched here. Valid HTTP(S) userinfo is
+	// accepted just like the shared click-link validator permits it.
+	event := objectCallbackEvent(t, 42, "click")
+	event.Body = json.RawMessage(strings.Replace(string(event.Body), "https://example.com/", "https://user:pass@example.test/", 1))
+	if !validEmailObjectEvent(event, "selected@example.test") {
+		t.Fatal("valid click link with userinfo was rejected")
+	}
+}
+
+func TestObjectEmailCallbackServerlessIdentityAndRollback(t *testing.T) {
+	actor, record, source, serverID := objectCallbackFixture(t)
+	open := objectCallbackEvent(t, serverID, "open")
+	queue := func(event mailevents.PreparedEvent, expected int64) error {
+		_, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source, expected)
+		return err
+	}
+	if err := queue(open, serverID+1000); !errors.Is(err, ErrEmailEventSourceChanged) {
+		t.Fatalf("foreign expected server was accepted: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE template_client_environments SET ServerID=? WHERE EnvironmentID=?`, serverID+1000, LegacyEnvironmentID); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue(open, serverID); !errors.Is(err, ErrEmailEventSourceChanged) {
+		t.Fatalf("changed server was accepted: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE template_client_environments SET ServerID=? WHERE EnvironmentID=?`, serverID, LegacyEnvironmentID); err != nil {
+		t.Fatal(err)
+	}
+	foreign := objectCallbackEvent(t, serverID+1000, "unsubscribe")
+	if err := queue(foreign, serverID); !errors.Is(err, ErrEmailEventSourceChanged) {
+		t.Fatalf("foreign payload server was accepted: %v", err)
+	}
+	trigger := fmt.Sprintf(`CREATE TRIGGER change_event_server AFTER INSERT ON email_callback_jobs BEGIN UPDATE template_client_environments SET ServerID=%d WHERE EnvironmentID='%s'; END`, serverID+1000, LegacyEnvironmentID)
+	if _, err := db.Exec(trigger); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue(open, serverID); !errors.Is(err, ErrEmailEventSourceChanged) {
+		t.Fatalf("concurrent identity change was accepted: %v", err)
+	}
+	var jobs, reports int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM email_callback_jobs`).Scan(&jobs); err != nil || jobs != 0 {
+		t.Fatal("failed enqueue left a job")
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM email_callback_reports`).Scan(&reports); err != nil || reports != 0 {
+		t.Fatal("failed enqueue left a report")
+	}
+	if _, err := db.Exec(`DROP TRIGGER change_event_server`); err != nil {
+		t.Fatal(err)
+	}
+	if err := queue(open, serverID); err != nil {
+		t.Fatalf("serverless event did not recover: %v", err)
+	}
+}
+
+func TestObjectEmailCallbackServerlessRevocationHidesIdentityChange(t *testing.T) {
+	actor, record, _, serverID := objectCallbackFixture(t)
+	writer, _, err := IssueServiceToken(actor, LegacyEnvironmentID, "writer", access.Developer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := websession.WithServicePrincipal(context.Background(), websession.ServicePrincipal{ID: writer.ID, EnvironmentID: writer.EnvironmentID, Role: writer.Role})
+	source, err := ReadEmailEventSource(service, LegacyEnvironmentID, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE service_tokens SET Revoked=1 WHERE ID=?`, writer.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE template_client_environments SET ServerID=? WHERE EnvironmentID=?`, serverID+1000, LegacyEnvironmentID); err != nil {
+		t.Fatal(err)
+	}
+	event := objectCallbackEvent(t, serverID, "open")
+	if _, err := QueueSimulatedEmailObjectEvent(service, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source, serverID); !errors.Is(err, ErrEnvironmentNotFound) {
+		t.Fatalf("revoked writer observed identity or queued event: %v", err)
+	}
+	var jobs int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM email_callback_jobs`).Scan(&jobs); err != nil || jobs != 0 {
+		t.Fatal("revoked enqueue left a job")
+	}
+}
+
 func TestObjectEmailCallbackCorruptQueueRecovery(t *testing.T) {
 	actor, record, source, serverID := objectCallbackFixture(t)
 	event := objectCallbackEvent(t, serverID, "delivered")
-	id, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source)
+	id, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source, serverID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +388,7 @@ func TestObjectEmailCallbackSourceChangesAndRollback(t *testing.T) {
 			if change == "deleted" || change == "moved" {
 				want = ErrRecordNotFound
 			}
-			if _, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source); !errors.Is(err, want) {
+			if _, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source, serverID); !errors.Is(err, want) {
 				t.Fatalf("changed source returned %v", err)
 			}
 			var jobs, reports int
@@ -217,7 +402,7 @@ func TestObjectEmailCallbackSourceChangesAndRollback(t *testing.T) {
 				if _, err := db.Exec(`DROP TRIGGER change_event_source`); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source); err != nil {
+				if _, err := QueueSimulatedEmailObjectEvent(actor, LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source, serverID); err != nil {
 					t.Fatalf("enqueue did not recover after rollback: %v", err)
 				}
 			}
@@ -250,7 +435,7 @@ func TestObjectEmailCallbackRevocationAndUnsupportedStorage(t *testing.T) {
 		t.Fatal(err)
 	}
 	event := objectCallbackEvent(t, serverID, "delivered")
-	if _, err := QueueSimulatedEmailObjectEvent(service(writer), LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source); !errors.Is(err, ErrEnvironmentNotFound) {
+	if _, err := QueueSimulatedEmailObjectEvent(service(writer), LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source, serverID); !errors.Is(err, ErrEnvironmentNotFound) {
 		t.Fatalf("revoked writer queued event: %v", err)
 	}
 	var jobs, reports int
@@ -263,7 +448,7 @@ func TestObjectEmailCallbackRevocationAndUnsupportedStorage(t *testing.T) {
 	if _, err := db.Exec(`DROP TRIGGER revoke_event_writer`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := QueueSimulatedEmailObjectEvent(service(writer), LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source); err != nil {
+	if _, err := QueueSimulatedEmailObjectEvent(service(writer), LegacyEnvironmentID, record, "http://127.0.0.1/events", "selected@example.test", event, source, serverID); err != nil {
 		t.Fatalf("enqueue did not recover after rollback: %v", err)
 	}
 	oldDriver := sqlDriver

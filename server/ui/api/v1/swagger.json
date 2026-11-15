@@ -409,7 +409,7 @@
         ],
         "summary": "Queue a simulated email event sequence",
         "operationId": "DevLabSimulateEmailEvents",
-        "description": "Requires environment write access and an approved email-event receiver. Uses the selected recipient, message ID and supported application event metadata; no email is sent. Object format includes one tag and application metadata, includes sender and subject for bounces, and is unsigned. A 202 response confirms queueing, not receipt. Interrupted work may be replayed.",
+        "description": "Requires environment write access and an approved email-event receiver. Uses the selected recipient and supported application event metadata; no email is sent. Object events are unsigned and may include a tag, sender and subject. A 202 response confirms queueing, not receipt. Interrupted work may be replayed.",
         "consumes": [
           "application/json"
         ],
@@ -449,7 +449,12 @@
                   "type": "string",
                   "enum": ["array", "object"],
                   "default": "array",
-                  "description": "Object sends a single unsigned delivery or bounce event; array uses the existing lifecycle."
+                  "description": "Object sends one unsigned delivery, bounce, open, click, complaint, unsubscribe or resubscribe event; array uses the existing lifecycle."
+                },
+                "link_url": {
+                  "type": "string",
+                  "maxLength": 2048,
+                  "description": "Optional absolute HTTP or HTTPS link for click events, up to 2048 UTF-8 bytes, without raw whitespace, raw controls or percent-encoded controls. It is sent to the receiver but is not fetched. Empty or omitted uses a synthetic example link."
                 },
                 "scenario": {
                   "type": "string",

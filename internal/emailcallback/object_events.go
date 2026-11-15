@@ -46,6 +46,48 @@ type objectBounceEvent struct {
 	Subject                     string
 }
 
+type objectEventClient struct {
+	Name, Company, Family string
+}
+
+type objectEventGeo struct {
+	CountryISOCode, Country, RegionISOCode, Region string
+	City, Zip, Coords, IP                          string
+}
+
+type objectEngagementEvent struct {
+	RecordType, MessageStream  string
+	Client, OS                 objectEventClient
+	Platform, UserAgent        string
+	Geo                        objectEventGeo
+	MessageID                  string
+	Metadata                   map[string]string
+	ReceivedAt, Tag, Recipient string
+}
+
+type objectOpenEvent struct {
+	objectEngagementEvent
+	FirstOpen   bool
+	ReadSeconds int
+}
+
+type objectClickEvent struct {
+	objectEngagementEvent
+	ClickLocation, OriginalLink string
+}
+
+type objectSubscriptionEvent struct {
+	RecordType, MessageStream string
+	ServerID                  int64
+	ChangedAt, Recipient      string
+	Origin                    string
+	SuppressSending           bool
+	MessageID                 *string
+	SuppressionReason         *string
+	Tag                       *string
+	Metadata                  map[string]string
+}
+
 func objectEventText(value string, maximum int) bool {
 	return len(value) <= maximum && utf8.ValidString(value) && !strings.ContainsFunc(value, unicode.IsControl)
 }
@@ -101,8 +143,11 @@ func objectBounceFields(headers mail.Header) (string, string, error) {
 	return from, subject, nil
 }
 
-func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, recipient, scenario string) (mailevents.PreparedEvent, error) {
+func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, recipient, scenario, linkURL string) (mailevents.PreparedEvent, error) {
 	var result mailevents.PreparedEvent
+	if linkURL != "" && (scenario != mailevents.ScenarioClick || !mailevents.ValidClickURL(linkURL)) {
+		return result, ErrEventSimulationInvalid
+	}
 	if source == nil || serverID <= 0 || source.Metadata.CaptureMetadataUnavailable || source.Metadata.CaptureTagsUnavailable || len(source.Tags) > 1 || !storage.ValidEmailCaptureTags(source.Tags) || !storage.ValidCaptureMetadata(source.Metadata.CaptureMetadata) {
 		return result, inboundemail.ErrInvalid
 	}
@@ -134,7 +179,7 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 			RecordType: "Delivery", MessageStream: "outbound", ServerID: serverID, MessageID: messageID,
 			Recipient: recipient, Tag: tag, DeliveredAt: now, Details: objectEventDetails, Metadata: metadata,
 		})
-	case mailevents.ScenarioBounce:
+	case mailevents.ScenarioBounce, mailevents.ScenarioSpamReport:
 		from, subject, fieldErr := objectBounceFields(headers)
 		if fieldErr != nil {
 			return result, fieldErr
@@ -143,12 +188,43 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 		if bounceID == 0 {
 			bounceID = 1
 		}
-		body, err = json.Marshal(objectBounceEvent{
+		bounce := objectBounceEvent{
 			RecordType: "Bounce", MessageStream: "outbound", ID: bounceID, Type: "HardBounce", TypeCode: 1,
 			Name: "Hard bounce", Tag: tag, MessageID: messageID, Metadata: metadata, ServerID: serverID,
 			Description: "Simulated local bounce; no email was sent.", Details: objectEventDetails, Email: recipient,
 			From: from, BouncedAt: now, DumpAvailable: false, Inactive: true, CanActivate: true, Subject: subject,
-		})
+		}
+		if scenario == mailevents.ScenarioSpamReport {
+			bounce.RecordType, bounce.Type, bounce.TypeCode = "SpamComplaint", "SpamComplaint", 100001
+			bounce.Name, bounce.Description, bounce.CanActivate = "Spam complaint", "Simulated local spam complaint; no email was sent.", false
+		}
+		body, err = json.Marshal(bounce)
+	case mailevents.ScenarioOpen, mailevents.ScenarioClick:
+		engagement := objectEngagementEvent{
+			MessageStream: "outbound", Platform: "Unknown", MessageID: messageID,
+			Metadata: metadata, ReceivedAt: now, Tag: tag, Recipient: recipient,
+		}
+		if scenario == mailevents.ScenarioOpen {
+			engagement.RecordType = "Open"
+			body, err = json.Marshal(objectOpenEvent{objectEngagementEvent: engagement, FirstOpen: true})
+		} else {
+			engagement.RecordType = "Click"
+			if linkURL == "" {
+				linkURL = mailevents.DefaultClickURL
+			}
+			body, err = json.Marshal(objectClickEvent{objectEngagementEvent: engagement, ClickLocation: "HTML", OriginalLink: linkURL})
+		}
+	case mailevents.ScenarioUnsubscribe, mailevents.ScenarioGroupResubscribe:
+		change := objectSubscriptionEvent{
+			RecordType: "SubscriptionChange", MessageStream: "outbound", ServerID: serverID,
+			ChangedAt: now, Recipient: recipient, Origin: "Admin", Metadata: map[string]string{},
+		}
+		if scenario == mailevents.ScenarioUnsubscribe {
+			reason := "ManualSuppression"
+			change.Origin, change.SuppressSending = "Recipient", true
+			change.MessageID, change.Tag, change.SuppressionReason, change.Metadata = &messageID, &tag, &reason, metadata
+		}
+		body, err = json.Marshal(change)
 	default:
 		return result, ErrEventSimulationInvalid
 	}
@@ -161,7 +237,7 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 	return mailevents.PreparedEvent{Format: mailevents.FormatObject, Name: scenario, Body: body}, nil
 }
 
-func simulateObjectEmailEvent(ctx context.Context, environmentID, recordID, target, recipient, scenario string) (string, error) {
+func simulateObjectEmailEvent(ctx context.Context, environmentID, recordID, target, recipient, scenario, linkURL string) (string, error) {
 	source, err := storage.ReadEmailEventSource(ctx, environmentID, recordID)
 	if err != nil {
 		if errors.Is(err, storage.ErrEmailCallbackUnavailable) {
@@ -173,11 +249,11 @@ func simulateObjectEmailEvent(ctx context.Context, environmentID, recordID, targ
 	if err != nil {
 		return "", err
 	}
-	event, err := prepareObjectEmailEvent(source, serverID, recipient, scenario)
+	event, err := prepareObjectEmailEvent(source, serverID, recipient, scenario, linkURL)
 	if err != nil {
 		return "", err
 	}
-	id, err := storage.QueueSimulatedEmailObjectEvent(ctx, environmentID, recordID, target, recipient, event, source)
+	id, err := storage.QueueSimulatedEmailObjectEvent(ctx, environmentID, recordID, target, recipient, event, source, serverID)
 	if errors.Is(err, storage.ErrEmailCallbackQueueFull) || errors.Is(err, storage.ErrEmailCallbackUnavailable) {
 		return "", ErrEventSimulationUnavailable
 	}

@@ -17,9 +17,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/logger"
@@ -62,7 +65,8 @@ var sequences = map[string][]string{
 const (
 	userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 	clientIP  = "192.0.2.10"
-	clickURL  = "https://example.com/"
+	// DefaultClickURL is the synthetic link used when no click URL is supplied.
+	DefaultClickURL = "https://example.com/"
 )
 
 // Message describes a captured email to replay events for.
@@ -85,6 +89,9 @@ type Message struct {
 	// Scenario selects the lifecycle branch. Empty resolves from the
 	// recipient address, defaulting to ScenarioDelivered.
 	Scenario string
+
+	// ClickURL is an optional, explicit link for a simulated click event.
+	ClickURL string
 }
 
 // PreparedEvent contains one immutable event payload for a delivery sequence.
@@ -103,6 +110,9 @@ func Prepare(m Message) ([]PreparedEvent, error) {
 	if scenario == "" {
 		scenario = ScenarioFor(m.Email)
 	}
+	if m.ClickURL != "" && (scenario != ScenarioClick || !ValidClickURL(m.ClickURL)) {
+		return nil, errors.New("invalid simulated click URL")
+	}
 	messageID := shortuuid.New() + ".messagepit"
 	sequence := Sequence(scenario)
 	result := make([]PreparedEvent, 0, len(sequence))
@@ -114,6 +124,22 @@ func Prepare(m Message) ([]PreparedEvent, error) {
 		result = append(result, PreparedEvent{Name: name, Body: body})
 	}
 	return result, nil
+}
+
+// ValidClickURL checks a simulated link without resolving or requesting it.
+func ValidClickURL(value string) bool {
+	if len(value) == 0 || len(value) > 2048 || !utf8.ValidString(value) || strings.ContainsFunc(value, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.IsSpace(r)
+	}) {
+		return false
+	}
+	decoded, err := url.PathUnescape(value)
+	if err != nil || strings.ContainsFunc(decoded, unicode.IsControl) {
+		return false
+	}
+	parsed, err := url.Parse(value)
+	return err == nil && parsed.IsAbs() && parsed.Opaque == "" && parsed.Hostname() != "" &&
+		(strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "https"))
 }
 
 // Sign signs the exact timestamp and JSON bytes used in one event request.
@@ -255,13 +281,16 @@ func buildEvent(m Message, scenario, name, sgMessageID string) map[string]any {
 	case "click":
 		e["useragent"] = userAgent
 		e["ip"] = clientIP
-		e["url"] = clickURL
+		e["url"] = DefaultClickURL
+		if m.ClickURL != "" {
+			e["url"] = m.ClickURL
+		}
 		e["url_offset"] = map[string]any{"index": 0, "type": "html"}
 	case "group_unsubscribe", "group_resubscribe":
 		e["asm_group_id"] = 1
 		e["useragent"] = userAgent
 		e["ip"] = clientIP
-		e["url"] = clickURL
+		e["url"] = DefaultClickURL
 	}
 
 	return e

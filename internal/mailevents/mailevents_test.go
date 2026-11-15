@@ -254,7 +254,7 @@ func TestFireEventSpecificFields(t *testing.T) {
 		{ScenarioBounce, "bounce", map[string]any{"type": "bounce", "status": "5.1.1"}},
 		{ScenarioBlocked, "bounce", map[string]any{"type": "blocked", "status": "5.7.1"}},
 		{ScenarioDropped, "dropped", map[string]any{"reason": "Bounced Address", "status": "5.0.0"}},
-		{ScenarioClick, "click", map[string]any{"url": clickURL, "ip": clientIP}},
+		{ScenarioClick, "click", map[string]any{"url": DefaultClickURL, "ip": clientIP}},
 		{ScenarioOpen, "open", map[string]any{"ip": clientIP, "sg_machine_open": false}},
 	}
 

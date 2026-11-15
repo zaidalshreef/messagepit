@@ -20,11 +20,14 @@ import (
 // emailObjectEvent is the bounded, single-recipient simulation payload.
 type emailObjectEvent struct {
 	RecordType, MessageStream, MessageID, Recipient, Email, Tag, DeliveredAt, Details string
-	ServerID                                                                          int64
-	Metadata                                                                          map[string]string
-	ID                                                                                int64
 	Type, Name, Description, From, BouncedAt, Subject                                 string
+	ReceivedAt, Platform, UserAgent, ClickLocation, OriginalLink                      string
+	ChangedAt, Origin, SuppressionReason                                              string
+	ServerID, ID                                                                      int64
+	Metadata                                                                          map[string]string
 	TypeCode                                                                          int
+	ReadSeconds                                                                       *int
+	FirstOpen, SuppressSending                                                        *bool
 	DumpAvailable, Inactive, CanActivate                                              *bool
 }
 
@@ -45,6 +48,22 @@ func validStoredEmailObjectEvent(ctx context.Context, encoded []byte) bool {
 	return true
 }
 
+// Empty synthetic client and location fields avoid fabricating device or IP data.
+func emptyEmailObjectFields(raw json.RawMessage, names ...string) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil || fields == nil || len(fields) != len(names) {
+		return false
+	}
+	for _, name := range names {
+		field, ok := fields[name]
+		var value string
+		if !ok || bytes.Equal(bytes.TrimSpace(field), []byte("null")) || json.Unmarshal(field, &value) != nil || value != "" {
+			return false
+		}
+	}
+	return true
+}
+
 func validEmailObjectEvent(event mailevents.PreparedEvent, recipient string) bool {
 	if event.Format != mailevents.FormatObject || len(event.Body) == 0 || len(event.Body) > 65536 || qa.ValidateStrictJSON(context.Background(), event.Body, 65536) != nil {
 		return false
@@ -54,21 +73,29 @@ func validEmailObjectEvent(event mailevents.PreparedEvent, recipient string) boo
 	if json.Unmarshal(event.Body, &fields) != nil || fields == nil || json.Unmarshal(event.Body, &value) != nil {
 		return false
 	}
-	allowed := map[string]bool{"RecordType": true, "MessageStream": true, "ServerID": true, "MessageID": true, "Tag": true, "Details": true, "Metadata": true}
+	allowed := map[string]bool{"RecordType": true, "MessageStream": true, "MessageID": true, "Tag": true, "Metadata": true}
 	var required []string
 	switch event.Name {
 	case "delivered":
-		required = []string{"Recipient", "DeliveredAt"}
-	case "bounce":
-		required = []string{"ID", "Type", "TypeCode", "Name", "Description", "Email", "From", "BouncedAt", "DumpAvailable", "Inactive", "CanActivate", "Subject"}
+		required = []string{"ServerID", "Details", "Recipient", "DeliveredAt"}
+	case "bounce", "spamreport":
+		required = []string{"ServerID", "Details", "ID", "Type", "TypeCode", "Name", "Description", "Email", "From", "BouncedAt", "DumpAvailable", "Inactive", "CanActivate", "Subject"}
+	case "open":
+		required = []string{"Recipient", "ReceivedAt", "FirstOpen", "Client", "OS", "Platform", "UserAgent", "ReadSeconds", "Geo"}
+	case "click":
+		required = []string{"Recipient", "ReceivedAt", "ClickLocation", "Client", "OS", "Platform", "UserAgent", "OriginalLink", "Geo"}
+	case "unsubscribe", "group_resubscribe":
+		required = []string{"ServerID", "Recipient", "ChangedAt", "Origin", "SuppressSending", "SuppressionReason"}
 	default:
 		return false
 	}
 	for _, key := range required {
 		allowed[key] = true
 	}
-	for key := range fields {
-		if !allowed[key] || bytes.Equal(bytes.TrimSpace(fields[key]), []byte("null")) {
+	for key, field := range fields {
+		null := bytes.Equal(bytes.TrimSpace(field), []byte("null"))
+		nullable := event.Name == "group_resubscribe" && (key == "MessageID" || key == "Tag" || key == "SuppressionReason")
+		if !allowed[key] || null != nullable {
 			return false
 		}
 	}
@@ -77,7 +104,9 @@ func validEmailObjectEvent(event mailevents.PreparedEvent, recipient string) boo
 			return false
 		}
 	}
-	if value.ServerID <= 0 || value.ServerID > maxSafeTemplateClientID || value.MessageStream != "outbound" || value.MessageID == "" || len(value.MessageID) > 2048 || strings.ContainsFunc(value.MessageID, unicode.IsControl) || value.Metadata == nil || !ValidCaptureMetadata(value.Metadata) || value.Tag != "" && !ValidEmailCaptureTags([]string{value.Tag}) {
+	if value.MessageStream != "outbound" || value.Metadata == nil || !ValidCaptureMetadata(value.Metadata) ||
+		(event.Name != "group_resubscribe" && (value.MessageID == "" || len(value.MessageID) > 2048 || strings.ContainsFunc(value.MessageID, unicode.IsControl) || value.Tag != "" && !ValidEmailCaptureTags([]string{value.Tag}))) ||
+		(event.Name != "open" && event.Name != "click" && (value.ServerID <= 0 || value.ServerID > maxSafeTemplateClientID)) {
 		return false
 	}
 	var metadataFields map[string]json.RawMessage
@@ -96,11 +125,36 @@ func validEmailObjectEvent(event mailevents.PreparedEvent, recipient string) boo
 			return false
 		}
 		timestamp = value.DeliveredAt
-	case "bounce":
-		if value.RecordType != "Bounce" || value.Email != recipient || value.ID <= 0 || value.ID > 1<<31-1 || value.Type != "HardBounce" || value.TypeCode != 1 || value.Name != "Hard bounce" || len(value.From) > 2048 || len(value.Subject) > 8192 || value.DumpAvailable == nil || *value.DumpAvailable || value.Inactive == nil || !*value.Inactive || value.CanActivate == nil || !*value.CanActivate {
+	case "bounce", "spamreport":
+		if value.Email != recipient || value.ID <= 0 || value.ID > 1<<31-1 || len(value.From) > 2048 || len(value.Subject) > 8192 || value.DumpAvailable == nil || *value.DumpAvailable || value.Inactive == nil || !*value.Inactive || value.CanActivate == nil {
+			return false
+		}
+		if event.Name == "bounce" && (value.RecordType != "Bounce" || value.Type != "HardBounce" || value.TypeCode != 1 || value.Name != "Hard bounce" || !*value.CanActivate) ||
+			event.Name == "spamreport" && (value.RecordType != "SpamComplaint" || value.Type != "SpamComplaint" || value.TypeCode != 100001 || value.Name != "Spam complaint" || *value.CanActivate) {
 			return false
 		}
 		timestamp = value.BouncedAt
+	case "open", "click":
+		if value.Recipient != recipient || value.Platform != "Unknown" || value.UserAgent != "" ||
+			!emptyEmailObjectFields(fields["Client"], "Name", "Company", "Family") ||
+			!emptyEmailObjectFields(fields["OS"], "Name", "Company", "Family") ||
+			!emptyEmailObjectFields(fields["Geo"], "CountryISOCode", "Country", "RegionISOCode", "Region", "City", "Zip", "Coords", "IP") {
+			return false
+		}
+		if event.Name == "open" && (value.RecordType != "Open" || value.FirstOpen == nil || !*value.FirstOpen || value.ReadSeconds == nil || *value.ReadSeconds != 0) ||
+			event.Name == "click" && (value.RecordType != "Click" || value.ClickLocation != "HTML" || !mailevents.ValidClickURL(value.OriginalLink)) {
+			return false
+		}
+		timestamp = value.ReceivedAt
+	case "unsubscribe", "group_resubscribe":
+		if value.RecordType != "SubscriptionChange" || value.Recipient != recipient || value.SuppressSending == nil {
+			return false
+		}
+		if event.Name == "unsubscribe" && (value.Origin != "Recipient" || !*value.SuppressSending || value.SuppressionReason != "ManualSuppression") ||
+			event.Name == "group_resubscribe" && (value.Origin != "Admin" || *value.SuppressSending || len(value.Metadata) != 0) {
+			return false
+		}
+		timestamp = value.ChangedAt
 	}
 	parsed, err := time.Parse(time.RFC3339Nano, timestamp)
 	return err == nil && !parsed.IsZero()
@@ -108,7 +162,7 @@ func validEmailObjectEvent(event mailevents.PreparedEvent, recipient string) boo
 
 // QueueSimulatedEmailObjectEvent atomically binds a single object-format event
 // to its unchanged source capture and existing client environment identity.
-func QueueSimulatedEmailObjectEvent(ctx context.Context, environmentID, recordID, target, recipient string, event mailevents.PreparedEvent, source *EmailEventSource) (string, error) {
+func QueueSimulatedEmailObjectEvent(ctx context.Context, environmentID, recordID, target, recipient string, event mailevents.PreparedEvent, source *EmailEventSource, expectedServerID int64) (string, error) {
 	if sqlDriver != "sqlite" || db == nil {
 		return "", ErrEmailCallbackUnavailable
 	}
@@ -140,7 +194,7 @@ func QueueSimulatedEmailObjectEvent(ctx context.Context, environmentID, recordID
 			return ErrEmailEventSourceChanged
 		}
 		serverID, err := emailClientServerID(ctx, tx, environmentID)
-		if err != nil || serverID != payload.ServerID || !sameEmailRecaptureSnapshot(source.snapshot, current) {
+		if err != nil || serverID != expectedServerID || (payload.ServerID != 0 && serverID != payload.ServerID) || !sameEmailRecaptureSnapshot(source.snapshot, current) {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

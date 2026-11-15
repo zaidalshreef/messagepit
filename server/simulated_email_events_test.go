@@ -40,18 +40,20 @@ func TestSimulatedEmailEventsAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := make(chan string, 2)
+	type eventPayload struct {
+		Event string `json:"event"`
+		Email string `json:"email"`
+		URL   string `json:"url"`
+	}
+	events := make(chan eventPayload, 4)
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var payload []struct {
-			Event string `json:"event"`
-			Email string `json:"email"`
-		}
+		var payload []eventPayload
 		if json.NewDecoder(r.Body).Decode(&payload) != nil || len(payload) != 1 || payload[0].Email != "receiver@example.test" || r.Header.Get("X-MIM-DevLab-Simulation") != "true" {
 			t.Error("invalid simulated email event")
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		events <- payload[0].Event
+		events <- payload[0]
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer receiver.Close()
@@ -104,7 +106,7 @@ func TestSimulatedEmailEventsAPI(t *testing.T) {
 	}
 	for _, invalid := range []string{
 		`{"recipient":"x","recipient":"y"}`, `{"unexpected":true}`, `{}`, string(body) + ` {}`,
-		strings.Replace(string(body), `"bounce"`, `"unknown"`, 1), strings.Repeat("x", 4097),
+		strings.Replace(string(body), `"bounce"`, `"unknown"`, 1), strings.Repeat("x", (32<<10)+1),
 	} {
 		if w := request(path, invalid, open); w.Code != http.StatusBadRequest {
 			t.Fatalf("invalid event request returned %d", w.Code)
@@ -139,11 +141,25 @@ func TestSimulatedEmailEventsAPI(t *testing.T) {
 	for _, want := range []string{"processed", "bounce"} {
 		select {
 		case got := <-events:
-			if got != want {
-				t.Fatalf("event = %q, want %q", got, want)
+			if got.Event != want {
+				t.Fatalf("event = %q, want %q", got.Event, want)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("simulated event was not delivered")
+		}
+	}
+	click, _ := json.Marshal(map[string]string{"recipient": "receiver@example.test", "callback_url": receiver.URL, "scenario": "click", "link_url": "https://example.test/reset?synthetic=1"})
+	if w := request(path, string(click), open); w.Code != http.StatusAccepted {
+		t.Fatalf("click simulation returned %d", w.Code)
+	}
+	for _, want := range []string{"processed", "delivered", "open", "click"} {
+		select {
+		case got := <-events:
+			if got.Event != want || want == "click" && got.URL != "https://example.test/reset?synthetic=1" {
+				t.Fatalf("unexpected click sequence event: %#v", got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("click event was not delivered")
 		}
 	}
 }

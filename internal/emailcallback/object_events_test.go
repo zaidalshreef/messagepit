@@ -33,7 +33,7 @@ func TestObjectEmailEventPayloadsAndProvenance(t *testing.T) {
 		Tags:      []string{"release"},
 	}
 	for _, scenario := range []string{"delivered", "bounce"} {
-		event, err := prepareObjectEmailEvent(source, 23, "selected@example.test", scenario)
+		event, err := prepareObjectEmailEvent(source, 23, "selected@example.test", scenario, "")
 		if err != nil || event.Name != scenario || event.Format != "object" {
 			t.Fatalf("prepare %s event: %v", scenario, err)
 		}
@@ -60,14 +60,14 @@ func TestObjectEmailEventPayloadsAndProvenance(t *testing.T) {
 		source.Metadata.Username = tc.username
 		source.MessageID = tc.input
 		source.Raw = []byte("Message-ID: <" + tc.input + ">\r\n\r\n")
-		event, err := prepareObjectEmailEvent(source, 23, "selected@example.test", "delivered")
+		event, err := prepareObjectEmailEvent(source, 23, "selected@example.test", "delivered", "")
 		var payload objectDeliveryEvent
 		if err != nil || json.Unmarshal(event.Body, &payload) != nil || payload.MessageID != tc.want {
 			t.Fatalf("untrusted ID was changed: %q, %v", tc.input, err)
 		}
 	}
 	source.Raw, source.MessageID = []byte("Subject: No ID\r\n\r\n"), ""
-	event, err := prepareObjectEmailEvent(source, 23, "selected@example.test", "delivered")
+	event, err := prepareObjectEmailEvent(source, 23, "selected@example.test", "delivered", "")
 	var payload objectDeliveryEvent
 	if err != nil || json.Unmarshal(event.Body, &payload) != nil {
 		t.Fatal("missing message ID did not receive a synthetic identity")
@@ -99,11 +99,11 @@ func TestObjectEmailEventRejectsAmbiguousSource(t *testing.T) {
 	} {
 		source := valid()
 		mutate(source)
-		if _, err := prepareObjectEmailEvent(source, 23, "selected@example.test", "bounce"); !errors.Is(err, inboundemail.ErrInvalid) {
+		if _, err := prepareObjectEmailEvent(source, 23, "selected@example.test", "bounce", ""); !errors.Is(err, inboundemail.ErrInvalid) {
 			t.Fatalf("ambiguous source accepted: %v", err)
 		}
 	}
-	if _, err := prepareObjectEmailEvent(valid(), 23, "selected@example.test", "open"); !errors.Is(err, ErrEventSimulationInvalid) {
+	if _, err := prepareObjectEmailEvent(valid(), 23, "selected@example.test", "group_unsubscribe", ""); !errors.Is(err, ErrEventSimulationInvalid) {
 		t.Fatalf("unsupported object scenario accepted: %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func TestSimulatedObjectEmailEventRetryAndProtection(t *testing.T) {
 	config.EmailWebhookSigningKey = "synthetic-key"
 	config.SetEmailWebhookPrivateKey(key)
 	actor := openIncomingActor()
-	if _, err := SimulateEmailEventsWithFormat(actor, storage.LegacyEnvironmentID, record, fixture.server.URL, "selected@example.test", "open", "object"); !errors.Is(err, ErrEventSimulationInvalid) {
+	if _, err := SimulateEmailEventsWithFormat(actor, storage.LegacyEnvironmentID, record, fixture.server.URL, "selected@example.test", "group_unsubscribe", "object"); !errors.Is(err, ErrEventSimulationInvalid) {
 		t.Fatalf("unsupported scenario accepted: %v", err)
 	}
 	if _, err := SimulateEmailEventsWithFormat(actor, storage.LegacyEnvironmentID, record, fixture.server.URL, "selected@example.test", "bounce", "invalid"); !errors.Is(err, ErrEventSimulationInvalid) {

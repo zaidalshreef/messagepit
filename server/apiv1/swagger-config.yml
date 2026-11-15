@@ -1844,7 +1844,7 @@ paths:
       - Scoped workspace
       summary: Check a captured webhook header
       operationId: DevLabAssertWebhookHeader
-      description: Requires read access to the selected environment. Header names are case-insensitive; if value is supplied, any one captured value must match exactly. Authorization, Cookie and Proxy-Authorization cannot be checked. A 200 response can report a mismatch or missing header; inspect matched and reason. No header content is returned.
+      description: Requires read access to the selected environment. Header names are case-insensitive; if value is supplied, any one captured value must match exactly. Host checks use a stored literal Host or the server's recorded effective authority; old captures without either return 422. Authorization, Cookie and Proxy-Authorization cannot be checked. A 200 response can report a mismatch or missing header; inspect matched and reason. No header content is returned.
       consumes:
       - application/json
       produces:
@@ -1876,7 +1876,7 @@ paths:
         '404':
           $ref: '#/responses/DevLabNotFound'
         '422':
-          description: Captured headers are malformed or exceed a check limit.
+          description: Captured headers are malformed, exceed a check limit, or the requested Host is unavailable.
           schema:
             type: string
         '500':

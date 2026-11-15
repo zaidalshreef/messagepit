@@ -823,6 +823,8 @@ const arabic = {
 	"Check a header": "فحص ترويسة",
 	"Header names ignore case. A value matches if any captured value matches exactly.":
 		"لا يميّز اسم الترويسة بين الأحرف الكبيرة والصغيرة. تتطابق القيمة إذا طابقت إحدى القيم المستقبلة تمامًا.",
+	"Host checks use the recorded request authority when available; older captures may not have it.":
+		"يستخدم فحص Host عنوان الطلب المسجّل عند توفره؛ وقد لا يتوفر في الطلبات القديمة.",
 	"These headers cannot be checked:": "لا يمكن فحص الترويسات التالية:",
 	"Header name": "اسم الترويسة",
 	"Compare an exact value": "مقارنة قيمة مطابقة تمامًا",

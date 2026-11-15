@@ -81,6 +81,7 @@ async function check() {
 		<summary>{{ t("Check a header") }}</summary>
 		<p id="webhook-header-check-help" class="small text-muted mt-2 mb-3">
 			{{ t("Header names ignore case. A value matches if any captured value matches exactly.") }}
+			{{ t("Host checks use the recorded request authority when available; older captures may not have it.") }}
 			{{ t("These headers cannot be checked:") }} <bdi dir="ltr">Authorization</bdi>, <bdi dir="ltr">Cookie</bdi>,
 			<bdi dir="ltr">Proxy-Authorization</bdi>.
 		</p>

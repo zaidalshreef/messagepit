@@ -51,4 +51,20 @@ func TestReadWebhookHeadersIsBoundedAndIndependentOfBody(t *testing.T) {
 	if got, err := ReadWebhookHeadersJSONContext(canceled, id, len(want)); !errors.Is(err, context.Canceled) || len(got) != 0 {
 		t.Fatal("canceled read returned headers")
 	}
+	const authority = "example.test:8080"
+	if _, err := db.Exec(`UPDATE `+tenant("webhook_requests")+` SET Authority = ? WHERE ID = ?`, authority, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadWebhookAuthorityContext(ctx, id, len(authority)); err != nil || got != authority {
+		t.Fatal("authority read failed at its byte limit")
+	}
+	if got, err := ReadWebhookAuthorityContext(ctx, id, len(authority)-1); !errors.Is(err, ErrWebhookHeadersTooLarge) || got != "" {
+		t.Fatal("oversized authority was returned")
+	}
+	if _, err := ReadWebhookAuthorityContext(ctx, "missing", len(authority)); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("missing authority record was not reported")
+	}
+	if got, err := ReadWebhookAuthorityContext(canceled, id, len(authority)); !errors.Is(err, context.Canceled) || got != "" {
+		t.Fatal("canceled read returned authority")
+	}
 }

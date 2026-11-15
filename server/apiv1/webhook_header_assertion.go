@@ -6,9 +6,11 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"golang.org/x/net/http/httpguts"
 )
 
 // EnvironmentWebhookHeaderAssertion checks one permitted captured header.
@@ -49,6 +51,22 @@ func environmentWebhookHeaderAssertion(w http.ResponseWriter, r *http.Request, c
 	result := ""
 	if readErr == nil {
 		result, err = check(ctx, document, assertion)
+		// Go exposes the request's effective Host as r.Host, not in r.Header.
+		// Preserve any literal Host stored by older capture paths first.
+		if err == nil && result == "missing" && strings.EqualFold(assertion.Name, "Host") {
+			var authority string
+			authority, readErr = storage.ReadWebhookAuthorityContext(ctx, id, qa.MaxCapturedHeaderJSONBytes)
+			if readErr == nil {
+				switch {
+				case authority == "" || !httpguts.ValidHeaderFieldValue(authority):
+					err = qa.ErrInvalidHeaderDocument
+				case assertion.Value == nil || *assertion.Value == authority:
+					result = "match"
+				default:
+					result = "mismatch"
+				}
+			}
+		}
 	}
 	if !recheckScopedRecord(w, r) {
 		return

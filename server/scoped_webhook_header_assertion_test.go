@@ -65,6 +65,9 @@ func TestScopedWebhookHeaderAssertion(t *testing.T) {
 	}
 	first := store(envs[0], map[string][]string{"X-Trace": {"alpha-secret", "beta-secret"}, "x-trace": {"third-secret"}, "X-Empty": {""}, "Authorization": {"Bearer old-secret"}})
 	other := store(envs[1], map[string][]string{"X-Trace": {"other-secret"}})
+	observedHost := store(envs[0], nil)
+	legacyHost := store(envs[0], map[string][]string{"hOsT": {"legacy.example.test"}})
+	invalidHost := store(envs[0], nil)
 	corrupt := store(envs[0], map[string][]string{"X-Trace": {"ignored"}})
 	oversized := store(envs[0], map[string][]string{"X-Trace": {"ignored"}})
 	database, err := sql.Open("sqlite", config.Database)
@@ -75,6 +78,12 @@ func TestScopedWebhookHeaderAssertion(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := database.Exec(`UPDATE webhook_requests SET Headers = ? WHERE ID = ?`, strings.Repeat(" ", 8<<20+1), oversized); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE webhook_requests SET Authority = ? WHERE ID = ?`, "observed.example.test:8080", observedHost); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE webhook_requests SET Authority = ? WHERE ID = ?`, "bad\r\nhost", invalidHost); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.Close(); err != nil {
@@ -109,6 +118,13 @@ func TestScopedWebhookHeaderAssertion(t *testing.T) {
 		{"value is case sensitive", first, `{"name":"X-Trace","value":"BETA-SECRET"}`, "mismatch", 200, false},
 		{"empty value", first, `{"name":"X-Empty","value":""}`, "match", 200, false},
 		{"missing", first, `{"name":"X-Absent"}`, "missing", 200, false},
+		{"observed host present", observedHost, `{"name":"Host"}`, "match", 200, false},
+		{"observed host exact", observedHost, `{"name":"hOSt","value":"observed.example.test:8080"}`, "match", 200, true},
+		{"observed host mismatch", observedHost, `{"name":"HOST","value":"other.example.test"}`, "mismatch", 200, false},
+		{"old unknown host", first, `{"name":"Host"}`, "", 422, false},
+		{"legacy captured host", legacyHost, `{"name":"host","value":"legacy.example.test"}`, "match", 200, false},
+		{"legacy host mismatch", legacyHost, `{"name":"Host","value":"other.example.test"}`, "mismatch", 200, false},
+		{"invalid authority", invalidHost, `{"name":"Host"}`, "", 422, false},
 		{"redacted authorization", first, `{"name":"authorization","value":"Bearer old-secret"}`, "", 400, false},
 		{"redacted cookie", first, `{"name":"COOKIE"}`, "", 400, false},
 		{"redacted proxy authorization", first, `{"name":"Proxy-Authorization"}`, "", 400, false},
@@ -147,6 +163,9 @@ func TestScopedWebhookHeaderAssertion(t *testing.T) {
 		if w := request(tc.env, tc.id, tc.subject, valid, false); w.Code != http.StatusNotFound || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("cross-scope check returned %d", w.Code)
 		}
+	}
+	if w := request(envs[0], other, viewer, `{"name":"Host"}`, false); w.Code != http.StatusNotFound {
+		t.Fatalf("cross-scope host check returned %d", w.Code)
 	}
 	if err := storage.RevokeServiceToken(ctx, envs[0], token.ID); err != nil {
 		t.Fatal(err)

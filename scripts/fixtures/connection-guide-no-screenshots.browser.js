@@ -1,4 +1,5 @@
 // The runner substitutes the mode; all data in this fixture is synthetic.
+// eslint-disable-next-line no-unused-expressions -- the runner evaluates this function.
 async (page) => {
 	const check = (value, message) => {
 		if (!value) throw new Error(message);

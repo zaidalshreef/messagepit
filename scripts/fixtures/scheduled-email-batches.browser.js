@@ -34,7 +34,7 @@ async (page) => {
 		{ id: "second", subject: "Second batch entry", due_at: due(180), count: 1, attempts: 0, batch_id: batchID },
 	];
 	const writes = [];
-	let forcedStatus = 0, holdNext = false, releaseList, observedList, holdPatch, releasePatch, observedPatch;
+	let forcedStatus = 0, holdNext = false, releaseList, holdPatch, releasePatch, observedPatch;
 	await page.route(`**${queuePath}`, async (route) => {
 		const snapshot = JSON.parse(JSON.stringify(rows));
 		if (holdNext) {
@@ -84,7 +84,7 @@ async (page) => {
 	check(await batch.getByText("First batch entry", { exact: true }).isVisible(), "Batch did not expand with the keyboard.");
 	let observed;
 	const staleList = new Promise((resolve) => { observed = resolve; });
-	observedList = observed;
+	const observedList = observed;
 	holdNext = true;
 	await Promise.race([staleList, new Promise((_, reject) => setTimeout(() => reject(new Error("Periodic refresh was not observed.")), 3000))]);
 	const patchObserved = new Promise((resolve) => { observedPatch = resolve; });
@@ -110,7 +110,7 @@ async (page) => {
 	rows = rows.map((item) => item.batch_id === batchID ? { ...item, due_at: due(120) } : item);
 	await queue.getByRole("button", { name: "Refresh" }).click();
 	await batch.getByRole("button", { name: `Cancel batch: ${batchID}` }).click();
-	let keep = batch.getByRole("button", { name: "Keep", exact: true });
+	const keep = batch.getByRole("button", { name: "Keep", exact: true });
 	check(await keep.evaluate((button) => document.activeElement === button), "Batch confirmation lost keyboard focus.");
 	await keep.click();
 	check(await batch.getByRole("button", { name: `Cancel batch: ${batchID}` }).evaluate((button) => document.activeElement === button), "Keeping the batch lost focus.");

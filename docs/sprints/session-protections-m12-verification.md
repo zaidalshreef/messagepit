@@ -11,6 +11,12 @@ All credentials, certificates, accounts and data were synthetic.
   tests also cover separate IPv4/IPv6 peers, shared limits despite changes to
   username, source port or forwarded address, recovery after refill, and the
   concurrent password-check limit and its recovery.
+- **PASS — password-change invalidation:** on integration source `2d6cd9ba`,
+  `go test -count=1 -run '^TestLocalSignInAndProjectIsolation$' ./server`
+  exercised a real SQLite-backed local-account session. Changing the user's
+  password invalidated the existing session and old credentials, while the new
+  credentials worked. An administrator reset also invalidated the session; the
+  reset credentials worked until the user was disabled.
 - **PASS — certificate chain and origin:** a source-mounted local-account app
   accepted an HTTPS request through a TLS proxy connected over loopback. A
   client that explicitly trusted a synthetic root validated the leaf and

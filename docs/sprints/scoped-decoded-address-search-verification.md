@@ -21,7 +21,7 @@ docker exec -w /src/node_modules/.codex-dev-worktrees/m4-webhook-fidelity-1115 m
   -count=1 -v
 ```
 
-The tests cover positive and negative matches across all address filters, escaped Unicode and slash/backslash, literal wildcard characters, malformed and ambiguous metadata, environment isolation, standalone compatibility, and API cursor paging. The API pagination test added on the main branch after this candidate's base still requires an integrated rerun.
+The tests cover positive and negative matches across all address filters, escaped Unicode and slash/backslash, literal wildcard characters, malformed and ambiguous metadata, environment isolation, standalone compatibility, and API cursor paging. On integrated source `7e0103d7`, the focused race rerun also passed `TestScopedArabicTextWithEmailFiltersAcrossCursorPages`, `TestScopedUnicodeAddressFilterCursorPages` and `TestScopedDecodedAddressSearchCursor`, together with the selected decoded-address storage checks. The SQLite storage tests took 5.711 seconds and the API tests took 14.612 seconds.
 
 On follow-up base `e0722704`, `TestScopedAddressSearchRejectsMalformedLegacyData` initially failed for positive `from`, `to`, and `addressed` searches against numeric, string, and array metadata roots: each returned an empty result without an error. The same test passed after adding the scoped root-type guard. It also verifies negative filters, legacy null roots, and invalid roots in another environment. A subsequent race run passed the malformed-data, decoded-value, and standalone-compatibility tests (4.386s). The focused commands, using the same offline container environment above, were:
 

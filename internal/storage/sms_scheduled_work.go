@@ -247,7 +247,7 @@ func NotifyScheduledSMSRelease(ctx context.Context, claim *ClaimedScheduledSMSWo
 		Schedule *SMSSchedule
 	}{ID: claim.ID, Schedule: message.Schedule})
 	sendWebhook(&SMSMessageSummary{ID: message.ID, From: message.From, To: message.To, Body: message.Body, Direction: message.Direction,
-		MediaCount: len(message.MediaURLs), MessagingServiceSID: message.MessagingServiceSID, Schedule: message.Schedule, Read: message.Read, Created: message.Created})
+		MediaCount: len(message.MediaURLs), ForcedMMS: message.ForcedMMS, MessagingServiceSID: message.MessagingServiceSID, Schedule: message.Schedule, Read: message.Read, Created: message.Created})
 	return nil
 }
 

@@ -173,6 +173,9 @@ func CapturedSMSSegmentCount(message storage.SMSMessage) int {
 	if message.OriginalSegments > 0 {
 		return message.OriginalSegments
 	}
+	if message.ForcedMMS {
+		return 1 // Local simulation only; no carrier billing is calculated.
+	}
 	return smsSegmentCount(message.Body, len(message.MediaURLs))
 }
 

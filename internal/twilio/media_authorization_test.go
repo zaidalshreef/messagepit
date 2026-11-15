@@ -59,7 +59,7 @@ func TestMediaReadRechecksInFlightChanges(t *testing.T) {
 	if _, err := db.Exec(`ALTER TABLE sms_mailbox RENAME TO sms_mailbox_backing`); err != nil {
 		t.Fatal(err)
 	}
-	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, ` + function + `(MediaURLs) AS MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext, DeclaredMediaContentTypes FROM sms_mailbox_backing`
+	view := `CREATE VIEW sms_mailbox AS SELECT Sort, ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, ` + function + `(MediaURLs) AS MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext, DeclaredMediaContentTypes, ForcedMMS FROM sms_mailbox_backing`
 	if _, err := db.Exec(view); err != nil {
 		t.Fatal(err)
 	}

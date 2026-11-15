@@ -137,7 +137,7 @@ func TestScopedCallbackQueueCapacityRejectsBeforeCapture(t *testing.T) {
 			t.Fatal(err)
 		}
 		step := statusStep{Status: "queued"}
-		event := storage.SMSCallbackEvent{Status: step.Status, Body: smsCallbackParams(id, "account", "recipient", "sender", "", step).Encode()}
+		event := storage.SMSCallbackEvent{Status: step.Status, Body: smsCallbackParams(id, "account", "recipient", "sender", "", false, step).Encode()}
 		job := storage.SMSCallbackJob{RecordID: id, EnvironmentID: storage.LegacyEnvironmentID, CallbackURL: target, Events: []storage.SMSCallbackEvent{event}}
 		if _, err := storage.StoreTwilioSMSWithCallback(context.Background(), storage.LegacyEnvironmentID, nil, "", storage.SMSMessage{From: "sender", To: "recipient", Body: "synthetic"}, job); err != nil {
 			t.Fatal(err)
@@ -179,7 +179,7 @@ func TestScopedCallbackLostLeaseCannotSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	step := statusStep{Status: "queued"}
-	params := smsCallbackParams(id, "account", "recipient", "sender", "", step)
+	params := smsCallbackParams(id, "account", "recipient", "sender", "", false, step)
 	event := storage.SMSCallbackEvent{Status: step.Status, Body: params.Encode(), Signature: smsCallbackSignature(target, params, secret)}
 	job := storage.SMSCallbackJob{RecordID: id, EnvironmentID: storage.LegacyEnvironmentID, TokenID: token.ID, CallbackURL: target, Events: []storage.SMSCallbackEvent{event}}
 	if _, err := storage.StoreTwilioSMSWithCallback(context.Background(), storage.LegacyEnvironmentID, &token, "", storage.SMSMessage{From: "sender", To: "recipient", Body: "synthetic"}, job); err != nil {

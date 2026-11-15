@@ -293,7 +293,7 @@ func TestSimulatedInboundSharesCallbackCapacityAndRecovers(t *testing.T) {
 			t.Fatal(err)
 		}
 		step := statusStep{Status: "queued"}
-		event := storage.SMSCallbackEvent{Status: step.Status, Body: smsCallbackParams(id, "account", "recipient", "sender", "", step).Encode()}
+		event := storage.SMSCallbackEvent{Status: step.Status, Body: smsCallbackParams(id, "account", "recipient", "sender", "", false, step).Encode()}
 		job := storage.SMSCallbackJob{RecordID: id, EnvironmentID: storage.LegacyEnvironmentID, CallbackURL: target, Events: []storage.SMSCallbackEvent{event}}
 		if _, err := storage.StoreTwilioSMSWithCallback(ctx, storage.LegacyEnvironmentID, nil, "", storage.SMSMessage{From: "sender", To: "recipient", Body: "Synthetic"}, job); err != nil {
 			t.Fatal(err)

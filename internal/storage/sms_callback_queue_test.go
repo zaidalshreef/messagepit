@@ -50,6 +50,40 @@ func TestSMSCallbackServiceMustMatchCapture(t *testing.T) {
 	}
 }
 
+func TestSMSCallbackMMSModeMustMatchCapture(t *testing.T) {
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "callback-mms.db"))
+	setup("")
+	defer Close()
+	ctx := context.Background()
+	id, err := NewTwilioSMSID(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := SMSMessage{From: "a", To: "b", Body: "synthetic", ForcedMMS: true}
+	event := syntheticSMSCallbackEvent(id, "delivered")
+	job := SMSCallbackJob{RecordID: id, EnvironmentID: LegacyEnvironmentID, CallbackURL: "http://127.0.0.1/status", Events: []SMSCallbackEvent{event}}
+	if _, err := StoreTwilioSMSWithCallback(ctx, LegacyEnvironmentID, nil, "", message, job); !errors.Is(err, ErrInvalidSMSCallbackJob) {
+		t.Fatalf("missing MMS mode returned %v", err)
+	}
+	if _, err := GetSMS(id); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("mismatched callback left a capture")
+	}
+	params, err := url.ParseQuery(event.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params.Set("SentAs", "MMS")
+	job.Events[0].Body = params.Encode()
+	message.ForcedMMS = false
+	if _, err := StoreTwilioSMSWithCallback(ctx, LegacyEnvironmentID, nil, "", message, job); !errors.Is(err, ErrInvalidSMSCallbackJob) {
+		t.Fatalf("unexpected MMS mode returned %v", err)
+	}
+	message.ForcedMMS = true
+	if _, err := StoreTwilioSMSWithCallback(ctx, LegacyEnvironmentID, nil, "", message, job); err != nil {
+		t.Fatalf("matching MMS mode did not recover: %v", err)
+	}
+}
+
 func TestSMSCallbackQueueRejectsUnsignedLocalEvents(t *testing.T) {
 	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "callback-unsigned.db"))
 	setup("")

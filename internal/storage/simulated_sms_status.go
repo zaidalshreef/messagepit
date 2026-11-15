@@ -24,7 +24,7 @@ func QueueSimulatedSMSStatus(ctx context.Context, environmentID string, message 
 		return ErrSMSStatusRequiresSQLite
 	}
 	if environmentID == "" || message.ID == "" || message.ID == "latest" || job.EnvironmentID != environmentID ||
-		job.RecordID != message.ID || message.Direction != "outbound" || !validSMSCallbackJob(job) || job.Events[0].Origin == "" {
+		job.RecordID != message.ID || message.Direction != "outbound" || !validSMSCallbackJob(job) || !smsCallbackMMSMatches(job.Events, message.ForcedMMS) || job.Events[0].Origin == "" {
 		return ErrInvalidSMSCallbackJob
 	}
 	if service, ok := websession.CurrentServicePrincipal(ctx); ok {
@@ -52,14 +52,14 @@ func QueueSimulatedSMSStatus(ctx context.Context, environmentID string, message 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("sms_callback_jobs")+` WHERE 0`); err != nil {
 			return err
 		}
-		query := fmt.Sprintf(`SELECT FromNumber, ToNumber, AccountSID, MessagingServiceSID, Direction, CAST(ScheduledAt AS TEXT) FROM %s AS m WHERE m.ID = ? AND %s`, tenant("sms_mailbox"), ownershipPredicate("m.ID"))
-		var from, to, account, service, direction, scheduled string
-		if err := tx.QueryRowContext(ctx, query, message.ID, "sms", LegacyEnvironmentID, environmentID).Scan(&from, &to, &account, &service, &direction, &scheduled); errors.Is(err, sql.ErrNoRows) {
+		query := fmt.Sprintf(`SELECT FromNumber, ToNumber, AccountSID, MessagingServiceSID, Direction, CAST(ScheduledAt AS TEXT), COALESCE(CAST(ForcedMMS AS TEXT), '') FROM %s AS m WHERE m.ID = ? AND %s`, tenant("sms_mailbox"), ownershipPredicate("m.ID"))
+		var from, to, account, service, direction, scheduled, forcedMMS string
+		if err := tx.QueryRowContext(ctx, query, message.ID, "sms", LegacyEnvironmentID, environmentID).Scan(&from, &to, &account, &service, &direction, &scheduled, &forcedMMS); errors.Is(err, sql.ErrNoRows) {
 			return ErrRecordNotFound
 		} else if err != nil {
 			return err
 		}
-		if from != message.From || to != message.To || account != message.AccountSID || service != message.MessagingServiceSID || direction != "outbound" || scheduled != "0" {
+		if from != message.From || to != message.To || account != message.AccountSID || service != message.MessagingServiceSID || !validForcedMMS(forcedMMS, direction) || (forcedMMS == "1") != message.ForcedMMS || direction != "outbound" || scheduled != "0" {
 			return ErrRecordNotFound
 		}
 		var pending bool

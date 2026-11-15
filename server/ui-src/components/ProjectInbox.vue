@@ -902,6 +902,12 @@ onBeforeUnmount(() => {
 								class="d-block small text-muted"
 								>{{ t("Simulated incoming SMS") }}</span
 							>
+							<span
+								v-if="(item._kind || kind) === 'sms' && item.ForcedMMS"
+								class="d-block small text-muted"
+							>
+								{{ t("Requested as MMS") }}
+							</span>
 							<SMSScheduleStatus
 								v-if="(item._kind || kind) === 'sms'"
 								:schedule="item.Schedule || null"
@@ -1183,6 +1189,7 @@ onBeforeUnmount(() => {
 							<p v-if="detail.MessagingServiceSID" class="small text-muted mb-2">
 								{{ t("Messaging Service ID") }}: <bdi dir="ltr">{{ detail.MessagingServiceSID }}</bdi>
 							</p>
+							<p v-if="detail.ForcedMMS" class="small text-muted mb-2">{{ t("Requested as MMS") }}</p>
 							<p class="devlab-sms-body mb-0" dir="auto">{{ detail.Body }}</p>
 							<SMSFeedback :feedback="detail.Feedback || ''" />
 							<SimulatedSMSStatus

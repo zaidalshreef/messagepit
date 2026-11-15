@@ -165,6 +165,8 @@ type SMSMessage struct {
 	Direction string
 	// Captured media URLs; the files are not downloaded.
 	MediaURLs []string `json:",omitempty"`
+	// ForcedMMS records the application's requested local MMS simulation.
+	ForcedMMS bool `json:",omitempty"`
 	// DeclaredMediaContentTypes are user declarations aligned with MediaURLs, not verified file types.
 	DeclaredMediaContentTypes []string `json:",omitempty"`
 	// Account identifier supplied by the client
@@ -200,6 +202,8 @@ type SMSMessageSummary struct {
 	Direction string
 	// Number of captured media URLs.
 	MediaCount int `json:",omitempty"`
+	// ForcedMMS records the application's requested local MMS simulation.
+	ForcedMMS bool `json:",omitempty"`
 	// Messaging service identifier, if supplied.
 	MessagingServiceSID string `json:",omitempty"`
 	// Schedule describes a locally simulated scheduled resource, when present.

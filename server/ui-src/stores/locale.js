@@ -501,6 +501,7 @@ const arabic = {
 	"Text only": "النص فقط",
 	"Not specified": "غير محدد",
 	Requested: "مطلوب",
+	"Requested as MMS": "طُلب الإرسال كرسالة وسائط متعددة",
 	"Not requested": "غير مطلوب",
 	"Email tags": "وسوم البريد",
 	Tags: "الوسوم",

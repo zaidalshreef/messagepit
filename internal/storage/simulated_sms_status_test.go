@@ -94,6 +94,16 @@ func TestSimulatedSMSStatusRechecksServiceAtWrite(t *testing.T) {
 	}
 }
 
+func TestSimulatedSMSStatusRechecksMMSModeAtWrite(t *testing.T) {
+	ctx, stale, job := statusSimulationFixture(t)
+	if _, err := db.Exec(`UPDATE sms_mailbox SET ForcedMMS = 1 WHERE ID = ?`, stale.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := QueueSimulatedSMSStatus(ctx, LegacyEnvironmentID, stale, job); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("stale MMS mode returned %v", err)
+	}
+}
+
 func TestSimulatedSMSStatusAtomicConflictRollbackAndHistory(t *testing.T) {
 	ctx, message, job := statusSimulationFixture(t)
 	// Parallel requests serialize: only one may create the durable sequence.

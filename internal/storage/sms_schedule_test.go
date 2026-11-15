@@ -92,6 +92,11 @@ func TestScheduledSMSStorageCancellationAndRestart(t *testing.T) {
 			}
 			message := SMSMessage{From: "a", To: "b", Body: "Synthetic code 123456", AccountSID: "account", MessagingServiceSID: "MGsynthetic"}
 			due := time.Now().Add(30 * time.Minute).Truncate(time.Millisecond)
+			forced := message
+			forced.ForcedMMS = true
+			if _, err := StoreScheduledTwilioSMS(ctx, environment, token, "", forced, id, due, nil); !errors.Is(err, ErrInvalidScheduledSMS) {
+				t.Fatal("forced MMS accepted an SMS identifier")
+			}
 			stored, err := StoreScheduledTwilioSMS(ctx, environment, token, "", message, id, due, nil)
 			if err != nil || stored != id {
 				t.Fatalf("unable to save scheduled SMS: %v", err)

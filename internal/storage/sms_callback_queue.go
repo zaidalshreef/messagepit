@@ -89,6 +89,25 @@ func smsCallbackServiceMatches(events []SMSCallbackEvent, service string) bool {
 	return true
 }
 
+// The requested MMS mode is included only in simulated delivery events.
+func smsCallbackMMSMatches(events []SMSCallbackEvent, forced bool) bool {
+	for _, event := range events {
+		params, err := url.ParseQuery(event.Body)
+		if err != nil {
+			return false
+		}
+		value, present := params["SentAs"]
+		if forced && event.Status == "delivered" {
+			if !present || len(value) != 1 || value[0] != "MMS" {
+				return false
+			}
+		} else if present {
+			return false
+		}
+	}
+	return true
+}
+
 func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 	if job.RecordID == "" || (job.EnvironmentID == "" && (!allowStandalone || job.TokenID != "")) || job.CallbackURL == "" || len(job.CallbackURL) > 2048 ||
 		len(job.Events) == 0 || len(job.Events) > 3 || job.Delay < 0 || (!allowStandalone && job.Delay > 10*time.Second) {
@@ -133,7 +152,7 @@ func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 		}
 		for key, values := range params {
 			switch key {
-			case "MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion", "MessagingServiceSid", "ErrorCode", "ErrorMessage":
+			case "MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion", "MessagingServiceSid", "SentAs", "ErrorCode", "ErrorMessage":
 			default:
 				return false
 			}
@@ -150,6 +169,9 @@ func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 			return false
 		}
 		if values, present := params["MessagingServiceSid"]; present && values[0] == "" {
+			return false
+		}
+		if values, present := params["SentAs"]; present && (event.Status != "delivered" || values[0] != "MMS") {
 			return false
 		}
 		if event.Signature != "" {

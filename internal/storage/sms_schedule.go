@@ -60,7 +60,7 @@ func StoreScheduledTwilioSMS(ctx context.Context, environmentID string, token *S
 	} else if environmentID != "" || token != nil {
 		return "", ErrEnvironmentNotFound
 	}
-	if len(id) != 34 || (!strings.HasPrefix(id, "SM") && !strings.HasPrefix(id, "MM")) || message.MessagingServiceSID == "" || due.UnixMilli() <= time.Now().UnixMilli() || (message.Direction != "" && message.Direction != "outbound") {
+	if len(id) != 34 || (!strings.HasPrefix(id, "SM") && !strings.HasPrefix(id, "MM")) || (message.ForcedMMS && !strings.HasPrefix(id, "MM")) || message.MessagingServiceSID == "" || due.UnixMilli() <= time.Now().UnixMilli() || (message.Direction != "" && message.Direction != "outbound") {
 		return "", ErrInvalidScheduledSMS
 	}
 	if token != nil && due.UnixMilli() >= token.Expires.UnixMilli() {
@@ -95,7 +95,7 @@ func validScheduledSMSCallback(callback ScheduledSMSCallback, environmentID, tok
 		return false
 	}
 	all := append(append([]SMSCallbackEvent(nil), job.Events...), callback.Canceled)
-	if !smsCallbackServiceMatches(all, message.MessagingServiceSID) {
+	if !smsCallbackServiceMatches(all, message.MessagingServiceSID) || !smsCallbackMMSMatches(all, message.ForcedMMS) {
 		return false
 	}
 	canceled := job

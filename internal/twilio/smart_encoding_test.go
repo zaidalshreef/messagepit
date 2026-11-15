@@ -119,7 +119,7 @@ func TestSmartEncodingRejectsBeforeCallback(t *testing.T) {
 			}
 			for _, test := range []struct{ option, value, problem string }{
 				{"SmartEncoded", "invalid", "Invalid SmartEncoded"},
-				{"SendAsMms", "true", "SendAsMms=true is not supported"},
+				{"SendAsMms", "invalid", "Invalid SendAsMms"},
 			} {
 				blocked := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{test.option: {test.value}, "StatusCallback": {target}})
 				if blocked.Code != http.StatusBadRequest || !strings.Contains(blocked.Body.String(), test.problem) {

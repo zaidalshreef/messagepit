@@ -18,8 +18,6 @@ func TestExplicitMMSRequestBoundary(t *testing.T) {
 			fixture := newSMSListFixture(t, mode)
 			body := strings.Repeat("a", 161)
 			for _, form := range []url.Values{
-				{"SendAsMms": {"true"}},
-				{"SendAsMms": {"TRUE"}, "MediaUrl": {"https://example.test/synthetic"}},
 				{"SendAsMms": {""}},
 				{"SendAsMms": {"invalid"}},
 				{"SendAsMms": {"false", "true"}},
@@ -70,6 +68,65 @@ func TestExplicitMMSRequestBoundary(t *testing.T) {
 			}
 			if mode == "local" && createSMSBodyForLimitTest(fixture, body, fixture.viewer, url.Values{"SendAsMms": {"true"}}).Code != http.StatusUnauthorized {
 				t.Fatal("viewer bypassed write authorization")
+			}
+		})
+	}
+}
+
+func TestForcedMMSCreateFetchAndList(t *testing.T) {
+	for _, mode := range []string{"standalone", "open", "local"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newSMSListFixture(t, mode)
+			body := strings.Repeat("a", 161)
+			response := createSMSBodyForLimitTest(f, body, f.writer, url.Values{"SendAsMms": {"true"}})
+			var created twilioMessageResponse
+			if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &created) != nil || created.Body != body || created.NumSegments != "1" || created.NumMedia != "0" || !strings.HasPrefix(created.SID, "MM") || response.Header().Get("X-MIM-DevLab-Simulation") != "true" {
+				t.Fatalf("forced MMS create returned %d or an invalid simulation", response.Code)
+			}
+			message, err := storage.GetSMS(created.SID)
+			if err != nil || !message.ForcedMMS {
+				t.Fatal("forced MMS mode was not saved on the capture")
+			}
+			var fetched twilioMessageResponse
+			fetch := fetchSMSBodyForLimitTest(f, created.SID, f.viewer)
+			if fetch.Code != http.StatusOK || json.Unmarshal(fetch.Body.Bytes(), &fetched) != nil || fetched.NumSegments != "1" || fetched.NumMedia != "0" {
+				t.Fatalf("forced MMS fetch returned %d or changed the estimate", fetch.Code)
+			}
+			listed := f.request("ACsynthetic", "/2010-04-01/Accounts/ACsynthetic/Messages.json", f.viewer, f.env)
+			var page struct {
+				Messages []twilioMessageResponse `json:"messages"`
+			}
+			if listed.Code != http.StatusOK || json.Unmarshal(listed.Body.Bytes(), &page) != nil || len(page.Messages) != 1 || page.Messages[0].NumSegments != "1" {
+				t.Fatal("forced MMS list did not retain the estimate")
+			}
+			var summaries []storage.SMSMessageSummary
+			if mode == "standalone" {
+				summaries, err = storage.ListSMS(0, 10)
+			} else {
+				summaries, err = storage.ListEnvironmentSMS(f.env, 0, 10)
+			}
+			if err != nil || len(summaries) != 1 || !summaries[0].ForcedMMS {
+				t.Fatal("inbox list did not identify requested MMS")
+			}
+			redacted := updateSMSRequest("ACsynthetic", created.SID, f.writer, f.env, "Body=")
+			var afterRedaction twilioMessageResponse
+			if redacted.Code != http.StatusOK || json.Unmarshal(redacted.Body.Bytes(), &afterRedaction) != nil || afterRedaction.Body != "" || afterRedaction.NumSegments != "1" {
+				t.Fatal("redaction lost the forced MMS estimate")
+			}
+			message, err = storage.GetSMS(created.SID)
+			if err != nil || !message.ForcedMMS {
+				t.Fatal("redaction lost the requested MMS mode")
+			}
+			media := createSMSBodyForLimitTest(f, body, f.writer, url.Values{"SendAsMms": {"TRUE"}, "MediaUrl": {"https://example.test/synthetic"}})
+			var createdMedia twilioMessageResponse
+			if media.Code != http.StatusCreated || json.Unmarshal(media.Body.Bytes(), &createdMedia) != nil || createdMedia.NumMedia != "1" || createdMedia.NumSegments != "1" || !strings.HasPrefix(createdMedia.SID, "MM") {
+				t.Fatal("forced MMS with media was not captured")
+			}
+			if rejected := createSMSBodyForLimitTest(f, body, f.writer, url.Values{"SendAsMms": {"true"}, "SmartEncoded": {"true"}}); rejected.Code != http.StatusBadRequest {
+				t.Fatal("unsupported smart encoding with forced MMS was accepted")
+			}
+			if mode == "local" && fetchSMSBodyForLimitTest(f, created.SID, f.foreign).Code != http.StatusNotFound {
+				t.Fatal("another environment fetched the forced MMS")
 			}
 		})
 	}

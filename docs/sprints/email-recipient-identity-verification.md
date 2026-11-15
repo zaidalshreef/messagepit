@@ -140,6 +140,37 @@ docker run --rm --pull=never --network none \
   go test -race -count=1 -run '^(TestSMTPRecipientIdentityCapture|TestCapturePreservesExistingAndEnvelopeOnlyBlindRecipients|TestEmailCallbacksUseSMTPEnvelopeRecipients|TestQuotedCallbackEnvelope|TestScopedSMTPAuthenticationAndRevocation|TestSMTPScheduledCaptureModes)$' ./internal/smtpd
 ```
 
+## Quoted spaces in SMTP envelopes
+
+The SMTP listener accepts selected quoted local parts containing spaces, such
+as `"User Name"@example.test`, in MAIL and RCPT paths. The normal address
+parser still validates the mailbox; spaces outside the quoted local part,
+controls and comments after the domain are rejected for these paths. Quoted
+local parts containing literal angle brackets remain unsupported by the
+existing envelope extractor. This does not establish complete SMTP mailbox
+syntax or external delivery. [RFC 5321 section 4.1.2](https://www.rfc-editor.org/rfc/rfc5321.html#section-4.1.2)
+permits spaces inside a quoted local part.
+
+An initial test run failed to compile because of a test-only formatting error;
+after that was fixed, `TestSMTPQuotedSpacesCapture` reproduced a `553` failure
+for a valid sender in standalone, open and local-account modes. The focused
+race run below passed after the listener change. It covers valid and invalid
+envelopes, escaped quotes, the captured sender and blind recipients, local
+callback jobs, environment isolation and SMTP scheduling acceptance. A
+separate existing scheduled-callback test in the same run uses a quoted local
+part with a space and `@` and verifies database failure, rollback and recovery.
+No callback worker or external provider was contacted; the SMTP scheduling
+check establishes queue acceptance, while the storage test establishes its
+quoted-recipient callback recovery. A full regression suite was not run.
+
+```sh
+docker run --rm --pull=never --network none \
+  -v "$PWD:/src:ro" -v "$PWD/../messagepit-go-mod:/go/pkg/mod:ro" \
+  -v "$PWD/../messagepit-go-build:/root/.cache/go-build" \
+  -e GOPROXY=off -w /src golang:1.25.14 \
+  go test -race -count=1 -run '^(TestSMTPQuotedSpacesCapture|TestSMTPRecipientIdentityCapture|TestSMTPRepeatedRecipientHeaders|TestSMTPEnvelopeKeywordsAtStart|TestSMTPEnvelopeKeywordsCaptureModes|TestQuotedCallbackValidation|TestQuotedCallbackScheduledRecovery)$' ./internal/smtpd ./internal/storage
+```
+
 Reference: [RFC 5321 section 2.4](https://www.rfc-editor.org/rfc/rfc5321.html#section-2.4)
 describes the potentially case-sensitive mailbox local part; the
 [Go mail package](https://pkg.go.dev/net/mail) documents its parser and its lack

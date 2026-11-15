@@ -43,7 +43,7 @@ func TestQuotedCallbackScheduledRecovery(t *testing.T) {
 			emailCallbackWorkspace(t)
 			ctx := context.Background()
 			due := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
-			capture := EmailCapture{Body: []byte("From: sender@example.test\r\nTo: first@example.test\r\nSubject: Synthetic\r\n\r\nBody"), CallbackRecipients: []string{`"User@tag"@example.test`, "legacy@example.test"}}
+			capture := EmailCapture{Body: []byte("From: sender@example.test\r\nTo: first@example.test\r\nSubject: Synthetic\r\n\r\nBody"), CallbackRecipients: []string{`"User Name@tag"@example.test`, "legacy@example.test"}}
 			queueEmailCallbackTestCapture(t, kind, capture, due)
 			if _, err := db.Exec(`CREATE TRIGGER reject_quoted_callback BEFORE INSERT ON email_callback_jobs BEGIN SELECT RAISE(ABORT, 'synthetic'); END`); err != nil {
 				t.Fatal(err)
@@ -61,7 +61,7 @@ func TestQuotedCallbackScheduledRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			var count int
-			if err := db.QueryRow(`SELECT COUNT(*) FROM email_callback_jobs WHERE Recipient IN (?, ?)`, `"User@tag"@example.test`, "legacy@example.test").Scan(&count); err != nil || count != 2 {
+			if err := db.QueryRow(`SELECT COUNT(*) FROM email_callback_jobs WHERE Recipient IN (?, ?)`, `"User Name@tag"@example.test`, "legacy@example.test").Scan(&count); err != nil || count != 2 {
 				t.Fatalf("callback recipients: count=%d err=%v", count, err)
 			}
 		})

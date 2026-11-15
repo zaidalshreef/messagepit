@@ -1221,7 +1221,13 @@ func extractAndValidateAddress(re *regexp.Regexp, args string) ([]string, error)
 	}
 
 	if strings.Contains(match[1], " ") {
-		return nil, errors.New("553 5.1.3 The address is not a valid RFC 5321 address")
+		// Spaces are valid inside a quoted local part, but not elsewhere in a
+		// mailbox path. ParseAddress below validates the quoting itself.
+		at := strings.LastIndexByte(match[1], '@')
+		if at < 2 || match[1][0] != '"' || match[1][at-1] != '"' ||
+			strings.ContainsAny(match[1], "\t\r\n\v\f") || strings.ContainsAny(match[1][at:], " ()") {
+			return nil, errors.New("553 5.1.3 The address is not a valid RFC 5321 address")
+		}
 	}
 
 	// first argument will be the email address, validate it if not empty

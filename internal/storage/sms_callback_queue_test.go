@@ -19,6 +19,37 @@ func syntheticSMSCallbackEvent(id, status string) SMSCallbackEvent {
 	return SMSCallbackEvent{Status: status, Body: values.Encode()}
 }
 
+func TestSMSCallbackServiceMustMatchCapture(t *testing.T) {
+	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "callback-service.db"))
+	setup("")
+	defer Close()
+	ctx := context.Background()
+	id, err := NewTwilioSMSID(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := SMSMessage{From: "a", To: "b", Body: "synthetic", MessagingServiceSID: "MGsynthetic"}
+	event := syntheticSMSCallbackEvent(id, "queued")
+	params, err := url.ParseQuery(event.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := SMSCallbackJob{RecordID: id, EnvironmentID: LegacyEnvironmentID, CallbackURL: "http://127.0.0.1/status", Events: []SMSCallbackEvent{event}}
+	params.Set("MessagingServiceSid", "MGother")
+	job.Events[0].Body = params.Encode()
+	if _, err := StoreTwilioSMSWithCallback(ctx, LegacyEnvironmentID, nil, "", message, job); !errors.Is(err, ErrInvalidSMSCallbackJob) {
+		t.Fatalf("mismatched service returned %v", err)
+	}
+	if _, err := GetSMS(id); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("mismatched callback left a capture")
+	}
+	params.Set("MessagingServiceSid", message.MessagingServiceSID)
+	job.Events[0].Body = params.Encode()
+	if _, err := StoreTwilioSMSWithCallback(ctx, LegacyEnvironmentID, nil, "", message, job); err != nil {
+		t.Fatalf("matching service did not recover: %v", err)
+	}
+}
+
 func TestSMSCallbackQueueRejectsUnsignedLocalEvents(t *testing.T) {
 	t.Setenv("MP_TEST_DATABASE", filepath.Join(t.TempDir(), "callback-unsigned.db"))
 	setup("")

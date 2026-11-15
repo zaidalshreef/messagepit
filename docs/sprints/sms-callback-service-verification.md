@@ -1,0 +1,7 @@
+# SMS service identity in status callbacks
+
+MIM DevLab includes a submitted `MessagingServiceSid` in simulated status callbacks for immediate and scheduled messages and in manually requested status scenarios. The field participates in the existing signature, including scheduled cancellation and retry work. An SMS without a submitted service omits the field. The [reference callback example](https://www.twilio.com/docs/messaging/guides/outbound-message-logging) includes this identifier; this remains a local simulation, not proof of provider or carrier delivery.
+
+Already queued callbacks retain their original signed payload. In particular, scheduled work created by earlier versions without this field remains valid and is not rewritten. If a queued scheduled event does contain the field, it must agree with the stored capture. New manually requested scenarios also check the stored identity again at commit.
+
+Verification uses synthetic SQLite databases and local HTTP receivers, in standalone, open-workspace and local-account modes. The original scoped callback test failed because the field was absent. Focused checks cover signed immediate callbacks with and without a service, scheduled cancellation and release after database reopening, manual simulation with a retry, rejection of mismatched identities, and acceptance of older queued callbacks. A fixed synthetic signature is compared with the official Node SDK 6.3.0 output. This does not test a live provider, deployed application, other SDKs or every callback failure mode.

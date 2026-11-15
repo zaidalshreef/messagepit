@@ -136,8 +136,8 @@ func TestMessagingServiceCallbackLeavesUnselectedSenderEmpty(t *testing.T) {
 	t.Cleanup(func() { config.Database = oldDB })
 	secret, _ := scopedCallbackSetup(t, false)
 	type callback struct {
-		status, from string
-		signed       bool
+		status, from, service string
+		signed                bool
 	}
 	events := make(chan callback, 3)
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -145,7 +145,7 @@ func TestMessagingServiceCallbackLeavesUnselectedSenderEmpty(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		events <- callback{r.FormValue("MessageStatus"), r.FormValue("From"), validSignature(r, secret)}
+		events <- callback{r.FormValue("MessageStatus"), r.FormValue("From"), r.FormValue("MessagingServiceSid"), validSignature(r, secret)}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer receiver.Close()
@@ -159,8 +159,8 @@ func TestMessagingServiceCallbackLeavesUnselectedSenderEmpty(t *testing.T) {
 	for _, expected := range []string{"queued", "sent", "delivered"} {
 		select {
 		case event := <-events:
-			if event.status != expected || event.from != "" || !event.signed {
-				t.Errorf("callback %s had unexpected state, sender or signature", expected)
+			if event.status != expected || event.from != "" || event.service != "MG0123456789abcdef0123456789abcdef" || !event.signed {
+				t.Errorf("callback %s had unexpected state, sender, service or signature", expected)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatalf("timed out waiting for %s callback", expected)

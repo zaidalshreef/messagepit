@@ -28,7 +28,7 @@ func TestScheduledSMSWorkerDeliversDueAndCanceledCallbacks(t *testing.T) {
 			if mode == "open" {
 				secret, config.TwilioAuthToken = "synthetic-schedule-signing-key", "synthetic-schedule-signing-key"
 			}
-			type event struct{ id, status string }
+			type event struct{ id, status, service string }
 			events := make(chan event, 8)
 			var target string
 			receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +37,7 @@ func TestScheduledSMSWorkerDeliversDueAndCanceledCallbacks(t *testing.T) {
 					w.WriteHeader(http.StatusForbidden)
 					return
 				}
-				events <- event{r.FormValue("MessageSid"), r.FormValue("MessageStatus")}
+				events <- event{r.FormValue("MessageSid"), r.FormValue("MessageStatus"), r.FormValue("MessagingServiceSid")}
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			defer receiver.Close()
@@ -67,8 +67,8 @@ func TestScheduledSMSWorkerDeliversDueAndCanceledCallbacks(t *testing.T) {
 				t.Helper()
 				select {
 				case got := <-events:
-					if got.id != id || got.status != status {
-						t.Fatalf("callback %s, want %s", got.status, status)
+					if got.id != id || got.status != status || got.service != "MG0123456789abcdef0123456789abcdef" {
+						t.Fatalf("callback %s, want %s with its service identity", got.status, status)
 					}
 				case <-time.After(6 * time.Second):
 					t.Fatalf("missing %s callback", status)

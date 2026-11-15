@@ -193,6 +193,9 @@ func storeTwilioSMS(ctx context.Context, environmentID string, token *ServiceTok
 	if job != nil && job.TokenID != tokenID {
 		return "", ErrInvalidSMSCallbackJob
 	}
+	if job != nil && !smsCallbackServiceMatches(job.Events, message.MessagingServiceSID) {
+		return "", ErrInvalidSMSCallbackJob
+	}
 	if message.Feedback != "" && message.Feedback != "unconfirmed" {
 		return "", errors.New("invalid initial SMS feedback")
 	}

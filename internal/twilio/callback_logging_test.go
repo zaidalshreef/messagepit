@@ -40,9 +40,9 @@ func TestSMSCallbackLogsDoNotExposeEndpointSecrets(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
 	defer server.Close()
 	endpoint := strings.Replace(server.URL, "http://", "http://private-user:private-password@", 1) + "/private-path?token=private-query"
-	postStatusCallback("sid", "account", "+155501", "+155502", endpoint, statusStep{Status: "failed"})
-	postStatusCallback("sid", "account", "+155501", "+155502", "http://127.0.0.1:0/private-path?token=private-query", statusStep{Status: "failed"})
-	postStatusCallback("sid", "account", "+155501", "+155502", "://private-path?token=private-query", statusStep{Status: "failed"})
+	postStatusCallback("sid", "account", "+155501", "+155502", "", endpoint, statusStep{Status: "failed"})
+	postStatusCallback("sid", "account", "+155501", "+155502", "", "http://127.0.0.1:0/private-path?token=private-query", statusStep{Status: "failed"})
+	postStatusCallback("sid", "account", "+155501", "+155502", "", "://private-path?token=private-query", statusStep{Status: "failed"})
 	output := logs.String()
 	for _, sensitive := range []string{"private-user", "private-password", "private-path", "private-query"} {
 		if strings.Contains(output, sensitive) {

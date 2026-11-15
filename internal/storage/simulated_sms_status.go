@@ -41,7 +41,7 @@ func QueueSimulatedSMSStatus(ctx context.Context, environmentID string, message 
 	}
 	for _, event := range job.Events {
 		params, err := url.ParseQuery(event.Body)
-		if err != nil || params.Get("From") != message.From || params.Get("To") != message.To ||
+		if err != nil || params.Get("From") != message.From || params.Get("To") != message.To || params.Get("MessagingServiceSid") != message.MessagingServiceSID ||
 			(message.AccountSID != "" && params.Get("AccountSid") != message.AccountSID) || params.Get("AccountSid") == "" {
 			return ErrInvalidSMSCallbackJob
 		}
@@ -52,14 +52,14 @@ func QueueSimulatedSMSStatus(ctx context.Context, environmentID string, message 
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("sms_callback_jobs")+` WHERE 0`); err != nil {
 			return err
 		}
-		query := fmt.Sprintf(`SELECT FromNumber, ToNumber, AccountSID, Direction, CAST(ScheduledAt AS TEXT) FROM %s AS m WHERE m.ID = ? AND %s`, tenant("sms_mailbox"), ownershipPredicate("m.ID"))
-		var from, to, account, direction, scheduled string
-		if err := tx.QueryRowContext(ctx, query, message.ID, "sms", LegacyEnvironmentID, environmentID).Scan(&from, &to, &account, &direction, &scheduled); errors.Is(err, sql.ErrNoRows) {
+		query := fmt.Sprintf(`SELECT FromNumber, ToNumber, AccountSID, MessagingServiceSID, Direction, CAST(ScheduledAt AS TEXT) FROM %s AS m WHERE m.ID = ? AND %s`, tenant("sms_mailbox"), ownershipPredicate("m.ID"))
+		var from, to, account, service, direction, scheduled string
+		if err := tx.QueryRowContext(ctx, query, message.ID, "sms", LegacyEnvironmentID, environmentID).Scan(&from, &to, &account, &service, &direction, &scheduled); errors.Is(err, sql.ErrNoRows) {
 			return ErrRecordNotFound
 		} else if err != nil {
 			return err
 		}
-		if from != message.From || to != message.To || account != message.AccountSID || direction != "outbound" || scheduled != "0" {
+		if from != message.From || to != message.To || account != message.AccountSID || service != message.MessagingServiceSID || direction != "outbound" || scheduled != "0" {
 			return ErrRecordNotFound
 		}
 		var pending bool

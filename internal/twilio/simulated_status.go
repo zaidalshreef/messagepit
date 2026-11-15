@@ -98,7 +98,7 @@ func SimulateSMSStatus(ctx context.Context, environmentID, id string, input Simu
 	}
 	events := make([]storage.SMSCallbackEvent, 0, len(steps))
 	for _, step := range steps {
-		params := smsCallbackParams(id, input.AccountSID, message.To, message.From, step)
+		params := smsCallbackParams(id, input.AccountSID, message.To, message.From, message.MessagingServiceSID, step)
 		event := storage.SMSCallbackEvent{Status: step.Status, Body: params.Encode(), Origin: origin}
 		if config.TwilioAuthToken != "" {
 			event.Signature = smsCallbackSignature(input.CallbackURL, params, config.TwilioAuthToken)

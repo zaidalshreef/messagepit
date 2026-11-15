@@ -97,6 +97,12 @@ func TestSimulatedSMSStatusAllowsLocalProjectDeveloper(t *testing.T) {
 
 func TestSimulatedSMSStatusDeliversSelectedSignedEventsAndRetries(t *testing.T) {
 	actor, id := simulatedStatusSetup(t)
+	db := openFetchFixtureDB(t, config.Database, 5*time.Second)
+	defer db.Close()
+	const service = "MG0123456789abcdef0123456789abcdef"
+	if _, err := db.Exec(`UPDATE sms_mailbox SET MessagingServiceSID = ? WHERE ID = ?`, service, id); err != nil {
+		t.Fatal(err)
+	}
 	release := make(chan struct{})
 	var once sync.Once
 	events := make(chan string, 10)
@@ -106,7 +112,7 @@ func TestSimulatedSMSStatusDeliversSelectedSignedEventsAndRetries(t *testing.T) 
 			t.Error(err)
 			return
 		}
-		if !validSignature(r, "synthetic-simulator-signing-key") || r.Header.Get("X-MIM-DevLab-Simulation") != "true" || r.FormValue("MessageSid") != id || r.FormValue("AccountSid") != "ACsynthetic" || r.FormValue("From") != "+15550001111" || r.FormValue("To") != "+15550002222" || r.FormValue("Body") != "" {
+		if !validSignature(r, "synthetic-simulator-signing-key") || r.Header.Get("X-MIM-DevLab-Simulation") != "true" || r.FormValue("MessageSid") != id || r.FormValue("AccountSid") != "ACsynthetic" || r.FormValue("MessagingServiceSid") != service || r.FormValue("From") != "+15550001111" || r.FormValue("To") != "+15550002222" || r.FormValue("Body") != "" {
 			t.Error("wrong signature or callback fields")
 		}
 		status := r.FormValue("MessageStatus")

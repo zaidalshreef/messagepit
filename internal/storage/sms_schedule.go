@@ -95,6 +95,9 @@ func validScheduledSMSCallback(callback ScheduledSMSCallback, environmentID, tok
 		return false
 	}
 	all := append(append([]SMSCallbackEvent(nil), job.Events...), callback.Canceled)
+	if !smsCallbackServiceMatches(all, message.MessagingServiceSID) {
+		return false
+	}
 	canceled := job
 	canceled.Events = []SMSCallbackEvent{callback.Canceled}
 	if !validSMSCallbackJobForMode(canceled, allowStandalone) || callback.Canceled.Origin != job.Events[0].Origin {

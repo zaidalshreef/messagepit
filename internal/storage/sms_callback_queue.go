@@ -75,6 +75,20 @@ func validSMSCallbackJob(job SMSCallbackJob) bool {
 	return validSMSCallbackJobForMode(job, false)
 }
 
+// Older queued callbacks lack this optional field; if present it must match the capture.
+func smsCallbackServiceMatches(events []SMSCallbackEvent, service string) bool {
+	for _, event := range events {
+		params, err := url.ParseQuery(event.Body)
+		if err != nil {
+			return false
+		}
+		if values, present := params["MessagingServiceSid"]; present && (len(values) != 1 || values[0] == "" || values[0] != service) {
+			return false
+		}
+	}
+	return true
+}
+
 func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 	if job.RecordID == "" || (job.EnvironmentID == "" && (!allowStandalone || job.TokenID != "")) || job.CallbackURL == "" || len(job.CallbackURL) > 2048 ||
 		len(job.Events) == 0 || len(job.Events) > 3 || job.Delay < 0 || (!allowStandalone && job.Delay > 10*time.Second) {
@@ -119,7 +133,7 @@ func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 		}
 		for key, values := range params {
 			switch key {
-			case "MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion", "ErrorCode", "ErrorMessage":
+			case "MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion", "MessagingServiceSid", "ErrorCode", "ErrorMessage":
 			default:
 				return false
 			}
@@ -133,6 +147,9 @@ func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 			}
 		}
 		if params.Get("MessageSid") != job.RecordID || params.Get("SmsSid") != job.RecordID || params.Get("MessageStatus") != event.Status || params.Get("SmsStatus") != event.Status || params.Get("ApiVersion") != "2010-04-01" {
+			return false
+		}
+		if values, present := params["MessagingServiceSid"]; present && values[0] == "" {
 			return false
 		}
 		if event.Signature != "" {

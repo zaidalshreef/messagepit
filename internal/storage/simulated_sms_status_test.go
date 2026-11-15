@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -63,6 +64,33 @@ func TestSimulatedSMSStatusRejectsScheduledRecordAtWrite(t *testing.T) {
 	var jobs int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM sms_callback_jobs`).Scan(&jobs); err != nil || jobs != 0 {
 		t.Fatal("manual simulation queued work for a scheduled record")
+	}
+}
+
+func TestSimulatedSMSStatusRechecksServiceAtWrite(t *testing.T) {
+	ctx, stale, job := statusSimulationFixture(t)
+	const service = "MG0123456789abcdef0123456789abcdef"
+	if _, err := db.Exec(`UPDATE sms_mailbox SET MessagingServiceSID = ? WHERE ID = ?`, service, stale.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := QueueSimulatedSMSStatus(ctx, LegacyEnvironmentID, stale, job); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("stale service identity returned %v", err)
+	}
+	message, err := GetSMS(stale.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := QueueSimulatedSMSStatus(ctx, LegacyEnvironmentID, message, job); !errors.Is(err, ErrInvalidSMSCallbackJob) {
+		t.Fatalf("missing service identity returned %v", err)
+	}
+	params, err := url.ParseQuery(job.Events[0].Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params.Set("MessagingServiceSid", service)
+	job.Events[0].Body = params.Encode()
+	if err := QueueSimulatedSMSStatus(ctx, LegacyEnvironmentID, message, job); err != nil {
+		t.Fatalf("matching service identity did not recover: %v", err)
 	}
 }
 

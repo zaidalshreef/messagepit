@@ -269,8 +269,8 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 					delay = min(delay, 10*time.Second)
 				}
 				job := storage.SMSCallbackJob{RecordID: id, EnvironmentID: environmentID, TokenID: captureToken.ID,
-					CallbackURL: target, Events: signedSMSCallbackEvents(id, accountSID, to, from, target, signingKey, progressionFor(to)), Delay: delay}
-				scheduledCallback = &storage.ScheduledSMSCallback{Job: job, Canceled: signedSMSCallbackEvent(id, accountSID, to, from, target, signingKey, statusStep{Status: "canceled"})}
+					CallbackURL: target, Events: signedSMSCallbackEvents(id, accountSID, to, from, messagingServiceSID, target, signingKey, progressionFor(to)), Delay: delay}
+				scheduledCallback = &storage.ScheduledSMSCallback{Job: job, Canceled: signedSMSCallbackEvent(id, accountSID, to, from, messagingServiceSID, target, signingKey, statusStep{Status: "canceled"})}
 			}
 			id, err = storage.StoreScheduledTwilioSMS(ctx, environmentID, token, correlationID, message, id, *sendAt, scheduledCallback)
 		}
@@ -285,7 +285,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 			job := storage.SMSCallbackJob{
 				RecordID: id, EnvironmentID: environmentID, TokenID: captureToken.ID,
-				CallbackURL: callbackURL, Events: signedSMSCallbackEvents(id, accountSID, to, from, callbackURL, signingKey, progressionFor(to)), Delay: min(config.TwilioCallbackDelay, 10*time.Second),
+				CallbackURL: callbackURL, Events: signedSMSCallbackEvents(id, accountSID, to, from, messagingServiceSID, callbackURL, signingKey, progressionFor(to)), Delay: min(config.TwilioCallbackDelay, 10*time.Second),
 			}
 			id, err = storage.StoreTwilioSMSWithCallback(ctx, environmentID, token, correlationID, message, job)
 		}
@@ -323,7 +323,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		if callbackURL == "" {
 			callbackURL = config.TwilioWebhookURL
 		}
-		fireSMSCallback(id, accountSID, to, from, callbackURL)
+		fireSMSCallback(id, accountSID, to, from, messagingServiceSID, callbackURL)
 	} else if sendAt == nil && reservation != nil {
 		reservation.start(id)
 	}
@@ -562,7 +562,7 @@ func validSignature(r *http.Request, authToken string) bool {
 // callbackURL — queued → sent → delivered, or a failure branch selected by a
 // MessagePit magic destination number. The call is non-blocking; errors are
 // logged but not propagated.
-func fireSMSCallback(sid, accountSID, to, from, callbackURL string) {
+func fireSMSCallback(sid, accountSID, to, from, serviceSID, callbackURL string) {
 	if callbackURL == "" {
 		return
 	}
@@ -574,14 +574,14 @@ func fireSMSCallback(sid, accountSID, to, from, callbackURL string) {
 			if i > 0 && config.TwilioCallbackDelay > 0 {
 				time.Sleep(config.TwilioCallbackDelay)
 			}
-			postStatusCallback(sid, accountSID, to, from, callbackURL, step)
+			postStatusCallback(sid, accountSID, to, from, serviceSID, callbackURL, step)
 		}
 	}()
 }
 
 // postStatusCallback delivers a single status callback.
-func postStatusCallback(sid, accountSID, to, from, callbackURL string, step statusStep) {
-	params := smsCallbackParams(sid, accountSID, to, from, step)
+func postStatusCallback(sid, accountSID, to, from, serviceSID, callbackURL string, step statusStep) {
+	params := smsCallbackParams(sid, accountSID, to, from, serviceSID, step)
 	event := storage.SMSCallbackEvent{Status: step.Status, Body: params.Encode()}
 	if config.TwilioAuthToken != "" {
 		event.Signature = smsCallbackSignature(callbackURL, params, config.TwilioAuthToken)
@@ -616,7 +616,7 @@ func postPreparedStatusCallback(ctx context.Context, sid, callbackURL string, ev
 	}
 }
 
-func smsCallbackParams(sid, accountSID, to, from string, step statusStep) url.Values {
+func smsCallbackParams(sid, accountSID, to, from, serviceSID string, step statusStep) url.Values {
 	params := url.Values{
 		"MessageSid":    {sid},
 		"SmsSid":        {sid},
@@ -627,6 +627,9 @@ func smsCallbackParams(sid, accountSID, to, from string, step statusStep) url.Va
 		"AccountSid":    {accountSID},
 		"ApiVersion":    {apiVersion},
 	}
+	if serviceSID != "" {
+		params.Set("MessagingServiceSid", serviceSID)
+	}
 	if step.ErrorCode != 0 {
 		params.Set("ErrorCode", strconv.Itoa(step.ErrorCode))
 		params.Set("ErrorMessage", step.ErrorMsg)
@@ -635,8 +638,8 @@ func smsCallbackParams(sid, accountSID, to, from string, step statusStep) url.Va
 	return params
 }
 
-func signedSMSCallbackEvent(id, account, to, from, target, signingKey string, step statusStep) storage.SMSCallbackEvent {
-	params := smsCallbackParams(id, account, to, from, step)
+func signedSMSCallbackEvent(id, account, to, from, serviceSID, target, signingKey string, step statusStep) storage.SMSCallbackEvent {
+	params := smsCallbackParams(id, account, to, from, serviceSID, step)
 	event := storage.SMSCallbackEvent{Status: step.Status, Body: params.Encode()}
 	if signingKey != "" {
 		event.Signature = smsCallbackSignature(target, params, signingKey)
@@ -644,10 +647,10 @@ func signedSMSCallbackEvent(id, account, to, from, target, signingKey string, st
 	return event
 }
 
-func signedSMSCallbackEvents(id, account, to, from, target, signingKey string, steps []statusStep) []storage.SMSCallbackEvent {
+func signedSMSCallbackEvents(id, account, to, from, serviceSID, target, signingKey string, steps []statusStep) []storage.SMSCallbackEvent {
 	events := make([]storage.SMSCallbackEvent, 0, len(steps))
 	for _, step := range steps {
-		events = append(events, signedSMSCallbackEvent(id, account, to, from, target, signingKey, step))
+		events = append(events, signedSMSCallbackEvent(id, account, to, from, serviceSID, target, signingKey, step))
 	}
 	return events
 }

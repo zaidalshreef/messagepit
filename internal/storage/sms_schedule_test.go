@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -15,6 +16,41 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 )
+
+func TestScheduledCallbackServiceIdentityAndLegacyEvents(t *testing.T) {
+	id := "SM0123456789abcdef0123456789abcdef"
+	message := SMSMessage{From: "a", To: "b", AccountSID: "account", MessagingServiceSID: "MGsynthetic"}
+	callback := ScheduledSMSCallback{
+		Job:      SMSCallbackJob{RecordID: id, EnvironmentID: LegacyEnvironmentID, CallbackURL: "http://127.0.0.1/status", Events: []SMSCallbackEvent{syntheticSMSCallbackEvent(id, "queued")}},
+		Canceled: syntheticSMSCallbackEvent(id, "canceled"),
+	}
+	valid := func() bool { return validScheduledSMSCallback(callback, LegacyEnvironmentID, "", id, message) }
+	if !valid() {
+		t.Fatal("legacy queued callbacks without a service field were rejected")
+	}
+	addService := func(event *SMSCallbackEvent, service string) {
+		t.Helper()
+		values, err := url.ParseQuery(event.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values.Set("MessagingServiceSid", service)
+		event.Body = values.Encode()
+	}
+	addService(&callback.Job.Events[0], message.MessagingServiceSID)
+	addService(&callback.Canceled, message.MessagingServiceSID)
+	if !valid() {
+		t.Fatal("matching service fields were rejected")
+	}
+	addService(&callback.Canceled, "MGother")
+	if valid() {
+		t.Fatal("mismatched service field was accepted")
+	}
+	addService(&callback.Canceled, "")
+	if valid() {
+		t.Fatal("empty service field was accepted")
+	}
+}
 
 func TestScheduledSMSStorageCancellationAndRestart(t *testing.T) {
 	for _, mode := range []string{"standalone", "open", "local"} {

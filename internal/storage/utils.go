@@ -35,8 +35,18 @@ func deleteTempFiles() {
 	}
 }
 
-// Return a header field as a []*mail.Address, or "null" is not found/empty
+// Destination fields may occur more than once in older message formats.
+// Parse each occurrence separately to preserve the parser's encoded-name handling.
 func addressToSlice(env *enmime.Envelope, key string) []*mail.Address {
+	if env.Root != nil && (key == "To" || key == "Cc" || key == "Bcc") {
+		addresses := []*mail.Address{}
+		for _, value := range env.Root.Header.Values(key) {
+			if parsed, err := enmime.ParseAddressList(value); err == nil {
+				addresses = append(addresses, parsed...)
+			}
+		}
+		return addresses
+	}
 	data, err := env.AddressList(key)
 	if err != nil || data == nil {
 		return []*mail.Address{}
@@ -52,9 +62,9 @@ func createSearchText(env *enmime.Envelope, metadata Metadata) string {
 
 	b.WriteString(env.GetHeader("From") + " ")
 	b.WriteString(env.GetHeader("Subject") + " ")
-	b.WriteString(env.GetHeader("To") + " ")
-	b.WriteString(env.GetHeader("Cc") + " ")
-	b.WriteString(env.GetHeader("Bcc") + " ")
+	for _, name := range []string{"To", "Cc", "Bcc"} {
+		b.WriteString(strings.Join(env.GetHeaderValues(name), " ") + " ")
+	}
 	if metadata.BccFromEnvelope {
 		for _, recipient := range metadata.Bcc {
 			if recipient != nil {

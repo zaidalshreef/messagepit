@@ -30,7 +30,7 @@ func TestQuotedCallbackValidation(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, []string{`"User@tag"@example.test`}) {
 		t.Fatalf("header-proved address: %q, %v", got, err)
 	}
-	for _, headers := range [][]byte{nil, []byte("To: User@tag@example.test\r\n\r\n"), []byte("To: \"different@tag\"@example.test\r\n\r\n")} {
+	for _, headers := range [][]byte{nil, []byte("To: User@tag@example.test\r\n\r\n"), []byte("To: \"different@tag\"@example.test\r\n\r\n"), []byte("To: first@example.test\r\nTo: \"different@tag\"@example.test\r\n\r\n")} {
 		if _, err := emailCallbackRecipients(metadata, nil, headers); err == nil {
 			t.Fatalf("unproved decoded value accepted with %q", headers)
 		}

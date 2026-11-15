@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/mail"
+	"net/textproto"
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
@@ -87,12 +88,14 @@ func emailCallbackRecipients(metadata Metadata, explicit []string, raw []byte) (
 					message, readErr := mail.ReadMessage(bytes.NewReader(raw))
 					if readErr == nil {
 						for _, name := range []string{"To", "Cc", "Bcc"} {
-							addresses, parseErr := mail.ParseAddressList(message.Header.Get(name))
-							if parseErr != nil {
-								continue
-							}
-							for _, address := range addresses {
-								proved[address.Address] = true
+							for _, value := range textproto.MIMEHeader(message.Header).Values(name) {
+								addresses, parseErr := mail.ParseAddressList(value)
+								if parseErr != nil {
+									continue
+								}
+								for _, address := range addresses {
+									proved[address.Address] = true
+								}
 							}
 						}
 					}

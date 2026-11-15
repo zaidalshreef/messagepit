@@ -675,32 +675,21 @@ func cleanIP(i net.Addr) string {
 	return parts[0]
 }
 
-// Returns the parsed mailbox identities in To, Cc and Bcc, and whether a
-// parseable Bcc field is present.
+// Returns the parsed mailbox identities in To, Cc and Bcc, and whether the
+// first Bcc field is parseable.
 func scanAddressesInHeader(h mail.Header) (map[string]bool, bool) {
 	emails := make(map[string]bool)
-	hasBccHeader := false
-
-	if recipients, err := h.AddressList("To"); err == nil {
-		for _, r := range recipients {
-			emails[mailaddress.Key(r.Address)] = true
+	for _, name := range []string{"To", "Cc", "Bcc"} {
+		for _, value := range textproto.MIMEHeader(h).Values(name) {
+			if recipients, err := mail.ParseAddressList(value); err == nil {
+				for _, recipient := range recipients {
+					emails[mailaddress.Key(recipient.Address)] = true
+				}
+			}
 		}
 	}
-
-	if recipients, err := h.AddressList("Cc"); err == nil {
-		for _, r := range recipients {
-			emails[mailaddress.Key(r.Address)] = true
-		}
-	}
-
-	recipients, err := h.AddressList("Bcc")
-	if err == nil {
-		for _, r := range recipients {
-			emails[mailaddress.Key(r.Address)] = true
-		}
-
-		hasBccHeader = true
-	}
-
-	return emails, hasBccHeader
+	// SetMessageHeader edits the first field, so only append to its value when
+	// that field itself is parseable.
+	_, err := h.AddressList("Bcc")
+	return emails, err == nil
 }

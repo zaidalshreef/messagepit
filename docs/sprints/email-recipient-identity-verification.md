@@ -114,9 +114,11 @@ the shared identity rule. A case-distinct envelope recipient absent from the
 headers is retained in the captured Bcc field; ASCII domain-case differences
 do not invent a blind recipient, and an address quoted in the visible headers
 is not added to Bcc merely because its parsed local part contains `@`.
-Existing Bcc values and header-only visible addresses remain present. The
-change does not alter repeated-recipient or repeated-header handling, nor does
-it establish external provider delivery behavior.
+Existing Bcc values and header-only visible addresses remain present. This
+identity correction did not change repeated-recipient or repeated-header
+handling; the later [repeated-header follow-up](email-repeated-recipient-headers-verification.md)
+extends selected repeated fields. Neither establishes external provider
+delivery behavior.
 
 Before the correction, `TestSMTPRecipientIdentityCapture` failed over real
 local SMTP connections in standalone, open and local-account modes. It showed

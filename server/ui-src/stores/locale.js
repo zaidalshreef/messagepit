@@ -2,6 +2,26 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Suppressed recipients": "المستلمون المستبعدون",
+	"This list affects local sends through the /email compatible API. It does not affect SMTP or other email APIs. No real message is sent.":
+		"تؤثر هذه القائمة في الإرسال المحلي عبر واجهة API المتوافقة مع /email فقط. ولا تؤثر في SMTP أو واجهات البريد الأخرى. لا تُرسل رسالة حقيقية.",
+	"Loading suppressed recipients…": "جارٍ تحميل المستلمين المستبعدين…",
+	"Saving changes…": "جارٍ حفظ التغييرات…",
+	"Email address": "عنوان البريد الإلكتروني",
+	"Unable to load suppressed recipients. Try again.": "تعذر تحميل المستلمين المستبعدين. حاول مجددًا.",
+	"The change was saved, but the list could not be loaded. Reload the list.":
+		"تم حفظ التغيير، لكن تعذر تحميل القائمة. أعد تحميل القائمة.",
+	"Recipient removed from the list.": "تمت إزالة المستلم من القائمة.",
+	"Recipient added to the list.": "تمت إضافة المستلم إلى القائمة.",
+	"Check the email address and try again.": "تحقق من عنوان البريد الإلكتروني وحاول مجددًا.",
+	"Could not confirm the change. Reload the list before trying again.":
+		"تعذر التأكد من التغيير. أعد تحميل القائمة قبل المحاولة مجددًا.",
+	"Reload list": "إعادة تحميل القائمة",
+	"Add recipient": "إضافة مستلم",
+	"Search recipients": "البحث عن المستلمين",
+	"No suppressed recipients in this environment.": "لا يوجد مستلمون مستبعدون في هذه البيئة.",
+	"No recipients match your search.": "لا يوجد مستلمون يطابقون البحث.",
+	"Remove {email}": "إزالة {email}",
 	"Create local copy": "إنشاء نسخة محلية",
 	"This creates another capture in this environment. The original body, headers and Message-ID remain unchanged and may contain previous recipients or codes.":
 		"ينشئ هذا سجلًا آخر في هذه البيئة. يظل محتوى الرسالة الأصلية وترويساتها ومعرّف الرسالة كما هي، وقد تتضمن مستلمين أو رموزًا سابقة.",

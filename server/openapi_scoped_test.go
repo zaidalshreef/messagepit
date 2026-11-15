@@ -203,6 +203,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				"/api/v1/environments/{env}/messages/{record}/simulate-events":               {"post": "202"},
 				"/api/v1/environments/{env}/sms/incoming":                                    {"post": "202"},
 				"/api/v1/environments/{env}/messages/{record}/incoming":                      {"post": "202"},
+				"/api/v1/environments/{env}/email-suppressions":                              {"get": "200", "post": "204", "delete": "204"},
 				"/api/v1/environments/{env}/email-templates":                                 {"get": "200", "post": "201"},
 				"/api/v1/environments/{env}/email-templates/preview":                         {"post": "200"},
 				"/api/v1/environments/{env}/email-templates/{template}":                      {"get": "200", "put": "200", "delete": "204"},

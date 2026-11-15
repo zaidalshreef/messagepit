@@ -62,6 +62,12 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Invalid email tag", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrEmailTagLimit):
 		http.Error(w, "Email tag limit reached", http.StatusConflict)
+	case errors.Is(err, storage.ErrInvalidEmailSuppressionChanges):
+		http.Error(w, "Invalid recipient list", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrEmailSuppressionLimit):
+		http.Error(w, "Recipient list limit reached", http.StatusConflict)
+	case errors.Is(err, storage.ErrEmailSuppressionsUnavailable):
+		http.Error(w, "Recipient list is unavailable", http.StatusServiceUnavailable)
 	case errors.Is(err, storage.ErrInvalidCorrelationKind):
 		http.Error(w, "Invalid correlation kind", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrInvalidHTTPMock):

@@ -41,6 +41,12 @@ type preparedEmailCallback struct {
 	delay                                                                  time.Duration
 }
 
+type emailCallbackSetup struct {
+	environmentID, fingerprint string
+	targets                    []string
+	delay                      time.Duration
+}
+
 func emailCallbackRecipients(metadata Metadata, explicit []string, raw []byte) ([]string, error) {
 	var values []string
 	if explicit != nil {
@@ -141,28 +147,44 @@ func EmailCallbackSigningKeyMatches(expected string) (bool, error) {
 
 // prepareEmailCallbackJobs snapshots approved destinations once for a capture batch.
 func prepareEmailCallbackJobs(ctx context.Context, environmentID string, messages []*preparedEmail) error {
+	setup, err := loadEmailCallbackSetup(ctx, environmentID)
+	if err != nil {
+		return err
+	}
+	return prepareEmailCallbackJobsFromSetup(ctx, setup, messages)
+}
+
+// Load the policy before a write transaction: managed settings use the DB's
+// single connection and cannot be read separately while that transaction holds it.
+func loadEmailCallbackSetup(ctx context.Context, environmentID string) (*emailCallbackSetup, error) {
 	if environmentID == "" {
-		return nil
+		return nil, nil
 	}
 	policy, present, err := LoadReceiverPolicy(ctx, EmailEventPolicy, config.ScopedEmailCallbackPolicyFile, environmentID)
 	if err != nil {
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return nil, ctx.Err()
 		}
-		return ErrEmailCallbackUnavailable
+		return nil, ErrEmailCallbackUnavailable
 	}
 	if !present {
-		return nil
+		return nil, nil
 	}
 	targets := policy.EnvironmentURLs(environmentID)
 	if len(targets) == 0 {
-		return nil
+		return nil, nil
 	}
 	fingerprint, err := emailCallbackKeyFingerprint()
 	if err != nil || config.EmailWebhookEventDelay < 0 {
-		return ErrEmailCallbackUnavailable
+		return nil, ErrEmailCallbackUnavailable
 	}
-	delay := min(config.EmailWebhookEventDelay, 10*time.Second)
+	return &emailCallbackSetup{environmentID: environmentID, targets: targets, fingerprint: fingerprint, delay: min(config.EmailWebhookEventDelay, 10*time.Second)}, nil
+}
+
+func prepareEmailCallbackJobsFromSetup(ctx context.Context, setup *emailCallbackSetup, messages []*preparedEmail) error {
+	if setup == nil {
+		return nil
+	}
 	jobs := 0
 	for _, message := range messages {
 		if err := ctx.Err(); err != nil {
@@ -176,10 +198,10 @@ func prepareEmailCallbackJobs(ctx context.Context, environmentID string, message
 		if err != nil {
 			return err
 		}
-		if len(recipients) > (maxEmailCallbackJobs-jobs)/len(targets) {
+		if len(recipients) > (maxEmailCallbackJobs-jobs)/len(setup.targets) {
 			return ErrEmailCallbackQueueFull
 		}
-		jobs += len(recipients) * len(targets)
+		jobs += len(recipients) * len(setup.targets)
 		categories, arguments, scalar := mailevents.EventMetadata(source.smtpAPI, source.notification)
 		for _, recipient := range recipients {
 			events, err := mailevents.Prepare(mailevents.Message{Email: recipient, MessageID: source.messageID, Categories: categories, CategoryIsScalar: scalar, UniqueArgs: arguments, Scenario: source.scenario})
@@ -193,8 +215,8 @@ func prepareEmailCallbackJobs(ctx context.Context, environmentID string, message
 			if len(encoded) > 65536 {
 				return ErrEmailCallbackTooLarge
 			}
-			for _, target := range targets {
-				message.callbackJobs = append(message.callbackJobs, preparedEmailCallback{id: shortuuid.New(), recordID: message.id, environmentID: environmentID, target: target, recipient: recipient, keyFingerprint: fingerprint, events: string(encoded), delay: delay})
+			for _, target := range setup.targets {
+				message.callbackJobs = append(message.callbackJobs, preparedEmailCallback{id: shortuuid.New(), recordID: message.id, environmentID: setup.environmentID, target: target, recipient: recipient, keyFingerprint: setup.fingerprint, events: string(encoded), delay: setup.delay})
 			}
 		}
 	}

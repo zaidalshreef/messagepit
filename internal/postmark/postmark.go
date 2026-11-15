@@ -188,6 +188,7 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 	}
 	results := make([]result, len(payloads))
 	captures := make([]storage.EmailCapture, 0, len(payloads))
+	captureIndices := make([]int, 0, len(payloads))
 	total := 0
 	for i, payload := range payloads {
 		var capture storage.EmailCapture
@@ -229,6 +230,7 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 			}
 		}
 		captures = append(captures, capture)
+		captureIndices = append(captureIndices, i)
 		results[i] = response
 	}
 	if validationOnly && config.WorkspaceEnabled() {
@@ -246,10 +248,11 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 		w.Header().Set(mailadapter.ValidatedHeader, "true")
 	} else if len(captures) > 0 {
 		username := "postmark"
+		var outcomes []storage.EmailCaptureSuppressionResult
 		if config.OpenWorkspace {
-			_, err = storage.StoreEmailCapturesInEnvironment(r.Context(), token.EnvironmentID, captures, &username)
+			outcomes, err = storage.StoreEmailCapturesInEnvironmentWithSuppressions(r.Context(), token.EnvironmentID, captures, &username)
 		} else if config.WorkspaceEnabled() {
-			_, err = storage.StoreServiceEmailCaptures(r.Context(), token, captures, &username)
+			outcomes, err = storage.StoreServiceEmailCapturesWithSuppressions(r.Context(), token, captures, &username)
 		} else {
 			for _, item := range captures {
 				var id string
@@ -265,6 +268,11 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 		if err != nil {
 			if errors.Is(err, storage.ErrInvalidToken) {
 				reject(w, http.StatusUnauthorized, 10, "Invalid service credential")
+			} else if errors.Is(err, storage.ErrEnvironmentNotFound) {
+				status, _ := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+				reject(w, status, 10, "Invalid service credential or environment")
+			} else if errors.Is(err, storage.ErrEmailSuppressionsUnavailable) {
+				reject(w, http.StatusNotImplemented, 101, "Suppression store is unavailable")
 			} else if errors.Is(err, storage.ErrEmailBatchTooLarge) || errors.Is(err, storage.ErrEmailCallbackTooLarge) {
 				reject(w, http.StatusRequestEntityTooLarge, 300, "Expanded messages exceed capture limit")
 			} else if errors.Is(err, storage.ErrEmailCallbackQueueFull) || errors.Is(err, storage.ErrEmailCallbackUnavailable) {
@@ -275,6 +283,23 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 				reject(w, http.StatusInternalServerError, 101, "Unable to capture message")
 			}
 			return
+		}
+		if config.WorkspaceEnabled() {
+			if len(outcomes) != len(captures) {
+				reject(w, http.StatusInternalServerError, 101, "Unable to capture message")
+				return
+			}
+			for i, outcome := range outcomes {
+				if !outcome.Suppressed {
+					continue
+				}
+				const message = "A recipient is suppressed in this local environment"
+				if !batch {
+					reject(w, http.StatusUnprocessableEntity, 406, message)
+					return
+				}
+				results[captureIndices[i]] = result{ErrorCode: 406, Message: message}
+			}
 		}
 	}
 	if batch {

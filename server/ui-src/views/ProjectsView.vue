@@ -6,6 +6,7 @@ import AppLayout from "../components/AppLayout.vue";
 import EnvironmentCredentials from "../components/EnvironmentCredentials.vue";
 import EnvironmentIntegration from "../components/EnvironmentIntegration.vue";
 import EnvironmentRetention from "../components/EnvironmentRetention.vue";
+import EnvironmentSuppressions from "../components/EnvironmentSuppressions.vue";
 import EnvironmentWorkspace from "../components/EnvironmentWorkspace.vue";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
@@ -658,6 +659,12 @@ onMounted(async () => {
 								</details>
 							</div>
 						</section>
+						<EnvironmentSuppressions
+							v-if="environment"
+							:key="environment.id"
+							:environment="environment"
+							:can-write="canWrite || openWorkspace"
+						/>
 						<details
 							v-if="environment && canManage"
 							id="environment-settings"

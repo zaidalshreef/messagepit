@@ -20,6 +20,171 @@
     }
   ],
   "paths": {
+    "/api/v1/environments/{env}/email-suppressions": {
+      "get": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "List locally suppressed email recipients",
+        "operationId": "DevLabListEmailSuppressions",
+        "description": "Requires environment read access. Lists manually suppressed recipients in this environment; no external service is contacted.",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The environment's local suppression list.",
+            "schema": {
+              "type": "object",
+              "required": [
+                "suppressions"
+              ],
+              "properties": {
+                "suppressions": {
+                  "type": "array",
+                  "maxItems": 10000,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "email",
+                      "created_at"
+                    ],
+                    "properties": {
+                      "email": {
+                        "type": "string"
+                      },
+                      "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "The recipient list is unavailable."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Add a locally suppressed recipient",
+        "operationId": "DevLabAddEmailSuppression",
+        "description": "Requires environment write access. Idempotently adds one address. Supported JSON email sends reject the whole message if any recipient is listed; SMTP and other APIs are unaffected.",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "recipient",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "email"
+              ],
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "maxLength": 254
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Address added or already present."
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "409": {
+            "description": "The environment's recipient limit has been reached."
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "The recipient list is unavailable."
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Scoped workspace"
+        ],
+        "summary": "Remove a locally suppressed recipient",
+        "operationId": "DevLabDeleteEmailSuppression",
+        "description": "Requires environment write access. Deletion is idempotent and changes only the selected environment's local list.",
+        "parameters": [
+          {
+            "$ref": "#/parameters/DevLabEnvironmentID"
+          },
+          {
+            "name": "recipient",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "email"
+              ],
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "maxLength": 254
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Address removed or already absent."
+          },
+          "400": {
+            "$ref": "#/responses/DevLabInvalid"
+          },
+          "401": {
+            "$ref": "#/responses/DevLabUnauthorized"
+          },
+          "404": {
+            "$ref": "#/responses/DevLabNotFound"
+          },
+          "500": {
+            "$ref": "#/responses/DevLabStorageError"
+          },
+          "503": {
+            "description": "The recipient list is unavailable."
+          }
+        }
+      }
+    },
     "/api/v1/environments/{env}/sms/{record}/simulate-status": {
       "post": {
         "tags": [

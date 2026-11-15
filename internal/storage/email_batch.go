@@ -153,34 +153,9 @@ func storeEmailBatch(ctx context.Context, environmentID, tokenID string, capture
 	if sqlDriver == "rqlite" {
 		return nil, errors.New("scoped capture requires transactional SQLite")
 	}
-	if len(captures) == 0 {
-		return nil, errors.New("at least one email is required")
-	}
-	if len(captures) > MaxEmailBatchMessages {
-		return nil, ErrEmailBatchTooLarge
-	}
-	total := 0
-	for _, capture := range captures {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		weight := EmailCaptureWeight(capture)
-		if weight > MaxEmailBatchBytes-total {
-			return nil, ErrEmailBatchTooLarge
-		}
-		total += weight
-	}
-
-	prepared := make([]*preparedEmail, 0, len(captures))
-	for i := range captures {
-		message, err := prepareEmail(ctx, environmentID, captures[i], username)
-		if err != nil {
-			return nil, err
-		}
-		if message == nil {
-			return nil, errors.New("unable to prepare scoped email")
-		}
-		prepared = append(prepared, message)
+	prepared, err := prepareEmailBatch(ctx, environmentID, captures, username)
+	if err != nil {
+		return nil, err
 	}
 	if err := prepareEmailCallbackJobs(ctx, environmentID, prepared); err != nil {
 		return nil, err
@@ -210,4 +185,37 @@ func storeEmailBatch(ctx context.Context, environmentID, tokenID string, capture
 		scopedevents.NotifyCapture(environmentID, "email", message.id)
 	}
 	return ids, nil
+}
+
+func prepareEmailBatch(ctx context.Context, environmentID string, captures []EmailCapture, username *string) ([]*preparedEmail, error) {
+	if len(captures) == 0 {
+		return nil, errors.New("at least one email is required")
+	}
+	if len(captures) > MaxEmailBatchMessages {
+		return nil, ErrEmailBatchTooLarge
+	}
+	total := 0
+	for _, capture := range captures {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		weight := EmailCaptureWeight(capture)
+		if weight > MaxEmailBatchBytes-total {
+			return nil, ErrEmailBatchTooLarge
+		}
+		total += weight
+	}
+
+	prepared := make([]*preparedEmail, 0, len(captures))
+	for i := range captures {
+		message, err := prepareEmail(ctx, environmentID, captures[i], username)
+		if err != nil {
+			return nil, err
+		}
+		if message == nil {
+			return nil, errors.New("unable to prepare scoped email")
+		}
+		prepared = append(prepared, message)
+	}
+	return prepared, nil
 }

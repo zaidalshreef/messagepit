@@ -21,6 +21,81 @@ produces:
 tags:
 - name: Scoped workspace
 paths:
+  /api/v1/environments/{env}/email-suppressions:
+    get:
+      tags: [Scoped workspace]
+      summary: List locally suppressed email recipients
+      operationId: DevLabListEmailSuppressions
+      description: Requires environment read access. Lists manually suppressed recipients in this environment; no external service is contacted.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: The environment's local suppression list.
+          schema:
+            type: object
+            required: [suppressions]
+            properties:
+              suppressions:
+                type: array
+                maxItems: 10000
+                items:
+                  type: object
+                  required: [email, created_at]
+                  properties:
+                    email: {type: string}
+                    created_at: {type: string, format: date-time}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+        '503': {description: The recipient list is unavailable.}
+    post:
+      tags: [Scoped workspace]
+      summary: Add a locally suppressed recipient
+      operationId: DevLabAddEmailSuppression
+      description: Requires environment write access. Idempotently adds one address. Supported JSON email sends reject the whole message if any recipient is listed; SMTP and other APIs are unaffected.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: recipient
+        in: body
+        required: true
+        schema:
+          type: object
+          additionalProperties: false
+          required: [email]
+          properties:
+            email: {type: string, maxLength: 254}
+      responses:
+        '204': {description: Address added or already present.}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: The environment's recipient limit has been reached.}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+        '503': {description: The recipient list is unavailable.}
+    delete:
+      tags: [Scoped workspace]
+      summary: Remove a locally suppressed recipient
+      operationId: DevLabDeleteEmailSuppression
+      description: Requires environment write access. Deletion is idempotent and changes only the selected environment's local list.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: recipient
+        in: body
+        required: true
+        schema:
+          type: object
+          additionalProperties: false
+          required: [email]
+          properties:
+            email: {type: string, maxLength: 254}
+      responses:
+        '204': {description: Address removed or already absent.}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+        '503': {description: The recipient list is unavailable.}
   /api/v1/environments/{env}/email-address-check:
     post:
       tags: [Scoped workspace]
@@ -418,7 +493,7 @@ paths:
       tags: [Scoped workspace]
       summary: Queue a simulated email event sequence
       operationId: DevLabSimulateEmailEvents
-      description: Requires environment write access and an approved email-event receiver. Uses the selected recipient, message ID and supported application event metadata; no email is sent. A 202 response confirms queueing, not receipt. Interrupted work may be replayed.
+      description: Requires environment write access and an approved email-event receiver. Uses the selected recipient, message ID and supported application event metadata; no email is sent. Object format includes one tag and application metadata, includes sender and subject for bounces, and is unsigned. A 202 response confirms queueing, not receipt. Interrupted work may be replayed.
       consumes: [application/json]
       produces: [application/json, text/plain]
       parameters:
@@ -438,6 +513,11 @@ paths:
             callback_url:
               type: string
               description: Exact HTTP or HTTPS email-event receiver URL approved for this environment.
+            event_format:
+              type: string
+              enum: [array, object]
+              default: array
+              description: Object sends a single unsigned delivery or bounce event; array uses the existing lifecycle.
             scenario:
               type: string
               enum: [delivered, deferred, bounce, blocked, dropped, open, click, spamreport, unsubscribe, group_unsubscribe, group_resubscribe]
@@ -453,6 +533,7 @@ paths:
         '401': {$ref: '#/responses/DevLabUnauthorized'}
         '403': {description: Receiver is not approved, schema: {type: string}}
         '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: The source capture changed while preparing the object event, schema: {type: string}}
         '413': {description: Captured email or event data exceeds the simulation limit, schema: {type: string}}
         '422': {description: Captured headers cannot be used, schema: {type: string}}
         '500': {$ref: '#/responses/DevLabStorageError'}

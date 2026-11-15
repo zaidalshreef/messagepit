@@ -69,15 +69,16 @@ func extractHTMLLinks(msg *storage.Message) []string {
 }
 
 func extractHTMLLinksMatching(msg *storage.Message, candidate func(string) bool) []string {
-	links := []string{}
-
 	reader := strings.NewReader(msg.HTML)
-
-	// Load the HTML document
 	doc, err := goquery.NewDocumentFromReader(reader)
 	if err != nil {
-		return links
+		return []string{}
 	}
+	return extractHTMLDocumentLinks(doc, candidate)
+}
+
+func extractHTMLDocumentLinks(doc *goquery.Document, candidate func(string) bool) []string {
+	links := []string{}
 
 	aLinks := doc.Find("a[href]").Nodes
 	for _, link := range aLinks {

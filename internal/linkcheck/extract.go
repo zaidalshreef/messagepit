@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
 
@@ -38,7 +39,9 @@ func ExtractWebAddresses(message *storage.Message) WebAddresses {
 		bounded.Text = ""
 		result.Truncated = true
 	}
-	candidates := append(extractHTMLLinksMatching(&bounded, isWebAddress), extractAddressText(bounded.Text)...)
+	candidates, incompleteHTML := extractScopedHTMLAddresses(bounded.HTML)
+	result.Truncated = result.Truncated || incompleteHTML
+	candidates = append(candidates, extractAddressText(bounded.Text)...)
 	seen := make(map[string]struct{})
 	for _, candidate := range candidates {
 		if !isWebAddress(candidate) {
@@ -55,6 +58,41 @@ func ExtractWebAddresses(message *storage.Message) WebAddresses {
 		result.Links = append(result.Links, candidate)
 	}
 	return result
+}
+
+// Only the non-contacting inspector uses the additional HTML sources.
+func extractScopedHTMLAddresses(source string) ([]string, bool) {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(source))
+	if err != nil {
+		return nil, true
+	}
+	addresses := extractHTMLDocumentLinks(doc, isWebAddress)
+	doc.Find("img[srcset], source[srcset], link[imagesrcset]").Each(func(_ int, element *goquery.Selection) {
+		value, ok := element.Attr("srcset")
+		if !ok {
+			value, _ = element.Attr("imagesrcset")
+		}
+		addresses = append(addresses, extractSrcsetAddresses(value)...)
+	})
+	doc.Find("body[background], table[background], tr[background], td[background], th[background]").Each(func(_ int, element *goquery.Selection) {
+		if value, ok := element.Attr("background"); ok && isWebAddress(value) {
+			addresses = append(addresses, value)
+		}
+	})
+	incomplete := false
+	doc.Find("style, [style]").Each(func(_ int, element *goquery.Selection) {
+		if value, ok := element.Attr("style"); ok {
+			found, invalid := extractCSSAddresses(value)
+			addresses = append(addresses, found...)
+			incomplete = incomplete || invalid
+		}
+		if goquery.NodeName(element) == "style" {
+			found, invalid := extractCSSAddresses(element.Text())
+			addresses = append(addresses, found...)
+			incomplete = incomplete || invalid
+		}
+	})
+	return addresses, incomplete
 }
 
 func isWebAddress(candidate string) bool {

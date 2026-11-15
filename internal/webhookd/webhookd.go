@@ -72,17 +72,14 @@ func CaptureHandler(w http.ResponseWriter, r *http.Request) {
 		storage.RedactWebhookCredentialHeaders(headers)
 	}
 
-	var err error
-	var mock *storage.HTTPMockResponse
-	if environmentID != "" {
-		if config.OpenWorkspace {
-			_, mock, err = storage.StoreWebhookWithMock(r.Context(), environmentID, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
-		} else {
-			_, mock, err = storage.StoreServiceWebhookWithMock(r.Context(), captureToken, r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
-		}
-	} else {
-		_, err = storage.StoreWebhook(r.Method, r.URL.Path, r.URL.RawQuery, headers, body, contentType, sourceIP)
+	var token *storage.ServiceToken
+	if environmentID != "" && !config.OpenWorkspace {
+		token = &captureToken
 	}
+	_, mock, err := storage.StoreListenerWebhook(r.Context(), environmentID, token, storage.WebhookCapture{
+		Method: r.Method, Path: r.URL.Path, EscapedPath: r.URL.EscapedPath(), Authority: r.Host,
+		Query: r.URL.RawQuery, Headers: headers, Body: body, ContentType: contentType, SourceIP: sourceIP,
+	})
 	if err != nil {
 		if errors.Is(err, storage.ErrInvalidToken) {
 			status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)

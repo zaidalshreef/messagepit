@@ -840,6 +840,8 @@ const arabic = {
 	"The test secret is sent to this workspace, then cleared from this form.":
 		"تُرسل القيمة السرية للاختبار إلى مساحة العمل هذه، ثم تُمسح من النموذج.",
 	"Signature header": "ترويسة التوقيع",
+	"Request authority": "جهة الطلب",
+	"Escaped path": "المسار المُرمّز",
 	"Signature encoding": "ترميز التوقيع",
 	Hexadecimal: "سداسي عشري",
 	"Base64 (standard, padded)": "Base64 (قياسي مع حشو)",

@@ -7545,6 +7545,10 @@
       "description": "WebhookRequest represents a captured inbound HTTP webhook request",
       "type": "object",
       "properties": {
+        "Authority": {
+          "description": "Authority received by the listener, when retained.",
+          "type": "string"
+        },
         "Body": {
           "description": "Request body as string",
           "type": "string"
@@ -7566,6 +7570,10 @@
           "description": "Received date \u0026 time",
           "type": "string",
           "format": "date-time"
+        },
+        "EscapedPath": {
+          "description": "Original escaped request path, when retained; Path remains decoded.",
+          "type": "string"
         },
         "Headers": {
           "description": "Request headers",

@@ -129,6 +129,11 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 			if spec.Definitions["WebhookRequest"].Properties["BodyIsUTF8"].Type != "boolean" {
 				t.Error("webhook detail schema lacks its UTF-8 status")
 			}
+			for _, field := range []string{"Authority", "EscapedPath"} {
+				if spec.Definitions["WebhookRequest"].Properties[field].Type != "string" {
+					t.Errorf("webhook detail schema lacks %s", field)
+				}
+			}
 			for _, definition := range []string{"SMSMessage", "SMSMessageSummary"} {
 				if spec.Definitions[definition].Properties["Direction"].Type != "string" {
 					t.Errorf("%s does not document its message direction", definition)

@@ -33,7 +33,7 @@ func webhookSnippetIsUTF8(snippet string, bodySize int64) bool {
 // StoreWebhook saves an inbound HTTP request to the database.
 // Returns the database ID of the saved request.
 func StoreWebhook(method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string) (string, error) {
-	return storeWebhook(context.Background(), "", "", method, path, query, headers, body, contentType, sourceIP, nil)
+	return storeWebhook(context.Background(), "", "", method, path, query, headers, body, contentType, sourceIP, "", "", nil)
 }
 
 // StoreWebhookInEnvironment atomically saves a request and its environment ownership.
@@ -41,7 +41,7 @@ func StoreWebhookInEnvironment(ctx context.Context, environmentID, method, path,
 	if environmentID == "" {
 		return "", ErrEnvironmentNotFound
 	}
-	return storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP, nil)
+	return storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP, "", "", nil)
 }
 
 // StoreServiceWebhook saves using a previously authenticated service identity.
@@ -50,7 +50,7 @@ func StoreServiceWebhook(ctx context.Context, token ServiceToken, method, path, 
 	if token.ID == "" || token.EnvironmentID == "" {
 		return "", ErrInvalidToken
 	}
-	return storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP, nil)
+	return storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP, "", "", nil)
 }
 
 // HTTPMockResponse is the response selected alongside a scoped HTTP capture.
@@ -67,7 +67,7 @@ func StoreWebhookWithMock(ctx context.Context, environmentID, method, path, quer
 		return "", nil, ErrEnvironmentNotFound
 	}
 	var response *HTTPMockResponse
-	id, err := storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP, &response)
+	id, err := storeWebhook(ctx, environmentID, "", method, path, query, headers, body, contentType, sourceIP, "", "", &response)
 	if err != nil {
 		return "", nil, err
 	}
@@ -80,14 +80,44 @@ func StoreServiceWebhookWithMock(ctx context.Context, token ServiceToken, method
 		return "", nil, ErrInvalidToken
 	}
 	var response *HTTPMockResponse
-	id, err := storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP, &response)
+	id, err := storeWebhook(ctx, token.EnvironmentID, token.ID, method, path, query, headers, body, contentType, sourceIP, "", "", &response)
 	if err != nil {
 		return "", nil, err
 	}
 	return id, response, nil
 }
 
-func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP string, mock **HTTPMockResponse) (string, error) {
+// WebhookCapture contains the listener's parsed request and observed target.
+type WebhookCapture struct {
+	Method, Path, Query, Authority, EscapedPath, ContentType, SourceIP string
+	Headers                                                            map[string][]string
+	Body                                                               []byte
+}
+
+// StoreListenerWebhook stores a listener capture and selects any scoped mock.
+// A non-nil token is rechecked inside the capture transaction.
+func StoreListenerWebhook(ctx context.Context, environmentID string, token *ServiceToken, capture WebhookCapture) (string, *HTTPMockResponse, error) {
+	tokenID := ""
+	if token != nil {
+		if token.ID == "" || environmentID == "" || token.EnvironmentID != environmentID {
+			return "", nil, ErrInvalidToken
+		}
+		tokenID = token.ID
+	}
+	if environmentID == "" {
+		// Preserve standalone capture behavior after the client disconnects.
+		ctx = context.Background()
+	}
+	var response *HTTPMockResponse
+	var mock **HTTPMockResponse
+	if environmentID != "" {
+		mock = &response
+	}
+	id, err := storeWebhook(ctx, environmentID, tokenID, capture.Method, capture.Path, capture.Query, capture.Headers, capture.Body, capture.ContentType, capture.SourceIP, capture.Authority, capture.EscapedPath, mock)
+	return id, response, err
+}
+
+func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, query string, headers map[string][]string, body []byte, contentType, sourceIP, authority, escapedPath string, mock **HTTPMockResponse) (string, error) {
 	id := shortuuid.New()
 	created := time.Now()
 
@@ -111,9 +141,9 @@ func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, que
 	}
 	err := saveRecord(ctx, environmentID, tokenID, "webhook", id, correlationID, func(execer recordExecer) error {
 		_, err := execer.ExecContext(ctx, fmt.Sprintf( // #nosec
-			`INSERT INTO %s (ID, Method, Path, Query, Headers, Body, BodySize, ContentType, SourceIP, Read, Created, Snippet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			`INSERT INTO %s (ID, Method, Path, Query, Headers, Body, BodySize, ContentType, SourceIP, Read, Created, Snippet, Authority, EscapedPath) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`,
 			tenant("webhook_requests"),
-		), id, method, path, query, string(headersJSON), body, int64(len(body)), contentType, sourceIP, created.UnixMilli(), snippet)
+		), id, method, path, query, string(headersJSON), body, int64(len(body)), contentType, sourceIP, created.UnixMilli(), snippet, authority, escapedPath)
 		if err != nil || mock == nil {
 			return err
 		}
@@ -246,9 +276,9 @@ func GetWebhookContext(ctx context.Context, id string) (WebhookRequest, error) {
 	var bodyType string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, Method, Path, Query, Headers, Body, typeof(Body), BodySize, ContentType, SourceIP, Read, Created FROM %s WHERE ID = ?`, tenant("webhook_requests")), // #nosec
+		fmt.Sprintf(`SELECT ID, Method, Path, Query, Headers, Body, typeof(Body), BodySize, ContentType, SourceIP, Read, Created, Authority, EscapedPath FROM %s WHERE ID = ?`, tenant("webhook_requests")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.Method, &msg.Path, &msg.Query, &headersJSON, &body, &bodyType, &msg.BodySize, &msg.ContentType, &msg.SourceIP, &read, &created)
+	).Scan(&msg.ID, &msg.Method, &msg.Path, &msg.Query, &headersJSON, &body, &bodyType, &msg.BodySize, &msg.ContentType, &msg.SourceIP, &read, &created, &msg.Authority, &msg.EscapedPath)
 	if err != nil {
 		return msg, err
 	}
@@ -325,8 +355,8 @@ func DeleteAllWebhooks() error {
 	return nil
 }
 
-// SearchWebhooks returns webhook requests matching query across Method, Path, Query,
-// ContentType, SourceIP and Snippet fields. Returns the matching page and total match count.
+// SearchWebhooks searches the request target, content type, source IP and snippet.
+// It returns the matching page and total match count.
 func SearchWebhooks(query string, start, limit int) ([]WebhookRequestSummary, int, error) {
 	return searchWebhooks(context.Background(), "", query, start, limit, nil)
 }
@@ -362,13 +392,13 @@ func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environ
 	like := "%" + query + "%"
 	results := []WebhookRequestSummary{}
 
-	condition := `(Method LIKE ? OR Path LIKE ? OR Query LIKE ? OR ContentType LIKE ? OR SourceIP LIKE ? OR Snippet LIKE ?)`
-	args := []any{like, like, like, like, like, like}
+	condition := `(Method LIKE ? OR Path LIKE ? OR Authority LIKE ? OR EscapedPath LIKE ? OR Query LIKE ? OR ContentType LIKE ? OR SourceIP LIKE ? OR Snippet LIKE ?)`
+	args := []any{like, like, like, like, like, like, like, like}
 	if environmentID != "" {
 		like = literalSearchPattern(query)
 		headerSearch, headerArgs := scopedWebhookHeaderSearch(like)
-		condition = `(Method LIKE ? ESCAPE '\' OR Path LIKE ? ESCAPE '\' OR Query LIKE ? ESCAPE '\' OR ContentType LIKE ? ESCAPE '\' OR SourceIP LIKE ? ESCAPE '\' OR CAST(Body AS TEXT) LIKE ? ESCAPE '\' OR ` + headerSearch + `)`
-		args = append([]any{like, like, like, like, like, like}, headerArgs...)
+		condition = `(Method LIKE ? ESCAPE '\' OR Path LIKE ? ESCAPE '\' OR Authority LIKE ? ESCAPE '\' OR EscapedPath LIKE ? ESCAPE '\' OR Query LIKE ? ESCAPE '\' OR ContentType LIKE ? ESCAPE '\' OR SourceIP LIKE ? ESCAPE '\' OR instr(CAST(lower(CAST(Body AS TEXT)) AS BLOB), CAST(lower(?) AS BLOB)) > 0 OR ` + headerSearch + `)`
+		args = append([]any{like, like, like, like, like, like, like, query}, headerArgs...)
 	}
 	q := sqlf.From(tenant("webhook_requests")+" m").
 		Select(`ID, Method, Path, ContentType, SourceIP, BodySize, Snippet, Read, Created`).

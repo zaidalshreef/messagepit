@@ -238,6 +238,10 @@ type WebhookRequest struct {
 	Method string
 	// Request path
 	Path string
+	// Authority received by the listener, when retained.
+	Authority string `json:",omitempty"`
+	// Original escaped request path, when retained; Path remains decoded.
+	EscapedPath string `json:",omitempty"`
 	// Raw query string
 	Query string
 	// Request headers

@@ -29,6 +29,18 @@ const bodySize = computed(() =>
 			<bdi dir="ltr">{{ message.Path }}</bdi>
 		</h3>
 		<dl class="devlab-webhook-metadata">
+			<div v-if="message.Authority">
+				<dt>{{ t("Request authority") }}</dt>
+				<dd>
+					<bdi dir="ltr">{{ message.Authority }}</bdi>
+				</dd>
+			</div>
+			<div v-if="message.EscapedPath && message.EscapedPath !== message.Path">
+				<dt>{{ t("Escaped path") }}</dt>
+				<dd>
+					<bdi dir="ltr">{{ message.EscapedPath }}</bdi>
+				</dd>
+			</div>
 			<div v-if="message.Query">
 				<dt>{{ t("Query string") }}</dt>
 				<dd>

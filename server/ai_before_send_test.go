@@ -138,7 +138,7 @@ func TestAIRechecksAccessBeforeSendingCapture(t *testing.T) {
 	views := map[string]string{
 		"mailbox_data":     `ID, ` + function + `(Email) AS Email, Compressed`,
 		"sms_mailbox":      `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt`,
-		"webhook_requests": `Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet`,
+		"webhook_requests": `Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet, Authority, EscapedPath`,
 	}
 	for table, columns := range views {
 		if _, err := database.Exec(`ALTER TABLE ` + table + ` RENAME TO ` + table + `_backing`); err != nil {

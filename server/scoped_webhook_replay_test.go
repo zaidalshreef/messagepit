@@ -117,15 +117,15 @@ func TestScopedWebhookReplay(t *testing.T) {
 				}
 			}
 			type received struct {
-				method, path, contentType string
-				body                      []byte
-				headers                   http.Header
+				method, path, contentType, authority string
+				body                                 []byte
+				headers                              http.Header
 			}
 			receivedRequests := make(chan received, 4)
 			var receiver *httptest.Server
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				body, _ := io.ReadAll(r.Body)
-				receivedRequests <- received{r.Method, r.URL.RequestURI(), r.Header.Get("Content-Type"), body, r.Header.Clone()}
+				receivedRequests <- received{r.Method, r.URL.RequestURI(), r.Header.Get("Content-Type"), r.Host, body, r.Header.Clone()}
 				if r.URL.Path == "/redirect" {
 					w.Header().Set("Location", receiver.URL+"/not-approved")
 					w.WriteHeader(http.StatusTemporaryRedirect)
@@ -194,8 +194,9 @@ func TestScopedWebhookReplay(t *testing.T) {
 				value, _ := json.Marshal(map[string]any{"url": url, "include_headers": include})
 				return string(value)
 			}
-			capturing := httptest.NewRequest(http.MethodPost, "/capture-entry?original=private", bytes.NewReader(binary))
+			capturing := httptest.NewRequest(http.MethodPost, "/capture-entry%2Fsegment?original=private", bytes.NewReader(binary))
 			capturing.RemoteAddr = "127.0.0.1:1234"
+			capturing.Host = "original.example.test:8443"
 			capturing.Header.Set("Content-Type", "multipart/form-data; boundary=synthetic")
 			capturing.Header.Set("X-Signature", "capture-signature")
 			capturing.Header.Set("Cookie", "private")
@@ -215,17 +216,39 @@ func TestScopedWebhookReplay(t *testing.T) {
 			}
 			capturedID := ""
 			for _, item := range items {
-				if item.Path == "/capture-entry" {
+				if item.Path == "/capture-entry/segment" {
 					capturedID = item.ID
 				}
 			}
 			if capturedID == "" {
 				t.Fatal("captured request was not found in its environment")
 			}
+			capturedTarget, err := storage.GetWebhook(capturedID)
+			if err != nil || capturedTarget.Authority != "original.example.test:8443" || capturedTarget.EscapedPath != "/capture-entry%2Fsegment" {
+				t.Fatal("captured request target was not retained")
+			}
+			for _, environment := range envs {
+				r := httptest.NewRequest(http.MethodGet, "/api/v1/environments/"+environment+"/webhooks/"+capturedID, nil)
+				if mode == "open" {
+					r = r.WithContext(websession.WithPrincipal(r.Context(), websession.Principal{Issuer: websession.OpenIssuer, Subject: "open", Admin: true}))
+				} else {
+					r = r.WithContext(websession.WithServicePrincipal(r.Context(), websession.ServicePrincipal{ID: viewer.ID, EnvironmentID: viewer.EnvironmentID, Role: viewer.Role}))
+				}
+				w := httptest.NewRecorder()
+				router.ServeHTTP(w, r)
+				if environment == envs[0] {
+					var detail storage.WebhookRequest
+					if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &detail) != nil || detail.Authority != capturedTarget.Authority || detail.EscapedPath != capturedTarget.EscapedPath {
+						t.Fatalf("scoped target detail returned %d", w.Code)
+					}
+				} else if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), capturedTarget.Authority) {
+					t.Fatal("another environment exposed the captured target")
+				}
+			}
 			if w := request(envs[0], capturedID, body(destination, true), writer); w.Code != http.StatusOK {
 				t.Fatalf("captured request replay returned %d", w.Code)
 			}
-			if got := <-receivedRequests; !bytes.Equal(got.body, binary) || got.contentType != "multipart/form-data; boundary=synthetic" || got.headers.Get("X-Signature") != "capture-signature" || got.headers.Get("Authorization") != "" || got.headers.Get("Cookie") != "" {
+			if got := <-receivedRequests; !bytes.Equal(got.body, binary) || got.path != "/receive?case=synthetic" || got.authority != receiver.Listener.Addr().String() || got.contentType != "multipart/form-data; boundary=synthetic" || got.headers.Get("X-Signature") != "capture-signature" || got.headers.Get("Authorization") != "" || got.headers.Get("Cookie") != "" {
 				t.Fatal("capture-to-replay changed the request or forwarded credentials")
 			}
 			for _, include := range []bool{false, true} {
@@ -342,7 +365,7 @@ func TestScopedWebhookReplay(t *testing.T) {
 				if _, err := database.Exec(`ALTER TABLE webhook_requests RENAME TO webhook_requests_backing`); err != nil {
 					t.Fatal(err)
 				}
-				view := `CREATE VIEW webhook_requests AS SELECT Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet FROM webhook_requests_backing`
+				view := `CREATE VIEW webhook_requests AS SELECT Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet, Authority, EscapedPath FROM webhook_requests_backing`
 				if _, err := database.Exec(view); err != nil {
 					t.Fatal(err)
 				}

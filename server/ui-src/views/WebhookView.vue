@@ -371,6 +371,18 @@ onUnmounted(() => {
 									<th class="text-muted fw-normal">Source IP</th>
 									<td class="font-monospace">{{ message.SourceIP }}</td>
 								</tr>
+								<tr v-if="message.Authority">
+									<th class="text-muted fw-normal">{{ t("Request authority") }}</th>
+									<td class="font-monospace text-break">
+										<bdi dir="ltr">{{ message.Authority }}</bdi>
+									</td>
+								</tr>
+								<tr v-if="message.EscapedPath && message.EscapedPath !== message.Path">
+									<th class="text-muted fw-normal">{{ t("Escaped path") }}</th>
+									<td class="font-monospace text-break">
+										<bdi dir="ltr">{{ message.EscapedPath }}</bdi>
+									</td>
+								</tr>
 								<tr v-if="message.ContentType">
 									<th class="text-muted fw-normal">Content-Type</th>
 									<td class="font-monospace">{{ message.ContentType }}</td>

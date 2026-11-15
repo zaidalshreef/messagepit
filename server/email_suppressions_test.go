@@ -145,6 +145,20 @@ func TestEnvironmentEmailSuppressions(t *testing.T) {
 	if w := multipartSend(); w.Code != http.StatusUnprocessableEntity || w.Header().Get("X-MIM-DevLab-Simulation") != "true" || storage.CountTotal() != 0 {
 		t.Fatalf("workspace suppression did not block the multipart send: %d %s", w.Code, w.Body.String())
 	}
+	personalizedSend := func() *httptest.ResponseRecorder {
+		t.Helper()
+		body := `{"from":{"email":"sender@example.test"},"subject":"Synthetic","personalizations":[{"to":[{"email":"test@example.test"}]}],"content":[{"type":"text/plain","value":"Synthetic"}]}`
+		r := httptest.NewRequest(http.MethodPost, "/v3/mail/send", strings.NewReader(body))
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Authorization", "Bearer "+writerSecret)
+		w := httptest.NewRecorder()
+		emailCaptureRoutes().ServeHTTP(w, r)
+		return w
+	}
+	if w := personalizedSend(); w.Code != http.StatusUnprocessableEntity || w.Header().Get("X-MIM-DevLab-Simulation") != "true" || storage.CountTotal() != 0 {
+		t.Fatalf("workspace suppression did not block the personalized send: %d %s", w.Code, w.Body.String())
+	}
 	if w := request(http.MethodDelete, environments[0], valid, viewer); w.Code != http.StatusNotFound {
 		t.Fatalf("viewer deleted recipient: %d", w.Code)
 	}
@@ -159,6 +173,9 @@ func TestEnvironmentEmailSuppressions(t *testing.T) {
 	}
 	if w := multipartSend(); w.Code != http.StatusOK || storage.CountTotal() != 2 {
 		t.Fatalf("multipart send did not recover after removal: %d %s", w.Code, w.Body.String())
+	}
+	if w := personalizedSend(); w.Code != http.StatusAccepted || storage.CountTotal() != 3 {
+		t.Fatalf("personalized send did not recover after removal: %d %s", w.Code, w.Body.String())
 	}
 	if err := storage.RevokeServiceToken(ctx, environments[0], writer.ID); err != nil {
 		t.Fatal(err)

@@ -24,9 +24,29 @@ type timedEmailGroup struct {
 	first    *preparedEmail
 }
 
+type timedEmailSuppression struct {
+	keys          [][]string
+	callbackSetup *emailCallbackSetup
+	callbackErr   error
+}
+
 // StoreTimedEmailCaptures commits immediate captures and future queue entries
 // together. tokenID is required for local-account workspaces.
 func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string) error {
+	return storeTimedEmailCaptures(ctx, environmentID, tokenID, captures, username, false)
+}
+
+// StoreTimedEmailCapturesRejectingSuppressions rejects the entire request when
+// any explicit envelope contains a locally suppressed recipient. Future work is
+// checked at submission and is not checked again on release.
+func StoreTimedEmailCapturesRejectingSuppressions(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string) error {
+	if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
+		return err
+	}
+	return storeTimedEmailCaptures(ctx, environmentID, tokenID, captures, username, true)
+}
+
+func storeTimedEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string, rejectSuppressed bool) error {
 	if err := validateTimedEmailScope(environmentID, tokenID); err != nil {
 		return err
 	}
@@ -74,7 +94,22 @@ func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 	if len(groups) > MaxScheduledEmails {
 		return ErrScheduledEmailLimit
 	}
-	if err := prepareEmailCallbackJobs(ctx, environmentID, immediate); err != nil {
+	var suppression *timedEmailSuppression
+	if rejectSuppressed {
+		all := make([]EmailCapture, len(captures))
+		for i, timed := range captures {
+			all[i] = timed.Capture
+		}
+		recipientKeys, err := emailSuppressionKeys(all)
+		if err != nil {
+			return err
+		}
+		suppression = &timedEmailSuppression{keys: recipientKeys}
+		// Preserve policy validation for future-only requests. Managed policy
+		// uses the DB's one connection, so load it before the transaction and
+		// defer any error until the suppression decision is made.
+		suppression.callbackSetup, suppression.callbackErr = loadEmailCallbackSetup(ctx, environmentID)
+	} else if err := prepareEmailCallbackJobs(ctx, environmentID, immediate); err != nil {
 		return err
 	}
 	keys := make([]int64, 0, len(groups))
@@ -96,7 +131,7 @@ func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 	if sqlDriver == "rqlite" {
 		_, err = storeRqliteTimedEmailBatch(ctx, immediate, queued, "")
 	} else {
-		_, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, "")
+		_, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, "", suppression)
 	}
 	if err != nil {
 		return err
@@ -134,12 +169,45 @@ func finishTimedEmailCaptures(ctx context.Context, environmentID string, immedia
 }
 
 // duplicateMessageID is used only for standalone SMTP batches with an immediate capture.
-func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID string, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID string) (bool, error) {
+func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID string, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID string, suppression *timedEmailSuppression) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if suppression != nil {
+		// Lock before reading the list so changes to it cannot race this batch.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("email_suppressions")+` WHERE 0`); err != nil {
+			return false, err
+		}
+		if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+			return false, err
+		}
+		suppressed, err := emailSuppressedCaptures(ctx, tx, environmentID, suppression.keys)
+		if err != nil {
+			return false, err
+		}
+		for _, blocked := range suppressed {
+			if blocked {
+				if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+					return false, err
+				}
+				return false, ErrEmailRecipientSuppressed
+			}
+		}
+		if suppression.callbackErr != nil {
+			if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+				return false, err
+			}
+			return false, suppression.callbackErr
+		}
+		if err := prepareEmailCallbackJobsFromSetup(ctx, suppression.callbackSetup, immediate); err != nil {
+			if authErr := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); authErr != nil {
+				return false, authErr
+			}
+			return false, err
+		}
+	}
 	if duplicateMessageID != "" {
 		var exists bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("mailbox")+` WHERE MessageID = ?)`, duplicateMessageID).Scan(&exists); err != nil {
@@ -164,6 +232,11 @@ func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID stri
 			return false, err
 		}
 		if count != 1 {
+			if suppression != nil {
+				if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+					return false, err
+				}
+			}
 			return false, ErrScheduledEmailLimit
 		}
 	}

@@ -3,10 +3,10 @@ import { ref } from "vue";
 const storageKey = "mim-devlab-locale";
 const arabic = {
 	"Suppressed recipients": "المستلمون المستبعدون",
-	"The list applies to /email and supported multipart and MIME sends in this environment. A listed recipient rejects the entire multipart or MIME request with HTTP 422; nothing is captured or queued.":
-		"تسري القائمة في هذه البيئة على طلبات /email وطلبات الإرسال المدعومة متعددة الأجزاء ورسائل MIME. يُرفض طلب الإرسال متعدد الأجزاء أو MIME بالكامل برمز HTTP 422 إذا تضمّن مستلمًا في القائمة؛ ولا تُحفظ رسالة ولا تُضاف إلى قائمة الانتظار.",
-	"Scheduled sends are checked on submission; queued messages are not rechecked. Validation-only requests skip the list. SMTP, personalized JSON and standalone sends are unaffected. This local simulation may differ from real services and sends no real email.":
-		"تُفحص الرسائل المجدولة عند إرسال الطلب؛ ولا يُعاد فحص الرسائل الموجودة في قائمة الانتظار. تتجاوز طلبات التحقق فقط القائمة، ولا تتأثر طلبات SMTP وJSON المخصصة والإرسال في الوضع المستقل. قد تختلف هذه المحاكاة المحلية عن الخدمات الحقيقية، ولا ترسل بريدًا حقيقيًا.",
+	"The list applies to supported /email, personalized JSON, multipart and MIME sends. A listed recipient rejects the entire personalized JSON, multipart or MIME request with HTTP 422; nothing is captured or queued.":
+		"تسري القائمة على طلبات /email وJSON المخصصة وطلبات الإرسال المدعومة متعددة الأجزاء ورسائل MIME. يُرفض طلب JSON المخصص أو الطلب متعدد الأجزاء أو MIME بالكامل برمز HTTP 422 إذا تضمّن مستلمًا في القائمة؛ ولا تُحفظ رسالة ولا تُضاف إلى قائمة الانتظار.",
+	"Scheduled sends are checked on submission; queued messages are not rechecked. Validation-only requests skip the list. Personalized JSON can explicitly bypass it; narrower bypass options cannot be enabled. SMTP and standalone sends are unaffected. This local simulation sends no real email.":
+		"تُفحص الرسائل المجدولة عند إرسال الطلب؛ ولا يُعاد فحص الرسائل الموجودة في قائمة الانتظار. تتجاوز طلبات التحقق فقط القائمة. يمكن لطلبات JSON المخصصة تجاوزها صراحةً؛ ولا يمكن تفعيل خيارات التجاوز المحددة. لا يتأثر إرسال SMTP والوضع المستقل. لا ترسل هذه المحاكاة المحلية بريدًا حقيقيًا.",
 	"Loading suppressed recipients…": "جارٍ تحميل المستلمين المستبعدين…",
 	"Saving changes…": "جارٍ حفظ التغييرات…",
 	"Email address": "عنوان البريد الإلكتروني",

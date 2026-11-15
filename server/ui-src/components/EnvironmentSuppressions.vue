@@ -95,14 +95,14 @@ onBeforeUnmount(() => controller.abort());
 				<p class="small text-muted">
 					{{
 						t(
-							"The list applies to /email and supported multipart and MIME sends in this environment. A listed recipient rejects the entire multipart or MIME request with HTTP 422; nothing is captured or queued.",
+							"The list applies to supported /email, personalized JSON, multipart and MIME sends. A listed recipient rejects the entire personalized JSON, multipart or MIME request with HTTP 422; nothing is captured or queued.",
 						)
 					}}
 				</p>
 				<p class="small text-muted">
 					{{
 						t(
-							"Scheduled sends are checked on submission; queued messages are not rechecked. Validation-only requests skip the list. SMTP, personalized JSON and standalone sends are unaffected. This local simulation may differ from real services and sends no real email.",
+							"Scheduled sends are checked on submission; queued messages are not rechecked. Validation-only requests skip the list. Personalized JSON can explicitly bypass it; narrower bypass options cannot be enabled. SMTP and standalone sends are unaffected. This local simulation sends no real email.",
 						)
 					}}
 				</p>

@@ -90,7 +90,7 @@ func StoreSMTPTimedCaptures(ctx context.Context, environmentID, tokenID string, 
 	if sqlDriver == "rqlite" {
 		accepted, err = storeRqliteTimedEmailBatch(ctx, immediate, queued, duplicateMessageID)
 	} else {
-		accepted, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, duplicateMessageID)
+		accepted, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, duplicateMessageID, nil)
 	}
 	if err != nil || !accepted {
 		return "", err

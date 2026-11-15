@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -17,6 +18,9 @@ func supportedValidationMailSettings(raw json.RawMessage) bool {
 		return false
 	}
 	for name := range fields {
+		if _, recognized := suppressionBypassSetting(name); config.WorkspaceEnabled() && recognized {
+			continue
+		}
 		if !strings.EqualFold(name, "bcc") && !strings.EqualFold(name, "sandbox_mode") {
 			return false
 		}

@@ -344,6 +344,14 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	bypassSuppressions := false
+	if config.WorkspaceEnabled() {
+		bypassSuppressions, err = parseSuppressionBypass(msg.MailSettings)
+		if err != nil {
+			jsonError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	footer, err := parseMailFooter(msg.MailSettings)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -655,11 +663,21 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 			capture := storage.EmailCapture{Body: mimeBytes, BlindCopies: p.blindCopies, Tags: tags, CaptureTagsUnavailable: tagsUnavailable, Tracking: tracking}
 			if environmentID != "" {
-				capture.CallbackRecipients = []string{to.Email}
+				parsed, err := parseNamedAddress(to)
+				if err != nil {
+					jsonError(w, http.StatusBadRequest, "invalid recipient address")
+					return
+				}
+				capture.CallbackRecipients = []string{mailaddress.Spec(parsed.Address)}
 				if recipientIndex == 0 {
 					for _, addresses := range [][]address{p.CC, p.BCC} {
 						for _, recipient := range addresses {
-							capture.CallbackRecipients = append(capture.CallbackRecipients, recipient.Email)
+							parsed, err := parseNamedAddress(recipient)
+							if err != nil {
+								jsonError(w, http.StatusBadRequest, "invalid recipient address")
+								return
+							}
+							capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(parsed.Address))
 						}
 					}
 				}
@@ -731,20 +749,29 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if validationOnly {
+			if bypassSuppressions {
+				w.Header().Set("X-MIM-DevLab-Simulation", "true")
+			}
 			respondValidationOnly(w, r, captureToken)
 			return
 		}
 		var ids []string
+		tokenID := ""
+		if environmentID != "" && !config.OpenWorkspace {
+			tokenID = captureToken.ID
+		}
 		if hasSchedule {
 			timed := make([]storage.TimedEmailCapture, len(batchCaptures))
 			for i, capture := range batchCaptures {
 				timed[i] = storage.TimedEmailCapture{Capture: capture, Due: captureDueTimes[i]}
 			}
-			tokenID := ""
-			if environmentID != "" && !config.OpenWorkspace {
-				tokenID = captureToken.ID
+			if environmentID != "" && !bypassSuppressions {
+				err = storage.StoreTimedEmailCapturesRejectingSuppressions(r.Context(), environmentID, tokenID, timed, &username)
+			} else {
+				err = storage.StoreTimedEmailCaptures(r.Context(), environmentID, tokenID, timed, &username)
 			}
-			err = storage.StoreTimedEmailCaptures(r.Context(), environmentID, tokenID, timed, &username)
+		} else if !bypassSuppressions {
+			err = storage.StoreEmailCapturesRejectingSuppressions(r.Context(), environmentID, tokenID, batchCaptures, &username)
 		} else if config.OpenWorkspace {
 			ids, err = storage.StoreEmailCapturesInEnvironment(r.Context(), environmentID, batchCaptures, &username)
 		} else {
@@ -752,9 +779,18 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			switch {
+			case errors.Is(err, storage.ErrEmailRecipientSuppressed):
+				w.Header().Set("X-MIM-DevLab-Simulation", "true")
+				w.Header().Set("Cache-Control", "no-store")
+				jsonError(w, http.StatusUnprocessableEntity, "a recipient is suppressed in this local environment")
 			case errors.Is(err, storage.ErrInvalidToken):
 				status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
 				jsonError(w, status, message)
+			case errors.Is(err, storage.ErrEnvironmentNotFound):
+				status, message := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
+				jsonError(w, status, message)
+			case errors.Is(err, storage.ErrEmailSuppressionsUnavailable):
+				jsonError(w, http.StatusNotImplemented, "suppression store is unavailable")
 			case errors.Is(err, storage.ErrEmailBatchTooLarge), errors.Is(err, storage.ErrEmailCallbackTooLarge):
 				jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 			case errors.Is(err, storage.ErrScheduledEmailLimit):
@@ -779,6 +815,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 202 Accepted — no body, matching real SendGrid.
+	if bypassSuppressions {
+		w.Header().Set("X-MIM-DevLab-Simulation", "true")
+	}
 	w.WriteHeader(http.StatusAccepted)
 }
 

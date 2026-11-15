@@ -66,6 +66,7 @@ func TestScopedWebhookHeaderAssertion(t *testing.T) {
 	first := store(envs[0], map[string][]string{"X-Trace": {"alpha-secret", "beta-secret"}, "x-trace": {"third-secret"}, "X-Empty": {""}, "Authorization": {"Bearer old-secret"}})
 	other := store(envs[1], map[string][]string{"X-Trace": {"other-secret"}})
 	observedHost := store(envs[0], nil)
+	unicodeHost := store(envs[0], nil)
 	legacyHost := store(envs[0], map[string][]string{"hOsT": {"legacy.example.test"}})
 	invalidHost := store(envs[0], nil)
 	corrupt := store(envs[0], map[string][]string{"X-Trace": {"ignored"}})
@@ -83,7 +84,13 @@ func TestScopedWebhookHeaderAssertion(t *testing.T) {
 	if _, err := database.Exec(`UPDATE webhook_requests SET Authority = ? WHERE ID = ?`, "observed.example.test:8080", observedHost); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := database.Exec(`UPDATE webhook_requests SET Authority = ? WHERE ID = ?`, "例子.test", unicodeHost); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := database.Exec(`UPDATE webhook_requests SET Authority = ? WHERE ID = ?`, "bad\r\nhost", invalidHost); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`UPDATE webhook_requests SET Authority = ? WHERE ID = ?`, "different.example.test", legacyHost); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.Close(); err != nil {
@@ -121,9 +128,11 @@ func TestScopedWebhookHeaderAssertion(t *testing.T) {
 		{"observed host present", observedHost, `{"name":"Host"}`, "match", 200, false},
 		{"observed host exact", observedHost, `{"name":"hOSt","value":"observed.example.test:8080"}`, "match", 200, true},
 		{"observed host mismatch", observedHost, `{"name":"HOST","value":"other.example.test"}`, "mismatch", 200, false},
+		{"absolute-form unicode host", unicodeHost, `{"name":"Host","value":"例子.test"}`, "match", 200, false},
 		{"old unknown host", first, `{"name":"Host"}`, "", 422, false},
 		{"legacy captured host", legacyHost, `{"name":"host","value":"legacy.example.test"}`, "match", 200, false},
 		{"legacy host mismatch", legacyHost, `{"name":"Host","value":"other.example.test"}`, "mismatch", 200, false},
+		{"legacy host takes precedence", legacyHost, `{"name":"Host","value":"different.example.test"}`, "mismatch", 200, false},
 		{"invalid authority", invalidHost, `{"name":"Host"}`, "", 422, false},
 		{"redacted authorization", first, `{"name":"authorization","value":"Bearer old-secret"}`, "", 400, false},
 		{"redacted cookie", first, `{"name":"COOKIE"}`, "", 400, false},

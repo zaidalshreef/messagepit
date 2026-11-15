@@ -11,3 +11,5 @@ Captured stream IDs appear in email detail, free-text search and the compatible 
 Focused race-enabled checks cover default and named stream lifecycle, independent recipient lists, environment isolation, revocation, archive/restore, ordered capture results, search, local-copy preservation, simulated object-event queueing and the generic settings API. A disposable SQLite upgrade test covers rollback and retry, default-list preservation and environment creation/deletion for default and prefixed tenants. The frontend bundle, scoped lint and mocked form interactions were checked against existing cached dependencies. Browser testing, broader provider parity, clustered or standalone rqlite stream management, and full-suite regression remain unverified.
 
 The combined-source frontend build first could not start inside the existing Go development container because npm was unavailable there; it passed using the installed host Node and the same cached frontend dependencies. No container was restarted or rebuilt.
+
+The combined Prettier check initially flagged the email-detail stream row; it passed after formatting that component. Scoped ESLint passed.

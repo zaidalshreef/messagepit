@@ -64,7 +64,9 @@ const localCopyRecipients = computed(() =>
 	<dl class="devlab-email-metadata">
 		<div v-if="message.EmailStream">
 			<dt>{{ t("Email stream") }}</dt>
-			<dd><bdi class="text-break" dir="ltr" translate="no">{{ message.EmailStream }}</bdi></dd>
+			<dd>
+				<bdi class="text-break" dir="ltr" translate="no">{{ message.EmailStream }}</bdi>
+			</dd>
 		</div>
 		<div v-for="field in captureFields" :key="field.label">
 			<dt>{{ t(field.label) }}</dt>

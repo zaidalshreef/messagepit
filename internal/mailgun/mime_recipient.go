@@ -124,6 +124,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 	}
 	captures := make([]storage.EmailCapture, 0, len(addresses))
 	remaining, total := storage.MaxEmailBatchBytes, 0
+	var heldMetadata mimeHeaderMetadataReservations
 	var template templateSnapshot
 	for _, recipient := range addresses {
 		if err := ctx.Err(); err != nil {
@@ -213,8 +214,8 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		if config.WorkspaceEnabled() {
 			capture.CallbackRecipients = []string{mailaddress.Spec(recipient.Address)}
 		}
+		heldMetadata.hold(len(captures), &capture, parsed.Header)
 		addMIMEHeaderTags(&capture, parsed.Header, storage.MaxEmailBatchBytes-total)
-		omitOversizedMIMEHeaderMetadata(&capture, parsed.Header, storage.MaxEmailBatchBytes-total)
 		weight := storage.EmailCaptureWeight(capture)
 		if weight > storage.MaxEmailBatchBytes-total {
 			return nil, "", storage.ErrEmailBatchTooLarge
@@ -222,6 +223,7 @@ func buildPersonalizedMIMECaptures(ctx context.Context, environmentID string, ra
 		total += weight
 		captures = append(captures, capture)
 	}
+	heldMetadata.restore(captures, storage.MaxEmailBatchBytes-total)
 	return captures, messageID, nil
 }
 

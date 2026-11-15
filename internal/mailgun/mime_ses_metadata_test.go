@@ -166,3 +166,34 @@ func TestMIMEMessageTagsMetadataBudget(t *testing.T) {
 		t.Fatal("request without the new tag header changed its existing behavior")
 	}
 }
+
+func TestMIMEMessageTagsAggregateMetadataBudget(t *testing.T) {
+	headers := mail.Header{"X-Ses-Message-Tags": {"id=tag"}}
+	captures := []storage.EmailCapture{
+		{Body: []byte("first body"), CaptureMetadata: map[string]string{"id": "first"}},
+		{Body: []byte("second body"), CaptureMetadata: map[string]string{"id": "second"}},
+		{Body: []byte("legacy body"), CaptureMetadata: map[string]string{"legacy": "preserved"}},
+	}
+	firstWeight := storage.EmailCaptureWeight(captures[0])
+	secondWeight := storage.EmailCaptureWeight(captures[1])
+	var held mimeHeaderMetadataReservations
+	held.hold(0, &captures[0], headers)
+	held.hold(1, &captures[1], headers)
+	held.hold(2, &captures[2], mail.Header{"X-Mailgun-Variables": {`{"legacy":"preserved"}`}})
+	baseline := storage.EmailCaptureWeight(captures[0]) + storage.EmailCaptureWeight(captures[1]) + storage.EmailCaptureWeight(captures[2])
+	firstMetadataWeight := firstWeight - storage.EmailCaptureWeight(captures[0])
+	budget := baseline + firstMetadataWeight
+	if firstWeight+secondWeight+storage.EmailCaptureWeight(captures[2]) <= budget {
+		t.Fatal("fixture did not exceed the aggregate budget")
+	}
+	held.restore(captures, budget-baseline)
+	if captures[0].CaptureMetadataUnavailable || captures[0].CaptureMetadata["id"] != "first" {
+		t.Fatal("metadata that fit was not restored")
+	}
+	if !captures[1].CaptureMetadataUnavailable || len(captures[1].CaptureMetadata) != 0 || string(captures[1].Body) != "second body" {
+		t.Fatal("optional metadata displaced a later MIME body")
+	}
+	if captures[2].CaptureMetadataUnavailable || captures[2].CaptureMetadata["legacy"] != "preserved" {
+		t.Fatal("metadata without the new tag header changed")
+	}
+}

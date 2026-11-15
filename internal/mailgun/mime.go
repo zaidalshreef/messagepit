@@ -202,6 +202,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID, domain string,
 			return empty, "", err
 		}
 		remaining := storage.MaxEmailBatchBytes
+		var heldMetadata mimeHeaderMetadataReservations
 		for i := range captures {
 			captures[i].Tracking = tracking
 			captures[i].DeliverySecurity = security
@@ -212,11 +213,11 @@ func readMIMEMessage(r *http.Request, correlation, environmentID, domain string,
 				}
 				captures[i].DeliverySecurity, captures[i].DeliverySecurityUnavailable = nil, true
 			} else {
+				heldMetadata.hold(i, &captures[i], message.Header)
 				if !formTracking {
 					captures[i].Tracking, captures[i].TrackingUnavailable = MIMEHeaderTracking(message.Header)
 				}
 				captures[i].DeliverySecurity, captures[i].DeliverySecurityUnavailable = mergeDeliverySecurity(message.Header, security)
-				omitOversizedMIMEHeaderMetadata(&captures[i], message.Header, remaining)
 			}
 			weight := storage.EmailCaptureWeight(captures[i])
 			if !formSecurity && weight > remaining && captures[i].DeliverySecurity != nil {
@@ -232,6 +233,7 @@ func readMIMEMessage(r *http.Request, correlation, environmentID, domain string,
 			}
 			remaining -= weight
 		}
+		heldMetadata.restore(captures, remaining)
 		return captures, messageID, nil
 	}
 	raw, rendered, err := RenderMIMETemplate(r.Context(), environmentID, raw)

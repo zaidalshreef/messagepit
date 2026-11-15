@@ -98,6 +98,15 @@ modes, scoped JSON-email and SMTP envelope callbacks, strict input validation,
 raw MIME evidence, old payloads, and failed scheduled callback insertion with
 retry. Events are locally simulated; no provider delivery was tested.
 
+## Case-distinct callback follow-up
+
+The focused `TestCaseDistinctRecipientCallbacks` passes in open and local
+workspace modes. It checks that two synthetic recipients whose local parts
+differ in case, including Unicode characters, remain distinct both in the
+captured message and in each queued callback event. The check covers the local
+adapter and callback records; it does not establish external provider behavior
+or delivery. The broader regression suite was not rerun for this follow-up.
+
 Reference: [RFC 5321 section 2.4](https://www.rfc-editor.org/rfc/rfc5321.html#section-2.4)
 describes the potentially case-sensitive mailbox local part; the
 [Go mail package](https://pkg.go.dev/net/mail) documents its parser and its lack

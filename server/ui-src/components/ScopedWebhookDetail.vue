@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { canDisplayWebhookText } from "../composables/webhookText";
 import { locale, t } from "../stores/locale";
 import ScopedWebhookHeaderCheck from "./ScopedWebhookHeaderCheck.vue";
+import ScopedWebhookHMACCheck from "./ScopedWebhookHMACCheck.vue";
 import ScopedWebhookJSONCheck from "./ScopedWebhookJSONCheck.vue";
 import ScopedWebhookSchemaCheck from "./ScopedWebhookSchemaCheck.vue";
 
@@ -12,6 +13,7 @@ const props = defineProps({
 	assertionUrl: { type: String, required: true },
 	schemaAssertionUrl: { type: String, required: true },
 	headerAssertionUrl: { type: String, required: true },
+	hmacAssertionUrl: { type: String, required: true },
 });
 const headers = computed(() => Object.entries(props.message.Headers || {}).sort(([a], [b]) => a.localeCompare(b)));
 const bodyDisplayable = computed(() => canDisplayWebhookText(props.message.Body, props.message.BodyIsUTF8));
@@ -66,6 +68,7 @@ const bodySize = computed(() =>
 		</section>
 		<ScopedWebhookJSONCheck :url="assertionUrl" />
 		<ScopedWebhookSchemaCheck :url="schemaAssertionUrl" />
+		<ScopedWebhookHMACCheck :url="hmacAssertionUrl" />
 		<section class="devlab-webhook-section">
 			<h4>
 				{{ t("Request headers") }} <span class="text-muted" aria-hidden="true">({{ headers.length }})</span>

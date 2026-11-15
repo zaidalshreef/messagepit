@@ -1,0 +1,13 @@
+# Webhook body signature checks
+
+The existing project webhook inspector can compare one captured header against a local HMAC-SHA256 calculation over the exact stored body bytes. A user supplies a header name, test secret and optional literal prefix; the result is `match`, `mismatch`, or `missing`. A repeated signature header fails closed instead of choosing a value. The UI is generic and does not contact another service. [A documented webhook signature contract](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries) uses this exact-body HMAC pattern with a `sha256=` prefix. This is not a claim of full compatibility with any webhook provider.
+
+Only project readers can request the check. It uses the existing shared resource slots, a single bounded database read for body and headers, checks scope again before replying, and never intentionally logs, saves or returns the test secret. `Authorization`, `Cookie`, and `Proxy-Authorization` remain excluded. The form clears the secret when submitted, on capture change and when the component is removed. The key is carried in the POST body: HTTP is unencrypted, and browsers, proxies or other infrastructure may retain copies outside the application's control. It is not a stored provider credential.
+
+- **Initial missing implementation:** the focused HMAC tests could not compile before the new check existed.
+- **PASS:** local race checks cover a published HMAC test vector, uppercase hex, exact binary body bytes, wrong key, wrong prefix, missing and repeated headers, malformed captured headers, duplicate JSON fields, invalid Unicode, limits, and cancellation.
+- **PASS:** scoped API tests cover authorized readers, other project and record denial, restricted credential headers, malformed body metadata and recovery, plus service-token revocation while a check is in progress. The response never includes the synthetic secret or signature.
+- **PASS:** the actual scoped API route accepts an authorized viewer, denies an ungranted user, and does not return the synthetic secret or signature.
+- **PASS:** the UI builds and its changed sources pass targeted formatting and lint checks. The first lint run flagged attribute order; correcting that order allowed the rerun to pass.
+
+The check supports only one hexadecimal HMAC-SHA256 signature over the raw body. It does not implement timestamped formats, multiple keys, replay protection or asymmetric signing. It does not prove actual origin, delivery or remote application behavior. No browser, physical-device, broad load or full-suite verification was performed for this increment.

@@ -1224,6 +1224,7 @@ onBeforeUnmount(() => {
 								:schema-assertion-url="
 									path(`/${encodeURIComponent(detail.ID)}/assert-schema`, 'webhooks')
 								"
+								:hmac-assertion-url="path(`/${encodeURIComponent(detail.ID)}/assert-hmac`, 'webhooks')"
 								:header-assertion-url="
 									path(`/${encodeURIComponent(detail.ID)}/assert-header`, 'webhooks')
 								"

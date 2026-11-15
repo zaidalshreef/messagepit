@@ -438,6 +438,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-json", middleWareFunc(apiv1.EnvironmentWebhookJSONAssertion)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-schema", middleWareFunc(apiv1.EnvironmentWebhookSchemaAssertion)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-header", middleWareFunc(apiv1.EnvironmentWebhookHeaderAssertion)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/assert-hmac", middleWareFunc(apiv1.EnvironmentWebhookHMACAssertion)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:webhooks}/{record}/replay", middleWareFunc(auditMutation("environment.webhook_replay", apiv1.EnvironmentWebhookReplay))).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/tokens", middleWareFunc(auditMutation("environment.tokens", apiv1.EnvironmentTokens))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/tokens/{token}", middleWareFunc(auditMutation("environment.token", apiv1.RevokeEnvironmentToken))).Methods("DELETE")

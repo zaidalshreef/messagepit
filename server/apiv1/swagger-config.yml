@@ -1836,6 +1836,72 @@ paths:
               description: Optional exact value, up to 2048 UTF-8 bytes. An empty string checks for an empty value.
           required:
           - name
+  /api/v1/environments/{env}/webhooks/{record}/assert-hmac:
+    post:
+      tags:
+      - Scoped workspace
+      summary: Check a captured webhook signature
+      operationId: DevLabAssertWebhookHMAC
+      description: Requires read access. Checks exactly one hexadecimal HMAC-SHA256 signature over the captured body bytes. The prefix is literal and optional. Restricted credential headers cannot be checked. A 200 response can report match, mismatch, or a missing header; inspect matched and reason. The transient test secret and captured data are not returned or saved by this check.
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Signature comparison result.
+          schema:
+            type: object
+            properties:
+              matched:
+                type: boolean
+              reason:
+                type: string
+                enum: [match, mismatch, missing]
+            required: [matched, reason]
+        '400':
+          description: Invalid request, secret, prefix, or restricted header.
+          schema:
+            type: string
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '422':
+          description: Captured request is malformed, exceeds a check limit, or contains multiple signature values.
+          schema:
+            type: string
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+        '503':
+          description: The process is at webhook-check capacity.
+          headers:
+            Retry-After:
+              type: string
+              description: Suggested delay in seconds before retrying.
+          schema:
+            type: string
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabRecordID'
+      - name: assertion
+        in: body
+        required: true
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            header:
+              type: string
+              description: Signature header name, up to 256 UTF-8 bytes.
+            secret:
+              type: string
+              description: Nonempty test secret, up to 1024 UTF-8 bytes; supplied only for this check.
+            prefix:
+              type: string
+              description: Optional literal signature prefix, up to 128 UTF-8 bytes.
+          required: [header, secret]
   /api/v1/webhook/{id}/body:
     get:
       tags:

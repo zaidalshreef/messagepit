@@ -70,57 +70,70 @@ func CheckHeader(ctx context.Context, document []byte, check HeaderAssertion) (s
 	if !validHeaderAssertion(check) {
 		return "", ErrInvalidHeaderRequest
 	}
-	if len(document) == 0 {
-		return "missing", nil
-	}
-	value, err := parseStrictJSON(ctx, document, MaxCapturedHeaderJSONBytes)
-	if ctx.Err() != nil {
-		return "", ctx.Err()
-	}
+	values, err := capturedHeaderValues(ctx, document, check.Name)
 	if err != nil {
-		return "", ErrInvalidHeaderDocument
+		return "", err
 	}
-	if value == nil {
+	if len(values) == 0 {
 		return "missing", nil
 	}
-	object, ok := value.(map[string]any)
-	if !ok {
-		return "", ErrInvalidHeaderDocument
-	}
-	found, matched := false, false
-	for name, raw := range object {
+	for _, value := range values {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
+		if check.Value == nil || value == *check.Value {
+			return "match", nil
+		}
+	}
+	return "mismatch", nil
+}
+
+// capturedHeaderValues validates the entire stored document before returning values.
+func capturedHeaderValues(ctx context.Context, document []byte, requested string) ([]string, error) {
+	if len(document) == 0 {
+		return nil, nil
+	}
+	value, err := parseStrictJSON(ctx, document, MaxCapturedHeaderJSONBytes)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, ErrInvalidHeaderDocument
+	}
+	if value == nil {
+		return nil, nil
+	}
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil, ErrInvalidHeaderDocument
+	}
+	var result []string
+	for name, raw := range object {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if !httpguts.ValidHeaderFieldName(name) {
-			return "", ErrInvalidHeaderDocument
+			return nil, ErrInvalidHeaderDocument
 		}
 		if raw == nil {
 			continue
 		}
 		values, ok := raw.([]any)
 		if !ok {
-			return "", ErrInvalidHeaderDocument
+			return nil, ErrInvalidHeaderDocument
 		}
 		for _, rawValue := range values {
 			if err := ctx.Err(); err != nil {
-				return "", err
+				return nil, err
 			}
 			value, ok := rawValue.(string)
 			if !ok || !httpguts.ValidHeaderFieldValue(value) {
-				return "", ErrInvalidHeaderDocument
+				return nil, ErrInvalidHeaderDocument
 			}
-			if strings.EqualFold(name, check.Name) {
-				found = true
-				matched = matched || check.Value == nil || value == *check.Value
+			if strings.EqualFold(name, requested) {
+				result = append(result, value)
 			}
 		}
 	}
-	if matched {
-		return "match", nil
-	}
-	if found {
-		return "mismatch", nil
-	}
-	return "missing", nil
+	return result, nil
 }

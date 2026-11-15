@@ -55,22 +55,24 @@ func TestSMTPQuotedSpacesCapture(t *testing.T) {
 			c.command("MAIL FROM:<bad sender@example.test>", 553)
 			c.command(`MAIL FROM:<"bad" @example.test>`, 553)
 			c.command(`MAIL FROM:<"bad sender"@example.test(comment)>`, 553)
-			c.command(`MAIL FROM:<"From Name"@example.test>`, 250)
+			c.command(`MAIL FROM:<"broken>sender@example.test>`, 501)
+			c.command(`MAIL FROM:<"From <Name>"@example.test>`, 250)
 			c.command("RCPT TO:<bad recipient@example.test>", 553)
 			c.command(`RCPT TO:<"bad" @example.test>`, 553)
 			c.command(`RCPT TO:<"bad recipient"@example.test(comment)>`, 553)
 			c.command("RCPT TO:<\"bad \tname\"@example.test>", 553)
+			c.command(`RCPT TO:<bad>recipient@example.test>`, 501)
 			c.command("DATA", 503)
-			for _, recipient := range []string{`"Visible Name"@EXAMPLE.test`, `"Blind @tag"@example.test`, `"Quoted\" Name"@example.test`} {
+			for _, recipient := range []string{`"Visible Name"@EXAMPLE.test`, `"Blind <@tag>"@example.test`, `"Quoted\" Name"@example.test`, `"Angle<only>"@example.test`} {
 				c.command("RCPT TO:<"+recipient+">", 250)
 			}
-			sendEnvelopeTestData(t, c, "From: \"From Name\"@example.test\r\n"+
+			sendEnvelopeTestData(t, c, "From: \"From <Name>\"@example.test\r\n"+
 				"To: \"Visible Name\"@example.test\r\nSubject: Quoted SMTP\r\n\r\nSynthetic")
 			due := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
-			c.command(`MAIL FROM:<"From Name"@example.test>`, 250)
-			c.command(`RCPT TO:<"Blind @tag"@example.test>`, 250)
-			sendEnvelopeTestData(t, c, "From: \"From Name\"@example.test\r\n"+
-				"To: \"Blind @tag\"@example.test\r\nX-Mailgun-Deliver-By: "+due.Format(time.RFC1123Z)+"\r\n\r\nSynthetic scheduled")
+			c.command(`MAIL FROM:<"From <Name>"@example.test>`, 250)
+			c.command(`RCPT TO:<"Blind <@tag>"@example.test>`, 250)
+			sendEnvelopeTestData(t, c, "From: \"From <Name>\"@example.test\r\n"+
+				"To: \"Blind <@tag>\"@example.test\r\nX-Mailgun-Deliver-By: "+due.Format(time.RFC1123Z)+"\r\n\r\nSynthetic scheduled")
 			c.command("QUIT", 221)
 			queued, err := storage.ListScheduledEmails(context.Background(), fixture.environment)
 			if err != nil || len(queued) != 1 || !queued[0].Due.Equal(due) {
@@ -84,7 +86,7 @@ func TestSMTPQuotedSpacesCapture(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if message.From == nil || message.From.Address != "From Name@example.test" || message.ReturnPath != `"From Name"@example.test` {
+			if message.From == nil || message.From.Address != "From <Name>@example.test" || message.ReturnPath != `"From <Name>"@example.test` {
 				t.Errorf("quoted sender or return path was not preserved: %+v %q", message.From, message.ReturnPath)
 			}
 			var to, bcc []string
@@ -94,7 +96,7 @@ func TestSMTPQuotedSpacesCapture(t *testing.T) {
 			for _, address := range message.Bcc {
 				bcc = append(bcc, address.Address)
 			}
-			if !slices.Equal(to, []string{"Visible Name@example.test"}) || !slices.Equal(bcc, []string{"Blind @tag@example.test", `Quoted" Name@example.test`}) {
+			if !slices.Equal(to, []string{"Visible Name@example.test"}) || !slices.Equal(bcc, []string{"Blind <@tag>@example.test", `Quoted" Name@example.test`, "Angle<only>@example.test"}) {
 				t.Errorf("recipient inspection: To=%q Bcc=%q", to, bcc)
 			}
 			if fixture.other != "" && len(smtpAPIMessages(t, fixture.other)) != 0 {
@@ -131,7 +133,7 @@ func TestSMTPQuotedSpacesCapture(t *testing.T) {
 				if err := rows.Err(); err != nil {
 					t.Fatal(err)
 				}
-				if len(got) != 3 || !got["Visible Name@EXAMPLE.test"] || !got["Blind @tag@example.test"] || !got[`Quoted" Name@example.test`] {
+				if len(got) != 4 || !got["Visible Name@EXAMPLE.test"] || !got["Blind <@tag>@example.test"] || !got[`Quoted" Name@example.test`] || !got["Angle<only>@example.test"] {
 					t.Errorf("callback recipients = %v", got)
 				}
 			}

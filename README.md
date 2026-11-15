@@ -821,7 +821,7 @@ SMTP accepts unencrypted connections by default. Set `MP_SMTP_TLS_CERT` and `MP_
 
 SMTP `SIZE` declarations accept one to twenty decimal digits and are checked against a configured maximum without integer overflow. A malformed or repeated declaration is rejected; the actual DATA size remains independently enforced. See [SMTP size checks](docs/sprints/smtp-size-declaration-verification.md).
 
-SMTP envelope addresses can contain spaces inside a quoted local part, such as `"User Name"@example.test`. Spaces outside the quoted local part remain invalid. See [quoted SMTP address checks](docs/sprints/email-recipient-identity-verification.md#quoted-spaces-in-smtp-envelopes) for the tested subset.
+SMTP envelope addresses can contain spaces and angle brackets inside a quoted local part, such as `"User <Name>"@example.test`. Spaces outside the quoted local part remain invalid. See [quoted SMTP address checks](docs/sprints/email-recipient-identity-verification.md#quoted-spaces-in-smtp-envelopes) for the tested subset.
 
 Browsers require HTTPS or a supported loopback origin for PWA installation and Web Push, even when ordinary HTTP access is enabled.
 

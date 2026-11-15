@@ -31,11 +31,14 @@ import (
 	"github.com/coreydaley/messagepit/internal/smtpd/chaos"
 )
 
+// Quoted mailbox parts may contain angle brackets; unquoted brackets end the path.
+const smtpMailboxPart = `(?:"(?:[^"\\\v]|\\[^\v])*"|[^<>\v])`
+
 var (
 	// Debug `true` enables verbose logging.
 	Debug      = false
-	rcptToRE   = regexp.MustCompile(`(?i)^TO: ?<([^<>\v]+)>( |$)(.*)?`)
-	mailFromRE = regexp.MustCompile(`(?i)^FROM: ?<(|[^<>\v]+)>( |$)(.*)?`) // Delivery Status Notifications are sent with "MAIL FROM:<>"
+	rcptToRE   = regexp.MustCompile(`(?i)^TO: ?<(` + smtpMailboxPart + `+)>( |$)(.*)?`)
+	mailFromRE = regexp.MustCompile(`(?i)^FROM: ?<(` + smtpMailboxPart + `*)>( |$)(.*)?`) // Delivery Status Notifications are sent with "MAIL FROM:<>"
 
 	errCommandLineTooLong  = errors.New("500 5.5.2 Command line too long")
 	errAuthInvalidEncoding = errors.New("501 5.5.2 Syntax error (unable to decode)")

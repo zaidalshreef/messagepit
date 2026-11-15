@@ -145,10 +145,10 @@ docker run --rm --pull=never --network none \
 The SMTP listener accepts selected quoted local parts containing spaces, such
 as `"User Name"@example.test`, in MAIL and RCPT paths. The normal address
 parser still validates the mailbox; spaces outside the quoted local part,
-controls and comments after the domain are rejected for these paths. Quoted
-local parts containing literal angle brackets remain unsupported by the
-existing envelope extractor. This does not establish complete SMTP mailbox
-syntax or external delivery. [RFC 5321 section 4.1.2](https://www.rfc-editor.org/rfc/rfc5321.html#section-4.1.2)
+controls and comments after the domain are rejected for these paths. The later
+[angle-bracket follow-up](#quoted-angle-brackets-in-smtp-envelopes) extends
+the extractor. This does not establish complete SMTP mailbox syntax or
+external delivery. [RFC 5321 section 4.1.2](https://www.rfc-editor.org/rfc/rfc5321.html#section-4.1.2)
 permits spaces inside a quoted local part.
 
 An initial test run failed to compile because of a test-only formatting error;
@@ -169,6 +169,27 @@ docker run --rm --pull=never --network none \
   -v "$PWD/../messagepit-go-build:/root/.cache/go-build" \
   -e GOPROXY=off -w /src golang:1.25.14 \
   go test -race -count=1 -run '^(TestSMTPQuotedSpacesCapture|TestSMTPRecipientIdentityCapture|TestSMTPRepeatedRecipientHeaders|TestSMTPEnvelopeKeywordsAtStart|TestSMTPEnvelopeKeywordsCaptureModes|TestQuotedCallbackValidation|TestQuotedCallbackScheduledRecovery)$' ./internal/smtpd ./internal/storage
+```
+
+## Quoted angle brackets in SMTP envelopes
+
+The path extractor now distinguishes the outer SMTP path brackets from literal
+angle brackets inside a quoted mailbox, including quoted values with spaces,
+an `@` and escaped quotes. The existing address parser still validates the
+whole mailbox. Unquoted or unbalanced brackets are not accepted as extra path
+content. Before the change, the expanded `TestSMTPQuotedSpacesCapture` failed
+with `501` for a valid quoted sender in each of the three local modes. The
+focused race run below passed after the change, including ordinary MAIL/RCPT,
+invalid syntax and retry, SIZE and command limits, environment isolation,
+inspected recipients, callback jobs and scheduled SMTP acceptance. Callback
+and queue checks use synthetic data; no external delivery was performed.
+
+```sh
+docker run --rm --pull=never --network none \
+  -v "$PWD:/src:ro" -v "$PWD/../messagepit-go-mod:/go/pkg/mod:ro" \
+  -v "$PWD/../messagepit-go-build:/root/.cache/go-build" \
+  -e GOPROXY=off -w /src golang:1.25.14 \
+  go test -race -count=1 -run '^(TestSMTPQuotedSpacesCapture|TestSMTPRecipientIdentityCapture|TestSMTPRepeatedRecipientHeaders|TestSMTPEnvelopeKeywordsAtStart|TestSMTPEnvelopeKeywordsCaptureModes|TestCmdMAIL|TestCmdMAILBeforeEHLO|TestCmdMAILAfterRCPT|TestCmdRCPT|TestSMTPSessionRecipientLimit|TestSMTPSizeDeclarationProtocol|TestOversizedCommandAndAuthenticationLinesCloseConnection|TestEmailCallbacksUseSMTPEnvelopeRecipients|TestQuotedCallbackValidation|TestQuotedCallbackScheduledRecovery)$' ./internal/smtpd ./internal/storage
 ```
 
 Reference: [RFC 5321 section 2.4](https://www.rfc-editor.org/rfc/rfc5321.html#section-2.4)

@@ -38,11 +38,13 @@ let refreshAfterMessageLoad = false;
 let sidebarLoadVersion = 0;
 let sidebarLoadPending = false;
 let refreshAfterSidebarLoad = false;
+let activeMediaID = null;
 
 const mediaRefresh = createCoalescedRefresh(async (signal) => {
 	while (pendingMediaIDs.size && !signal.aborted) {
 		const id = pendingMediaIDs.values().next().value;
 		pendingMediaIDs.delete(id);
+		activeMediaID = id;
 		try {
 			if (id === sidebarMedia) {
 				const version = sidebarLoadVersion;
@@ -85,6 +87,8 @@ const mediaRefresh = createCoalescedRefresh(async (signal) => {
 			) {
 				failedMediaIDs.add(id);
 			}
+		} finally {
+			activeMediaID = null;
 		}
 		mediaRefreshFailed.value = failedMediaIDs.size > 0;
 	}
@@ -291,12 +295,19 @@ function handleSMSUpdate(data) {
 }
 
 watch(route, () => {
+	const refreshSidebar =
+		messagesList.value.length > 0 &&
+		(activeMediaID !== null || pendingMediaIDs.size > 0 || failedMediaIDs.size > 0);
 	mediaRefresh.cancel();
 	pendingMediaIDs.clear();
 	failedMediaIDs.clear();
 	mediaRefreshFailed.value = false;
 	refreshAfterMessageLoad = false;
 	loadMessage();
+	if (refreshSidebar) {
+		pendingMediaIDs.add(sidebarMedia);
+		mediaRefresh.request();
+	}
 });
 
 let tickIntervalId;

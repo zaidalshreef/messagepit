@@ -219,6 +219,59 @@ async function sidebarLoadRace() {
 	}
 }
 
+async function sidebarNavigationRace(queued = false) {
+	global.__route.params.id = "a";
+	global.__route.fullPath = "/sms/view/a";
+	global.__smsStore.messages = [
+		{ ID: "a", MediaCount: 0 },
+		{ ID: "b", MediaCount: 1 },
+	];
+	const events = bus();
+	let held;
+	axios.defaults.adapter = async (config) => {
+		if (config.url.endsWith("/sms/messages")) {
+			return ok(config, {
+				messages: [
+					{ ID: "a", MediaCount: 0 },
+					{ ID: "b", MediaCount: 0 },
+				],
+			});
+		}
+		return await new Promise((resolve) => {
+			held = { signal: config.signal, resolve: () => resolve(ok(config, { ID: "b", MediaURLs: [] })) };
+		});
+	};
+	const app = renderer.createApp(component("server/ui-src/views/SMSMessageView.vue"));
+	app.provide("eventBus", events);
+	app.mount(node());
+	try {
+		opened.shift().success({ data: { ID: "a", Read: true, MediaURLs: [] } });
+		if (queued) {
+			events.emit("sms_update", { ID: "a", MediaChanged: true });
+			await flush();
+			assert.ok(held, "the first media refresh did not start");
+		}
+		events.emit("sms_update", { ID: "b", MediaChanged: true });
+		await flush();
+		assert.ok(held, "the sidebar refresh did not start");
+		global.__route.params.id = "b";
+		global.__route.fullPath = "/sms/view/b";
+		await flush();
+		assert.equal(held.signal.aborted, true);
+		opened.shift().success({ data: { ID: "b", Read: true, MediaURLs: [] } });
+		held.resolve();
+		await flush();
+		assert.equal(
+			app._instance.setupState.messagesList.find((item) => item.ID === "b").MediaCount,
+			0,
+			"navigation discarded the outstanding sidebar media refresh",
+		);
+	} finally {
+		app.unmount();
+		opened.length = 0;
+	}
+}
+
 async function standalone() {
 	const events = bus();
 	const calls = [];
@@ -426,11 +479,14 @@ async function scoped() {
 	try {
 		if (process.argv[2] === "list-race") return await listLoadRace();
 		if (process.argv[2] === "sidebar-race") return await sidebarLoadRace();
+		if (process.argv[2] === "sidebar-navigation-race") return await sidebarNavigationRace();
 		await standalone();
 		await standaloneList();
 		await scoped();
 		await listLoadRace();
 		await sidebarLoadRace();
+		await sidebarNavigationRace();
+		await sidebarNavigationRace(true);
 		console.log("PASS: synthetic SMS media live updates, coalescing, stale-route guards and retry");
 	} finally {
 		fs.rmSync(temporary, { recursive: true, force: true });

@@ -21,3 +21,22 @@ The local media list accepts `DateCreated`, `DateCreated<` and `DateCreated>` us
 - **FAIL, then PASS:** a valid date query originally returned HTTP 400. Race-enabled Go reruns cover matching and empty results, exact midnight and the following millisecond, UTC offsets, combined and disjoint filters, filtered pagination, invalid input, account and environment isolation, corrupt stored data and recovery in standalone, open and local-account modes. Filtered media reads also passed the in-flight account, credential, ownership and deletion checks; existing message-date filtering regressions passed. The first test version inadvertently called `FailNow` on a parent test; the corrected initial case still reproduced the 400 response.
 - **PASS:** Twilio Node SDK 6.3.0 with a fake, network-free transport produced the `DateCreated`, `DateCreated<` and `DateCreated>` forms accepted by the handler; this checks parameter serialization only, not an SDK-to-application HTTP flow.
 - **Limits:** the reference describes filtering relative to midnight but uses inconsistent example parameter names. The above rules are explicitly local behavior; live-provider edge semantics, other SDKs, multi-node storage, real media retrieval and carrier delivery remain unverified.
+
+
+## Date-filter input bounds follow-up
+
+The shared SMS message and media date-filter parser limits each decoded value to
+64 bytes, including an optional comparison prefix, before parsing or constructing
+pagination links and cursors. Date-only values and typical RFC 3339 fractional
+seconds and timezone offsets remain supported. Longer valid fractional values
+are rejected with HTTP 400 without returning the supplied value.
+
+- **FAIL, then PASS:** an RFC 3339 value with 100,000 fractional digits returned
+  HTTP 200 and produced approximately 301 KiB of repeated pagination links on
+  each endpoint in standalone, open and local-account fixtures. Focused reruns
+  reject oversized exact, before and after filters and both comparison prefixes,
+  while preserving ordinary timestamps and the 64-byte boundary.
+- **FAIL, then PASS:** `+24:00` was accepted as an RFC 3339 offset on both
+  endpoints in all three modes because Go's time parser accepts some out-of-range
+  offsets. Hours of 24 or minutes of 60 are now rejected; focused checks cover
+  both signs, exact and inequality filters, and valid offsets and fractions.

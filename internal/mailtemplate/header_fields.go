@@ -35,7 +35,7 @@ func CompileHeaderFields(sources []string) (*HeaderFields, error) {
 	if len(sources) > maxHeaderFields {
 		return nil, ErrInvalid
 	}
-	var total int
+	var total, tags int
 	var needsAliases bool
 	for _, source := range sources {
 		if len(source) > maxHeaderFieldSourceBytes-total || !utf8.ValidString(source) || !httpguts.ValidHeaderFieldValue(source) {
@@ -43,6 +43,12 @@ func CompileHeaderFields(sources []string) (*HeaderFields, error) {
 		}
 		total += len(source)
 		if strings.Contains(source, "{{") {
+			// Bound parser allocations before constructing template trees.
+			count := strings.Count(source, "{{")
+			if count > maxRenderWork-tags {
+				return nil, ErrInvalid
+			}
+			tags += count
 			if !safeSyntax(source) {
 				return nil, ErrInvalid
 			}

@@ -63,6 +63,9 @@ func TestHeaderFieldsLimits(t *testing.T) {
 	if _, err := CompileHeaderFields(make([]string, 2001)); !errors.Is(err, ErrInvalid) {
 		t.Fatal("too many header fields were accepted")
 	}
+	if _, err := CompileHeaderFields([]string{strings.Repeat("{{name}}", 6000), strings.Repeat("{{name}}", 4001)}); !errors.Is(err, ErrInvalid) {
+		t.Fatal("the combined tag budget was exceeded before parsing")
+	}
 	if _, err := CompileHeaderFields([]string{strings.Repeat("x", 10<<20) + "x"}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("header source exceeding the request bound was accepted")
 	}

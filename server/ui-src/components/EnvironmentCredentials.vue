@@ -1,10 +1,12 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
+import { onBeforeRouteLeave } from "vue-router";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
+import { signedOut, signOutPending, signOutUnknown, suppressSignOutUnload } from "../stores/session";
 
-const props = defineProps({ environment: { type: Object, required: true } });
+const props = defineProps({ environment: { type: Object, required: true }, scopePending: Boolean });
 const { resolve } = useCommon();
 const tokens = ref([]);
 const name = ref("");
@@ -16,10 +18,23 @@ const earlierSecret = ref(false);
 const error = ref("");
 const notice = ref("");
 const busy = ref(false);
+const issuing = ref(false);
+const credentialSection = ref(null);
 const loading = ref(false);
 const loaded = ref(false);
 const recovery = ref(null);
-const locked = computed(() => busy.value || loading.value || !loaded.value || !!recovery.value);
+const requestTimeout = 10000;
+const locked = computed(
+	() =>
+		busy.value ||
+		signOutPending.value ||
+		signedOut.value ||
+		signOutUnknown.value ||
+		props.scopePending ||
+		loading.value ||
+		!loaded.value ||
+		!!recovery.value,
+);
 let requestVersion = 0;
 let environmentVersion = 0;
 
@@ -42,7 +57,7 @@ async function load() {
 	const version = ++requestVersion;
 	loading.value = true;
 	try {
-		const response = await axios.get(path());
+		const response = await axios.get(path(), { timeout: requestTimeout });
 		if (!current(environmentID, environment) || version !== requestVersion) return null;
 		if (!Array.isArray(response.data?.tokens)) throw new Error("Invalid credential list");
 		tokens.value = response.data.tokens;
@@ -91,9 +106,17 @@ async function refreshCredentials() {
 	recovery.value = null;
 }
 
+function finishIssuance() {
+	issuing.value = false;
+	if (notice.value === "Wait for credential issuance to finish before leaving.") notice.value = "";
+}
+
 async function issue() {
 	if (!name.value.trim() || locked.value) return;
+	if (secret.value && !window.confirm(t("Issuing another credential will replace the displayed secret. Continue?")))
+		return;
 	busy.value = true;
+	issuing.value = true;
 	error.value = "";
 	notice.value = "";
 	const environmentID = props.environment.id;
@@ -101,11 +124,15 @@ async function issue() {
 	try {
 		let response;
 		try {
-			response = await axios.post(path(), {
-				name: name.value.trim(),
-				role: role.value,
-				ttl_seconds: Number(minutes.value) * 60,
-			});
+			response = await axios.post(
+				path(),
+				{
+					name: name.value.trim(),
+					role: role.value,
+					ttl_seconds: Number(minutes.value) * 60,
+				},
+				{ timeout: requestTimeout },
+			);
 		} catch (cause) {
 			if (!current(environmentID, environment)) return;
 			if (confirmedRejection(cause)) {
@@ -115,6 +142,7 @@ async function issue() {
 			name.value = "";
 			earlierSecret.value = !!secret.value;
 			recovery.value = { kind: "issue-unknown" };
+			finishIssuance();
 			await refreshCredentials();
 			return;
 		}
@@ -128,6 +156,7 @@ async function issue() {
 			name.value = "";
 			earlierSecret.value = !!secret.value;
 			recovery.value = { kind: "issue-unknown" };
+			finishIssuance();
 			await refreshCredentials();
 			return;
 		}
@@ -136,9 +165,11 @@ async function issue() {
 		earlierSecret.value = false;
 		name.value = "";
 		recovery.value = { kind: "issue-saved" };
+		finishIssuance();
 		await refreshCredentials();
 	} finally {
 		busy.value = false;
+		finishIssuance();
 	}
 }
 
@@ -181,6 +212,52 @@ function expiry(value) {
 	}).format(date);
 }
 
+function confirmScopeChange() {
+	if (issuing.value || signOutPending.value) {
+		credentialSection.value?.closest("details")?.setAttribute("open", "");
+		notice.value = signOutPending.value
+			? "Wait for sign-out to finish before leaving."
+			: "Wait for credential issuance to finish before leaving.";
+		return false;
+	}
+	if (recovery.value?.kind === "issue-unknown")
+		return window.confirm(
+			t(
+				"Credential issuance could not be confirmed. Leave before reviewing the list and saving any displayed secret?",
+			),
+		);
+	if (!secret.value || window.confirm(t("This action may clear the displayed credential. Continue?"))) return true;
+	credentialSection.value?.closest("details")?.setAttribute("open", "");
+	return false;
+}
+
+function protectCredential(event) {
+	if (
+		(!issuing.value && !signOutPending.value && !secret.value && recovery.value?.kind !== "issue-unknown") ||
+		suppressSignOutUnload(event)
+	)
+		return;
+	event.preventDefault();
+	event.returnValue = "";
+}
+
+function beforeSignOut(event) {
+	if (!event.defaultPrevented && !confirmScopeChange()) event.preventDefault();
+}
+
+defineExpose({ confirmScopeChange });
+onBeforeRouteLeave(confirmScopeChange);
+window.addEventListener("beforeunload", protectCredential);
+window.addEventListener("devlab-before-sign-out", beforeSignOut);
+onBeforeUnmount(() => {
+	environmentVersion++;
+	window.removeEventListener("beforeunload", protectCredential);
+	window.removeEventListener("devlab-before-sign-out", beforeSignOut);
+});
+watch(signOutPending, (pending) => {
+	if (!pending && notice.value === "Wait for sign-out to finish before leaving.") notice.value = "";
+});
+
 watch(
 	() => props.environment.id,
 	() => {
@@ -200,7 +277,7 @@ watch(
 </script>
 
 <template>
-	<section class="card shadow-sm mt-4" aria-labelledby="credentials-title">
+	<section ref="credentialSection" class="card shadow-sm mt-4" aria-labelledby="credentials-title">
 		<div class="card-body">
 			<h2 id="credentials-title" class="h5">{{ t("Service credentials") }}</h2>
 			<p class="text-muted small">

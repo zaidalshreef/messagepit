@@ -4,6 +4,7 @@ import { onBeforeRouteLeave } from "vue-router";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { signedOut, signOutPending, signOutUnknown, suppressSignOutUnload } from "../stores/session";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
 
 const props = defineProps({
@@ -314,6 +315,7 @@ async function preview() {
 
 function protectDraft(event) {
 	if (!dirty.value && !busy.value) return;
+	if (suppressSignOutUnload(event)) return;
 	event.preventDefault();
 	event.returnValue = "";
 }
@@ -324,18 +326,27 @@ function confirmScopeChange() {
 	}
 	return !dirty.value || window.confirm(t("Discard unsaved template changes?"));
 }
+function beforeSignOut(event) {
+	if (!event.defaultPrevented && !confirmScopeChange()) event.preventDefault();
+}
 defineExpose({ confirmScopeChange });
 window.addEventListener("beforeunload", protectDraft);
+window.addEventListener("devlab-before-sign-out", beforeSignOut);
 onBeforeRouteLeave(confirmScopeChange);
 onBeforeUnmount(() => {
 	window.removeEventListener("beforeunload", protectDraft);
+	window.removeEventListener("devlab-before-sign-out", beforeSignOut);
 	controller.abort();
 });
 load();
 </script>
 
 <template>
-	<section class="card devlab-inbox mt-3" aria-labelledby="email-templates-title">
+	<section
+		class="card devlab-inbox mt-3"
+		aria-labelledby="email-templates-title"
+		:inert="signOutPending || signedOut || signOutUnknown"
+	>
 		<div class="card-body">
 			<div class="devlab-inbox-toolbar">
 				<div>

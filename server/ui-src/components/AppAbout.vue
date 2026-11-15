@@ -7,6 +7,7 @@ import { useCommon } from "../composables/useCommon";
 import { setOTPNotificationPreference } from "../pwa";
 import { resolvedTheme, setThemePreference, themePreference } from "../stores/theme";
 import { locale, setLocale, t } from "../stores/locale";
+import { allowSignOutUnload, resetSignOutUnload, signedOut, signOutPending, signOutUnknown } from "../stores/session";
 
 const { loading, get, resolve, getFileSize, secondsToRelative, modal } = useCommon();
 const localAuthEnabled = document.getElementById("app")?.dataset.localAuth === "true";
@@ -20,27 +21,62 @@ const themeLabel = computed(
 	() => themeOptions.value.find((option) => option.value === themePreference.value)?.label || t("System"),
 );
 
-async function signOut() {
+async function clearNotifications(expired) {
 	try {
 		if ("serviceWorker" in navigator) {
 			const worker = await navigator.serviceWorker.getRegistration();
+			if (expired()) return;
 			if (worker?.active) {
 				await setOTPNotificationPreference(worker, false).catch(() => {});
+				if (expired()) return;
 				const subscription = await worker.pushManager?.getSubscription();
+				if (expired()) return;
 				if (subscription) await subscription.unsubscribe();
-				for (const notification of await worker.getNotifications({ tag: "mim-devlab-otp" }))
-					notification.close();
+				if (expired()) return;
+				const notifications = await worker.getNotifications({ tag: "mim-devlab-otp" });
+				if (expired()) return;
+				for (const notification of notifications) notification.close();
 			}
 		}
 	} catch {
 		// Signing out still revokes the server-side session if device cleanup fails.
 	}
+}
+
+async function signOut() {
+	if (signOutPending.value || signedOut.value || signOutUnknown.value) return;
+	if (!window.dispatchEvent(new Event("devlab-before-sign-out", { cancelable: true }))) return;
+	signOutPending.value = true;
+	let cleanupTimer;
+	let cleanupExpired = false;
+	await Promise.race([
+		clearNotifications(() => cleanupExpired),
+		new Promise((resolve) => {
+			cleanupTimer = setTimeout(() => {
+				cleanupExpired = true;
+				resolve();
+			}, 5000);
+		}),
+	]);
+	clearTimeout(cleanupTimer);
+	const controller = new AbortController();
+	const requestTimer = setTimeout(() => controller.abort(), 10000);
 	try {
-		const response = await fetch(resolve("/auth/logout"), { method: "POST", credentials: "same-origin" });
+		const response = await fetch(resolve("/auth/logout"), {
+			method: "POST",
+			credentials: "same-origin",
+			signal: controller.signal,
+		});
 		if (!response.ok) throw new Error("Unable to sign out");
+		signedOut.value = true;
+		allowSignOutUnload();
 		window.location.assign(resolve("/auth/signed-out"));
 	} catch {
-		alert(t("Unable to sign out. Please try again."));
+		resetSignOutUnload();
+		if (!signedOut.value) signOutUnknown.value = true;
+	} finally {
+		clearTimeout(requestTimer);
+		signOutPending.value = false;
 	}
 }
 
@@ -60,6 +96,11 @@ function loadInfo() {
 		mailbox.appInfo = response.data;
 		modal("AppInfoModal").show();
 	});
+}
+
+function signInAgain() {
+	resetSignOutUnload();
+	window.location.assign(resolve("/auth/login"));
 }
 
 function requestNotifications() {
@@ -125,8 +166,23 @@ function requestNotifications() {
 				</li>
 			</ul>
 		</div>
-		<button v-if="localAuthEnabled" class="btn btn-sm text-white px-2" :title="t('Sign out')" @click="signOut()">
+		<button
+			v-if="localAuthEnabled"
+			class="btn btn-sm text-white px-2"
+			:title="t('Sign out')"
+			:disabled="signOutPending || signedOut || signOutUnknown"
+			@click="signOut()"
+		>
 			{{ t("Sign out") }}
+		</button>
+		<span v-if="signedOut" class="small text-white" role="status">{{
+			t("Signed out. Reload to sign in again.")
+		}}</span>
+		<span v-if="signOutUnknown" class="small text-white" role="status">{{
+			t("Could not confirm sign-out. Sign in again to continue.")
+		}}</span>
+		<button v-if="signedOut || signOutUnknown" class="btn btn-sm btn-outline-light" @click="signInAgain">
+			{{ t("Sign in again") }}
 		</button>
 		<button
 			v-if="mailboxAccess"

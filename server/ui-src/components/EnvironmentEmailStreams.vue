@@ -5,6 +5,7 @@ import axios from "axios";
 import EnvironmentSuppressions from "./EnvironmentSuppressions.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { signedOut, signOutPending, signOutUnknown, suppressSignOutUnload } from "../stores/session";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
@@ -187,22 +188,33 @@ function confirmScopeChange() {
 
 function protectDraft(event) {
 	if (!dirty.value && !busy.value && !recipientPending.value && !uncertain.value && !recipientUncertain.value) return;
+	if (suppressSignOutUnload(event)) return;
 	event.preventDefault();
 	event.returnValue = "";
 }
 
+function beforeSignOut(event) {
+	if (!event.defaultPrevented && !confirmScopeChange()) event.preventDefault();
+}
+
 defineExpose({ confirmScopeChange });
 window.addEventListener("beforeunload", protectDraft);
+window.addEventListener("devlab-before-sign-out", beforeSignOut);
 onBeforeRouteLeave(confirmScopeChange);
 onMounted(load);
 onBeforeUnmount(() => {
 	window.removeEventListener("beforeunload", protectDraft);
+	window.removeEventListener("devlab-before-sign-out", beforeSignOut);
 	controller.abort();
 });
 </script>
 
 <template>
-	<details ref="streamPanel" class="devlab-environment-settings mt-3">
+	<details
+		ref="streamPanel"
+		class="devlab-environment-settings mt-3"
+		:inert="signOutPending || signedOut || signOutUnknown"
+	>
 		<summary>{{ t("Email streams") }}</summary>
 		<section class="card shadow-sm mt-3" :aria-label="t('Email streams')">
 			<div class="card-body">

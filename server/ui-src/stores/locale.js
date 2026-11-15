@@ -867,6 +867,9 @@ const arabic = {
 	Dark: "داكن",
 	System: "حسب الجهاز",
 	"Sign out": "تسجيل الخروج",
+	"Signed out. Reload to sign in again.": "تم تسجيل الخروج. أعد تحميل الصفحة لتسجيل الدخول مجددًا.",
+	"Sign in again": "تسجيل الدخول مجددًا",
+	"Could not confirm sign-out. Sign in again to continue.": "تعذّر تأكيد تسجيل الخروج. سجّل الدخول مجددًا للمتابعة.",
 	"Unable to sign out. Please try again.": "تعذر تسجيل الخروج. حاول مرة أخرى.",
 	"About MIM DevLab": "حول MIM DevLab",
 	"Database size": "حجم قاعدة البيانات",
@@ -962,6 +965,14 @@ const arabic = {
 	Role: "الدور",
 	"Lifetime (minutes)": "مدة الصلاحية (بالدقائق)",
 	"Issue credential": "إصدار بيانات الاعتماد",
+	"Issuing another credential will replace the displayed secret. Continue?":
+		"سيؤدي إصدار بيانات اعتماد أخرى إلى استبدال السر المعروض. هل تريد المتابعة؟",
+	"Wait for credential issuance to finish before leaving.": "انتظر حتى يكتمل إصدار بيانات الاعتماد قبل المغادرة.",
+	"Wait for sign-out to finish before leaving.": "انتظر حتى يكتمل تسجيل الخروج قبل المغادرة.",
+	"Credential issuance could not be confirmed. Leave before reviewing the list and saving any displayed secret?":
+		"تعذّر تأكيد إصدار بيانات الاعتماد. هل تريد المغادرة قبل مراجعة القائمة وحفظ أي سر معروض؟",
+	"This action may clear the displayed credential. Continue?":
+		"قد يؤدي هذا الإجراء إلى مسح بيانات الاعتماد المعروضة. هل تريد المتابعة؟",
 	"Copy this credential now.": "انسخ بيانات الاعتماد الآن.",
 	"It will not be shown again.": "لن تظهر مرة أخرى.",
 	"New service credential": "بيانات اعتماد الخدمة الجديدة",

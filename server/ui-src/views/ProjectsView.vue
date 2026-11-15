@@ -36,6 +36,7 @@ const environmentSettings = ref(null);
 const integrationSettings = ref(null);
 const environmentWorkspace = ref(null);
 const emailStreams = ref(null);
+const environmentCredentials = ref(null);
 const scopeReady = ref(false);
 const scopeExpanded = ref(false);
 const workspaceView = ref("captures");
@@ -71,7 +72,9 @@ function openEnvironmentSettings() {
 
 function confirmScopeChange() {
 	return (
-		environmentWorkspace.value?.confirmScopeChange() !== false && emailStreams.value?.confirmScopeChange() !== false
+		environmentCredentials.value?.confirmScopeChange() !== false &&
+		environmentWorkspace.value?.confirmScopeChange() !== false &&
+		emailStreams.value?.confirmScopeChange() !== false
 	);
 }
 
@@ -249,7 +252,7 @@ async function createEnvironment() {
 }
 
 async function grant() {
-	if (!memberSubject.value || busy.value) return;
+	if (!memberSubject.value || busy.value || !confirmScopeChange()) return;
 	busy.value = true;
 	try {
 		await axios.post(resolve(`/api/v1/projects/${encodeURIComponent(project.value.id)}/members`), {
@@ -535,7 +538,12 @@ onMounted(async () => {
 										<label for="project-environment" class="form-label">{{
 											t("Environment")
 										}}</label>
-										<select id="project-environment" v-model="environmentID" class="form-select">
+										<select
+											id="project-environment"
+											:value="environmentID"
+											class="form-select"
+											@change="changeEnvironment"
+										>
 											<option
 												v-for="item in environments"
 												:key="item.id"
@@ -686,7 +694,12 @@ onMounted(async () => {
 							class="devlab-environment-settings mt-3"
 						>
 							<summary>{{ t("Environment settings") }}</summary>
-							<EnvironmentCredentials v-if="!openWorkspace" :environment="environment" />
+							<EnvironmentCredentials
+								v-if="!openWorkspace"
+								ref="environmentCredentials"
+								:environment="environment"
+								:scope-pending="busy"
+							/>
 							<EnvironmentRetention :environment="environment" />
 						</details>
 					</template>

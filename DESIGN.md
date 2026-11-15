@@ -2,17 +2,17 @@
 name: MIM DevLab
 description: A MIM-referenced workspace for inspecting captured messaging activity.
 colors:
-  primary: "#413258"
-  plum: "#49345f"
-  plum-soft: "#f0edf5"
-  rail: "#2e233d"
-  rail-active: "#554563"
+  primary: "#006b60"
+  accent: "#006b60"
+  accent-soft: "#e4f4ef"
+  rail: "#fff"
+  rail-active: "#e4f4ef"
   cyan: "#1ad9c7"
-  rail-accent: "#6ce8d8"
-  ink: "#252133"
-  muted: "#666477"
-  border: "#e5e4ea"
-  canvas: "#f5f5f8"
+  rail-accent: "#006b60"
+  ink: "#1a1a1a"
+  muted: "#5f6c67"
+  border: "#dce3df"
+  canvas: "#f5f7f6"
   surface: "#fff"
   dark-ink: "#e6e6e6"
   dark-muted: "#b3b3b3"
@@ -68,7 +68,7 @@ spacing:
   workspace-top: "2.5rem"
 components:
   product-brand:
-    textColor: "{colors.surface}"
+    textColor: "{colors.ink}"
   button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.surface}"
@@ -84,7 +84,7 @@ components:
     padding: "0.375rem 0.75rem"
   navigation-rail:
     backgroundColor: "{colors.rail}"
-    textColor: "{colors.surface}"
+    textColor: "{colors.ink}"
     typography: "{typography.navigation}"
     width: "15rem"
   workspace-card:
@@ -92,8 +92,8 @@ components:
     rounded: "{rounded.card}"
     padding: "clamp(1.25rem, 2vw, 1.75rem)"
   selected-project:
-    backgroundColor: "{colors.plum-soft}"
-    textColor: "{colors.plum}"
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.accent}"
     rounded: "{rounded.control}"
     padding: "{spacing.project-row}"
   channel-tabs:
@@ -101,8 +101,8 @@ components:
     rounded: "{rounded.inset}"
     padding: "{spacing.compact}"
   count:
-    backgroundColor: "{colors.plum-soft}"
-    textColor: "{colors.plum}"
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.accent}"
     rounded: "{rounded.pill}"
     padding: "0.15rem 0.5rem"
 ---
@@ -113,26 +113,26 @@ components:
 
 **Creative North Star: "Modern MIM Workspace"**
 
-A refined, spacious operational workspace uses a deep-plum navigation rail to anchor a light, quiet work area. Its product mark combines a geometric gray M and a turquoise facet on a charcoal rounded square, paired with the MIM DevLab wordmark. The palette is informed by the MIM identity; the mark is not the official Ministry emblem, and formal brand approval has not been established.
+A refined, spacious operational workspace uses a light neutral navigation rail and work area. Its product mark combines a geometric gray M and a turquoise facet on a charcoal rounded square, paired with the MIM DevLab wordmark. The palette is informed by the MIM identity; the mark is not the official Ministry emblem, and formal brand approval has not been established.
 
-The desktop shell keeps navigation, context and working panels distinct. On smaller screens the same navigation becomes a compact horizontal row above the workspace. Project and environment context remains close to captured data. The separate sign-in screen echoes the plum and neutral palette with an introductory panel and a form. These rules describe the built interface, not a claim that every screen has been audited.
+The desktop shell keeps navigation, context and working panels distinct. On smaller screens the same navigation becomes a compact horizontal row above the workspace. Project and environment context remains close to captured data. The separate sign-in screen uses the same neutral and green palette with an introductory panel and a form. These rules describe the built interface, not a claim that every screen has been audited.
 
 **Key Characteristics:**
 
-- Deep-plum navigation and a distinctive product mark with the MIM DevLab wordmark.
+- Light neutral navigation and a distinctive product mark with the MIM DevLab wordmark.
 - A neutral canvas, bordered surfaces and restrained cyan highlights.
 - Clear hierarchy and comfortable spacing around project and capture controls.
 - Responsive navigation, theme choices and direction-aware layout.
 
 ## Colors
 
-A deep-plum anchor gives structure to neutral surfaces; cyan provides small points of emphasis.
+Neutral gray surfaces give the workspace structure; turquoise and its darker accessible green counterpart provide emphasis.
 
 ### Primary
 
-- **Primary purple:** filled primary actions and their outline variants in light mode.
-- **Workspace plum and soft plum:** headings, selected projects, disclosure text and their soft selection backgrounds.
-- **Rail plum and active plum:** the desktop rail and selected navigation destination.
+- **Deep green:** filled primary actions, links and their outline variants in light mode.
+- **Soft green:** selected projects, navigation and their hover backgrounds.
+- **Light rail:** the desktop rail remains distinct through its border and active state.
 
 ### Secondary
 
@@ -144,9 +144,9 @@ A deep-plum anchor gives structure to neutral surfaces; cyan provides small poin
 - **Canvas, surface and border:** workspace background and separation between controls and panels.
 - **Dark palette:** charcoal and gray surfaces use a restrained turquoise accent for actions, selections and focus. The gray and turquoise reference the [archived 2021 MIM brand guide](https://new.wasmenia.com/en/brands/ministry-of-industry-and-mineral-resources/guidelines/13ed42ac-8f9b-4029-9c61-9999f91c9808); formal brand approval is not established.
 
-The existing `--devlab-purple` and `--devlab-purple-soft` interface tokens carry the accent and selection roles; in dark mode they resolve to turquoise and dark green-gray.
+The existing `--devlab-purple` and `--devlab-purple-soft` interface tokens carry the accent and selection roles; they resolve to deep green and soft green in light mode, and turquoise and dark green-gray in dark mode.
 
-**The Accent Rule.** In light mode, use cyan for small identity or state highlights. In dark mode, use turquoise for primary actions, selection and focus while keeping ordinary text neutral and readable.
+**The Accent Rule.** In light mode, use deep green for readable actions and selection, with cyan for small identity highlights. In dark mode, use turquoise for primary actions, selection and focus while keeping ordinary text neutral and readable.
 
 ## Typography
 
@@ -181,7 +181,7 @@ The sign-in screen uses a two-column introductory panel and form within a `1100p
 
 ## Elevation & Depth
 
-Ordinary workspace cards are flat, separated by a border, surface contrast and spacing. The selected channel tab is slightly raised with `0 1px 3px rgba(26, 26, 26, 0.14)`. Focused fields add `0 0 0 0.2rem rgba(65, 50, 88, 0.15)` around a purple-tinted border.
+Ordinary workspace cards are flat, separated by a border, surface contrast and spacing. The selected channel tab is slightly raised with `0 1px 3px rgba(26, 26, 26, 0.14)`. Focused fields add `0 0 0 0.2rem rgba(0, 132, 119, 0.16)` around a green border.
 
 **The Quiet Surface Rule.** Use borders and surface contrast for ordinary panels; reserve the small shadow for the selected channel tab.
 
@@ -197,23 +197,23 @@ The workspace and authentication headers pair the product mark with the MIM DevL
 
 ### Buttons and fields
 
-Primary actions use a filled purple button in light mode and turquoise in dark mode; secondary project actions use outlines. In dark mode, selected checkboxes, radio buttons and switches use turquoise with dark marks, while inactive switches and slider tracks use gray. Expanded accordions and active menu items use green-gray backgrounds. Controls are rounded, and fields have a minimum height of `2.55rem`. Focused fields change border color and receive a tinted ring. A global visible-focus outline is defined, while Bootstrap buttons use their own focus shadows. Disabled Bootstrap buttons use `0.4` opacity. The sign-in form has full-width labeled fields and a full-width primary action.
+Primary actions use a filled green button in light mode and turquoise in dark mode; secondary project actions use outlines. In dark mode, selected checkboxes, radio buttons and switches use turquoise with dark marks, while inactive switches and slider tracks use gray. Expanded accordions and active menu items use green-gray backgrounds. Controls are rounded, and fields have a minimum height of `2.55rem`. Focused fields change border color and receive a tinted ring. A global visible-focus outline is defined, while Bootstrap buttons use their own focus shadows. Disabled Bootstrap buttons use `0.4` opacity. The sign-in form has full-width labeled fields and a full-width primary action.
 
 ### Navigation and counts
 
-The desktop rail groups available destinations and uses a lighter plum surface in light mode or green-gray in dark mode, plus a brighter label and cyan icon for the active destination. Counts are compact pills. The mobile rail retains the visible destinations in equal-width cells, with labels below icons. The current link exposes its current-page state; the skip link appears on focus. The top bar provides language and appearance controls, with System, Light and Dark choices.
+The desktop rail groups available destinations and uses a soft green surface in light mode or green-gray in dark mode for the active destination. Counts are compact pills. The mobile rail retains the visible destinations in equal-width cells, with labels below icons. The current link exposes its current-page state; the skip link appears on focus. The top bar provides language and appearance controls, with System, Light and Dark choices.
 
 ### Cards and scoped selection
 
-Project selection, project overview and captured-data sections use bordered surface cards. The project-list inset is `1.3rem`; overview and capture card insets scale from `1.25rem` to `1.75rem`. Selected projects use soft plum with semibold plum text and expose a pressed state. The environment picker is labeled. Selected capture rows use a soft fill and plum border, and their details occupy a labeled region.
+Project selection, project overview and captured-data sections use bordered surface cards. The project-list inset is `1.3rem`; overview and capture card insets scale from `1.25rem` to `1.75rem`. Selected projects use soft green with semibold green text and expose a pressed state. The environment picker is labeled. Selected capture rows use a soft fill and green border, and their details occupy a labeled region.
 
 ### Channel tabs and status
 
-Channel options sit on a rounded canvas-colored track; the selected option uses the surface color, plum text and the small shadow above. The selected state is exposed through a pressed state, and keyboard focus uses a `3px` teal outline with a `2px` offset. Connection status is communicated in text as well as by an indicator. List hover transitions last `120ms` and are disabled for reduced motion.
+Channel options sit on a rounded canvas-colored track; the selected option uses the surface color, green text and the small shadow above. The selected state is exposed through a pressed state, and keyboard focus uses a `3px` teal outline with a `2px` offset. Connection status is communicated in text as well as by an indicator. List hover transitions last `120ms` and are disabled for reduced motion.
 
 ### Sign-in
 
-The sign-in introduction is a deep-plum panel in light mode and a dark neutral panel in dark mode, with a short cyan rule and compact channel pills. A separate bordered form surface contains the local-account fields. The header pairs the product mark and wordmark with an appearance selector. Dark mode shares the workspace's gray and turquoise palette.
+The sign-in introduction is a soft green panel in light mode and a dark neutral panel in dark mode, with a short accent rule and compact channel pills. A separate bordered form surface contains the local-account fields. The header pairs the product mark and wordmark with an appearance selector. Dark mode shares the workspace's gray and turquoise palette.
 
 ## Do's and Don'ts
 

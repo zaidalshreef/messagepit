@@ -96,7 +96,7 @@ self.addEventListener("fetch", (event) => {
 		fetch(request).catch(
 			() =>
 				new Response(
-					'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f6f6f7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)"><title>Offline · MIM DevLab</title><style>body{font:16px system-ui,sans-serif;background:#f6f6f7;color:#1a1a1a;margin:0;padding:3rem 1.25rem}main{max-width:36rem;margin:auto}h1{color:#413258}p{line-height:1.5}@media(prefers-color-scheme:dark){body{background:#1a1a1a;color:#e6e6e6}h1{color:#66d6c7}}</style><main><h1>You are offline</h1><p>Reconnect to open MIM DevLab. Captured data is not stored for offline access.</p></main></html>',
+					'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7f6" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)"><title>Offline · MIM DevLab</title><style>body{font:16px system-ui,sans-serif;background:#f5f7f6;color:#1a1a1a;margin:0;padding:3rem 1.25rem}main{max-width:36rem;margin:auto}h1{color:#006b60}p{line-height:1.5}@media(prefers-color-scheme:dark){body{background:#1a1a1a;color:#e6e6e6}h1{color:#66d6c7}}</style><main><h1>You are offline</h1><p>Reconnect to open MIM DevLab. Captured data is not stored for offline access.</p></main></html>',
 					{
 						status: 503,
 						headers: {

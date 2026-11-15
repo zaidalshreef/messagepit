@@ -708,7 +708,7 @@ func index(w http.ResponseWriter, r *http.Request) {
 	<meta name="viewport" content="width=device-width,initial-scale=1.0">
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex, nofollow, noarchive">
-	<meta name="theme-color" content="#413258">
+	<meta name="theme-color" content="#f5f7f6">
 	<link rel="shortcut icon" href="{{ .Webroot }}favicon.ico?{{ .AssetRevision }}">
 	<link rel="icon" href="{{ .Webroot }}favicon.svg?{{ .AssetRevision }}" type="image/svg+xml">
 	<link rel="manifest" href="{{ .Webroot }}manifest.webmanifest">

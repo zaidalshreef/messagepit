@@ -3,13 +3,13 @@ import "rapidoc";
 const colors = {
 	light: {
 		"bg-color": "#ffffff",
-		"text-color": "#212529",
-		"nav-bg-color": "#e3e8ec",
-		"nav-text-color": "#212529",
+		"text-color": "#1a1a1a",
+		"nav-bg-color": "#f1f5f3",
+		"nav-text-color": "#1a1a1a",
 		"nav-hover-bg-color": "#ffffff",
-		"nav-hover-text-color": "#212529",
-		"header-color": "#2c3e50",
-		"primary-color": "#2c3e50",
+		"nav-hover-text-color": "#006b60",
+		"header-color": "#1a1a1a",
+		"primary-color": "#006b60",
 	},
 	dark: {
 		"bg-color": "#1a1a1a",

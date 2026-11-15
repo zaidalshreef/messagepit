@@ -161,7 +161,7 @@ func (m *Manager) localLoginPage(w http.ResponseWriter, status int, returnTo str
 	}
 	_, _ = fmt.Fprintf(w, `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title data-auth-text="Sign in · MIM DevLab">Sign in · MIM DevLab</title><meta name="theme-color" content="#413258"><link rel="shortcut icon" href="%s"><link rel="icon" href="%s" type="image/svg+xml"><link rel="manifest" href="%s"><link rel="apple-touch-icon" href="%s"><script src="%s" nonce="%s"></script><script src="%s" nonce="%s"></script><style>
+<title data-auth-text="Sign in · MIM DevLab">Sign in · MIM DevLab</title><meta name="theme-color" content="#f5f7f6"><link rel="shortcut icon" href="%s"><link rel="icon" href="%s" type="image/svg+xml"><link rel="manifest" href="%s"><link rel="apple-touch-icon" href="%s"><script src="%s" nonce="%s"></script><script src="%s" nonce="%s"></script><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#f5f5f8;color:#252133;font:16px "IBM Plex Sans",system-ui,sans-serif}
 header{background:#fff;border-bottom:1px solid #e5e4ea;padding:1rem clamp(1rem,4vw,3rem)}
 header img{display:block;width:160px;height:auto}main{width:min(100%%,1100px);margin:0 auto;padding:clamp(2rem,8vh,6rem) 1.25rem;display:grid;grid-template-columns:1fr minmax(300px,420px);gap:1.25rem;align-items:stretch}

@@ -16,7 +16,7 @@
 		document.documentElement.style.colorScheme = resolved;
 		document
 			.querySelector('meta[name="theme-color"]')
-			?.setAttribute("content", resolved === "dark" ? "#1a1a1a" : "#413258");
+			?.setAttribute("content", resolved === "dark" ? "#1a1a1a" : "#f5f7f6");
 		document.querySelectorAll("[data-devlab-theme-select]").forEach((select) => {
 			select.value = preference;
 		});

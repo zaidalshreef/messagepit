@@ -6,11 +6,11 @@ Mode: operate. Build path: code-first, selected by the user.
 
 **THESIS:** Keep the active project, environment and captured record visible as one practical workspace.
 
-**OWN-WORLD:** Use the MIM identity as a visual reference: calm neutral surfaces, a deep-plum shell, restrained cyan accents and a new original MIM DevLab product mark. The mark is not the ministry's official emblem.
+**OWN-WORLD:** Use the MIM identity as a visual reference: calm neutral surfaces, green and turquoise accents and a new original MIM DevLab product mark. The mark is not the ministry's official emblem.
 
 **STORY:** A developer selects a project and environment, then finds and inspects an authorized capture without leaving its scope.
 
-**FIRST VIEWPORT:** A plum navigation rail identifies the product and links Projects, Inbox and Settings. The inbox displays a compact group, project and environment path; Change reveals the selectors on desktop and mobile.
+**FIRST VIEWPORT:** A neutral navigation rail identifies the product and links Projects, Inbox and Settings. The inbox displays a compact group, project and environment path; Change reveals the selectors on desktop and mobile.
 
 **FORM:** Scoped, side-by-side project and capture workspace. The replacement direction's printed operate-mode concept seed key was `53405101`. The user explicitly chose a modern, spacious MIM workspace and a code-first build, then requested a new product mark.
 
@@ -18,13 +18,13 @@ Mode: operate. Build path: code-first, selected by the user.
 
 ## Direction
 
-MIM DevLab is a workbench for finding and testing captured messages. Its visual identity references the Ministry's brand palette, with dark purple `#413258`, cyan and quiet neutrals. Its original product mark combines a geometric gray M and turquoise facet on charcoal; it does not replace the ministry's official emblem. IBM Plex Sans and IBM Plex Sans Arabic are the current application fonts.
+MIM DevLab is a workbench for finding and testing captured messages. Its visual identity references the Ministry's brand palette, with gray, turquoise and quiet neutrals. Its original product mark combines a geometric gray M and turquoise facet on charcoal; it does not replace the ministry's official emblem. IBM Plex Sans and IBM Plex Sans Arabic are the current application fonts.
 
-Dark mode uses the MIM guide's charcoal and gray with turquoise actions, selections and focus. The light workspace retains the existing plum and cyan treatment.
+Dark mode uses the MIM guide's charcoal and gray with turquoise actions, selections and focus. Light mode uses white and soft gray surfaces with deep green actions and selection.
 
 ## First viewport
 
-A compact product lockup anchors the plum navigation rail. Projects offers searchable project cards; Inbox keeps group, project and environment context close to captured records, with channel controls and search above a scannable list; Settings contains administration and permitted instance-wide mailboxes. At narrow widths the main destinations remain visible, and the inbox switches between the capture list and selected detail without horizontal page overflow.
+A compact product lockup anchors the navigation rail. Projects offers searchable project cards; Inbox keeps group, project and environment context close to captured records, with channel controls and search above a scannable list; Settings contains administration and permitted instance-wide mailboxes. At narrow widths the main destinations remain visible, and the inbox switches between the capture list and selected detail without horizontal page overflow.
 
 ## Behavior and quality
 

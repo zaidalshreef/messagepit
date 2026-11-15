@@ -8,6 +8,7 @@ import SMSMediaLinks from "../components/SMSMediaLinks.vue";
 import SMSFeedback from "../components/SMSFeedback.vue";
 import SMSScheduleStatus from "../components/SMSScheduleStatus.vue";
 import SMSQueueStatus from "../components/SMSQueueStatus.vue";
+import { createCoalescedRefresh } from "../composables/coalescedRefresh";
 import { useCommon } from "../composables/useCommon";
 import { smsStore } from "../stores/sms";
 import { t } from "../stores/locale";
@@ -26,7 +27,51 @@ const errorMessage = ref(false);
 const bodyNotice = ref("");
 const bodyNoticeRegion = ref(null);
 const bodyPending = ref(false);
+const mediaRefreshFailed = ref(false);
 const tick = ref(0);
+const pendingMediaIDs = new Set();
+const failedMediaIDs = new Set();
+let messageLoadVersion = 0;
+let openingMessage = false;
+let refreshAfterMessageLoad = false;
+
+const mediaRefresh = createCoalescedRefresh(async (signal) => {
+	while (pendingMediaIDs.size && !signal.aborted) {
+		const id = pendingMediaIDs.values().next().value;
+		pendingMediaIDs.delete(id);
+		try {
+			const response = await axios.get(resolve(`/api/v1/sms/message/${encodeURIComponent(id)}`), {
+				signal,
+				timeout: 10000,
+			});
+			if (signal.aborted) return;
+			if (response.data.ID !== id || (response.data.MediaURLs && !Array.isArray(response.data.MediaURLs))) {
+				throw new Error("Invalid SMS detail");
+			}
+			const urls = response.data.MediaURLs || [];
+			const types = response.data.DeclaredMediaContentTypes || [];
+			if (!Array.isArray(types)) throw new Error("Invalid SMS media types");
+			if (message.value?.ID === id && route.params.id === id) {
+				message.value = { ...message.value, MediaURLs: urls, DeclaredMediaContentTypes: types };
+			}
+			handleWSUpdate({ ID: id, MediaCount: urls.length });
+			smsStore.messages = smsStore.messages.map((item) =>
+				item.ID === id ? { ...item, MediaCount: urls.length } : item,
+			);
+			failedMediaIDs.delete(id);
+		} catch {
+			if (!signal.aborted && (message.value?.ID === id || messagesList.value.some((item) => item.ID === id))) {
+				failedMediaIDs.add(id);
+			}
+		}
+		mediaRefreshFailed.value = failedMediaIDs.size > 0;
+	}
+});
+
+function retryMediaRefresh() {
+	for (const id of failedMediaIDs) pendingMediaIDs.add(id);
+	mediaRefresh.request();
+}
 
 const previousID = computed(() => {
 	const l = messagesList.value.length;
@@ -51,25 +96,38 @@ const nextID = computed(() => {
 });
 
 function loadMessage() {
+	const version = ++messageLoadVersion;
 	message.value = false;
 	bodyNotice.value = "";
 	const id = route.params.id;
+	openingMessage = true;
 	get(
 		resolve(`/api/v1/sms/message/${id}`),
 		false,
 		(response) => {
+			if (version !== messageLoadVersion || route.params.id !== id) return;
+			openingMessage = false;
 			errorMessage.value = false;
 			message.value = response.data;
 			if (!message.value.Read) {
 				put(resolve(`/api/v1/sms/message/${id}/read`), {}, () => {
+					if (version !== messageLoadVersion || message.value?.ID !== id) return;
 					message.value.Read = true;
 					handleWSUpdate({ ID: id, Read: true });
 					if (smsStore.unread > 0) smsStore.unread--;
 				});
 			}
 			nextTick(() => scrollSidebarToCurrent());
+			if (refreshAfterMessageLoad) {
+				refreshAfterMessageLoad = false;
+				pendingMediaIDs.add(id);
+				mediaRefresh.request();
+			}
 		},
 		() => {
+			if (version !== messageLoadVersion || route.params.id !== id) return;
+			openingMessage = false;
+			refreshAfterMessageLoad = false;
 			errorMessage.value = "Message not found";
 		},
 	);
@@ -153,6 +211,9 @@ const handleWSNew = (data) => {
 };
 
 const handleWSDelete = (id) => {
+	pendingMediaIDs.delete(id);
+	failedMediaIDs.delete(id);
+	mediaRefreshFailed.value = failedMediaIDs.size > 0;
 	messagesList.value = messagesList.value.filter((m) => m.ID !== id);
 	smsStore.messages = smsStore.messages.filter((m) => m.ID !== id);
 	if (message.value && message.value.ID === id) {
@@ -177,9 +238,22 @@ function handleWSUpdate(data) {
 function handleSMSUpdate(data) {
 	handleWSUpdate(data);
 	if (message.value && message.value.ID === data.ID) message.value = { ...message.value, ...data };
+	if (data?.MediaChanged && openingMessage && route.params.id === data.ID) refreshAfterMessageLoad = true;
+	if (
+		data?.MediaChanged &&
+		(message.value?.ID === data.ID || messagesList.value.some((item) => item.ID === data.ID))
+	) {
+		pendingMediaIDs.add(data.ID);
+		mediaRefresh.request();
+	}
 }
 
 watch(route, () => {
+	mediaRefresh.cancel();
+	pendingMediaIDs.clear();
+	failedMediaIDs.clear();
+	mediaRefreshFailed.value = false;
+	refreshAfterMessageLoad = false;
 	loadMessage();
 });
 
@@ -201,6 +275,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	messageLoadVersion++;
+	mediaRefresh.dispose();
+	pendingMediaIDs.clear();
+	failedMediaIDs.clear();
 	clearInterval(tickIntervalId);
 	eventBus.off("sms", handleWSNew);
 	eventBus.off("sms_delete", handleWSDelete);
@@ -382,6 +460,12 @@ onUnmounted(() => {
 						</button>
 						<p v-if="bodyNotice" ref="bodyNoticeRegion" class="small mt-2 mb-0" role="status" tabindex="-1">
 							{{ t(bodyNotice) }}
+						</p>
+						<p v-if="mediaRefreshFailed" class="small mt-2 mb-0" role="status">
+							{{ t("Media links could not be refreshed.") }}
+							<button type="button" class="btn btn-sm btn-link" @click="retryMediaRefresh">
+								{{ t("Try again") }}
+							</button>
 						</p>
 						<SMSFeedback :feedback="message.Feedback || ''" />
 						<SMSMediaLinks

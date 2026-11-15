@@ -2,12 +2,14 @@
 import AppLayout from "../components/AppLayout.vue";
 import ListMessages from "../components/ListMessages.vue";
 import Pagination from "../components/NavPagination.vue";
+import { createCoalescedRefresh } from "../composables/coalescedRefresh";
 import { useCommon } from "../composables/useCommon";
 import { pagination } from "../stores/pagination";
 import { smsStore } from "../stores/sms";
 import { t } from "../stores/locale";
 import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import axios from "axios";
 
 const route = useRoute();
 const router = useRouter();
@@ -16,6 +18,30 @@ const eventBus = inject("eventBus");
 const { loading, resolve, formatNumber, get, put, del, getPaginationParams } = useCommon();
 
 const search = ref("");
+const mediaRefreshFailed = ref(false);
+
+const mediaRefresh = createCoalescedRefresh(async (signal) => {
+	const page = route.fullPath;
+	const start = pagination.start;
+	const limit = pagination.limit;
+	try {
+		const response = await axios.get(resolve("/api/v1/sms/messages"), {
+			params: { start, limit },
+			signal,
+			timeout: 10000,
+		});
+		if (signal.aborted || route.fullPath !== page || pagination.start !== start || pagination.limit !== limit)
+			return;
+		if (!Array.isArray(response.data.messages)) throw new Error("Invalid SMS list");
+		const counts = new Map(response.data.messages.map((item) => [item.ID, item.MediaCount]));
+		smsStore.messages = smsStore.messages.map((item) =>
+			counts.has(item.ID) ? { ...item, MediaCount: counts.get(item.ID) } : item,
+		);
+		mediaRefreshFailed.value = false;
+	} catch {
+		if (!signal.aborted && route.fullPath === page) mediaRefreshFailed.value = true;
+	}
+});
 
 const normalizedMessages = computed(() =>
 	(smsStore.messages || []).map((msg) => ({
@@ -89,6 +115,10 @@ function handleWSTruncate() {
 	loadSMS();
 }
 
+function handleSMSUpdate(data) {
+	if (data?.MediaChanged) mediaRefresh.request();
+}
+
 function submitSearch(e) {
 	e.preventDefault();
 	if (search.value.trim()) {
@@ -102,19 +132,26 @@ function resetSearch() {
 
 watch(
 	() => route.fullPath,
-	() => loadSMS(),
+	() => {
+		mediaRefresh.cancel();
+		mediaRefreshFailed.value = false;
+		loadSMS();
+	},
 );
 
 onMounted(() => {
 	loadSMS();
 	eventBus.on("sms", handleWSNew);
 	eventBus.on("sms_delete", handleWSDelete);
+	eventBus.on("sms_update", handleSMSUpdate);
 	eventBus.on("sms_truncate", handleWSTruncate);
 });
 
 onUnmounted(() => {
+	mediaRefresh.dispose();
 	eventBus.off("sms", handleWSNew);
 	eventBus.off("sms_delete", handleWSDelete);
+	eventBus.off("sms_update", handleSMSUpdate);
 	eventBus.off("sms_truncate", handleWSTruncate);
 });
 </script>
@@ -184,6 +221,12 @@ onUnmounted(() => {
 		</template>
 
 		<div id="message-page" class="flex-grow-1 overflow-y-auto">
+			<p v-if="mediaRefreshFailed" class="small m-2" role="status">
+				{{ t("Media counts could not be refreshed.") }}
+				<button type="button" class="btn btn-sm btn-link" @click="mediaRefresh.request()">
+					{{ t("Try again") }}
+				</button>
+			</p>
 			<ListMessages
 				:loading-messages="loading"
 				:messages="normalizedMessages"

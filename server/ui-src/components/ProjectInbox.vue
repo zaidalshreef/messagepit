@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
+import { createCoalescedRefresh } from "../composables/coalescedRefresh";
 import { useCommon } from "../composables/useCommon";
 import { canDisplayWebhookText } from "../composables/webhookText";
 import OTPNotifications from "./OTPNotifications.vue";
@@ -88,6 +89,7 @@ const copyInterruptedHere = computed(() => interruptedCopyEnvironments.value.has
 const rawRecovery = ref("");
 const live = ref(false);
 const newActivity = ref(false);
+const smsMediaRefreshFailed = ref(false);
 let requestVersion = 0;
 let socket = null;
 let reconnectTimer = null;
@@ -96,6 +98,41 @@ let pendingRefresh = false;
 let aiRequestVersion = 0;
 let aiController = null;
 let inspectionController = null;
+let openingSMSDetail = false;
+let pendingSMSMediaRefresh = false;
+
+const smsMediaRefresh = createCoalescedRefresh(async (signal) => {
+	const version = requestVersion;
+	const environmentID = props.environment.id;
+	const id = detailKind.value === "sms" ? detail.value?.ID : "";
+	if (!id) return;
+	try {
+		const response = await axios.get(path(`/${encodeURIComponent(id)}`, "sms"), { signal, timeout: 10000 });
+		if (
+			signal.aborted ||
+			version !== requestVersion ||
+			environmentID !== props.environment.id ||
+			detailKind.value !== "sms" ||
+			detail.value?.ID !== id
+		)
+			return;
+		if (response.data.ID !== id || (response.data.MediaURLs && !Array.isArray(response.data.MediaURLs))) {
+			throw new Error("Invalid SMS detail");
+		}
+		const urls = response.data.MediaURLs || [];
+		const types = response.data.DeclaredMediaContentTypes || [];
+		if (!Array.isArray(types)) throw new Error("Invalid SMS media types");
+		detail.value = { ...detail.value, MediaURLs: urls, DeclaredMediaContentTypes: types };
+		const item = items.value.find((entry) => entry.ID === id && (entry._kind || kind.value) === "sms");
+		if (item) item.MediaCount = urls.length;
+		smsMediaRefreshFailed.value = false;
+	} catch {
+		if (!signal.aborted && version === requestVersion && environmentID === props.environment.id) {
+			smsMediaRefreshFailed.value = true;
+			newActivity.value = true;
+		}
+	}
+});
 
 function emailRecipients(item) {
 	if (!Array.isArray(item.To)) return "";
@@ -124,6 +161,10 @@ function compareCaptures(a, b) {
 }
 
 async function load(preserveActivity = false) {
+	smsMediaRefresh.cancel();
+	smsMediaRefreshFailed.value = false;
+	openingSMSDetail = false;
+	pendingSMSMediaRefresh = false;
 	const version = ++requestVersion;
 	localCopyNotice.value = "";
 	cancelInspection();
@@ -280,6 +321,8 @@ async function loadMore(category) {
 function refreshFromLive() {
 	if (busy.value || detail.value || start.value > 0 || expandedSearch.value) newActivity.value = true;
 	else load();
+	if (detailKind.value === "sms" && detail.value?.ID) smsMediaRefresh.request();
+	else if (openingSMSDetail) pendingSMSMediaRefresh = true;
 }
 
 function stopLive() {
@@ -364,11 +407,15 @@ function dismissCopyInterruption() {
 }
 
 async function show(item) {
+	smsMediaRefresh.cancel();
+	smsMediaRefreshFailed.value = false;
+	pendingSMSMediaRefresh = false;
 	const version = ++requestVersion;
 	localCopyNotice.value = "";
 	cancelInspection();
 	stopAIRequest();
 	detailKind.value = item._kind || kind.value;
+	openingSMSDetail = detailKind.value === "sms";
 	detail.value = null;
 	detailOpen.value = false;
 	busy.value = true;
@@ -411,7 +458,12 @@ async function show(item) {
 			}
 		}
 	} finally {
-		if (version === requestVersion) busy.value = false;
+		if (version === requestVersion) {
+			busy.value = false;
+			openingSMSDetail = false;
+			if (pendingSMSMediaRefresh && detailKind.value === "sms" && detail.value?.ID) smsMediaRefresh.request();
+			pendingSMSMediaRefresh = false;
+		}
 	}
 }
 
@@ -734,6 +786,7 @@ watch(
 	{ immediate: true },
 );
 onBeforeUnmount(() => {
+	smsMediaRefresh.dispose();
 	requestVersion++;
 	aiRequestVersion++;
 	cancelInspection();
@@ -1221,6 +1274,12 @@ onBeforeUnmount(() => {
 								tabindex="-1"
 							>
 								{{ t(bodyNotice) }}
+							</p>
+							<p v-if="smsMediaRefreshFailed" class="small mt-2 mb-0" role="status">
+								{{ t("Media links could not be refreshed.") }}
+								<button type="button" class="btn btn-sm btn-link" @click="smsMediaRefresh.request()">
+									{{ t("Try again") }}
+								</button>
 							</p>
 							<SMSMediaLinks
 								:urls="detail.MediaURLs || []"

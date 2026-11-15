@@ -280,6 +280,15 @@ type session struct {
 	username       *string // username, nil if not authenticated
 }
 
+// A STARTTLS read may already contain TLS bytes after the SMTP command.
+// Keep the buffered reader as the connection's input through the TLS session.
+type smtpBufferedConn struct {
+	net.Conn
+	reader *bufio.Reader
+}
+
+func (c *smtpBufferedConn) Read(p []byte) (int, error) { return c.reader.Read(p) }
+
 // Create new session from connection.
 func (srv *Server) newSession(conn net.Conn) (s *session) {
 	s = &session{
@@ -387,12 +396,14 @@ func (s *session) serve() {
 	var from string
 	var gotFROM bool
 	var to []string
+	var acceptedRecipients int
 	var hasRejectedRecipients bool
 	var buffer bytes.Buffer
 	resetTransaction := func() {
 		from = ""
 		gotFROM = false
 		to = nil
+		acceptedRecipients = 0
 		hasRejectedRecipients = false
 		buffer.Reset()
 	}
@@ -458,7 +469,7 @@ loop:
 				s.writef("503 5.5.1 Bad sequence of commands (HELO/EHLO required before MAIL)")
 				break
 			}
-			if to != nil {
+			if acceptedRecipients > 0 {
 				s.writef("503 5.5.1 Bad sequence of commands (RSET/HELO/EHLO required before MAIL)")
 				break
 			}
@@ -490,6 +501,7 @@ loop:
 			}
 
 			to = nil
+			acceptedRecipients = 0
 			hasRejectedRecipients = false
 			buffer.Reset()
 		case "RCPT":
@@ -520,7 +532,7 @@ loop:
 					break
 				}
 
-				if len(to) >= maxRecipients {
+				if acceptedRecipients >= maxRecipients {
 					s.writef("452 4.5.3 Too many recipients")
 				} else {
 					accept := true
@@ -529,9 +541,11 @@ loop:
 					}
 					if accept {
 						to = append(to, match[1])
+						acceptedRecipients++
 						s.writef("250 2.1.5 Ok")
 					} else if s.srv.IgnoreRejectedRecipients {
 						hasRejectedRecipients = true
+						acceptedRecipients++
 						s.writef("250 2.1.5 Ok")
 					} else {
 						s.writef("550 5.1.0 Requested action not taken: mailbox unavailable")
@@ -675,7 +689,7 @@ loop:
 			s.writef("220 2.0.0 Ready to start TLS")
 
 			// Establish a TLS connection with the client.
-			tlsConn := tls.Server(s.conn, s.srv.TLSConfig)
+			tlsConn := tls.Server(&smtpBufferedConn{Conn: s.conn, reader: s.br}, s.srv.TLSConfig)
 			err := tlsConn.Handshake()
 			if err != nil {
 				// TLS bytes are already on the connection; a plaintext SMTP reply
@@ -1055,6 +1069,7 @@ func (s *session) makeEHLOResponse() (response string) {
 
 	// RFC 1870 specifies that "SIZE 0" indicates no maximum size is in force.
 	response += fmt.Sprintf("250-SIZE %d\r\n", s.srv.MaxSize)
+	response += "250-PIPELINING\r\n"
 
 	// Only list STARTTLS if TLS is configured, but not currently in use.
 	if s.srv.TLSConfig != nil && !s.tls {

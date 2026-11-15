@@ -829,6 +829,8 @@ The web UI and capture APIs use HTTP by default. To serve the UI over HTTPS, set
 
 SMTP accepts unencrypted connections by default. Set `MP_SMTP_TLS_CERT` and `MP_SMTP_TLS_KEY` to offer STARTTLS; add `MP_SMTP_REQUIRE_STARTTLS=true` to require it, or set `MP_SMTP_REQUIRE_TLS=true` for implicit TLS (often called SSL/TLS). These two required modes cannot be enabled together. For local-account mode without SMTP encryption, also set `MP_SMTP_AUTH_ALLOW_INSECURE=true`; the existing standalone mode does not require SMTP authentication by default.
 
+SMTP advertises `PIPELINING` after EHLO so compatible clients can send a group of envelope commands without waiting for each reply. Replies remain ordered, and each accepted recipient counts toward the configured limit, including recipients accepted for silent discard. See [SMTP pipelining checks](docs/sprints/smtp-pipelining-verification.md).
+
 SMTP `SIZE` declarations accept one to twenty decimal digits and are checked against a configured maximum without integer overflow. A malformed or repeated declaration is rejected; the actual DATA size remains independently enforced. See [SMTP size checks](docs/sprints/smtp-size-declaration-verification.md).
 
 SMTP envelope addresses can contain spaces and angle brackets inside a quoted local part, such as `"User <Name>"@example.test`. Spaces outside the quoted local part remain invalid. See [quoted SMTP address checks](docs/sprints/email-recipient-identity-verification.md#quoted-spaces-in-smtp-envelopes) for the tested subset.

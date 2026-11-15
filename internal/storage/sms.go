@@ -78,9 +78,9 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 		var msg SMSMessageSummary
 		var created float64
 		var read int
-		var mediaJSON, forcedMMS, queue string
+		var mediaJSON, forcedMMS, queue, mediaOrdinals string
 		var scheduled, canceled, released, stopped string
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue, &mediaOrdinals); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
@@ -93,6 +93,9 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 		media, err := decodeSMSMedia(mediaJSON)
 		if err != nil {
 			scanErr = err
+			return
+		}
+		if _, scanErr = decodeSMSMediaOrdinals(mediaOrdinals, len(media)); scanErr != nil {
 			return
 		}
 		msg.MediaCount = len(media)
@@ -308,10 +311,10 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 		var msg SMSMessageSummary
 		var created float64
 		var read int
-		var mediaJSON, forcedMMS, queue string
+		var mediaJSON, forcedMMS, queue, mediaOrdinals string
 		var scheduled, canceled, released, stopped string
 
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue, &mediaOrdinals); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
@@ -324,6 +327,9 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 		media, err := decodeSMSMedia(mediaJSON)
 		if err != nil {
 			scanErr = err
+			return
+		}
+		if _, scanErr = decodeSMSMediaOrdinals(mediaOrdinals, len(media)); scanErr != nil {
 			return
 		}
 		msg.MediaCount = len(media)
@@ -355,13 +361,13 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	var msg SMSMessage
 	var created float64
 	var read int
-	var mediaJSON, mediaTypesJSON, forcedMMS, queue string
+	var mediaJSON, mediaTypesJSON, mediaOrdinals, forcedMMS, queue string
 	var feedbackTimestamp, scheduledTimestamp, canceledTimestamp, releasedTimestamp, stoppedTimestamp string
 
 	err := db.QueryRowContext(ctx,
-		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT), %s, %s, DeclaredMediaContentTypes, COALESCE(CAST(ForcedMMS AS TEXT), ''), QueueState FROM %s AS m WHERE ID = ?`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox")), // #nosec
+		fmt.Sprintf(`SELECT ID, FromNumber, ToNumber, Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, CAST(FeedbackConfirmedAt AS TEXT), CAST(ScheduledAt AS TEXT), CAST(CanceledAt AS TEXT), %s, %s, DeclaredMediaContentTypes, COALESCE(CAST(ForcedMMS AS TEXT), ''), QueueState, MediaOrdinals FROM %s AS m WHERE ID = ?`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox")), // #nosec
 		id,
-	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp, &releasedTimestamp, &stoppedTimestamp, &mediaTypesJSON, &forcedMMS, &queue)
+	).Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &msg.AccountSID, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &msg.OriginalSegments, &feedbackTimestamp, &scheduledTimestamp, &canceledTimestamp, &releasedTimestamp, &stoppedTimestamp, &mediaTypesJSON, &forcedMMS, &queue, &mediaOrdinals)
 	if err != nil {
 		return msg, err
 	}
@@ -397,6 +403,12 @@ func GetSMSContext(ctx context.Context, id string) (SMSMessage, error) {
 	if err != nil {
 		return SMSMessage{}, err
 	}
+	msg.MediaOrdinals, err = decodeSMSMediaOrdinals(mediaOrdinals, len(msg.MediaURLs))
+	if err != nil {
+		return SMSMessage{}, err
+	}
+	msg.mediaSnapshotID, msg.mediaURLsSnapshot, msg.mediaTypesSnapshot, msg.mediaOrdinalsSnapshot = msg.ID, mediaJSON, mediaTypesJSON, mediaOrdinals
+	msg.mediaSnapshotValid = true
 
 	msg.Read = read == 1
 	msg.ForcedMMS = forcedMMS == "1"
@@ -414,7 +426,7 @@ func validForcedMMS(value, direction string) bool {
 }
 
 func smsSummaryColumns() string {
-	return fmt.Sprintf(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID, m.Direction, CAST(m.ScheduledAt AS TEXT), CAST(m.CanceledAt AS TEXT), %s, %s, COALESCE(CAST(m.ForcedMMS AS TEXT), ''), m.QueueState`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"))
+	return fmt.Sprintf(`m.ID, m.FromNumber, m.ToNumber, m.Body, m.Read, m.Created, m.MediaURLs, m.MessagingServiceSID, m.Direction, CAST(m.ScheduledAt AS TEXT), CAST(m.CanceledAt AS TEXT), %s, %s, COALESCE(CAST(m.ForcedMMS AS TEXT), ''), m.QueueState, m.MediaOrdinals`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"))
 }
 
 func smsScheduleFromValues(scheduledValue, canceledValue, releasedValue, stoppedValue, direction string) (*SMSSchedule, error) {

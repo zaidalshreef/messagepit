@@ -167,6 +167,11 @@ type SMSMessage struct {
 	Direction string
 	// Captured media URLs; the files are not downloaded.
 	MediaURLs []string `json:",omitempty"`
+	// MediaOrdinals retain the original reference positions for stable local IDs.
+	MediaOrdinals []int `json:"-"`
+	// Stored values allow a deletion to compare the exact snapshot it inspected.
+	mediaSnapshotID, mediaURLsSnapshot, mediaTypesSnapshot, mediaOrdinalsSnapshot string
+	mediaSnapshotValid                                                            bool
 	// ForcedMMS records the application's requested local MMS simulation.
 	ForcedMMS bool `json:",omitempty"`
 	// DeclaredMediaContentTypes are user declarations aligned with MediaURLs, not verified file types.

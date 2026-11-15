@@ -31,6 +31,32 @@ func ValidateSMSMediaURLs(media []string) error {
 	return nil
 }
 
+// decodeSMSMediaOrdinals keeps legacy positions and rejects malformed mappings.
+func decodeSMSMediaOrdinals(value string, count int) ([]int, error) {
+	if count < 0 || count > MaxSMSMediaURLs || len(value) > 64 {
+		return nil, unreadableCapture("SMS")
+	}
+	if value == "" {
+		ordinals := make([]int, count)
+		for i := range ordinals {
+			ordinals[i] = i
+		}
+		return ordinals, nil
+	}
+	var ordinals []int
+	if err := json.Unmarshal([]byte(value), &ordinals); err != nil || ordinals == nil || len(ordinals) != count {
+		return nil, unreadableCapture("SMS")
+	}
+	previous := -1
+	for _, ordinal := range ordinals {
+		if ordinal <= previous || ordinal >= MaxSMSMediaURLs {
+			return nil, unreadableCapture("SMS")
+		}
+		previous = ordinal
+	}
+	return ordinals, nil
+}
+
 // ValidSMSMediaContentType checks a declared type without inspecting media bytes.
 func ValidSMSMediaContentType(value string) bool {
 	if len(value) == 0 || len(value) > 255 || strings.TrimSpace(value) != value {

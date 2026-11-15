@@ -42,6 +42,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			COALESCE(length(CAST(m.FromNumber AS BLOB)), 0) + COALESCE(length(CAST(m.ToNumber AS BLOB)), 0) +
 			COALESCE(length(CAST(m.Body AS BLOB)), 0) + COALESCE(length(CAST(m.AccountSID AS BLOB)), 0) +
 			COALESCE(length(CAST(m.MessagingServiceSID AS BLOB)), 0) + COALESCE(length(CAST(m.MediaURLs AS BLOB)), 0) +
+			COALESCE(length(CAST(m.MediaOrdinals AS BLOB)), 0) +
 			COALESCE(length(CAST(m.Direction AS BLOB)), 0) + COALESCE(length(CAST(m.OriginalSegments AS BLOB)), 0) + COALESCE(length(CAST(m.Read AS BLOB)), 0) +
 			COALESCE(length(CAST(m.ForcedMMS AS BLOB)), 0) +
 			COALESCE(length(CAST(m.QueueState AS BLOB)), 0) +
@@ -83,7 +84,8 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 		CASE WHEN r.running <= b.value THEN %s END,
 		CASE WHEN r.running <= b.value THEN %s END,
 		CASE WHEN r.running <= b.value THEN COALESCE(CAST(m.ForcedMMS AS TEXT), '') END,
-		CASE WHEN r.running <= b.value THEN m.QueueState END
+		CASE WHEN r.running <= b.value THEN m.QueueState END,
+		CASE WHEN r.running <= b.value THEN m.MediaOrdinals END
 	FROM ranked r JOIN %s m ON m.ID = r.ID CROSS JOIN budget b
 	WHERE r.running - r.weight <= b.value ORDER BY r.Created DESC, r.ID DESC`, scheduledSMSStateSQL("m", "released_at"), scheduledSMSStateSQL("m", "stopped_at"), tenant("sms_mailbox"))
 	scanLimit := limit
@@ -104,11 +106,11 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			break
 		}
 		var message SMSMessage
-		var id, from, to, body, media, service, direction, scheduled, canceled, released, stopped, forcedMMS, queue sql.NullString
+		var id, from, to, body, media, service, direction, scheduled, canceled, released, stopped, forcedMMS, queue, mediaOrdinals sql.NullString
 		var read, segments sql.NullInt64
 		var created sql.NullFloat64
 		var running int64
-		if err := rows.Scan(&id, &created, &running, &from, &to, &body, &read, &media, &service, &direction, &segments, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue); err != nil {
+		if err := rows.Scan(&id, &created, &running, &from, &to, &body, &read, &media, &service, &direction, &segments, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue, &mediaOrdinals); err != nil {
 			return TwilioSMSPage{}, unreadableCapture("SMS")
 		}
 		if running > maxSMSListPageBytes {
@@ -118,7 +120,7 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			hasMore = true
 			break
 		}
-		if !id.Valid || !created.Valid || !from.Valid || !to.Valid || !body.Valid || !read.Valid || !media.Valid || !service.Valid || !direction.Valid || !segments.Valid || !scheduled.Valid || !canceled.Valid || !released.Valid || !stopped.Valid || !forcedMMS.Valid || !queue.Valid || !validForcedMMS(forcedMMS.String, direction.String) || segments.Int64 < 0 || !validSMSDirection(direction.String) {
+		if !id.Valid || !created.Valid || !from.Valid || !to.Valid || !body.Valid || !read.Valid || !media.Valid || !service.Valid || !direction.Valid || !segments.Valid || !scheduled.Valid || !canceled.Valid || !released.Valid || !stopped.Valid || !forcedMMS.Valid || !queue.Valid || !mediaOrdinals.Valid || !validForcedMMS(forcedMMS.String, direction.String) || segments.Int64 < 0 || !validSMSDirection(direction.String) {
 			return TwilioSMSPage{}, unreadableCapture("SMS")
 		}
 		message.ID = id.String
@@ -137,6 +139,10 @@ func ListTwilioSMSPage(ctx context.Context, environmentID, account, from, to, cu
 			return TwilioSMSPage{}, err
 		}
 		message.MediaURLs, err = decodeSMSMedia(media.String)
+		if err != nil {
+			return TwilioSMSPage{}, err
+		}
+		message.MediaOrdinals, err = decodeSMSMediaOrdinals(mediaOrdinals.String, len(message.MediaURLs))
 		if err != nil {
 			return TwilioSMSPage{}, err
 		}

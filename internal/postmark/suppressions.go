@@ -41,19 +41,19 @@ type suppressionStatus struct {
 	Message      *string
 }
 
-func suppressionStopped(w http.ResponseWriter, r *http.Request) bool {
+func clientAccessStopped(w http.ResponseWriter, r *http.Request) bool {
 	if errors.Is(r.Context().Err(), context.DeadlineExceeded) {
 		w.Header().Set("Retry-After", "1")
-		reject(w, http.StatusServiceUnavailable, 101, "Suppression service timed out; retry")
+		reject(w, http.StatusServiceUnavailable, 101, "Local client management timed out; retry")
 		return true
 	}
 	return r.Context().Err() != nil
 }
 
-// withSuppressionAccess authenticates before exposing scope or state. Writers
+// withScopedClientAccess authenticates before exposing scope or state. Writers
 // also carry their principal into the storage transaction for a final check.
-func withSuppressionAccess(w http.ResponseWriter, r *http.Request, write bool, handle func(storage.ServiceToken, *http.Request)) {
-	if suppressionStopped(w, r) {
+func withScopedClientAccess(w http.ResponseWriter, r *http.Request, write bool, handle func(storage.ServiceToken, *http.Request)) {
+	if clientAccessStopped(w, r) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -77,12 +77,12 @@ func withSuppressionAccess(w http.ResponseWriter, r *http.Request, write bool, h
 		return
 	}
 	if !config.WorkspaceEnabled() {
-		reject(w, http.StatusNotImplemented, 101, "Suppression management is unavailable in standalone mode")
+		reject(w, http.StatusNotImplemented, 101, "Local client management is unavailable in standalone mode")
 		return
 	}
 	values := r.Header.Values(tokenHeader)
 	if write && len(values) == 1 && strings.EqualFold(values[0], testToken) {
-		reject(w, http.StatusUnprocessableEntity, 300, "The test token cannot change suppressions")
+		reject(w, http.StatusUnprocessableEntity, 300, "The test token cannot change local settings")
 		return
 	}
 	select {
@@ -90,7 +90,7 @@ func withSuppressionAccess(w http.ResponseWriter, r *http.Request, write bool, h
 		defer func() { <-outboundReadSlots }()
 	default:
 		w.Header().Set("Retry-After", "1")
-		reject(w, http.StatusServiceUnavailable, 101, "Suppression service is busy; retry")
+		reject(w, http.StatusServiceUnavailable, 101, "Local client management is busy; retry")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
@@ -180,7 +180,7 @@ func parseSuppressionQuery(raw string) (suppressionFilter, error) {
 
 // ListSuppressions returns the selected stream's local manual suppression list.
 func ListSuppressions(w http.ResponseWriter, r *http.Request) {
-	withSuppressionAccess(w, r, false, func(token storage.ServiceToken, r *http.Request) {
+	withScopedClientAccess(w, r, false, func(token storage.ServiceToken, r *http.Request) {
 		filter, err := parseSuppressionQuery(r.URL.RawQuery)
 		if err != nil {
 			reject(w, http.StatusUnprocessableEntity, 300, "Invalid or unsupported suppression query")
@@ -188,7 +188,7 @@ func ListSuppressions(w http.ResponseWriter, r *http.Request) {
 		}
 		items, err := storage.ListEmailStreamSuppressions(r.Context(), token.EnvironmentID, mux.Vars(r)["stream"])
 		current, authErr := readCredential(r)
-		if suppressionStopped(w, r) {
+		if clientAccessStopped(w, r) {
 			return
 		}
 		if authErr != nil || current.ID != token.ID || current.EnvironmentID != token.EnvironmentID {
@@ -232,7 +232,7 @@ func CreateSuppressions(w http.ResponseWriter, r *http.Request) { changeSuppress
 func DeleteSuppressions(w http.ResponseWriter, r *http.Request) { changeSuppressions(w, r, true) }
 
 func changeSuppressions(w http.ResponseWriter, r *http.Request, remove bool) {
-	withSuppressionAccess(w, r, true, func(token storage.ServiceToken, r *http.Request) {
+	withScopedClientAccess(w, r, true, func(token storage.ServiceToken, r *http.Request) {
 		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		if err != nil || mediaType != "application/json" {
 			reject(w, http.StatusUnsupportedMediaType, 403, "Content-Type must be application/json")
@@ -243,13 +243,13 @@ func changeSuppressions(w http.ResponseWriter, r *http.Request, remove bool) {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
 				reject(w, http.StatusRequestEntityTooLarge, 300, "Request body too large")
-			} else if !suppressionStopped(w, r) {
+			} else if !clientAccessStopped(w, r) {
 				reject(w, http.StatusBadRequest, 402, "Unable to read request")
 			}
 			return
 		}
 		if qa.ValidateStrictJSON(r.Context(), data, maxSuppressionRequestBytes) != nil || !uniqueJSONFields(data) {
-			if !suppressionStopped(w, r) {
+			if !clientAccessStopped(w, r) {
 				reject(w, http.StatusUnprocessableEntity, 402, "Invalid JSON")
 			}
 			return
@@ -268,7 +268,7 @@ func changeSuppressions(w http.ResponseWriter, r *http.Request, remove bool) {
 			emails[i] = item.EmailAddress
 		}
 		changes, err := storage.ChangeEmailStreamSuppressions(r.Context(), token.EnvironmentID, mux.Vars(r)["stream"], emails, remove)
-		if suppressionStopped(w, r) {
+		if clientAccessStopped(w, r) {
 			return
 		}
 		if err != nil {

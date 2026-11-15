@@ -37,7 +37,7 @@ func TestEmailStreamMigrationRollbackRetryAndEnvironmentLifecycle(t *testing.T) 
 				fmt.Sprintf(`DROP TRIGGER %s`, tenant("delete_environment_email_streams")),
 				fmt.Sprintf(`DROP TABLE %s`, tenant("email_stream_suppressions")),
 				fmt.Sprintf(`DROP TABLE %s`, tenant("email_streams")),
-				fmt.Sprintf(`DELETE FROM %s WHERE Version = '4.41.0'`, tenant("schemas")),
+				fmt.Sprintf(`DELETE FROM %s WHERE Version IN ('4.41.0', '4.43.0')`, tenant("schemas")),
 				fmt.Sprintf(`INSERT INTO %s (ID, ProjectID, Name, Created) VALUES ('old-env', '__messagepit_legacy_project__', 'Old', 1234), ('other-env', '__messagepit_legacy_project__', 'Other', 5678)`, tenant("project_environments")),
 				fmt.Sprintf(`INSERT INTO %s (EnvironmentID, AddressKey, Email, Created) VALUES ('old-env', 'old@example.test', 'old@example.test', 222), ('other-env', 'other@example.test', 'other@example.test', 333)`, tenant("email_suppressions")),
 				fmt.Sprintf(`CREATE TRIGGER %s BEFORE INSERT ON %s WHEN NEW.Version = '4.41.0' BEGIN SELECT RAISE(ABORT, 'synthetic marker failure'); END`, tenant("reject_stream_marker"), tenant("schemas")),

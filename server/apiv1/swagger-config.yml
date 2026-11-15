@@ -2625,6 +2625,7 @@ definitions:
       archived: {type: boolean}
       created_at: {type: string, format: date-time}
       updated_at: {type: string, format: date-time}
+      archived_at: {type: string, format: date-time, description: UTC archive time. Omitted for active streams and when the time of an older archive is unknown.}
   DevLabScheduledBatchTransition:
     type: object
     additionalProperties: false

@@ -28,13 +28,14 @@ var (
 
 // EmailStream is a local outgoing-email group within one environment.
 type EmailStream struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Revision    int64     `json:"revision"`
-	Archived    bool      `json:"archived"`
-	Created     time.Time `json:"created_at"`
-	Updated     time.Time `json:"updated_at"`
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	Description string     `json:"description"`
+	Revision    int64      `json:"revision"`
+	Archived    bool       `json:"archived"`
+	Created     time.Time  `json:"created_at"`
+	Updated     time.Time  `json:"updated_at"`
+	ArchivedAt  *time.Time `json:"archived_at,omitempty"`
 }
 
 // ValidEmailStreamID uses a URL-safe local subset of client stream identifiers.
@@ -75,14 +76,19 @@ type emailStreamScanner interface{ Scan(...any) error }
 func scanEmailStream(row emailStreamScanner) (EmailStream, error) {
 	var stream EmailStream
 	var created, updated, archived int64
-	if err := row.Scan(&stream.ID, &stream.Name, &stream.Description, &stream.Revision, &created, &updated, &archived); err != nil {
+	var archivedAt sql.NullInt64
+	if err := row.Scan(&stream.ID, &stream.Name, &stream.Description, &stream.Revision, &created, &updated, &archived, &archivedAt); err != nil {
 		return EmailStream{}, err
 	}
-	if !validEmailStreamFields(stream) || stream.Revision < 1 || stream.Revision >= 1<<52 || created < 0 || updated < created || archived < 0 || archived > 1 || stream.ID == DefaultEmailStream && archived != 0 {
+	if !validEmailStreamFields(stream) || stream.Revision < 1 || stream.Revision >= 1<<52 || created < 0 || updated < created || archived < 0 || archived > 1 || stream.ID == DefaultEmailStream && archived != 0 || archivedAt.Valid && (archived == 0 || archivedAt.Int64 < created || archivedAt.Int64 > updated) {
 		return EmailStream{}, errors.New("unreadable email stream")
 	}
 	stream.Archived = archived == 1
 	stream.Created, stream.Updated = time.UnixMilli(created).UTC(), time.UnixMilli(updated).UTC()
+	if archivedAt.Valid {
+		value := time.UnixMilli(archivedAt.Int64).UTC()
+		stream.ArchivedAt = &value
+	}
 	return stream, nil
 }
 
@@ -94,7 +100,7 @@ func ListEmailStreams(ctx context.Context, environmentID string) ([]EmailStream,
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	rows, err := db.QueryContext(ctx, `SELECT ID, Name, Description, Revision, Created, Updated, Archived FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? ORDER BY CASE WHEN ID = 'outbound' THEN 0 ELSE 1 END, ID LIMIT ?`, environmentID, MaxEmailStreams+1)
+	rows, err := db.QueryContext(ctx, `SELECT ID, Name, Description, Revision, Created, Updated, Archived, ArchivedAt FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? ORDER BY CASE WHEN ID = 'outbound' THEN 0 ELSE 1 END, ID LIMIT ?`, environmentID, MaxEmailStreams+1)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +133,7 @@ func GetEmailStream(ctx context.Context, environmentID, id string) (EmailStream,
 	if environmentID == "" || !ValidEmailStreamID(id) {
 		return EmailStream{}, ErrEmailStreamNotFound
 	}
-	item, err := scanEmailStream(db.QueryRowContext(ctx, `SELECT ID, Name, Description, Revision, Created, Updated, Archived FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? AND ID = ?`, environmentID, id))
+	item, err := scanEmailStream(db.QueryRowContext(ctx, `SELECT ID, Name, Description, Revision, Created, Updated, Archived, ArchivedAt FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? AND ID = ?`, environmentID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return EmailStream{}, ErrEmailStreamNotFound
 	}
@@ -144,6 +150,7 @@ func CreateEmailStream(ctx context.Context, environmentID string, input EmailStr
 	}
 	input.Revision, input.Created = 1, time.Now().UTC().Truncate(time.Millisecond)
 	input.Updated = input.Created
+	input.ArchivedAt = nil
 	var outcome error
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("email_streams")+` WHERE 0`); err != nil {
@@ -194,7 +201,7 @@ func UpdateEmailStream(ctx context.Context, environmentID string, input EmailStr
 		if err := checkEnvironmentWriter(ctx, tx, environmentID); err != nil {
 			return err
 		}
-		current, err := scanEmailStream(tx.QueryRowContext(ctx, `SELECT ID, Name, Description, Revision, Created, Updated, Archived FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? AND ID = ?`, environmentID, input.ID))
+		current, err := scanEmailStream(tx.QueryRowContext(ctx, `SELECT ID, Name, Description, Revision, Created, Updated, Archived, ArchivedAt FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? AND ID = ?`, environmentID, input.ID))
 		if errors.Is(err, sql.ErrNoRows) {
 			outcome = ErrEmailStreamNotFound
 			return nil
@@ -216,7 +223,19 @@ func UpdateEmailStream(ctx context.Context, environmentID string, input EmailStr
 		if input.Updated.Before(current.Updated) {
 			input.Updated = current.Updated
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE `+tenant("email_streams")+` SET Name = ?, Description = ?, Revision = ?, Updated = ?, Archived = ? WHERE EnvironmentID = ? AND ID = ?`, input.Name, input.Description, input.Revision, input.Updated.UnixMilli(), input.Archived, environmentID, input.ID)
+		input.ArchivedAt = nil
+		var archivedAt any
+		if input.Archived {
+			input.ArchivedAt = current.ArchivedAt
+			if !current.Archived {
+				timestamp := input.Updated
+				input.ArchivedAt = &timestamp
+			}
+			if input.ArchivedAt != nil {
+				archivedAt = input.ArchivedAt.UnixMilli()
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE `+tenant("email_streams")+` SET Name = ?, Description = ?, Revision = ?, Updated = ?, Archived = ?, ArchivedAt = ? WHERE EnvironmentID = ? AND ID = ?`, input.Name, input.Description, input.Revision, input.Updated.UnixMilli(), input.Archived, archivedAt, environmentID, input.ID)
 		result = input
 		return err
 	})

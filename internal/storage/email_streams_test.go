@@ -29,12 +29,15 @@ func TestEmailStreamsLifecycleAndIsolation(t *testing.T) {
 			if err != nil || updated.Revision != 2 || !updated.Archived || updated.Name != "Alerts" {
 				t.Fatalf("archive/update failed: %#v, %v", updated, err)
 			}
+			if updated.ArchivedAt == nil || updated.ArchivedAt.Before(updated.Created) {
+				t.Fatal("archive time was not recorded")
+			}
 			if _, err := UpdateEmailStream(f.ctx, f.env, stream); !errors.Is(err, ErrEmailStreamConflict) {
 				t.Fatalf("stale revision returned %v", err)
 			}
 			updated.Archived = false
 			restored, err := UpdateEmailStream(f.ctx, f.env, updated)
-			if err != nil || restored.Archived || restored.Revision != 3 {
+			if err != nil || restored.Archived || restored.ArchivedAt != nil || restored.Revision != 3 {
 				t.Fatalf("restore failed: %#v, %v", restored, err)
 			}
 			defaultStream := items[0]
@@ -190,5 +193,59 @@ func TestEmailStreamMetadataRejectsAmbiguity(t *testing.T) {
 		if _, err := decodeEmailMetadata(metadata); err == nil {
 			t.Fatalf("ambiguous metadata accepted: %s", metadata)
 		}
+	}
+}
+
+func TestEmailStreamArchiveTimestampUpgradeAndRecovery(t *testing.T) {
+	f := newClientLifecycleFixture(t, "open")
+	stream, err := CreateEmailStream(f.ctx, f.env, EmailStream{ID: "alerts", Name: "Alerts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream.Archived = true
+	stream, err = UpdateEmailStream(f.ctx, f.env, stream)
+	if err != nil || stream.ArchivedAt == nil {
+		t.Fatalf("archive: %v", err)
+	}
+	for _, query := range []string{
+		`ALTER TABLE email_streams DROP COLUMN ArchivedAt`,
+		`DELETE FROM schemas WHERE Version = '4.43.0'`,
+		`CREATE TRIGGER fail_stream_time BEFORE INSERT ON schemas WHEN NEW.Version = '4.43.0' BEGIN SELECT RAISE(ABORT, 'synthetic marker failure'); END`,
+	} {
+		if _, err := db.Exec(query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := dbApplySchemas(); err == nil {
+		t.Fatal("migration accepted marker failure")
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('email_streams') WHERE name = 'ArchivedAt'`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("failed migration left a column: %d %v", count, err)
+	}
+	if _, err := db.Exec(`DROP TRIGGER fail_stream_time`); err != nil {
+		t.Fatal(err)
+	}
+	if err := dbApplySchemas(); err != nil {
+		t.Fatal(err)
+	}
+	stream, err = GetEmailStream(f.ctx, f.env, "alerts")
+	if err != nil || !stream.Archived || stream.ArchivedAt != nil {
+		t.Fatalf("legacy archive time was invented: %#v %v", stream, err)
+	}
+	stream.Name = "Edited"
+	stream, err = UpdateEmailStream(f.ctx, f.env, stream)
+	if err != nil || stream.ArchivedAt != nil {
+		t.Fatalf("edit invented archive time: %#v %v", stream, err)
+	}
+	stream.Archived = false
+	stream, err = UpdateEmailStream(f.ctx, f.env, stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream.Archived = true
+	stream, err = UpdateEmailStream(f.ctx, f.env, stream)
+	if err != nil || stream.ArchivedAt == nil {
+		t.Fatalf("new archive time missing: %#v %v", stream, err)
 	}
 }

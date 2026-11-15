@@ -133,6 +133,12 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				if spec.Definitions[definition].Properties["Direction"].Type != "string" {
 					t.Errorf("%s does not document its message direction", definition)
 				}
+				if spec.Definitions[definition].Properties["ForcedMMS"].Type != "boolean" {
+					t.Errorf("%s does not document its requested MMS simulation", definition)
+				}
+			}
+			if spec.Definitions["Message"].Properties["EmailStream"].Type != "string" {
+				t.Error("email detail schema lacks its local outgoing stream")
 			}
 			if spec.Definitions["Message"].Properties["CaptureMetadata"].Type != "object" {
 				t.Error("email detail schema lacks application capture metadata")
@@ -207,6 +213,8 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				"/api/v1/environments/{env}/messages/{record}/simulate-events":               {"post": "202"},
 				"/api/v1/environments/{env}/sms/incoming":                                    {"post": "202"},
 				"/api/v1/environments/{env}/messages/{record}/incoming":                      {"post": "202"},
+				"/api/v1/environments/{env}/email-streams":                                   {"get": "200", "post": "201"},
+				"/api/v1/environments/{env}/email-streams/{stream}":                          {"put": "200"},
 				"/api/v1/environments/{env}/email-suppressions":                              {"get": "200", "post": "204", "delete": "204"},
 				"/api/v1/environments/{env}/email-templates":                                 {"get": "200", "post": "201"},
 				"/api/v1/environments/{env}/email-templates/preview":                         {"post": "200"},
@@ -271,7 +279,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 							t.Errorf("%s %s lacks required path parameter %q", strings.ToUpper(method), path, match[1])
 						}
 					}
-					concrete := strings.NewReplacer("{env}", "env", "{id}", "id", "{kind}", "messages", "{record}", "record", "{correlation}", "run", "{token}", "token", "{batch}", "batch").Replace(path)
+					concrete := strings.NewReplacer("{env}", "env", "{id}", "id", "{kind}", "messages", "{record}", "record", "{correlation}", "run", "{token}", "token", "{batch}", "batch", "{stream}", "outbound").Replace(path)
 					request := httptest.NewRequest(strings.ToUpper(method), root+strings.TrimPrefix(concrete, "/"), nil)
 					var match mux.RouteMatch
 					if !router.Match(request, &match) {

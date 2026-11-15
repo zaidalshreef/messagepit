@@ -38,10 +38,14 @@ func validationOnlyMailSettings(raw json.RawMessage, requested bool) (bool, erro
 		return false, errors.New("mail_settings must be an object with unique fields")
 	}
 	var settings struct {
-		Sandbox json.RawMessage `json:"sandbox_mode"`
+		Sandbox   json.RawMessage `json:"sandbox_mode"`
+		SpamCheck json.RawMessage `json:"spam_check"`
 	}
 	if err := json.Unmarshal(raw, &settings); err != nil {
 		return false, errors.New("invalid mail_settings")
+	}
+	if len(settings.SpamCheck) != 0 {
+		return false, errors.New("mail_settings.spam_check is not supported")
 	}
 	if len(settings.Sandbox) == 0 {
 		if requested && !supportedValidationMailSettings(raw) {

@@ -129,6 +129,9 @@ type mailSendRequest struct {
 	SendAt              json.RawMessage     `json:"send_at"`
 	SendEachAt          json.RawMessage     `json:"send_each_at"`
 	BatchID             json.RawMessage     `json:"batch_id"`
+	ASM                 json.RawMessage     `json:"asm"`
+	IPPoolName          json.RawMessage     `json:"ip_pool_name"`
+	Sections            json.RawMessage     `json:"sections"`
 	Substitutions       json.RawMessage     `json:"substitutions"`
 	DynamicTemplateData json.RawMessage     `json:"dynamic_template_data"`
 	MailSettings        json.RawMessage     `json:"mail_settings"`
@@ -339,6 +342,18 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "duplicate or invalid request fields")
 		return
 	}
+	if len(r.Header.Values("On-Behalf-Of")) != 0 {
+		jsonError(w, http.StatusBadRequest, "delegated accounts are not supported")
+		return
+	}
+	if field := unsupportedSendGridField([]unsupportedJSONField{
+		{"asm", msg.ASM},
+		{"ip_pool_name", msg.IPPoolName},
+		{"sections", msg.Sections},
+	}); field != "" {
+		jsonError(w, http.StatusBadRequest, field+" is not supported")
+		return
+	}
 	validationOnly, err := validationOnlyMailSettings(msg.MailSettings, requested)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -370,10 +385,6 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	batchID, err := scheduledBatchID(msg.BatchID)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if batchID != "" && len(r.Header.Values("On-Behalf-Of")) != 0 {
-		jsonError(w, http.StatusBadRequest, "delegated accounts are not supported")
 		return
 	}
 	dueTimes, hasSchedule, err := scheduleTimes(&msg, time.Now())

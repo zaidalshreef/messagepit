@@ -53,13 +53,15 @@ class QuietHandler(http.server.BaseHTTPRequestHandler):
     def log_message(self, _format, *_args):
         pass
 
-    def reply(self, status, body=b"", content_type="application/json", cookie=None):
+    def reply(self, status, body=b"", content_type="application/json", cookie=None, content_encoding=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Connection", "close")
         if cookie:
             self.send_header("Set-Cookie", cookie)
+        if content_encoding:
+            self.send_header("Content-Encoding", content_encoding)
         self.end_headers()
         if body:
             self.wfile.write(body)
@@ -193,7 +195,7 @@ class GatewayHandler(QuietHandler):
                 self.reply(
                     response.status, body,
                     response.getheader("Content-Type", "application/json"),
-                    response.getheader("Set-Cookie"),
+                    response.getheader("Set-Cookie"), response.getheader("Content-Encoding"),
                 )
             finally:
                 connection.close()

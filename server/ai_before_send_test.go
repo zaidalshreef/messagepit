@@ -137,7 +137,7 @@ func TestAIRechecksAccessBeforeSendingCapture(t *testing.T) {
 	// Test-only views pause content reads after the initial scope check.
 	views := map[string]string{
 		"mailbox_data":     `ID, ` + function + `(Email) AS Email, Compressed`,
-		"sms_mailbox":      `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext, DeclaredMediaContentTypes, ForcedMMS`,
+		"sms_mailbox":      `Sort, ID, FromNumber, ToNumber, ` + function + `(Body) AS Body, AccountSID, Read, Created, MediaURLs, MessagingServiceSID, Direction, OriginalSegments, FeedbackConfirmedAt, ScheduledAt, CanceledAt, ScheduledWork, ScheduledWorkNext, DeclaredMediaContentTypes, ForcedMMS, QueueState`,
 		"webhook_requests": `Sort, ID, Method, Path, Query, Headers, ` + function + `(Body) AS Body, BodySize, ContentType, SourceIP, Read, Created, Snippet, Authority, EscapedPath`,
 	}
 	for table, columns := range views {

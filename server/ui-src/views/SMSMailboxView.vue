@@ -15,10 +15,13 @@ const route = useRoute();
 const router = useRouter();
 const eventBus = inject("eventBus");
 
-const { loading, resolve, formatNumber, get, put, del, getPaginationParams } = useCommon();
+const { loading, resolve, formatNumber, get, put, del, getPaginationParams, handleError } = useCommon();
 
 const search = ref("");
 const mediaRefreshFailed = ref(false);
+let listLoadVersion = 0;
+let listLoadPending = false;
+let refreshAfterListLoad = false;
 
 const mediaRefresh = createCoalescedRefresh(async (signal) => {
 	const page = route.fullPath;
@@ -64,6 +67,8 @@ const normalizedMessages = computed(() =>
 );
 
 function loadSMS() {
+	const version = ++listLoadVersion;
+	listLoadPending = true;
 	const p = getPaginationParams();
 	if (p?.start) {
 		pagination.start = p.start;
@@ -73,12 +78,28 @@ function loadSMS() {
 	if (p?.limit) {
 		pagination.limit = p.limit;
 	}
-	get(resolve("/api/v1/sms/messages"), { start: pagination.start, limit: pagination.limit }, (response) => {
-		smsStore.total = response.data.total;
-		smsStore.unread = response.data.unread;
-		smsStore.messages = response.data.messages;
-		pagination.start = response.data.start;
-	});
+	get(
+		resolve("/api/v1/sms/messages"),
+		{ start: pagination.start, limit: pagination.limit },
+		(response) => {
+			if (version !== listLoadVersion) return;
+			listLoadPending = false;
+			smsStore.total = response.data.total;
+			smsStore.unread = response.data.unread;
+			smsStore.messages = response.data.messages;
+			pagination.start = response.data.start;
+			if (refreshAfterListLoad) {
+				refreshAfterListLoad = false;
+				mediaRefresh.request();
+			}
+		},
+		(error) => {
+			if (version !== listLoadVersion) return;
+			listLoadPending = false;
+			refreshAfterListLoad = false;
+			handleError(error);
+		},
+	);
 }
 
 function markAllRead() {
@@ -116,7 +137,10 @@ function handleWSTruncate() {
 }
 
 function handleSMSUpdate(data) {
-	if (data?.MediaChanged) mediaRefresh.request();
+	if (data?.MediaChanged) {
+		if (listLoadPending) refreshAfterListLoad = true;
+		mediaRefresh.request();
+	}
 }
 
 function submitSearch(e) {
@@ -135,6 +159,7 @@ watch(
 	() => {
 		mediaRefresh.cancel();
 		mediaRefreshFailed.value = false;
+		refreshAfterListLoad = false;
 		loadSMS();
 	},
 );
@@ -148,6 +173,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	listLoadVersion++;
 	mediaRefresh.dispose();
 	eventBus.off("sms", handleWSNew);
 	eventBus.off("sms_delete", handleWSDelete);

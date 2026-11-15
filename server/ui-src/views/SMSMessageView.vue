@@ -19,7 +19,7 @@ const route = useRoute();
 const router = useRouter();
 const eventBus = inject("eventBus");
 
-const { loading, get, del, put, resolve, formatNumber } = useCommon();
+const { loading, get, del, put, resolve, formatNumber, handleError } = useCommon();
 
 const message = ref(false);
 const messagesList = ref([]);
@@ -31,36 +31,58 @@ const mediaRefreshFailed = ref(false);
 const tick = ref(0);
 const pendingMediaIDs = new Set();
 const failedMediaIDs = new Set();
+const sidebarMedia = Symbol("sidebar media counts");
 let messageLoadVersion = 0;
 let openingMessage = false;
 let refreshAfterMessageLoad = false;
+let sidebarLoadVersion = 0;
+let sidebarLoadPending = false;
+let refreshAfterSidebarLoad = false;
 
 const mediaRefresh = createCoalescedRefresh(async (signal) => {
 	while (pendingMediaIDs.size && !signal.aborted) {
 		const id = pendingMediaIDs.values().next().value;
 		pendingMediaIDs.delete(id);
 		try {
-			const response = await axios.get(resolve(`/api/v1/sms/message/${encodeURIComponent(id)}`), {
-				signal,
-				timeout: 10000,
-			});
-			if (signal.aborted) return;
-			if (response.data.ID !== id || (response.data.MediaURLs && !Array.isArray(response.data.MediaURLs))) {
-				throw new Error("Invalid SMS detail");
+			if (id === sidebarMedia) {
+				const version = sidebarLoadVersion;
+				const response = await axios.get(resolve("/api/v1/sms/messages"), {
+					params: { limit: 50 },
+					signal,
+					timeout: 10000,
+				});
+				if (signal.aborted || version !== sidebarLoadVersion) continue;
+				if (!Array.isArray(response.data.messages)) throw new Error("Invalid SMS list");
+				const counts = new Map(response.data.messages.map((item) => [item.ID, item.MediaCount]));
+				const update = (item) => (counts.has(item.ID) ? { ...item, MediaCount: counts.get(item.ID) } : item);
+				messagesList.value = messagesList.value.map(update);
+				smsStore.messages = smsStore.messages.map(update);
+			} else {
+				const response = await axios.get(resolve(`/api/v1/sms/message/${encodeURIComponent(id)}`), {
+					signal,
+					timeout: 10000,
+				});
+				if (signal.aborted) return;
+				if (response.data.ID !== id || (response.data.MediaURLs && !Array.isArray(response.data.MediaURLs))) {
+					throw new Error("Invalid SMS detail");
+				}
+				const urls = response.data.MediaURLs || [];
+				const types = response.data.DeclaredMediaContentTypes || [];
+				if (!Array.isArray(types)) throw new Error("Invalid SMS media types");
+				if (message.value?.ID === id && route.params.id === id) {
+					message.value = { ...message.value, MediaURLs: urls, DeclaredMediaContentTypes: types };
+				}
+				handleWSUpdate({ ID: id, MediaCount: urls.length });
+				smsStore.messages = smsStore.messages.map((item) =>
+					item.ID === id ? { ...item, MediaCount: urls.length } : item,
+				);
 			}
-			const urls = response.data.MediaURLs || [];
-			const types = response.data.DeclaredMediaContentTypes || [];
-			if (!Array.isArray(types)) throw new Error("Invalid SMS media types");
-			if (message.value?.ID === id && route.params.id === id) {
-				message.value = { ...message.value, MediaURLs: urls, DeclaredMediaContentTypes: types };
-			}
-			handleWSUpdate({ ID: id, MediaCount: urls.length });
-			smsStore.messages = smsStore.messages.map((item) =>
-				item.ID === id ? { ...item, MediaCount: urls.length } : item,
-			);
 			failedMediaIDs.delete(id);
 		} catch {
-			if (!signal.aborted && (message.value?.ID === id || messagesList.value.some((item) => item.ID === id))) {
+			if (
+				!signal.aborted &&
+				(id === sidebarMedia || message.value?.ID === id || messagesList.value.some((item) => item.ID === id))
+			) {
 				failedMediaIDs.add(id);
 			}
 		}
@@ -134,12 +156,31 @@ function loadMessage() {
 }
 
 function loadMessagesList() {
-	get(resolve("/api/v1/sms/messages"), { limit: 50 }, (response) => {
-		smsStore.total = response.data.total;
-		smsStore.unread = response.data.unread;
-		smsStore.messages = response.data.messages;
-		messagesList.value = [...smsStore.messages];
-	});
+	const version = ++sidebarLoadVersion;
+	sidebarLoadPending = true;
+	get(
+		resolve("/api/v1/sms/messages"),
+		{ limit: 50 },
+		(response) => {
+			if (version !== sidebarLoadVersion) return;
+			sidebarLoadPending = false;
+			smsStore.total = response.data.total;
+			smsStore.unread = response.data.unread;
+			smsStore.messages = response.data.messages;
+			messagesList.value = [...smsStore.messages];
+			if (refreshAfterSidebarLoad) {
+				refreshAfterSidebarLoad = false;
+				pendingMediaIDs.add(sidebarMedia);
+				mediaRefresh.request();
+			}
+		},
+		(error) => {
+			if (version !== sidebarLoadVersion) return;
+			sidebarLoadPending = false;
+			refreshAfterSidebarLoad = false;
+			handleError(error);
+		},
+	);
 }
 
 function getRelativeCreated(msg) {
@@ -238,6 +279,7 @@ function handleWSUpdate(data) {
 function handleSMSUpdate(data) {
 	handleWSUpdate(data);
 	if (message.value && message.value.ID === data.ID) message.value = { ...message.value, ...data };
+	if (data?.MediaChanged && sidebarLoadPending) refreshAfterSidebarLoad = true;
 	if (data?.MediaChanged && openingMessage && route.params.id === data.ID) refreshAfterMessageLoad = true;
 	if (
 		data?.MediaChanged &&
@@ -276,6 +318,7 @@ onMounted(() => {
 
 onUnmounted(() => {
 	messageLoadVersion++;
+	sidebarLoadVersion++;
 	mediaRefresh.dispose();
 	pendingMediaIDs.clear();
 	failedMediaIDs.clear();

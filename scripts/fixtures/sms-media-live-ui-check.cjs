@@ -22,11 +22,14 @@ global.__smsStore = vue.reactive({
 });
 global.__pagination = vue.reactive({ start: 0, limit: 20 });
 const opened = [];
+const heldLists = [];
+let holdLists = false;
 global.__common = {
 	resolve: (value) => value,
 	loading: vue.ref(0),
 	get(url, _values, success, failure) {
 		if (url.startsWith("/api/v1/sms/message/")) opened.push({ url, success, failure });
+		else if (holdLists) heldLists.push({ success, failure });
 		else success({ data: { total: 2, unread: 0, start: 0, messages: [...global.__smsStore.messages] } });
 	},
 	put: (_url, _data, success) => success?.(),
@@ -34,6 +37,7 @@ global.__common = {
 	formatNumber: String,
 	getFileSize: String,
 	getPaginationParams: () => null,
+	handleError: () => {},
 };
 const sockets = [];
 global.WebSocket = class {
@@ -122,6 +126,98 @@ const flush = async () => {
 	await vue.nextTick();
 };
 const ok = (config, data) => ({ config, data, status: 200, statusText: "OK", headers: {} });
+
+async function listLoadRace() {
+	global.__route.fullPath = "/sms";
+	global.__pagination.start = 0;
+	global.__smsStore.messages = [];
+	holdLists = true;
+	const events = bus();
+	axios.defaults.adapter = async (config) => ok(config, { messages: [{ ID: "a", MediaCount: 1 }] });
+	const app = renderer.createApp(component("server/ui-src/views/SMSMailboxView.vue"));
+	app.provide("eventBus", events);
+	app.mount(node());
+	try {
+		assert.equal(heldLists.length, 1);
+		events.emit("sms_update", { ID: "a", MediaChanged: true });
+		await flush();
+		heldLists.shift().success({ data: { total: 1, unread: 0, start: 0, messages: [{ ID: "a", MediaCount: 2 }] } });
+		await flush();
+		assert.equal(
+			global.__smsStore.messages[0].MediaCount,
+			1,
+			"a delayed list response restored the old media count",
+		);
+		const state = app._instance.setupState;
+		state.loadSMS();
+		state.loadSMS();
+		const older = heldLists.shift();
+		const newer = heldLists.shift();
+		newer.success({ data: { total: 1, unread: 0, start: 0, messages: [{ ID: "a", MediaCount: 1 }] } });
+		older.success({ data: { total: 1, unread: 0, start: 0, messages: [{ ID: "a", MediaCount: 9 }] } });
+		assert.equal(global.__smsStore.messages[0].MediaCount, 1, "an older page load overwrote the current page");
+	} finally {
+		app.unmount();
+		holdLists = false;
+		heldLists.length = 0;
+	}
+}
+
+async function sidebarLoadRace() {
+	global.__route.params.id = "a";
+	global.__route.fullPath = "/sms/view/a";
+	global.__smsStore.messages = [];
+	holdLists = true;
+	const events = bus();
+	axios.defaults.adapter = async (config) =>
+		config.url.endsWith("/sms/messages")
+			? ok(config, {
+					messages: [
+						{ ID: "a", MediaCount: 0 },
+						{ ID: "b", MediaCount: 0 },
+					],
+				})
+			: ok(config, { ID: "b", MediaURLs: [] });
+	const app = renderer.createApp(component("server/ui-src/views/SMSMessageView.vue"));
+	app.provide("eventBus", events);
+	app.mount(node());
+	try {
+		assert.equal(heldLists.length, 1);
+		opened.shift().success({ data: { ID: "a", Read: true, MediaURLs: [] } });
+		events.emit("sms_update", { ID: "b", MediaChanged: true });
+		await flush();
+		heldLists.shift().success({
+			data: {
+				total: 2,
+				unread: 0,
+				start: 0,
+				messages: [
+					{ ID: "a", MediaCount: 0 },
+					{ ID: "b", MediaCount: 1 },
+				],
+			},
+		});
+		await flush();
+		assert.equal(
+			app._instance.setupState.messagesList.find((item) => item.ID === "b").MediaCount,
+			0,
+			"an update for an unopened sidebar item was lost",
+		);
+		const state = app._instance.setupState;
+		state.loadMessagesList();
+		state.loadMessagesList();
+		const older = heldLists.shift();
+		const newer = heldLists.shift();
+		newer.success({ data: { total: 1, unread: 0, messages: [{ ID: "b", MediaCount: 0 }] } });
+		older.success({ data: { total: 1, unread: 0, messages: [{ ID: "b", MediaCount: 9 }] } });
+		assert.equal(state.messagesList[0].MediaCount, 0, "an older sidebar load overwrote the latest one");
+	} finally {
+		app.unmount();
+		holdLists = false;
+		heldLists.length = 0;
+		opened.length = 0;
+	}
+}
 
 async function standalone() {
 	const events = bus();
@@ -328,9 +424,13 @@ async function scoped() {
 
 (async () => {
 	try {
+		if (process.argv[2] === "list-race") return await listLoadRace();
+		if (process.argv[2] === "sidebar-race") return await sidebarLoadRace();
 		await standalone();
 		await standaloneList();
 		await scoped();
+		await listLoadRace();
+		await sidebarLoadRace();
 		console.log("PASS: synthetic SMS media live updates, coalescing, stale-route guards and retry");
 	} finally {
 		fs.rmSync(temporary, { recursive: true, force: true });

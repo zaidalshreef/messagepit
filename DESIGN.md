@@ -113,7 +113,7 @@ components:
 
 **Creative North Star: "Modern MIM Workspace"**
 
-A refined, spacious operational workspace uses a deep-plum navigation rail to anchor a light, quiet work area. Its original product mark combines a white D-shaped outline and cyan code brackets on a plum rounded square, paired with the MIM DevLab wordmark. The palette is informed by the MIM identity; the mark is not the official Ministry emblem, and formal brand approval has not been established.
+A refined, spacious operational workspace uses a deep-plum navigation rail to anchor a light, quiet work area. Its product mark combines a geometric gray M and a turquoise facet on a charcoal rounded square, paired with the MIM DevLab wordmark. The palette is informed by the MIM identity; the mark is not the official Ministry emblem, and formal brand approval has not been established.
 
 The desktop shell keeps navigation, context and working panels distinct. On smaller screens the same navigation becomes a compact horizontal row above the workspace. Project and environment context remains close to captured data. The separate sign-in screen echoes the plum and neutral palette with an introductory panel and a form. These rules describe the built interface, not a claim that every screen has been audited.
 
@@ -187,13 +187,13 @@ Ordinary workspace cards are flat, separated by a border, surface contrast and s
 
 ## Shapes
 
-Workspace cards use gently rounded `0.85rem` corners. Fields, buttons and project rows use `0.5rem` corners, while the channel track and record detail use `0.6rem`. Counts are pills. The unselected record-detail placeholder uses a dashed border; a selected record uses a solid border. The product mark is a plum rounded square containing a white D-shaped outline and cyan code brackets.
+Workspace cards use gently rounded `0.85rem` corners. Fields, buttons and project rows use `0.5rem` corners, while the channel track and record detail use `0.6rem`. Counts are pills. The unselected record-detail placeholder uses a dashed border; a selected record uses a solid border. The product mark is a charcoal rounded square containing a gray geometric M and turquoise facet.
 
 ## Components
 
 ### Product mark
 
-The workspace and authentication headers pair the original mark with the MIM DevLab wordmark. The mark is `3rem` square in the desktop workspace and `2.5rem` at widths up to `767px`; authentication uses `48px`. The same mark supplies the favicon and PWA icons. The official Ministry logo asset remains in the repository, separate from this product identity.
+The workspace and authentication headers pair the product mark with the MIM DevLab wordmark. The mark is `3rem` square in the desktop workspace and `2.5rem` at widths up to `767px`; authentication uses `48px`. The same mark supplies the favicon, notification and PWA icons. The official Ministry logo asset remains in the repository, separate from this product identity.
 
 ### Buttons and fields
 

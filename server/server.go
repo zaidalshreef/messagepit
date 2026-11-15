@@ -709,7 +709,8 @@ func index(w http.ResponseWriter, r *http.Request) {
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex, nofollow, noarchive">
 	<meta name="theme-color" content="#413258">
-	<link rel="icon" href="{{ .Webroot }}favicon.svg?{{ .AssetRevision }}">
+	<link rel="shortcut icon" href="{{ .Webroot }}favicon.ico?{{ .AssetRevision }}">
+	<link rel="icon" href="{{ .Webroot }}favicon.svg?{{ .AssetRevision }}" type="image/svg+xml">
 	<link rel="manifest" href="{{ .Webroot }}manifest.webmanifest">
 	<link rel="apple-touch-icon" href="{{ .Webroot }}pwa-icon-192.png?{{ .AssetRevision }}">
 	<script src="{{ .Webroot }}theme.js?{{ .AssetRevision }}" nonce="{{ .Nonce }}"></script>

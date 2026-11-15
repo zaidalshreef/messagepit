@@ -127,6 +127,11 @@ func TestAPIDocumentationUsesVersionedAppearanceAssets(t *testing.T) {
 					t.Errorf("documentation does not load %s with its revision and CSP nonce", asset)
 				}
 			}
+			for _, asset := range []string{"../../favicon.ico", "../../favicon.svg", "../../messagepit.svg"} {
+				if !strings.Contains(w.Body.String(), asset+"?"+uiAssetRevision) {
+					t.Errorf("documentation does not use the current %s revision", asset)
+				}
+			}
 		})
 	}
 }
@@ -136,7 +141,7 @@ func TestPWAIndexVersionsAssetsByContent(t *testing.T) {
 	t.Cleanup(func() { config.Webroot, config.Version, sessionManager = oldRoot, oldVersion, oldManager })
 	config.Webroot, config.Version, sessionManager = "/sandbox/", "dev", nil
 	hash := sha256.New()
-	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js", "ui/favicon.svg", "ui/pwa-icon-192.png", "ui/pwa-icon-512.png"} {
+	for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js", "ui/favicon.svg", "ui/favicon.ico", "ui/messagepit.svg", "ui/notification.png", "ui/pwa-icon-192.png", "ui/pwa-icon-512.png"} {
 		data, err := distFS.ReadFile(name)
 		if err != nil {
 			t.Skip("built UI assets are not present")
@@ -147,7 +152,7 @@ func TestPWAIndexVersionsAssetsByContent(t *testing.T) {
 	index(w, httptest.NewRequest(http.MethodGet, "http://127.0.0.1/sandbox/", nil))
 	revision := fmt.Sprintf("%x", hash.Sum(nil)[:8])
 	body := w.Body.String()
-	if !strings.Contains(body, "/sandbox/dist/app.js?"+revision) || !strings.Contains(body, "/sandbox/dist/app.css?"+revision) || !strings.Contains(body, "/sandbox/theme.js?"+revision) || !strings.Contains(body, "/sandbox/favicon.svg?"+revision) || !strings.Contains(body, "/sandbox/pwa-icon-192.png?"+revision) || !strings.Contains(body, `data-asset-revision="`+revision+`"`) || !strings.Contains(body, `data-version="dev"`) {
+	if !strings.Contains(body, "/sandbox/dist/app.js?"+revision) || !strings.Contains(body, "/sandbox/dist/app.css?"+revision) || !strings.Contains(body, "/sandbox/theme.js?"+revision) || !strings.Contains(body, "/sandbox/favicon.svg?"+revision) || !strings.Contains(body, "/sandbox/favicon.ico?"+revision) || !strings.Contains(body, "/sandbox/pwa-icon-192.png?"+revision) || !strings.Contains(body, `data-asset-revision="`+revision+`"`) || !strings.Contains(body, `data-version="dev"`) {
 		t.Fatal("index did not use a content-derived asset revision while preserving the app version")
 	}
 }

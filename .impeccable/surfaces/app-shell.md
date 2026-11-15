@@ -18,7 +18,7 @@ Mode: operate. Build path: code-first, selected by the user.
 
 ## Direction
 
-MIM DevLab is a workbench for finding and testing captured messages. Its visual identity references the Ministry's brand palette, with dark purple `#413258`, cyan and quiet neutrals. The user requested a new product mark, built as a scalable D-shaped form around code brackets; it does not represent a replacement for the ministry's official emblem. IBM Plex Sans and IBM Plex Sans Arabic are the current application fonts.
+MIM DevLab is a workbench for finding and testing captured messages. Its visual identity references the Ministry's brand palette, with dark purple `#413258`, cyan and quiet neutrals. Its original product mark combines a geometric gray M and turquoise facet on charcoal; it does not replace the ministry's official emblem. IBM Plex Sans and IBM Plex Sans Arabic are the current application fonts.
 
 Dark mode uses the MIM guide's charcoal and gray with turquoise actions, selections and focus. The light workspace retains the existing plum and cyan treatment.
 

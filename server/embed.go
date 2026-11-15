@@ -18,7 +18,7 @@ var (
 	// Unhashed entrypoints must change URL when their embedded contents change.
 	uiAssetRevision = func() string {
 		hash := sha256.New()
-		for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js", "ui/favicon.svg", "ui/pwa-icon-192.png", "ui/pwa-icon-512.png"} {
+		for _, name := range []string{"ui/dist/app.js", "ui/dist/app.css", "ui/dist/docs.js", "ui/theme.js", "ui/favicon.svg", "ui/favicon.ico", "ui/messagepit.svg", "ui/notification.png", "ui/pwa-icon-192.png", "ui/pwa-icon-512.png"} {
 			data, err := distFS.ReadFile(name)
 			if err != nil {
 				return "missing"

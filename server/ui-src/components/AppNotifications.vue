@@ -8,6 +8,7 @@ import { useCommon } from "../composables/useCommon";
 
 const eventBus = inject("eventBus");
 const { resolve } = useCommon();
+const assetRevision = document.getElementById("app")?.dataset.assetRevision || "dev";
 
 const toastMessage = ref(false);
 const reconnectRefresh = ref(false);
@@ -26,7 +27,7 @@ function browserNotify(title, message) {
 	if (mailbox.notificationsEnabled && Notification.permission === "granted") {
 		const options = {
 			body: message,
-			icon: resolve("/notification.png"),
+			icon: resolve("/notification.png?" + assetRevision),
 		};
 
 		if ("serviceWorker" in navigator && window.isSecureContext) {

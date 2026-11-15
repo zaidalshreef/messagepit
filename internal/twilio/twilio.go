@@ -87,6 +87,28 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// An expiry cannot be honored without an outgoing message queue.
+	for field := range r.Form {
+		if field != "ValidityPeriod" && strings.EqualFold(field, "ValidityPeriod") {
+			httpError(w, http.StatusBadRequest, "Invalid ValidityPeriod field name")
+			return
+		}
+	}
+	if values, present := r.Form["ValidityPeriod"]; present {
+		if len(values) != 1 {
+			httpError(w, http.StatusBadRequest, "Invalid ValidityPeriod value")
+			return
+		}
+		value := values[0]
+		seconds, err := strconv.Atoi(value)
+		if value == "" || strings.Trim(value, "0123456789") != "" || err != nil || seconds < 1 || seconds > 36000 {
+			twilioError(w, http.StatusBadRequest, 21624, "Invalid ValidityPeriod value")
+			return
+		}
+		httpError(w, http.StatusBadRequest, "ValidityPeriod is not supported by this simulator")
+		return
+	}
+
 	// Do not accept privacy instructions unless this simulator can honor them.
 	for _, option := range []struct{ field, unsupported string }{
 		{"ContentRetention", "discard"},

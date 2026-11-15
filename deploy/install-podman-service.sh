@@ -19,7 +19,7 @@ for command in curl openssl podman python3 systemctl; do
 done
 
 runtime_image=localhost/mim-devlab-runtime:cached
-runtime_image_id=sha256:0830b42059af384dcca1bbbdab5862fc1c6323f885967999d379859ba549594a
+runtime_image_id=0830b42059af384dcca1bbbdab5862fc1c6323f885967999d379859ba549594a
 if [[ $(podman image inspect --format '{{.Id}}' "$runtime_image") != "$runtime_image_id" ]]; then
   echo 'The cached rootful Podman runtime image is missing or has changed' >&2
   exit 1

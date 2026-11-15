@@ -5,9 +5,8 @@ import (
 	"image"
 )
 
-// fixOrientation reads the EXIF orientation tag from JPEG data and
-// applies the corresponding transform. For non-JPEG data or data
-// without a valid orientation tag the image is returned unchanged.
+// fixOrientation applies a valid JPEG or PNG EXIF orientation. Images with
+// no supported orientation are returned unchanged.
 func fixOrientation(data []byte, img image.Image) image.Image {
 	o := readOrientation(data)
 

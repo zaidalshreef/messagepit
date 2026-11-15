@@ -4,6 +4,7 @@ package thumbnail
 import (
 	"bytes"
 	"encoding/binary"
+	"hash/crc32"
 )
 
 const (
@@ -25,8 +26,8 @@ const (
 // exifHeader precedes the TIFF block in an APP1 Exif segment.
 var exifHeader = []byte("Exif\x00\x00")
 
-// readOrientation returns the EXIF orientation (1-8) of JPEG data, or 0 if
-// the data is not a JPEG, has no orientation tag, or is malformed.
+// readOrientation returns the EXIF orientation (1-8) of JPEG or PNG data, or
+// 0 if the image has no supported orientation tag or the metadata is malformed.
 //
 // This is a deliberately minimal reader: it only inspects IFD0 of the first
 // EXIF APP1 segment and never follows next-IFD or sub-IFD pointers. The work
@@ -40,6 +41,9 @@ var exifHeader = []byte("Exif\x00\x00")
 // duplicates are not consulted, as they would be ambiguous.
 func readOrientation(data []byte) int {
 	seg := findExifSegment(data)
+	if bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		seg = findPNGExifSegment(data)
+	}
 	if len(seg) < tiffHeaderSize {
 		return 0
 	}
@@ -85,6 +89,36 @@ func readOrientation(data []byte) int {
 	}
 
 	return 0
+}
+
+// PNG eXIf stores a TIFF block directly. Limit the metadata size and the
+// number of chunks inspected; a malformed first eXIf never falls through.
+func findPNGExifSegment(data []byte) []byte {
+	if !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
+		return nil
+	}
+	const maxExifBytes = 65535
+	const maxChunks = 4096
+	pos := 8
+	for count := 0; count < maxChunks && len(data)-pos >= 12; count++ {
+		size := uint64(binary.BigEndian.Uint32(data[pos : pos+4]))
+		if size > uint64(len(data)-pos-12) {
+			return nil
+		}
+		end := pos + 8 + int(size)
+		kind := data[pos+4 : pos+8]
+		if bytes.Equal(kind, []byte("eXIf")) {
+			if size > maxExifBytes || crc32.ChecksumIEEE(data[pos+4:end]) != binary.BigEndian.Uint32(data[end:end+4]) {
+				return nil
+			}
+			return data[pos+8 : end]
+		}
+		if bytes.Equal(kind, []byte("IEND")) {
+			return nil
+		}
+		pos = end + 4
+	}
+	return nil
 }
 
 // findExifSegment returns the TIFF payload of the first APP1 "Exif"

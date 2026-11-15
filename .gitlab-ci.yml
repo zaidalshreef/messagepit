@@ -47,8 +47,8 @@ go-tests:
     - test -z "$(gofmt -s -l $(git ls-files '*.go'))"
     - go test ./...
     - go vet ./...
-    - bash -n scripts/assert-captures.sh
-    - shellcheck scripts/assert-captures.sh
+    - bash -n scripts/assert-captures.sh deploy/gitlab-deploy-qa.sh deploy/install-podman-service.sh
+    - shellcheck scripts/assert-captures.sh deploy/gitlab-deploy-qa.sh deploy/install-podman-service.sh
     - go test ./internal/storage -run '^$' -bench BenchmarkScopedEmailCapture -benchtime=20x
 
 binary:
@@ -77,7 +77,7 @@ deploy-qa:
   resource_group: mim-devlab-qa
   environment:
     name: qa/mim-devlab
-    url: http://devmsg.mim.gov.sa
+    url: https://devmsg.mim.gov.sa
   script:
     - bash deploy/gitlab-deploy-qa.sh --as-ansible
   rules:

@@ -16,9 +16,8 @@ if [[ ! $revision =~ ^[[:xdigit:]]{40}$ || ! $job_id =~ ^[0-9]+$ || ! -f build/m
   exit 2
 fi
 
-stage="/tmp/mim-devlab-ci-$job_id"
-target_command="set -eu; umask 077; mkdir -m 700 $stage; trap 'rm -rf $stage' EXIT; tar -xf - -C $stage; sudo -n bash $stage/deploy/install-linux-service.sh $stage/build/messagepit $revision http://devmsg.mim.gov.sa"
+target_command="set -eu; umask 077; stage=\$(mktemp -d /tmp/mim-devlab-ci-$job_id.XXXXXX); trap 'rm -rf \"\$stage\"' EXIT; tar -xf - -C \"\$stage\"; sudo -n bash \"\$stage/deploy/install-podman-service.sh\" \"\$stage/build/messagepit\" $revision https://devmsg.mim.gov.sa"
 printf -v quoted_target_command '%q' "$target_command"
-tar -cf - build/messagepit deploy/install-linux-service.sh deploy/mim-devlab.service |
+tar -cf - build/messagepit deploy/install-podman-service.sh deploy/mim-devlab-podman.container |
   "${ssh_command[@]}" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 ansible@192.168.102.42 \
     "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 ansible@192.168.122.63 $quoted_target_command"

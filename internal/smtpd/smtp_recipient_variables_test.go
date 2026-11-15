@@ -119,7 +119,7 @@ func TestSMTPRecipientVariablesRejectInvalidBeforeCapture(t *testing.T) {
 		"unpaired surrogate":  "X-Mailgun-Recipient-Variables: {\"alice@example.test\":{\"name\":\"\\ud800\"}}\r\n",
 		"duplicate variable":  "X-Mailgun-Recipient-Variables: {\"alice@example.test\":{\"name\":\"a\",\"name\":\"b\"}}\r\n",
 		"duplicate header":    smtpRecipientVariablesHeader() + smtpRecipientVariablesHeader(),
-		"duplicate recipient": "X-Mailgun-Recipient-Variables: {\"alice@example.test\":{},\"ALICE@example.test\":{}}\r\n",
+		"duplicate recipient": "X-Mailgun-Recipient-Variables: {\"alice@example.test\":{},\"alice@EXAMPLE.test\":{}}\r\n",
 		"unknown recipient":   "X-Mailgun-Recipient-Variables: {\"elsewhere@example.test\":{\"name\":\"Extra\"}}\r\n",
 		"missing value":       "X-Mailgun-Recipient-Variables: {\"alice@example.test\":{\"name\":\"Alice\"},\"badr@example.test\":{\"name\":\"Badr\"}}\r\n",
 		"conflicting routing": smtpRecipientVariablesHeader() + "X-SMTPAPI: {\"to\":[\"alice@example.test\"]}\r\n",

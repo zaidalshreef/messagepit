@@ -11,6 +11,7 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/mailadapter"
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/coreydaley/messagepit/internal/storage"
 )
@@ -171,7 +172,7 @@ func smtpExpandedRecipients(recipients []string) ([]*mail.Address, error) {
 		if err != nil || address.Address == "" || config.SMTPAllowedRecipientsRegexp != nil && !config.SMTPAllowedRecipientsRegexp.MatchString(address.Address) {
 			return nil, errSMTPAPI
 		}
-		key := strings.ToLower(address.Address)
+		key := mailaddress.Key(address.Address)
 		if seen[key] {
 			return nil, errSMTPAPI
 		}

@@ -7,6 +7,7 @@ import (
 	"net/mail"
 	"strings"
 
+	"github.com/coreydaley/messagepit/internal/mailaddress"
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -19,7 +20,7 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 	}
 	private := make(map[string]bool, len(options.recipients))
 	for _, recipient := range options.recipients {
-		private[strings.ToLower(recipient.Address)] = true
+		private[mailaddress.Key(recipient.Address)] = true
 	}
 	for _, name := range []string{"Resent-To", "Resent-Cc", "Resent-Bcc"} {
 		if len(headers[name]) != 0 {
@@ -35,7 +36,7 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 			return nil, errSMTPAPI
 		}
 		for _, address := range addresses {
-			if private[strings.ToLower(address.Address)] {
+			if private[mailaddress.Key(address.Address)] {
 				return nil, errSMTPAPI
 			}
 		}
@@ -51,7 +52,7 @@ func smtpAPIRecipientCaptures(raw []byte, headers mail.Header, options smtpAPIOp
 			return nil, errSMTPAPI
 		}
 		for _, address := range addresses {
-			key := strings.ToLower(address.Address)
+			key := mailaddress.Key(address.Address)
 			if !private[key] && !seen[key] {
 				seen[key] = true
 				blind = append(blind, *address)

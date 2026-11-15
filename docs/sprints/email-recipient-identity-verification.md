@@ -192,6 +192,36 @@ docker run --rm --pull=never --network none \
   go test -race -count=1 -run '^(TestSMTPQuotedSpacesCapture|TestSMTPRecipientIdentityCapture|TestSMTPRepeatedRecipientHeaders|TestSMTPEnvelopeKeywordsAtStart|TestSMTPEnvelopeKeywordsCaptureModes|TestCmdMAIL|TestCmdMAILBeforeEHLO|TestCmdMAILAfterRCPT|TestCmdRCPT|TestSMTPSessionRecipientLimit|TestSMTPSizeDeclarationProtocol|TestOversizedCommandAndAuthenticationLinesCloseConnection|TestEmailCallbacksUseSMTPEnvelopeRecipients|TestQuotedCallbackValidation|TestQuotedCallbackScheduledRecovery)$' ./internal/smtpd ./internal/storage
 ```
 
+## Personalized and scheduled SMTP recipients
+
+Expanded SMTP recipient lists, recipient-variable captures, private Cc checks
+and blind-copy deduplication now use the same parsed-mailbox identity as the
+other local email paths. Local-part case is preserved, while ASCII domain case
+is ignored. Thus `User@example.test` and `user@example.test` can receive
+different personalized captures, but `User@EXAMPLE.test` duplicates the first
+address. The existing privacy rule still rejects a Cc that matches a selected
+private recipient and removes selected recipients from blind-copy metadata.
+
+Before the correction, focused tests returned `550` for case-distinct
+personalized lists, a case-distinct Cc and recipient-variable batches. The
+focused race run below passed after the correction in standalone, open and
+local-account fixtures. It covers case-distinct Unicode and quoted recipients,
+one capture and simulated callback per recipient, raw-message privacy,
+domain-case duplicates, Bcc metadata, environment isolation, and mixed
+immediate and scheduled recipients. Existing ordinary SMTP, substitution,
+recipient-variable and suppression checks also passed. The new expansion
+cases call the capture handler directly; the run includes an existing
+local-socket check for ordinary SMTP identity. No callback worker or external
+provider was contacted, and no full regression suite was run.
+
+The check ran in the already-running, source-mounted development container
+using its existing Go and dependency caches. The application preview and its
+database were not restarted or used for test data.
+
+```sh
+go test -race -count=1 -run '^(TestSMTPExpandedMailboxIdentity|TestSMTPExpandedCopyIdentityAndScheduling|TestSMTPRecipientVariablesMailboxIdentity|TestSMTPAPIHeaderRejectsInvalidRoutingAndScheduling|TestSMTPAPIExpandedHeadersRejectPrivateCopies|TestSMTPAPIEnvelopeRecipientsAndPolicies|TestSMTPAPISubstitutionsPreserveMIMEAndPrivacy|TestSMTPRecipientVariablesCapture|TestSMTPRecipientVariablesRejectInvalidBeforeCapture|TestSMTPRecipientIdentityCapture|TestScopedSMTPSuppressionEnvelopes)$' ./internal/smtpd
+```
+
 Reference: [RFC 5321 section 2.4](https://www.rfc-editor.org/rfc/rfc5321.html#section-2.4)
 describes the potentially case-sensitive mailbox local part; the
 [Go mail package](https://pkg.go.dev/net/mail) documents its parser and its lack

@@ -825,6 +825,8 @@ SMTP `SIZE` declarations accept one to twenty decimal digits and are checked aga
 
 SMTP envelope addresses can contain spaces and angle brackets inside a quoted local part, such as `"User <Name>"@example.test`. Spaces outside the quoted local part remain invalid. See [quoted SMTP address checks](docs/sprints/email-recipient-identity-verification.md#quoted-spaces-in-smtp-envelopes) for the tested subset.
 
+SMTP capture compares parsed mailbox local parts exactly and ASCII domain letters without regard to case. For example, `User@example.test` and `user@example.test` are distinct recipients; changing only the domain's letter case identifies the same mailbox. This rule also applies to personalized and scheduled SMTP captures and their blind-copy checks.
+
 Browsers require HTTPS or a supported loopback origin for PWA installation and Web Push, even when ordinary HTTP access is enabled.
 
 ### Open workspace without sign-in

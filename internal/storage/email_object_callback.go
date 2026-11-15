@@ -104,7 +104,7 @@ func validEmailObjectEvent(event mailevents.PreparedEvent, recipient string) boo
 			return false
 		}
 	}
-	if value.MessageStream != "outbound" || value.Metadata == nil || !ValidCaptureMetadata(value.Metadata) ||
+	if !ValidEmailStreamID(value.MessageStream) || value.Metadata == nil || !ValidCaptureMetadata(value.Metadata) ||
 		(event.Name != "group_resubscribe" && (value.MessageID == "" || len(value.MessageID) > 2048 || strings.ContainsFunc(value.MessageID, unicode.IsControl) || value.Tag != "" && !ValidEmailCaptureTags([]string{value.Tag}))) ||
 		(event.Name != "open" && event.Name != "click" && (value.ServerID <= 0 || value.ServerID > maxSafeTemplateClientID)) {
 		return false
@@ -199,6 +199,13 @@ func QueueSimulatedEmailObjectEvent(ctx context.Context, environmentID, recordID
 				return ctx.Err()
 			}
 			return ErrEmailEventSourceChanged
+		}
+		stream := current.metadata.EmailStream
+		if stream == "" {
+			stream = DefaultEmailStream
+		}
+		if payload.MessageStream != stream {
+			return errEmailCallbackInvalid
 		}
 		return nil
 	}

@@ -449,6 +449,8 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/{rule}", middleWareFunc(auditMutation("environment.mock_rule", apiv1.UpdateEnvironmentHTTPMock))).Methods("PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/{rule}", middleWareFunc(auditMutation("environment.mock_rule", apiv1.DeleteEnvironmentHTTPMock))).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-suppressions", middleWareFunc(auditMutation("environment.email_suppressions", apiv1.EnvironmentEmailSuppressions))).Methods("GET", "POST", "DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-streams", middleWareFunc(auditMutation("environment.email_streams", apiv1.EnvironmentEmailStreams))).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-streams/{stream}", middleWareFunc(auditMutation("environment.email_streams", apiv1.UpdateEnvironmentEmailStream))).Methods("PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates", middleWareFunc(auditMutation("environment.email_templates", apiv1.EnvironmentEmailTemplates))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/preview", middleWareFunc(apiv1.EnvironmentEmailTemplateDraftPreview)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-address-check", middleWareFunc(apiv1.EnvironmentEmailAddressCheck)).Methods("POST")

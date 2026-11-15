@@ -151,6 +151,13 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 	if source == nil || serverID <= 0 || source.Metadata.CaptureMetadataUnavailable || source.Metadata.CaptureTagsUnavailable || len(source.Tags) > 1 || !storage.ValidEmailCaptureTags(source.Tags) || !storage.ValidCaptureMetadata(source.Metadata.CaptureMetadata) {
 		return result, inboundemail.ErrInvalid
 	}
+	stream := source.Metadata.EmailStream
+	if stream == "" {
+		stream = storage.DefaultEmailStream
+	}
+	if !storage.ValidEmailStreamID(stream) {
+		return result, inboundemail.ErrInvalid
+	}
 	headers, err := objectEventHeaders(source)
 	if err != nil {
 		return result, err
@@ -176,7 +183,7 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 	switch scenario {
 	case mailevents.ScenarioDelivered:
 		body, err = json.Marshal(objectDeliveryEvent{
-			RecordType: "Delivery", MessageStream: "outbound", ServerID: serverID, MessageID: messageID,
+			RecordType: "Delivery", MessageStream: stream, ServerID: serverID, MessageID: messageID,
 			Recipient: recipient, Tag: tag, DeliveredAt: now, Details: objectEventDetails, Metadata: metadata,
 		})
 	case mailevents.ScenarioBounce, mailevents.ScenarioSpamReport:
@@ -189,7 +196,7 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 			bounceID = 1
 		}
 		bounce := objectBounceEvent{
-			RecordType: "Bounce", MessageStream: "outbound", ID: bounceID, Type: "HardBounce", TypeCode: 1,
+			RecordType: "Bounce", MessageStream: stream, ID: bounceID, Type: "HardBounce", TypeCode: 1,
 			Name: "Hard bounce", Tag: tag, MessageID: messageID, Metadata: metadata, ServerID: serverID,
 			Description: "Simulated local bounce; no email was sent.", Details: objectEventDetails, Email: recipient,
 			From: from, BouncedAt: now, DumpAvailable: false, Inactive: true, CanActivate: true, Subject: subject,
@@ -201,7 +208,7 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 		body, err = json.Marshal(bounce)
 	case mailevents.ScenarioOpen, mailevents.ScenarioClick:
 		engagement := objectEngagementEvent{
-			MessageStream: "outbound", Platform: "Unknown", MessageID: messageID,
+			MessageStream: stream, Platform: "Unknown", MessageID: messageID,
 			Metadata: metadata, ReceivedAt: now, Tag: tag, Recipient: recipient,
 		}
 		if scenario == mailevents.ScenarioOpen {
@@ -216,7 +223,7 @@ func prepareObjectEmailEvent(source *storage.EmailEventSource, serverID int64, r
 		}
 	case mailevents.ScenarioUnsubscribe, mailevents.ScenarioGroupResubscribe:
 		change := objectSubscriptionEvent{
-			RecordType: "SubscriptionChange", MessageStream: "outbound", ServerID: serverID,
+			RecordType: "SubscriptionChange", MessageStream: stream, ServerID: serverID,
 			ChangedAt: now, Recipient: recipient, Origin: "Admin", Metadata: map[string]string{},
 		}
 		if scenario == mailevents.ScenarioUnsubscribe {

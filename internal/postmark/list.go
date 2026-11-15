@@ -80,9 +80,7 @@ func parseOutboundSearch(raw string) (storage.EmailClientSearch, error) {
 				return filter, invalid
 			}
 		case "messagestream":
-			if value != "" && value != "outbound" {
-				filter.Empty = true
-			}
+			filter.Stream = value
 		case "fromdate", "todate":
 			var date time.Time
 			date, err = outboundDate(value)

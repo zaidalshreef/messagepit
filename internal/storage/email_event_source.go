@@ -92,7 +92,7 @@ func validEmailEventSourceMetadata(ctx context.Context, data []byte) error {
 			return invalid
 		}
 		canonical := ""
-		for _, key := range []string{"Username", "CaptureMetadata", "CaptureMetadataUnavailable", "CaptureTagsUnavailable"} {
+		for _, key := range []string{"Username", "EmailStream", "CaptureMetadata", "CaptureMetadataUnavailable", "CaptureTagsUnavailable"} {
 			if strings.EqualFold(name, key) {
 				canonical = key
 				break
@@ -121,9 +121,9 @@ func validEmailEventSourceMetadata(ctx context.Context, data []byte) error {
 					return invalid
 				}
 			}
-		case "Username":
+		case "Username", "EmailStream":
 			var value string
-			if json.Unmarshal(raw, &value) != nil {
+			if json.Unmarshal(raw, &value) != nil || canonical == "EmailStream" && value != "" && !ValidEmailStreamID(value) {
 				return invalid
 			}
 		default:

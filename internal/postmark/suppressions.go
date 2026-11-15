@@ -80,10 +80,6 @@ func withSuppressionAccess(w http.ResponseWriter, r *http.Request, write bool, h
 		reject(w, http.StatusNotImplemented, 101, "Suppression management is unavailable in standalone mode")
 		return
 	}
-	if mux.Vars(r)["stream"] != "outbound" {
-		reject(w, http.StatusUnprocessableEntity, 1235, "Message stream is not available in this local environment")
-		return
-	}
 	values := r.Header.Values(tokenHeader)
 	if write && len(values) == 1 && strings.EqualFold(values[0], testToken) {
 		reject(w, http.StatusUnprocessableEntity, 300, "The test token cannot change suppressions")
@@ -182,7 +178,7 @@ func parseSuppressionQuery(raw string) (suppressionFilter, error) {
 	return filter, nil
 }
 
-// ListSuppressions returns the local manual suppression list for outbound.
+// ListSuppressions returns the selected stream's local manual suppression list.
 func ListSuppressions(w http.ResponseWriter, r *http.Request) {
 	withSuppressionAccess(w, r, false, func(token storage.ServiceToken, r *http.Request) {
 		filter, err := parseSuppressionQuery(r.URL.RawQuery)
@@ -190,7 +186,7 @@ func ListSuppressions(w http.ResponseWriter, r *http.Request) {
 			reject(w, http.StatusUnprocessableEntity, 300, "Invalid or unsupported suppression query")
 			return
 		}
-		items, err := storage.ListEmailSuppressions(r.Context(), token.EnvironmentID)
+		items, err := storage.ListEmailStreamSuppressions(r.Context(), token.EnvironmentID, mux.Vars(r)["stream"])
 		current, authErr := readCredential(r)
 		if suppressionStopped(w, r) {
 			return
@@ -201,7 +197,9 @@ func ListSuppressions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			if errors.Is(err, storage.ErrEmailSuppressionsUnavailable) {
+			if errors.Is(err, storage.ErrEmailStreamNotFound) {
+				reject(w, http.StatusUnprocessableEntity, 1235, errUnavailableStream.Error())
+			} else if errors.Is(err, storage.ErrEmailSuppressionsUnavailable) {
 				reject(w, http.StatusNotImplemented, 101, "Suppression store is unavailable")
 			} else {
 				reject(w, http.StatusInternalServerError, 101, "Unable to list suppressions")
@@ -227,10 +225,10 @@ func ListSuppressions(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// CreateSuppressions adds manual local suppressions for outbound.
+// CreateSuppressions adds manual local suppressions for a stream.
 func CreateSuppressions(w http.ResponseWriter, r *http.Request) { changeSuppressions(w, r, false) }
 
-// DeleteSuppressions removes manual local suppressions for outbound.
+// DeleteSuppressions removes manual local suppressions for a stream.
 func DeleteSuppressions(w http.ResponseWriter, r *http.Request) { changeSuppressions(w, r, true) }
 
 func changeSuppressions(w http.ResponseWriter, r *http.Request, remove bool) {
@@ -269,7 +267,7 @@ func changeSuppressions(w http.ResponseWriter, r *http.Request, remove bool) {
 		for i, item := range input.Suppressions {
 			emails[i] = item.EmailAddress
 		}
-		changes, err := storage.ChangeEmailSuppressions(r.Context(), token.EnvironmentID, emails, remove)
+		changes, err := storage.ChangeEmailStreamSuppressions(r.Context(), token.EnvironmentID, mux.Vars(r)["stream"], emails, remove)
 		if suppressionStopped(w, r) {
 			return
 		}
@@ -278,6 +276,8 @@ func changeSuppressions(w http.ResponseWriter, r *http.Request, remove bool) {
 			case errors.Is(err, storage.ErrEnvironmentNotFound), errors.Is(err, storage.ErrInvalidToken):
 				status, _ := serviceauth.CaptureError(serviceauth.ErrUnauthorized)
 				reject(w, status, 10, "Invalid service credential or environment")
+			case errors.Is(err, storage.ErrEmailStreamNotFound):
+				reject(w, http.StatusUnprocessableEntity, 1235, errUnavailableStream.Error())
 			case errors.Is(err, storage.ErrEmailSuppressionLimit):
 				reject(w, http.StatusUnprocessableEntity, 300, "Suppression limit reached")
 			case errors.Is(err, storage.ErrInvalidEmailSuppressionChanges):

@@ -3,6 +3,7 @@ package apiv1
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 
 	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/storage"
@@ -19,8 +20,17 @@ func EnvironmentEmailSuppressions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(values) > 1 || len(values) == 1 && (len(values["stream"]) != 1 || !storage.ValidEmailStreamID(values["stream"][0])) {
+		http.Error(w, "Invalid stream", http.StatusBadRequest)
+		return
+	}
+	stream := storage.DefaultEmailStream
+	if len(values["stream"]) == 1 {
+		stream = values["stream"][0]
+	}
 	if r.Method == http.MethodGet {
-		items, err := storage.ListEmailSuppressions(r.Context(), environment.ID)
+		items, err := storage.ListEmailStreamSuppressions(r.Context(), environment.ID, stream)
 		if !recheckEnvironmentRead(w, r, environment.ID) {
 			return
 		}
@@ -43,7 +53,7 @@ func EnvironmentEmailSuppressions(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid email address", http.StatusBadRequest)
 		return
 	}
-	results, err := storage.ChangeEmailSuppressions(r.Context(), environment.ID, []string{email}, r.Method == http.MethodDelete)
+	results, err := storage.ChangeEmailStreamSuppressions(r.Context(), environment.ID, stream, []string{email}, r.Method == http.MethodDelete)
 	if err != nil {
 		groupError(w, err)
 		return

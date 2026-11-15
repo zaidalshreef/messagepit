@@ -24,6 +24,7 @@ var ErrEmailBatchTooLarge = errors.New("email batch exceeds capture limits")
 type EmailCapture struct {
 	Body        []byte
 	BlindCopies []mail.Address
+	EmailStream string              `json:",omitempty"`
 	Source      *EmailCaptureSource `json:",omitempty"`
 	LocalCopy   bool                `json:",omitempty"`
 	// A generic local copy stores its envelope here. Provider copies use Source.
@@ -44,7 +45,7 @@ type EmailCapture struct {
 
 // EmailCaptureWeight bounds raw data and expanded capture metadata.
 func EmailCaptureWeight(capture EmailCapture) int {
-	weight := len(capture.Body)
+	weight := len(capture.Body) + len(capture.EmailStream)
 	if len(capture.BlindCopies) > 0 {
 		blind, _ := json.Marshal(capture.BlindCopies)
 		weight += 2 * len(blind)

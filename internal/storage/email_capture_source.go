@@ -121,8 +121,8 @@ func (source *EmailCaptureSource) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Reject case-variant or duplicate source and username keys in metadata, which
-// SQLite and encoding/json otherwise resolve differently.
+// Reject ambiguous source and stream keys, which SQLite and encoding/json
+// otherwise resolve differently.
 func validEmailSourceEnvelope(data []byte) bool {
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	start, err := decoder.Token()
@@ -134,6 +134,7 @@ func validEmailSourceEnvelope(data []byte) bool {
 	}
 	sourceKeys, usernameKeys, captureTimeKeys, copyKeys, recipientKeys := 0, 0, 0, 0, 0
 	canonical := true
+	streamSeen := false
 	for decoder.More() {
 		token, err := decoder.Token()
 		name, ok := token.(string)
@@ -163,6 +164,14 @@ func validEmailSourceEnvelope(data []byte) bool {
 		var value json.RawMessage
 		if decoder.Decode(&value) != nil {
 			return false
+		}
+		if strings.EqualFold(name, "EmailStream") {
+			var stream string
+			if streamSeen || name != "EmailStream" || bytes.Equal(bytes.TrimSpace(value), []byte("null")) ||
+				json.Unmarshal(value, &stream) != nil || stream != "" && !ValidEmailStreamID(stream) {
+				return false
+			}
+			streamSeen = true
 		}
 	}
 	end, err := decoder.Token()

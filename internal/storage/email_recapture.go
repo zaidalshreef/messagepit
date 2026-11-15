@@ -126,7 +126,7 @@ func prepareLocalEmailCopy(ctx context.Context, environmentID string, snapshot e
 	}
 	meta := snapshot.metadata
 	capture := EmailCapture{
-		Body: raw, LocalCopy: true,
+		Body: raw, LocalCopy: true, EmailStream: meta.EmailStream,
 		CaptureMetadata: meta.CaptureMetadata, CaptureMetadataUnavailable: meta.CaptureMetadataUnavailable,
 		Tags: snapshot.tags, CaptureTagsUnavailable: meta.CaptureTagsUnavailable,
 		Tracking: meta.Tracking, TrackingUnavailable: meta.TrackingUnavailable,

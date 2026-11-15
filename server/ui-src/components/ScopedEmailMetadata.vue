@@ -62,6 +62,10 @@ const localCopyRecipients = computed(() =>
 		{{ t("The original recipient information remains unchanged in this copy.") }}
 	</p>
 	<dl class="devlab-email-metadata">
+		<div v-if="message.EmailStream">
+			<dt>{{ t("Email stream") }}</dt>
+			<dd><bdi class="text-break" dir="ltr" translate="no">{{ message.EmailStream }}</bdi></dd>
+		</div>
 		<div v-for="field in captureFields" :key="field.label">
 			<dt>{{ t(field.label) }}</dt>
 			<dd class="d-flex flex-wrap align-items-center gap-2">

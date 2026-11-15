@@ -2,6 +2,61 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Email streams": "مسارات البريد الإلكتروني",
+	"Email stream": "مسار البريد الإلكتروني",
+	"Streams keep recipient lists separate in this environment. SMTP uses the default stream; supported email APIs can choose a named stream. This is local simulation; no email is delivered.":
+		"تفصل المسارات قوائم المستلمين في هذه البيئة. يستخدم SMTP المسار الافتراضي؛ ويمكن لواجهات البريد المدعومة اختيار مسار محدد. هذه محاكاة محلية ولا يُسلَّم بريد إلكتروني.",
+	"Archived streams keep their recipient lists, but sends to them are rejected. The default stream cannot be archived.":
+		"تحتفظ المسارات المؤرشفة بقوائم المستلمين، لكن تُرفض محاولات الإرسال إليها. لا يمكن أرشفة المسار الافتراضي.",
+	"Each stream has its own recipient list. SMTP uses the default stream; supported email APIs can select a named stream. Sends to archived streams are rejected.":
+		"لكل مسار قائمة مستلمين مستقلة. يستخدم SMTP المسار الافتراضي، ويمكن لواجهات البريد المدعومة تحديد مسار آخر. تُرفض محاولات الإرسال إلى المسارات المؤرشفة.",
+	"A listed recipient rejects the whole SMTP transaction after DATA; API responses vary by endpoint.":
+		"يرفض وجود مستلم في القائمة معاملة SMTP بالكامل بعد DATA؛ وتختلف استجابات واجهات API بحسب نقطة النهاية.",
+	"No suppressed recipients in this stream.": "لا يوجد مستلمون مستبعدون في هذا المسار.",
+	"Loading email streams…": "جارٍ تحميل مسارات البريد الإلكتروني…",
+	"Unable to load email streams. Try again.": "تعذر تحميل مسارات البريد الإلكتروني. حاول مجددًا.",
+	"The stream was saved, but the list could not be loaded. Reload the list.":
+		"تم حفظ المسار، لكن تعذر تحميل القائمة. أعد تحميل القائمة.",
+	"The list is updated. Select Edit again to review the current stream before saving.":
+		"تم تحديث القائمة. اختر تعديل مرة أخرى لمراجعة المسار الحالي قبل الحفظ.",
+	"Email stream saved.": "تم حفظ مسار البريد الإلكتروني.",
+	"This stream ID already exists or the stream limit was reached. Reload the list before trying again.":
+		"معرّف المسار موجود مسبقًا أو تم بلوغ الحد الأقصى للمسارات. أعد تحميل القائمة قبل المحاولة مجددًا.",
+	"This stream changed elsewhere. Reload the list and review it before trying again.":
+		"تم تغيير هذا المسار من مكان آخر. أعد تحميل القائمة وراجع المسار قبل المحاولة مجددًا.",
+	"Check the stream details and try again.": "تحقق من تفاصيل المسار وحاول مجددًا.",
+	"Unable to save the stream. Check your access and try again.":
+		"تعذر حفظ المسار. تحقق من صلاحية وصولك وحاول مجددًا.",
+	"Could not confirm the change. Reload the list and review it before trying again.":
+		"تعذر التأكد من التغيير. أعد تحميل القائمة وراجعها قبل المحاولة مجددًا.",
+	"Create stream": "إنشاء مسار",
+	"Edit stream": "تعديل المسار",
+	"Save stream": "حفظ المسار",
+	"Stream ID": "معرّف المسار",
+	"Stream name": "اسم المسار",
+	"Description (optional)": "الوصف (اختياري)",
+	"Names and descriptions are measured in UTF-8 bytes; Arabic letters can use more than one byte.":
+		"تُقاس الأسماء والأوصاف بالبايت بترميز UTF-8؛ وقد يستخدم الحرف العربي أكثر من بايت واحد.",
+	"{count} / 200 UTF-8 bytes": "{count} / 200 بايت بترميز UTF-8",
+	"{count} / 1,000 UTF-8 bytes": "{count} / 1,000 بايت بترميز UTF-8",
+	"Stream name exceeds 200 UTF-8 bytes.": "يتجاوز اسم المسار 200 بايت بترميز UTF-8.",
+	"Description exceeds 1,000 UTF-8 bytes.": "يتجاوز الوصف 1,000 بايت بترميز UTF-8.",
+	"Discard unsaved stream changes?": "هل تريد تجاهل تغييرات المسار غير المحفوظة؟",
+	"Wait for the current change to finish before switching.": "انتظر حتى يكتمل التغيير الحالي قبل الانتقال.",
+	"The last change may have been saved. Leave before reviewing it and discard any unsaved stream changes?":
+		"قد يكون التغيير الأخير قد حُفظ. هل تريد المغادرة قبل مراجعته وتجاهل أي تغييرات غير محفوظة على المسار؟",
+	"The recipient list was reloaded. Review it before trying again.":
+		"تمت إعادة تحميل قائمة المستلمين. راجعها قبل المحاولة مجددًا.",
+	"Reload the recipient list before changing streams.": "أعد تحميل قائمة المستلمين قبل تغيير المسارات.",
+	"Start with an English letter. Use up to 30 English letters, numbers, periods, hyphens or underscores. The ID cannot be changed later.":
+		"ابدأ بحرف إنجليزي. استخدم حتى 30 حرفًا إنجليزيًا أو رقمًا أو نقطة أو شرطة أو شرطة سفلية. لا يمكن تغيير المعرّف لاحقًا.",
+	Default: "افتراضي",
+	Archived: "مؤرشف",
+	Archive: "أرشفة",
+	Restore: "استعادة",
+	"Edit {name}": "تعديل {name}",
+	"Archive {name}": "أرشفة {name}",
+	"Restore {name}": "استعادة {name}",
 	"Suppressed recipients": "المستلمون المستبعدون",
 	"The list applies to scoped SMTP and supported email APIs. A listed recipient rejects the whole SMTP transaction after DATA; API responses vary by endpoint.":
 		"تسري القائمة على SMTP المخصص للبيئة وواجهات البريد المدعومة. يرفض وجود مستلم في القائمة معاملة SMTP بالكامل بعد DATA؛ وتختلف استجابات واجهات API بحسب نقطة النهاية.",

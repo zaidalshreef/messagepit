@@ -76,17 +76,79 @@ paths:
         '409': {description: 'The batch changed, expired or passed its control deadline.'}
         '429': {description: The scheduled batch control limit was reached.}
         '500': {$ref: '#/responses/DevLabStorageError'}
+  /api/v1/environments/{env}/email-streams:
+    get:
+      tags: [Scoped workspace]
+      summary: List local email streams
+      operationId: DevLabListEmailStreams
+      description: Requires environment read access. Lists up to ten local outgoing streams, including the default and archived streams. This workspace feature does not contact a provider.
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200':
+          description: Streams for the selected environment.
+          schema:
+            type: object
+            required: [streams]
+            properties:
+              streams:
+                type: array
+                maxItems: 10
+                items: {$ref: '#/definitions/DevLabEmailStream'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+        '503': {description: Email stream storage is unavailable., schema: {type: string}}
+    post:
+      tags: [Scoped workspace]
+      summary: Create a local email stream
+      operationId: DevLabCreateEmailStream
+      description: Requires environment write access. Creates a local outgoing stream without sending mail or contacting a provider. An environment may have at most ten streams including the default; archived streams count toward the limit.
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - {name: stream, in: body, required: true, schema: {$ref: '#/definitions/DevLabEmailStreamCreate'}}
+      responses:
+        '201': {description: The created stream., schema: {$ref: '#/definitions/DevLabEmailStream'}}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: The ID already exists or the stream limit is reached., schema: {type: string}}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+        '503': {description: Email stream storage is unavailable., schema: {type: string}}
+  /api/v1/environments/{env}/email-streams/{stream}:
+    put:
+      tags: [Scoped workspace]
+      summary: Update or archive a local email stream
+      operationId: DevLabUpdateEmailStream
+      description: Requires environment write access. Supply the current revision; stale revisions return a conflict. Archived streams retain their recipient lists and cannot receive new sends. The default outbound stream cannot be archived.
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailStreamID'
+      - {name: changes, in: body, required: true, schema: {$ref: '#/definitions/DevLabEmailStreamUpdate'}}
+      responses:
+        '200': {description: The updated stream., schema: {$ref: '#/definitions/DevLabEmailStream'}}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: The stream has changed since it was read., schema: {type: string}}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+        '503': {description: Email stream storage is unavailable., schema: {type: string}}
   /api/v1/environments/{env}/email-suppressions:
     get:
       tags: [Scoped workspace]
       summary: List locally suppressed email recipients
       operationId: DevLabListEmailSuppressions
-      description: Requires environment read access. Lists manually suppressed recipients in this environment; no external service is contacted.
+      description: Requires environment read access. Lists manually suppressed recipients for the selected stream; no external service is contacted. Archived stream lists remain readable.
+      produces: [application/json, text/plain]
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailStreamQuery'
       responses:
         '200':
-          description: The environment's local suppression list.
+          description: The selected stream's local suppression list.
           schema:
             type: object
             required: [suppressions]
@@ -100,6 +162,7 @@ paths:
                   properties:
                     email: {type: string}
                     created_at: {type: string, format: date-time}
+        '400': {$ref: '#/responses/DevLabInvalid'}
         '401': {$ref: '#/responses/DevLabUnauthorized'}
         '404': {$ref: '#/responses/DevLabNotFound'}
         '500': {$ref: '#/responses/DevLabStorageError'}
@@ -108,9 +171,11 @@ paths:
       tags: [Scoped workspace]
       summary: Add a locally suppressed recipient
       operationId: DevLabAddEmailSuppression
-      description: Requires environment write access. Idempotently adds one address. Single-object JSON sends reject messages with listed recipients; multipart, MIME, personalized JSON and SMTP submissions reject the whole request. Scheduled requests are checked at submission. Personalized JSON and SMTP support explicit list bypasses. Standalone sends are unaffected.
+      description: Requires environment write access. Idempotently adds one address to the selected stream's list. Single-object JSON sends use their selected stream; multipart, MIME, personalized JSON and SMTP use the default list. Suppressed recipients reject a message or request. Scheduled requests are checked at submission. Personalized JSON and SMTP support explicit list bypasses. Standalone sends are unaffected.
+      produces: [application/json, text/plain]
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailStreamQuery'
       - name: recipient
         in: body
         required: true
@@ -125,16 +190,18 @@ paths:
         '400': {$ref: '#/responses/DevLabInvalid'}
         '401': {$ref: '#/responses/DevLabUnauthorized'}
         '404': {$ref: '#/responses/DevLabNotFound'}
-        '409': {description: The environment's recipient limit has been reached.}
+        '409': {description: The selected stream's recipient limit has been reached.}
         '500': {$ref: '#/responses/DevLabStorageError'}
         '503': {description: The recipient list is unavailable.}
     delete:
       tags: [Scoped workspace]
       summary: Remove a locally suppressed recipient
       operationId: DevLabDeleteEmailSuppression
-      description: Requires environment write access. Deletion is idempotent and changes only the selected environment's local list.
+      description: Requires environment write access. Deletion is idempotent and changes only the selected stream's local list. Archived stream lists remain editable.
+      produces: [application/json, text/plain]
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
+      - $ref: '#/parameters/DevLabEmailStreamQuery'
       - name: recipient
         in: body
         required: true
@@ -2446,6 +2513,25 @@ paths:
         schema:
           $ref: '#/definitions/DevLabAISelection'
 parameters:
+  DevLabEmailStreamID:
+    name: stream
+    in: path
+    required: true
+    type: string
+    minLength: 1
+    maxLength: 30
+    pattern: '^[A-Za-z][A-Za-z0-9_.-]{0,29}$'
+    description: Case-sensitive local stream ID in this environment.
+  DevLabEmailStreamQuery:
+    name: stream
+    in: query
+    required: false
+    type: string
+    minLength: 1
+    maxLength: 30
+    pattern: '^[A-Za-z][A-Za-z0-9_.-]{0,29}$'
+    default: outbound
+    description: Case-sensitive local stream ID. Omit for outbound; repeated or other query parameters are rejected.
   DevLabEmailTemplateID:
     name: template
     in: path
@@ -2502,6 +2588,34 @@ parameters:
     type: string
     description: Environment service-token ID, not its secret.
 definitions:
+  DevLabEmailStreamCreate:
+    type: object
+    additionalProperties: false
+    required: [id, name]
+    properties:
+      id: {type: string, minLength: 1, maxLength: 30, pattern: '^[A-Za-z][A-Za-z0-9_.-]{0,29}$', description: Case-sensitive ID; cannot be changed later.}
+      name: {type: string, minLength: 1, maxLength: 200, description: Nonblank trimmed name; at most 200 UTF-8 bytes and no control characters.}
+      description: {type: string, maxLength: 1000, description: Optional description; at most 1000 UTF-8 bytes.}
+  DevLabEmailStreamUpdate:
+    type: object
+    additionalProperties: false
+    required: [name, description, revision, archived]
+    properties:
+      name: {type: string, minLength: 1, maxLength: 200, description: Nonblank trimmed name; at most 200 UTF-8 bytes and no control characters.}
+      description: {type: string, maxLength: 1000, description: Description; at most 1000 UTF-8 bytes.}
+      revision: {type: integer, format: int64, minimum: 1, maximum: 4503599627370494, description: Revision returned by the last read.}
+      archived: {type: boolean, description: Whether the stream is archived; outbound cannot be archived.}
+  DevLabEmailStream:
+    type: object
+    required: [id, name, description, revision, archived, created_at, updated_at]
+    properties:
+      id: {type: string, minLength: 1, maxLength: 30, pattern: '^[A-Za-z][A-Za-z0-9_.-]{0,29}$'}
+      name: {type: string}
+      description: {type: string}
+      revision: {type: integer, format: int64, minimum: 1, maximum: 4503599627370495}
+      archived: {type: boolean}
+      created_at: {type: string, format: date-time}
+      updated_at: {type: string, format: date-time}
   DevLabScheduledBatchTransition:
     type: object
     additionalProperties: false

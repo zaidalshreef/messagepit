@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
@@ -7,15 +7,20 @@ import { t } from "../stores/locale";
 const props = defineProps({
 	environment: { type: Object, required: true },
 	canWrite: { type: Boolean, default: false },
+	streams: { type: Array, required: true },
 });
 const { resolve } = useCommon();
 const controller = new AbortController();
+let listController;
+const selectedStream = ref("outbound");
+const expanded = ref(false);
 const items = ref([]);
 const email = ref("");
 const query = ref("");
 const loading = ref(false);
 const loaded = ref(false);
 const busy = ref(false);
+const uncertain = ref(false);
 const error = ref("");
 const notice = ref("");
 const endpoint = resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/email-suppressions`);
@@ -25,28 +30,34 @@ const filteredItems = computed(() => {
 });
 
 async function load(successMessage = "") {
-	if (loading.value) return;
+	listController?.abort();
+	const request = new AbortController();
+	listController = request;
 	loading.value = true;
 	error.value = "";
 	try {
 		const response = await axios.get(endpoint, {
-			signal: controller.signal,
+			signal: request.signal,
+			params: selectedStream.value === "outbound" ? {} : { stream: selectedStream.value },
 			headers: { "Cache-Control": "no-cache" },
 		});
-		if (controller.signal.aborted) return;
+		if (request.signal.aborted) return;
 		if (!Array.isArray(response.data?.suppressions)) throw new Error("Invalid suppression list");
 		items.value = response.data.suppressions;
 		loaded.value = true;
+		if (uncertain.value && !successMessage)
+			successMessage = "The recipient list was reloaded. Review it before trying again.";
+		uncertain.value = false;
 		notice.value = successMessage;
 	} catch {
-		if (!controller.signal.aborted) {
+		if (!request.signal.aborted) {
 			loaded.value = false;
 			error.value = successMessage
 				? "The change was saved, but the list could not be loaded. Reload the list."
 				: "Unable to load suppressed recipients. Try again.";
 		}
 	} finally {
-		if (!controller.signal.aborted) loading.value = false;
+		if (listController === request) loading.value = false;
 	}
 }
 
@@ -58,10 +69,11 @@ async function update(address, remove = false) {
 	error.value = "";
 	notice.value = "";
 	try {
+		const params = selectedStream.value === "outbound" ? {} : { stream: selectedStream.value };
 		if (remove) {
-			await axios.delete(endpoint, { data: { email: value }, signal: controller.signal });
+			await axios.delete(endpoint, { data: { email: value }, params, signal: controller.signal });
 		} else {
-			await axios.post(endpoint, { email: value }, { signal: controller.signal });
+			await axios.post(endpoint, { email: value }, { params, signal: controller.signal });
 			email.value = "";
 		}
 		if (!controller.signal.aborted)
@@ -72,6 +84,7 @@ async function update(address, remove = false) {
 				error.value = "Check the email address and try again.";
 			} else {
 				loaded.value = false;
+				uncertain.value = true;
 				error.value = "Could not confirm the change. Reload the list before trying again.";
 			}
 		}
@@ -81,10 +94,33 @@ async function update(address, remove = false) {
 }
 
 function open(event) {
-	if (event.currentTarget.open && !loaded.value && !loading.value) load();
+	expanded.value = event.currentTarget.open;
+	if (expanded.value && !loaded.value && !loading.value) load();
 }
 
-onBeforeUnmount(() => controller.abort());
+defineExpose({ hasPendingWrite: () => busy.value, hasUnconfirmedWrite: () => uncertain.value });
+
+watch(selectedStream, () => {
+	listController?.abort();
+	items.value = [];
+	loaded.value = false;
+	email.value = "";
+	query.value = "";
+	error.value = "";
+	notice.value = "";
+	if (expanded.value) load();
+});
+watch(
+	() => props.streams,
+	(streams) => {
+		if (!streams.some((stream) => stream.id === selectedStream.value)) selectedStream.value = "outbound";
+	},
+);
+
+onBeforeUnmount(() => {
+	listController?.abort();
+	controller.abort();
+});
 </script>
 
 <template>
@@ -92,10 +128,30 @@ onBeforeUnmount(() => controller.abort());
 		<summary>{{ t("Suppressed recipients") }}</summary>
 		<section class="card shadow-sm mt-3" :aria-label="t('Suppressed recipients')">
 			<div class="card-body">
+				<div class="mb-3">
+					<label for="suppression-stream" class="form-label">{{ t("Email stream") }}</label>
+					<select
+						id="suppression-stream"
+						v-model="selectedStream"
+						class="form-select"
+						:disabled="busy || uncertain"
+					>
+						<option v-for="stream in streams" :key="stream.id" :value="stream.id">
+							{{ stream.name }} ({{ stream.id }}){{ stream.archived ? ` — ${t("Archived")}` : "" }}
+						</option>
+					</select>
+				</div>
 				<p class="small text-muted">
 					{{
 						t(
-							"The list applies to scoped SMTP and supported email APIs. A listed recipient rejects the whole SMTP transaction after DATA; API responses vary by endpoint.",
+							"Each stream has its own recipient list. SMTP uses the default stream; supported email APIs can select a named stream. Sends to archived streams are rejected.",
+						)
+					}}
+				</p>
+				<p class="small text-muted">
+					{{
+						t(
+							"A listed recipient rejects the whole SMTP transaction after DATA; API responses vary by endpoint.",
 						)
 					}}
 				</p>
@@ -145,7 +201,7 @@ onBeforeUnmount(() => controller.abort());
 						<input id="suppression-search" v-model="query" class="form-control" type="search" />
 					</div>
 					<p v-if="!items.length" class="text-muted mb-0">
-						{{ t("No suppressed recipients in this environment.") }}
+						{{ t("No suppressed recipients in this stream.") }}
 					</p>
 					<p v-else-if="!filteredItems.length" class="text-muted mb-0">
 						{{ t("No recipients match your search.") }}

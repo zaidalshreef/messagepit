@@ -22,7 +22,7 @@ func recaptureFixture(t *testing.T, f clientLifecycleFixture) (string, []byte) {
 	body := []byte("From: sender@example.test\r\nTo: original@example.test\r\nMessage-ID: <original@example.test>\r\nX-MessagePit-Correlation-ID: original-flow\r\nSubject: Synthetic\r\n\r\nOriginal synthetic body")
 	yes := true
 	capture := EmailCapture{
-		Body: body, BlindCopies: []mail.Address{{Address: "blind@example.test", Name: "Blind"}},
+		Body: body, BlindCopies: []mail.Address{{Address: "blind@example.test", Name: "Blind"}}, EmailStream: "alerts",
 		Source:          &EmailCaptureSource{Domain: "example.test", Recipients: []string{"original@example.test", "blind@example.test"}},
 		CaptureMetadata: map[string]string{"synthetic": "value"}, Tags: []string{"sample-tag"},
 		DeliverySecurity: &EmailDeliverySecurity{RequireTLS: &yes}, Tracking: &EmailTracking{Opens: &yes},
@@ -60,11 +60,11 @@ func TestRecaptureEmailPreservesSourceAndEnvelope(t *testing.T) {
 				t.Fatal("generic copy changed MIME")
 			}
 			meta, err := GetMetadata(copy.ID)
-			if err != nil || !meta.LocalCopy || meta.Source != nil || meta.Username != "" || !slices.Equal(meta.LocalCopyRecipients, recipients) || !meta.BccFromEnvelope || len(meta.Bcc) != 1 || meta.Bcc[0].Address != "blind@example.test" || meta.DeliverySecurity == nil || meta.DeliverySecurity.RequireTLS == nil || !*meta.DeliverySecurity.RequireTLS || meta.Tracking == nil || meta.CaptureMetadata["synthetic"] != "value" {
+			if err != nil || !meta.LocalCopy || meta.EmailStream != "alerts" || meta.Source != nil || meta.Username != "" || !slices.Equal(meta.LocalCopyRecipients, recipients) || !meta.BccFromEnvelope || len(meta.Bcc) != 1 || meta.Bcc[0].Address != "blind@example.test" || meta.DeliverySecurity == nil || meta.DeliverySecurity.RequireTLS == nil || !*meta.DeliverySecurity.RequireTLS || meta.Tracking == nil || meta.CaptureMetadata["synthetic"] != "value" {
 				t.Fatalf("generic copy metadata lost: %v", err)
 			}
 			item, err := ReadMessageContext(f.ctx, copy.ID)
-			if err != nil || !slices.Equal(item.LocalCopyRecipients, recipients) || item.SourceDomain != "" || len(item.Bcc) != 1 {
+			if err != nil || item.EmailStream != "alerts" || !slices.Equal(item.LocalCopyRecipients, recipients) || item.SourceDomain != "" || len(item.Bcc) != 1 {
 				t.Fatalf("generic detail: %v", err)
 			}
 			tags, err := getMessageTags(f.ctx, db, copy.ID)

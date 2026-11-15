@@ -23,6 +23,7 @@ type EmailClientSearch struct {
 	Count, Offset                   int
 	Recipient, Sender, Subject, Tag string
 	MetadataKey, MetadataValue      string
+	Stream                          string
 	FromDate, ToDate                *time.Time
 	Empty                           bool
 }
@@ -41,8 +42,17 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 	// Legacy rows have no reliable capture timestamp. Keep them in unfiltered
 	// listings, but do not guess when applying a date filter. Invalid stored
 	// timestamps fail the search instead of disappearing from filtered pages.
+	// SQLite's lower() is ASCII-only; long s is the only non-ASCII simple-fold
+	// variant in "EmailStream", which Go's JSON decoder also matches.
 	query := fmt.Sprintf(`WITH base AS (SELECT m.ID, m.MessageID, m.Size, m.Created,
 		json_extract(m.Metadata, '$.CapturedAt') AS CapturedAt,
+		COALESCE(NULLIF(json_extract(m.Metadata, '$.EmailStream'), ''), 'outbound') AS EmailStream,
+		CASE WHEN (SELECT COUNT(*) FROM json_each(m.Metadata) v WHERE lower(replace(v.key, 'ſ', 's')) = 'emailstream') > 1
+			OR EXISTS (SELECT 1 FROM json_each(m.Metadata) v WHERE lower(replace(v.key, 'ſ', 's')) = 'emailstream' AND
+				(v.key != 'EmailStream' COLLATE BINARY OR v.type != 'text' OR (v.value != '' AND
+				(length(CAST(v.value AS BLOB)) > 30 OR substr(v.value, 1, 1) NOT GLOB '[A-Za-z]'
+				 OR v.value GLOB '*[^A-Za-z0-9_.-]*' OR instr(v.value, char(0)) > 0)))) THEN 1
+			ELSE 0 END AS InvalidStream,
 		CASE WHEN json_type(m.Metadata, '$.CapturedAt') IS NULL OR json_type(m.Metadata, '$.CapturedAt') = 'null' THEN 0
 			WHEN json_type(m.Metadata, '$.CapturedAt') = 'integer' AND json_extract(m.Metadata, '$.CapturedAt') BETWEEN %d AND %d THEN 0
 			ELSE 1 END AS InvalidTime FROM %s m WHERE json_extract(m.Metadata, '$.Username') = ?`, minEmailCaptureUnixMillis, maxEmailCaptureUnixMillis, tenant("mailbox"))
@@ -77,6 +87,10 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 		args = append(args, filter.MetadataKey, filter.MetadataValue)
 	}
 	query += `), matched AS (SELECT * FROM base WHERE 1=1`
+	if filter.Stream != "" {
+		query += ` AND EmailStream = ? COLLATE BINARY`
+		args = append(args, filter.Stream)
+	}
 	if filter.FromDate != nil {
 		query += ` AND CapturedAt >= ?`
 		lower := filter.FromDate.UnixMilli()
@@ -93,7 +107,7 @@ func SearchEmailClientRefs(ctx context.Context, environmentID, username string, 
 	}
 	query += `), page AS (SELECT *, COALESCE(CapturedAt, Created) AS SortTime FROM matched ORDER BY SortTime DESC, ID DESC LIMIT ? OFFSET ?)
 		SELECT total.n, invalid.n, page.ID, page.MessageID, page.Size FROM (SELECT COUNT(*) AS n FROM matched) total
-		CROSS JOIN (SELECT COUNT(*) AS n FROM base WHERE InvalidTime = 1) invalid LEFT JOIN page ON 1=1 ORDER BY page.SortTime DESC, page.ID DESC`
+		CROSS JOIN (SELECT COUNT(*) AS n FROM base WHERE InvalidTime = 1 OR InvalidStream = 1) invalid LEFT JOIN page ON 1=1 ORDER BY page.SortTime DESC, page.ID DESC`
 	args = append(args, filter.Count, filter.Offset)
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {

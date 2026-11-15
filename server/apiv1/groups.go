@@ -68,6 +68,14 @@ func groupError(w http.ResponseWriter, err error) {
 		http.Error(w, "Recipient list limit reached", http.StatusConflict)
 	case errors.Is(err, storage.ErrEmailSuppressionsUnavailable):
 		http.Error(w, "Recipient list is unavailable", http.StatusServiceUnavailable)
+	case errors.Is(err, storage.ErrEmailStreamNotFound):
+		http.Error(w, "Email stream not found", http.StatusNotFound)
+	case errors.Is(err, storage.ErrEmailStreamConflict), errors.Is(err, storage.ErrEmailStreamLimit):
+		http.Error(w, "Email stream already exists, changed, or limit reached", http.StatusConflict)
+	case errors.Is(err, storage.ErrInvalidEmailStream), errors.Is(err, storage.ErrEmailStreamDefault):
+		http.Error(w, "Invalid email stream", http.StatusBadRequest)
+	case errors.Is(err, storage.ErrEmailStreamsUnavailable):
+		http.Error(w, "Email streams are unavailable", http.StatusServiceUnavailable)
 	case errors.Is(err, storage.ErrInvalidCorrelationKind):
 		http.Error(w, "Invalid correlation kind", http.StatusBadRequest)
 	case errors.Is(err, storage.ErrInvalidHTTPMock):

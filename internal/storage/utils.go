@@ -73,6 +73,7 @@ func createSearchText(env *enmime.Envelope, metadata Metadata) string {
 	}
 	b.WriteString(env.GetHeader("Reply-To") + " ")
 	b.WriteString(env.GetHeader("Return-Path") + " ")
+	b.WriteString(metadata.EmailStream + " ")
 	keys := make([]string, 0, len(metadata.CaptureMetadata))
 	for key := range metadata.CaptureMetadata {
 		keys = append(keys, key)

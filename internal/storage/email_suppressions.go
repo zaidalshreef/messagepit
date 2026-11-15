@@ -56,14 +56,28 @@ func suppressionAddress(value string) (email, key string, valid bool) {
 // ListEmailSuppressions returns a bounded list from the specified environment.
 // Callers must authorize reads and recheck their identity before responding.
 func ListEmailSuppressions(ctx context.Context, environmentID string) ([]EmailSuppression, error) {
+	return ListEmailStreamSuppressions(ctx, environmentID, DefaultEmailStream)
+}
+
+// ListEmailStreamSuppressions reads one stream's bounded local recipient list.
+func ListEmailStreamSuppressions(ctx context.Context, environmentID, streamID string) ([]EmailSuppression, error) {
 	if !config.WorkspaceEnabled() || sqlDriver != "sqlite" || db == nil {
 		return nil, ErrEmailSuppressionsUnavailable
 	}
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	query := `SELECT Email, Created FROM ` + tenant("email_suppressions") + ` WHERE EnvironmentID = ? ORDER BY AddressKey LIMIT ?`
-	rows, err := db.QueryContext(ctx, query, environmentID, MaxEmailSuppressionsPerEnvironment)
+	if !ValidEmailStreamID(streamID) {
+		return nil, ErrEmailStreamNotFound
+	}
+	if streamID != DefaultEmailStream {
+		if _, err := GetEmailStream(ctx, environmentID, streamID); err != nil {
+			return nil, err
+		}
+	}
+	table, where, args := emailSuppressionScope(environmentID, streamID)
+	query := `SELECT Email, Created FROM ` + tenant(table) + ` WHERE ` + where + ` ORDER BY AddressKey LIMIT ?`
+	rows, err := db.QueryContext(ctx, query, append(args, MaxEmailSuppressionsPerEnvironment)...)
 	if err != nil {
 		return nil, err
 	}
@@ -84,11 +98,19 @@ func ListEmailSuppressions(ctx context.Context, environmentID string) ([]EmailSu
 // ChangeEmailSuppressions atomically adds or removes valid recipients, while
 // reporting invalid entries individually. Adds and removals are idempotent.
 func ChangeEmailSuppressions(ctx context.Context, environmentID string, emails []string, remove bool) ([]EmailSuppressionChange, error) {
+	return ChangeEmailStreamSuppressions(ctx, environmentID, DefaultEmailStream, emails, remove)
+}
+
+// ChangeEmailStreamSuppressions modifies only the selected local stream list.
+func ChangeEmailStreamSuppressions(ctx context.Context, environmentID, streamID string, emails []string, remove bool) ([]EmailSuppressionChange, error) {
 	if !config.WorkspaceEnabled() || sqlDriver != "sqlite" || db == nil {
 		return nil, ErrEmailSuppressionsUnavailable
 	}
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
+	}
+	if !ValidEmailStreamID(streamID) {
+		return nil, ErrEmailStreamNotFound
 	}
 	if len(emails) > MaxEmailSuppressionChanges {
 		return nil, ErrInvalidEmailSuppressionChanges
@@ -103,17 +125,27 @@ func ChangeEmailSuppressions(ctx context.Context, environmentID string, emails [
 		}
 		results[i], keys[i] = EmailSuppressionChange{Email: email, Valid: true}, key
 	}
+	table, where, args := emailSuppressionScope(environmentID, streamID)
 	err := withEnvironmentWrite(ctx, environmentID, func(ctx context.Context, tx *sql.Tx) error {
 		// Acquire the write lock even for empty, invalid, and idempotent batches.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("email_suppressions")+` WHERE 0`); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant(table)+` WHERE 0`); err != nil {
 			return err
 		}
 		if err := checkEnvironmentWriter(ctx, tx, environmentID); err != nil {
 			return err
 		}
+		if streamID != DefaultEmailStream {
+			var exists bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? AND ID = ?)`, environmentID, streamID).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return ErrEmailStreamNotFound
+			}
+		}
 		var total int
 		if !remove {
-			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+tenant("email_suppressions")+` WHERE EnvironmentID = ?`, environmentID).Scan(&total); err != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+tenant(table)+` WHERE `+where, args...).Scan(&total); err != nil {
 				return err
 			}
 		}
@@ -122,13 +154,21 @@ func ChangeEmailSuppressions(ctx context.Context, environmentID string, emails [
 				continue
 			}
 			if remove {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("email_suppressions")+` WHERE EnvironmentID = ? AND AddressKey = ?`, environmentID, keys[i]); err != nil {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant(table)+` WHERE `+where+` AND AddressKey = ?`, append(append([]any(nil), args...), keys[i])...); err != nil {
 					return err
 				}
 				continue
 			}
-			query := `INSERT INTO ` + tenant("email_suppressions") + ` (EnvironmentID, AddressKey, Email, Created) VALUES (?, ?, ?, ?) ON CONFLICT(EnvironmentID, AddressKey) DO NOTHING`
-			result, err := tx.ExecContext(ctx, query, environmentID, keys[i], change.Email, time.Now().UnixMilli())
+			var query string
+			var insertArgs []any
+			if streamID == DefaultEmailStream {
+				query = `INSERT INTO ` + tenant(table) + ` (EnvironmentID, AddressKey, Email, Created) VALUES (?, ?, ?, ?) ON CONFLICT(EnvironmentID, AddressKey) DO NOTHING`
+				insertArgs = []any{environmentID, keys[i], change.Email, time.Now().UnixMilli()}
+			} else {
+				query = `INSERT INTO ` + tenant(table) + ` (EnvironmentID, StreamID, AddressKey, Email, Created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(EnvironmentID, StreamID, AddressKey) DO NOTHING`
+				insertArgs = []any{environmentID, streamID, keys[i], change.Email, time.Now().UnixMilli()}
+			}
+			result, err := tx.ExecContext(ctx, query, insertArgs...)
 			if err != nil {
 				return err
 			}
@@ -151,4 +191,11 @@ func ChangeEmailSuppressions(ctx context.Context, environmentID string, emails [
 		return nil, err
 	}
 	return results, nil
+}
+
+func emailSuppressionScope(environmentID, streamID string) (string, string, []any) {
+	if streamID == DefaultEmailStream {
+		return "email_suppressions", "EnvironmentID = ?", []any{environmentID}
+	}
+	return "email_stream_suppressions", "EnvironmentID = ? AND StreamID = ?", []any{environmentID, streamID}
 }

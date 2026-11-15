@@ -46,6 +46,8 @@ type Message struct {
 	LocalCopyRecipients []string `json:",omitempty"`
 	// Application-supplied capture metadata, when present.
 	CaptureMetadata map[string]string `json:",omitempty"`
+	// EmailStream identifies a configured local outgoing stream, when known.
+	EmailStream string `json:",omitempty"`
 	// CaptureMetadataUnavailable indicates that metadata could not be represented in the shared view.
 	CaptureMetadataUnavailable bool `json:",omitempty"`
 	// Tracking records application-requested tracking settings, not actual engagement.
@@ -297,6 +299,7 @@ type Metadata struct {
 	BccFromEnvelope             bool                   `json:"BccFromEnvelope,omitempty"`
 	ReplyTo                     []*mail.Address        `json:"ReplyTo,omitempty"`
 	Username                    string                 `json:"Username,omitempty"`
+	EmailStream                 string                 `json:"EmailStream,omitempty"`
 	Source                      *EmailCaptureSource    `json:"Source,omitempty"`
 	LocalCopy                   bool                   `json:"LocalCopy,omitempty"`
 	LocalCopyRecipients         []string               `json:"LocalCopyRecipients,omitempty"`

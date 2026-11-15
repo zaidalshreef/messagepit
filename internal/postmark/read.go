@@ -197,8 +197,12 @@ func summarizeOutbound(message *storage.Message, messageID string) outboundSumma
 		formatted := message.CapturedAt.UTC().Format(time.RFC3339Nano)
 		receivedAt = &formatted
 	}
+	stream := message.EmailStream
+	if stream == "" {
+		stream = storage.DefaultEmailStream
+	}
 	return outboundSummary{
-		Tag: tag, MessageID: messageID, MessageStream: "outbound",
+		Tag: tag, MessageID: messageID, MessageStream: stream,
 		To: to, Cc: cc, Bcc: bcc, Recipients: recipients,
 		ReceivedAt: receivedAt, From: from, Subject: message.Subject, Attachments: attachments,
 		Status: "Processed", TrackOpens: opens, TrackLinks: links, Metadata: metadata, Sandboxed: true,

@@ -6,7 +6,7 @@ import AppLayout from "../components/AppLayout.vue";
 import EnvironmentCredentials from "../components/EnvironmentCredentials.vue";
 import EnvironmentIntegration from "../components/EnvironmentIntegration.vue";
 import EnvironmentRetention from "../components/EnvironmentRetention.vue";
-import EnvironmentSuppressions from "../components/EnvironmentSuppressions.vue";
+import EnvironmentEmailStreams from "../components/EnvironmentEmailStreams.vue";
 import EnvironmentWorkspace from "../components/EnvironmentWorkspace.vue";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
@@ -35,6 +35,7 @@ const error = ref("");
 const environmentSettings = ref(null);
 const integrationSettings = ref(null);
 const environmentWorkspace = ref(null);
+const emailStreams = ref(null);
 const scopeReady = ref(false);
 const scopeExpanded = ref(false);
 const workspaceView = ref("captures");
@@ -66,6 +67,12 @@ function openEnvironmentSettings() {
 	environmentSettings.value.open = true;
 	environmentSettings.value.querySelector("summary")?.focus();
 	environmentSettings.value.scrollIntoView({ block: "start" });
+}
+
+function confirmScopeChange() {
+	return (
+		environmentWorkspace.value?.confirmScopeChange() !== false && emailStreams.value?.confirmScopeChange() !== false
+	);
 }
 
 function showError(err) {
@@ -127,7 +134,8 @@ async function selectProject(item, preferredEnvironment = "", requireEnvironment
 }
 
 async function changeGroup(event) {
-	if (event.target.value !== groupID.value && environmentWorkspace.value?.confirmScopeChange() === false) {
+	if (event.target.value === groupID.value) return;
+	if (!confirmScopeChange()) {
 		event.target.value = groupID.value;
 		return;
 	}
@@ -137,10 +145,8 @@ async function changeGroup(event) {
 }
 
 function changeProject(event) {
-	if (
-		event.target.value !== (project.value?.id || "") &&
-		environmentWorkspace.value?.confirmScopeChange() === false
-	) {
+	if (event.target.value === (project.value?.id || "")) return;
+	if (!confirmScopeChange()) {
 		event.target.value = project.value?.id || "";
 		return;
 	}
@@ -153,8 +159,13 @@ function changeProject(event) {
 	}
 }
 
+function selectProjectFromList(item) {
+	if (project.value?.id === item.id || !confirmScopeChange()) return;
+	selectProject(item);
+}
+
 function changeEnvironment(event) {
-	if (event.target.value !== environmentID.value && environmentWorkspace.value?.confirmScopeChange() === false) {
+	if (event.target.value !== environmentID.value && !confirmScopeChange()) {
 		event.target.value = environmentID.value;
 		return;
 	}
@@ -203,7 +214,7 @@ watch(
 );
 
 async function createProject() {
-	if (!projectName.value.trim() || busy.value) return;
+	if (!projectName.value.trim() || busy.value || !confirmScopeChange()) return;
 	busy.value = true;
 	try {
 		const response = await axios.post(resolve(`/api/v1/groups/${encodeURIComponent(groupID.value)}/projects`), {
@@ -220,7 +231,7 @@ async function createProject() {
 }
 
 async function createEnvironment() {
-	if (!environmentName.value.trim() || busy.value) return;
+	if (!environmentName.value.trim() || busy.value || !confirmScopeChange()) return;
 	busy.value = true;
 	try {
 		const response = await axios.post(
@@ -257,6 +268,7 @@ async function grant() {
 
 async function revoke(member) {
 	if (busy.value || !window.confirm(t("Remove {subject} from this project?", { subject: member.subject }))) return;
+	if (!confirmScopeChange()) return;
 	busy.value = true;
 	try {
 		await axios.delete(resolve(`/api/v1/projects/${encodeURIComponent(project.value.id)}/members`), {
@@ -477,7 +489,7 @@ onMounted(async () => {
 									:class="{ active: project?.id === item.id }"
 									:aria-pressed="project?.id === item.id"
 									:disabled="busy"
-									@click="selectProject(item)"
+									@click="selectProjectFromList(item)"
 								>
 									<i class="bi bi-folder2" aria-hidden="true"></i
 									><bdi dir="auto">{{ item.name }}</bdi>
@@ -659,11 +671,13 @@ onMounted(async () => {
 								</details>
 							</div>
 						</section>
-						<EnvironmentSuppressions
+						<EnvironmentEmailStreams
 							v-if="environment"
+							ref="emailStreams"
 							:key="environment.id"
 							:environment="environment"
 							:can-write="canWrite || openWorkspace"
+							:scope-pending="busy"
 						/>
 						<details
 							v-if="environment && canManage"

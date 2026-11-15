@@ -14,8 +14,9 @@ import (
 // EmailCaptureSuppressionResult describes one input message, in input order.
 // Suppressed messages are not captured and therefore have no ID.
 type EmailCaptureSuppressionResult struct {
-	ID         string
-	Suppressed bool
+	ID                string
+	Suppressed        bool
+	StreamUnavailable bool
 }
 
 // ErrEmailRecipientSuppressed means at least one recipient in the submitted
@@ -130,13 +131,40 @@ func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID
 	if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
 		return nil, err
 	}
-	suppressed, err := emailSuppressedCaptures(ctx, tx, environmentID, keys)
+	streams := make([]string, len(captures))
+	available := make(map[string]bool)
+	checked := make(map[string]bool)
+	for i, capture := range captures {
+		stream := capture.EmailStream
+		if stream == "" {
+			stream = DefaultEmailStream
+		}
+		streams[i] = stream
+		if !checked[stream] {
+			var availableValue bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("email_streams")+` WHERE EnvironmentID = ? AND ID = ? AND Archived = 0)`, environmentID, stream).Scan(&availableValue); err != nil {
+				return nil, err
+			}
+			available[stream], checked[stream] = availableValue, true
+		}
+	}
+	suppressed, err := emailSuppressedStreamCaptures(ctx, tx, environmentID, keys, streams)
 	if err != nil {
 		return nil, err
 	}
 	results := make([]EmailCaptureSuppressionResult, len(prepared))
 	accepted := make([]*preparedEmail, 0, len(prepared))
 	for i, message := range prepared {
+		if !available[streams[i]] {
+			if mode != emailSuppressionPerMessage {
+				if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+					return nil, err
+				}
+				return nil, ErrEmailStreamNotFound
+			}
+			results[i].StreamUnavailable = true
+			continue
+		}
 		if suppressed[i] {
 			if mode != emailSuppressionPerMessage {
 				if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
@@ -228,17 +256,28 @@ func emailSuppressionKeysWithLimit(captures []EmailCapture, enforceLimit bool) (
 
 // emailSuppressedCaptures must run after acquiring the SQLite write lock.
 func emailSuppressedCaptures(ctx context.Context, tx *sql.Tx, environmentID string, keys [][]string) ([]bool, error) {
+	return emailSuppressedStreamCaptures(ctx, tx, environmentID, keys, nil)
+}
+
+func emailSuppressedStreamCaptures(ctx context.Context, tx *sql.Tx, environmentID string, keys [][]string, streams []string) ([]bool, error) {
 	results := make([]bool, len(keys))
 	known := make(map[string]bool)
-	query := `SELECT EXISTS(SELECT 1 FROM ` + tenant("email_suppressions") + ` WHERE EnvironmentID = ? AND AddressKey = ?)`
 	for i, group := range keys {
+		stream := DefaultEmailStream
+		if len(streams) > 0 {
+			stream = streams[i]
+		}
+		table, predicate, args := emailSuppressionScope(environmentID, stream)
+		query := `SELECT EXISTS(SELECT 1 FROM ` + tenant(table) + ` WHERE ` + predicate + ` AND AddressKey = ?)`
 		for _, key := range group {
-			suppressed, checked := known[key]
+			cacheKey := stream + "\x00" + key
+			suppressed, checked := known[cacheKey]
 			if !checked {
-				if err := tx.QueryRowContext(ctx, query, environmentID, key).Scan(&suppressed); err != nil {
+				queryArgs := append(append([]any(nil), args...), key)
+				if err := tx.QueryRowContext(ctx, query, queryArgs...).Scan(&suppressed); err != nil {
 					return nil, err
 				}
-				known[key] = suppressed
+				known[cacheKey] = suppressed
 			}
 			if suppressed {
 				results[i] = true

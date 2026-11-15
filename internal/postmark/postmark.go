@@ -233,6 +233,35 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 		captureIndices = append(captureIndices, i)
 		results[i] = response
 	}
+	// Validation-only requests do not enter the capture transaction, so check
+	// stream availability explicitly and revalidate the credential afterward.
+	var unavailableSingle bool
+	var streamReadErr error
+	if validationOnly || !config.WorkspaceEnabled() {
+		validCaptures := make([]storage.EmailCapture, 0, len(captures))
+		validIndices := make([]int, 0, len(captures))
+		for i, capture := range captures {
+			available := capture.EmailStream == storage.DefaultEmailStream
+			if config.WorkspaceEnabled() {
+				stream, readErr := storage.GetEmailStream(r.Context(), token.EnvironmentID, capture.EmailStream)
+				if readErr != nil && !errors.Is(readErr, storage.ErrEmailStreamNotFound) {
+					streamReadErr = readErr
+					break
+				}
+				available = readErr == nil && !stream.Archived
+			}
+			if !available {
+				if !batch {
+					unavailableSingle = true
+				}
+				results[captureIndices[i]] = result{ErrorCode: 1235, Message: errUnavailableStream.Error()}
+				continue
+			}
+			validCaptures = append(validCaptures, capture)
+			validIndices = append(validIndices, captureIndices[i])
+		}
+		captures, captureIndices = validCaptures, validIndices
+	}
 	if validationOnly && config.WorkspaceEnabled() {
 		current, err := serviceauth.Header(r, tokenHeader)
 		if err == nil && (current.ID != token.ID || current.EnvironmentID != token.EnvironmentID) {
@@ -243,6 +272,14 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 			reject(w, status, 10, "Invalid service credential or environment")
 			return
 		}
+	}
+	if streamReadErr != nil {
+		reject(w, http.StatusInternalServerError, 101, "Unable to read message stream")
+		return
+	}
+	if unavailableSingle {
+		reject(w, http.StatusUnprocessableEntity, 1235, errUnavailableStream.Error())
+		return
 	}
 	if validationOnly {
 		w.Header().Set(mailadapter.ValidatedHeader, "true")
@@ -290,6 +327,14 @@ func capture(w http.ResponseWriter, r *http.Request, batch, templated bool) {
 				return
 			}
 			for i, outcome := range outcomes {
+				if outcome.StreamUnavailable {
+					if !batch {
+						reject(w, http.StatusUnprocessableEntity, 1235, errUnavailableStream.Error())
+						return
+					}
+					results[captureIndices[i]] = result{ErrorCode: 1235, Message: errUnavailableStream.Error()}
+					continue
+				}
 				if !outcome.Suppressed {
 					continue
 				}
@@ -429,13 +474,12 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	if msg.Tag != "" && !storage.ValidEmailTag(msg.Tag) {
 		return invalid()
 	}
-	unavailableStream := msg.MessageStream != "" && msg.MessageStream != "outbound"
-	if unavailableStream {
-		stream := msg.MessageStream
-		first, _ := utf8.DecodeRuneInString(stream)
-		if !validText(stream) || utf8.RuneCountInString(stream) > 30 || !unicode.IsLetter(first) || strings.ContainsFunc(stream, unicode.IsSpace) {
-			return invalid()
-		}
+	stream := msg.MessageStream
+	if stream == "" {
+		stream = storage.DefaultEmailStream
+	}
+	if !storage.ValidEmailStreamID(stream) {
+		return invalid()
 	}
 	tracking, err := trackingSettings(msg.TrackOpens, msg.TrackLinks)
 	if err != nil {
@@ -540,9 +584,6 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	if len(body) > maxMIMEBytes {
 		return oversized()
 	}
-	if unavailableStream {
-		return empty, result{}, errUnavailableStream
-	}
 	blind := make([]mail.Address, len(bcc))
 	for i, address := range bcc {
 		blind[i] = *address
@@ -551,7 +592,7 @@ func prepareEmail(msg *email, correlation string) (storage.EmailCapture, result,
 	if msg.Tag != "" {
 		tags = []string{msg.Tag}
 	}
-	capture := storage.EmailCapture{Body: body, BlindCopies: blind, CaptureMetadata: metadata, Tags: tags, Tracking: tracking}
+	capture := storage.EmailCapture{Body: body, BlindCopies: blind, EmailStream: stream, CaptureMetadata: metadata, Tags: tags, Tracking: tracking}
 	if config.WorkspaceEnabled() {
 		for _, group := range [][]*mail.Address{to, cc, bcc} {
 			for _, address := range group {

@@ -295,19 +295,19 @@ function handleSMSUpdate(data) {
 }
 
 watch(route, () => {
-	const refreshSidebar =
-		messagesList.value.length > 0 &&
-		(activeMediaID !== null || pendingMediaIDs.size > 0 || failedMediaIDs.size > 0);
+	// The sidebar survives navigation and may contain records from any page.
+	const refreshSidebar = new Set([...pendingMediaIDs, ...failedMediaIDs]);
+	if (activeMediaID !== null) refreshSidebar.add(activeMediaID);
 	mediaRefresh.cancel();
 	pendingMediaIDs.clear();
 	failedMediaIDs.clear();
 	mediaRefreshFailed.value = false;
 	refreshAfterMessageLoad = false;
 	loadMessage();
-	if (refreshSidebar) {
-		pendingMediaIDs.add(sidebarMedia);
-		mediaRefresh.request();
+	for (const id of refreshSidebar) {
+		if (id === sidebarMedia || messagesList.value.some((item) => item.ID === id)) pendingMediaIDs.add(id);
 	}
+	if (pendingMediaIDs.size) mediaRefresh.request();
 });
 
 let tickIntervalId;

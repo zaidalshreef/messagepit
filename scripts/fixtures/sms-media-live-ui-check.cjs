@@ -237,6 +237,7 @@ async function sidebarNavigationRace(queued = false) {
 				],
 			});
 		}
+		if (held) return ok(config, { ID: decodeURIComponent(config.url.split("/").pop()), MediaURLs: [] });
 		return await new Promise((resolve) => {
 			held = { signal: config.signal, resolve: () => resolve(ok(config, { ID: "b", MediaURLs: [] })) };
 		});
@@ -266,6 +267,91 @@ async function sidebarNavigationRace(queued = false) {
 			0,
 			"navigation discarded the outstanding sidebar media refresh",
 		);
+	} finally {
+		app.unmount();
+		opened.length = 0;
+	}
+}
+
+async function laterPageNavigationRace(queued = false) {
+	global.__route.params.id = "later-a";
+	global.__route.fullPath = "/sms/view/later-a";
+	global.__smsStore.messages = [
+		{ ID: "later-a", MediaCount: 0 },
+		{ ID: "later-b", MediaCount: 1 },
+	];
+	const events = bus();
+	let held;
+	axios.defaults.adapter = async (config) => {
+		if (config.url.endsWith("/sms/messages"))
+			return ok(config, { messages: [{ ID: "first-page", MediaCount: 0 }] });
+		const id = decodeURIComponent(config.url.split("/").pop());
+		if (held) return ok(config, { ID: id, MediaURLs: [] });
+		return await new Promise((resolve) => {
+			held = { signal: config.signal, resolve: () => resolve(ok(config, { ID: id, MediaURLs: [] })) };
+		});
+	};
+	const app = renderer.createApp(component("server/ui-src/views/SMSMessageView.vue"));
+	app.provide("eventBus", events);
+	app.mount(node());
+	try {
+		opened.shift().success({ data: { ID: "later-a", Read: true, MediaURLs: [] } });
+		if (queued) {
+			events.emit("sms_update", { ID: "later-a", MediaChanged: true });
+			await flush();
+		}
+		events.emit("sms_update", { ID: "later-b", MediaChanged: true });
+		await flush();
+		assert.ok(held, "the later-page refresh did not start");
+		global.__route.params.id = "later-b";
+		global.__route.fullPath = "/sms/view/later-b";
+		await flush();
+		assert.equal(held.signal.aborted, true);
+		opened.shift().success({ data: { ID: "later-b", Read: true, MediaURLs: [] } });
+		held.resolve();
+		await flush();
+		assert.equal(
+			app._instance.setupState.messagesList.find((item) => item.ID === "later-b").MediaCount,
+			0,
+			"navigation lost the refresh for an item on a later sidebar page",
+		);
+	} finally {
+		app.unmount();
+		opened.length = 0;
+	}
+}
+
+async function laterPageFailedRefreshNavigation() {
+	global.__route.params.id = "later-a";
+	global.__route.fullPath = "/sms/view/later-a";
+	global.__smsStore.messages = [
+		{ ID: "later-a", MediaCount: 0 },
+		{ ID: "later-b", MediaCount: 1 },
+	];
+	const events = bus();
+	let fail = true;
+	axios.defaults.adapter = async (config) => {
+		if (fail) {
+			fail = false;
+			throw new Error("synthetic refresh failure");
+		}
+		return ok(config, { ID: decodeURIComponent(config.url.split("/").pop()), MediaURLs: [] });
+	};
+	const app = renderer.createApp(component("server/ui-src/views/SMSMessageView.vue"));
+	app.provide("eventBus", events);
+	app.mount(node());
+	try {
+		opened.shift().success({ data: { ID: "later-a", Read: true, MediaURLs: [] } });
+		events.emit("sms_update", { ID: "later-b", MediaChanged: true });
+		await flush();
+		assert.equal(app._instance.setupState.mediaRefreshFailed, true);
+		global.__route.params.id = "later-b";
+		global.__route.fullPath = "/sms/view/later-b";
+		await flush();
+		opened.shift().success({ data: { ID: "later-b", Read: true, MediaURLs: [] } });
+		await flush();
+		assert.equal(app._instance.setupState.messagesList.find((item) => item.ID === "later-b").MediaCount, 0);
+		assert.equal(app._instance.setupState.mediaRefreshFailed, false);
 	} finally {
 		app.unmount();
 		opened.length = 0;
@@ -480,6 +566,7 @@ async function scoped() {
 		if (process.argv[2] === "list-race") return await listLoadRace();
 		if (process.argv[2] === "sidebar-race") return await sidebarLoadRace();
 		if (process.argv[2] === "sidebar-navigation-race") return await sidebarNavigationRace();
+		if (process.argv[2] === "later-page-race") return await laterPageNavigationRace();
 		await standalone();
 		await standaloneList();
 		await scoped();
@@ -487,6 +574,9 @@ async function scoped() {
 		await sidebarLoadRace();
 		await sidebarNavigationRace();
 		await sidebarNavigationRace(true);
+		await laterPageNavigationRace();
+		await laterPageNavigationRace(true);
+		await laterPageFailedRefreshNavigation();
 		console.log("PASS: synthetic SMS media live updates, coalescing, stale-route guards and retry");
 	} finally {
 		fs.rmSync(temporary, { recursive: true, force: true });

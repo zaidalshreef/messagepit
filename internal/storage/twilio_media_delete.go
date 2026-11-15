@@ -98,12 +98,12 @@ func DeleteTwilioSMSMedia(ctx context.Context, token ServiceToken, account strin
 	}
 	if count != 1 {
 		// Do not disclose the existence or state of a capture after access changed.
-		var authorized bool
+		var authorized int
 		query = fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s AS m WHERE %s)`, tenant("sms_mailbox"), predicate)
 		if err := db.QueryRowContext(ctx, query, args...).Scan(&authorized); err != nil {
 			return preferContextError(ctx, err)
 		}
-		if !authorized {
+		if authorized == 0 {
 			return ErrRecordNotFound
 		}
 		return ErrSMSMediaConflict

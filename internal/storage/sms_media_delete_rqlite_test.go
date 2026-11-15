@@ -45,6 +45,15 @@ func TestRqliteSMSMediaDeleteMigrationRecovery(t *testing.T) {
 	if err := DeleteTwilioSMSMedia(context.Background(), ServiceToken{}, "account", inbound, 0, 1); !errors.Is(err, ErrSMSMediaConflict) {
 		t.Fatalf("unexpected rqlite inbound deletion outcome: %v", err)
 	}
+	if _, err := db.Exec(`UPDATE sms_media_delete_rqlite_sms_mailbox SET AccountSID = 'other' WHERE ID = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteTwilioSMSMedia(context.Background(), ServiceToken{}, "account", inbound, 0, 1); !errors.Is(err, ErrRecordNotFound) {
+		t.Fatalf("changed account did not deny deletion: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE sms_media_delete_rqlite_sms_mailbox SET AccountSID = 'account' WHERE ID = ?`, id); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(`UPDATE sms_media_delete_rqlite_sms_mailbox SET Direction = 'outbound' WHERE ID = ?`, id); err != nil {
 		t.Fatal(err)
 	}

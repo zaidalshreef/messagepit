@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
@@ -14,6 +14,8 @@ const { resolve } = useCommon();
 const account = ref(props.initialAccount);
 const destination = ref("");
 const scenario = ref("delivered");
+const receiptTime = ref("");
+const hasReceipt = computed(() => ["delivered", "unreachable", "unknown", "landline"].includes(scenario.value));
 const pending = ref(false);
 const message = ref("");
 const messageError = ref(false);
@@ -35,11 +37,13 @@ async function submit() {
 	message.value = "";
 	messageError.value = false;
 	try {
+		const payload = { account_id: account.value, callback_url: destination.value, scenario: scenario.value };
+		if (hasReceipt.value && receiptTime.value) payload.receipt_time_utc = receiptTime.value;
 		const response = await axios.post(
 			resolve(
 				`/api/v1/environments/${encodeURIComponent(props.environment)}/sms/${encodeURIComponent(props.messageId)}/simulate-status`,
 			),
-			{ account_id: account.value, callback_url: destination.value, scenario: scenario.value },
+			payload,
 			{ signal: current.signal },
 		);
 		if (current.signal.aborted) return;
@@ -51,7 +55,7 @@ async function submit() {
 		messageError.value = true;
 		message.value =
 			error.response?.status === 400
-				? "Check the account and scenario, then try again."
+				? "Check the account, scenario and receipt time, then try again."
 				: error.response?.status === 403
 					? "This receiver is not approved for SMS status events in this environment."
 					: error.response?.status === 409
@@ -113,6 +117,24 @@ onBeforeUnmount(() => controller?.abort());
 					required
 					:disabled="pending"
 				/>
+			</div>
+			<div v-if="hasReceipt" class="col-12 col-md-6">
+				<label class="form-label" for="sms-status-receipt">{{ t("Receipt time (UTC, optional)") }}</label>
+				<input
+					id="sms-status-receipt"
+					v-model="receiptTime"
+					class="form-control"
+					type="datetime-local"
+					dir="ltr"
+					min="2000-01-01T00:00"
+					max="2099-12-31T23:59"
+					step="60"
+					:disabled="pending"
+					aria-describedby="sms-status-receipt-help"
+				/>
+				<div id="sms-status-receipt-help" class="form-text">
+					{{ t("Use a synthetic UTC time for the delivery receipt sent to your test receiver.") }}
+				</div>
 			</div>
 			<div class="col-12">
 				<button class="btn btn-primary btn-sm" :disabled="pending">

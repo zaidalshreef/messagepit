@@ -22,9 +22,10 @@ var (
 
 // SimulatedSMSStatus chooses one existing delivery progression for a capture.
 type SimulatedSMSStatus struct {
-	AccountSID  string `json:"account_id"`
-	CallbackURL string `json:"callback_url"`
-	Scenario    string `json:"scenario"`
+	AccountSID     string `json:"account_id"`
+	CallbackURL    string `json:"callback_url"`
+	Scenario       string `json:"scenario"`
+	ReceiptTimeUTC string `json:"receipt_time_utc"`
 }
 
 func selectedSMSProgression(scenario string) ([]statusStep, bool) {
@@ -56,6 +57,16 @@ func SimulateSMSStatus(ctx context.Context, environmentID, id string, input Simu
 		!utf8.ValidString(input.AccountSID) || strings.TrimSpace(input.AccountSID) != input.AccountSID || strings.ContainsFunc(input.AccountSID, unicode.IsControl) ||
 		input.CallbackURL == "" || len(input.CallbackURL) > 2048 {
 		return ErrInvalidSMSStatus
+	}
+	receiptDate := ""
+	if input.ReceiptTimeUTC != "" {
+		lastStatus := steps[len(steps)-1].Status
+		const layout = "2006-01-02T15:04"
+		parsed, err := time.Parse(layout, input.ReceiptTimeUTC)
+		if err != nil || parsed.Year() < 2000 || parsed.Year() > 2099 || parsed.Format(layout) != input.ReceiptTimeUTC || (lastStatus != "delivered" && lastStatus != "undelivered") {
+			return ErrInvalidSMSStatus
+		}
+		receiptDate = parsed.Format("0601021504")
 	}
 	owned, err := storage.RecordInEnvironment(ctx, "sms", id, environmentID)
 	if err != nil {
@@ -99,6 +110,9 @@ func SimulateSMSStatus(ctx context.Context, environmentID, id string, input Simu
 	events := make([]storage.SMSCallbackEvent, 0, len(steps))
 	for _, step := range steps {
 		params := smsCallbackParams(id, input.AccountSID, message.To, message.From, message.MessagingServiceSID, message.ForcedMMS, step)
+		if receiptDate != "" && (step.Status == "delivered" || step.Status == "undelivered") {
+			params.Set("RawDlrDoneDate", receiptDate)
+		}
 		event := storage.SMSCallbackEvent{Status: step.Status, Body: params.Encode(), Origin: origin}
 		if config.TwilioAuthToken != "" {
 			event.Signature = smsCallbackSignature(input.CallbackURL, params, config.TwilioAuthToken)

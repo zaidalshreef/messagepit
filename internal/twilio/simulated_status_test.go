@@ -51,6 +51,7 @@ func TestSimulatedSMSStatusAllowsLocalProjectDeveloper(t *testing.T) {
 	config.Database = filepath.Join(t.TempDir(), "local-status.db")
 	t.Cleanup(func() { config.Database = oldDB })
 	scopedCallbackSetup(t, false)
+	config.TwilioAuthToken = "synthetic-simulator-signing-key"
 	ctx := context.Background()
 	if err := storage.CreateLocalUser(ctx, "status-writer", "synthetic-writer-password"); err != nil {
 		t.Fatal(err)
@@ -70,26 +71,30 @@ func TestSimulatedSMSStatusAllowsLocalProjectDeveloper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := make(chan string, 3)
+	events := make(chan [2]string, 3)
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = r.ParseForm()
-		events <- r.FormValue("MessageStatus")
+		if err := r.ParseForm(); err != nil || !validSignature(r, "synthetic-simulator-signing-key") {
+			t.Error("invalid signed callback")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		events <- [2]string{r.FormValue("MessageStatus"), r.FormValue("RawDlrDoneDate")}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer receiver.Close()
 	target := receiver.URL + "/status"
 	setScopedPolicy(t, storage.LegacyEnvironmentID, target)
-	if err := SimulateSMSStatus(actor, storage.LegacyEnvironmentID, id, SimulatedSMSStatus{AccountSID: "account", CallbackURL: target, Scenario: "sent"}); err != nil {
+	if err := SimulateSMSStatus(actor, storage.LegacyEnvironmentID, id, SimulatedSMSStatus{AccountSID: "account", CallbackURL: target, Scenario: "delivered", ReceiptTimeUTC: "2024-02-29T07:08"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"queued", "sent"} {
+	for _, want := range [][2]string{{"queued", ""}, {"sent", ""}, {"delivered", "2402290708"}} {
 		select {
 		case got := <-events:
 			if got != want {
-				t.Fatalf("got %s, want %s", got, want)
+				t.Fatalf("got %v, want %v", got, want)
 			}
 		case <-time.After(5 * time.Second):
-			t.Fatalf("missing %s", want)
+			t.Fatalf("missing %v", want)
 		}
 	}
 	waitForScopedCallbacks(t)
@@ -200,14 +205,14 @@ func TestSimulatedSMSStatusRecoversUncertainEventAfterRestart(t *testing.T) {
 	actor, id := simulatedStatusSetup(t)
 	release := make(chan struct{})
 	var once sync.Once
-	events := make(chan string, 6)
+	events := make(chan [2]string, 6)
 	var calls atomic.Int32
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if !validSignature(r, "synthetic-simulator-signing-key") {
 			t.Error("signature changed during recovery")
 		}
-		events <- r.FormValue("MessageStatus")
+		events <- [2]string{r.FormValue("MessageStatus"), r.FormValue("RawDlrDoneDate")}
 		if calls.Add(1) == 1 {
 			<-release
 		}
@@ -216,12 +221,12 @@ func TestSimulatedSMSStatusRecoversUncertainEventAfterRestart(t *testing.T) {
 	defer func() { once.Do(func() { close(release) }); receiver.Close() }()
 	target := receiver.URL + "/status"
 	setScopedPolicy(t, storage.LegacyEnvironmentID, target)
-	if err := SimulateSMSStatus(actor, storage.LegacyEnvironmentID, id, SimulatedSMSStatus{AccountSID: "ACsynthetic", CallbackURL: target, Scenario: "delivered"}); err != nil {
+	if err := SimulateSMSStatus(actor, storage.LegacyEnvironmentID, id, SimulatedSMSStatus{AccountSID: "ACsynthetic", CallbackURL: target, Scenario: "delivered", ReceiptTimeUTC: "2024-02-29T07:08"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case got := <-events:
-		if got != "queued" {
+		if got != [2]string{"queued", ""} {
 			t.Fatal(got)
 		}
 	case <-time.After(5 * time.Second):
@@ -233,14 +238,14 @@ func TestSimulatedSMSStatusRecoversUncertainEventAfterRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	StartScopedCallbackWorker()
-	for _, want := range []string{"queued", "sent", "delivered"} {
+	for _, want := range [][2]string{{"queued", ""}, {"sent", ""}, {"delivered", "2402290708"}} {
 		select {
 		case got := <-events:
 			if got != want {
-				t.Fatalf("recovered %s, want %s", got, want)
+				t.Fatalf("recovered %v, want %v", got, want)
 			}
 		case <-time.After(5 * time.Second):
-			t.Fatalf("recovered %s missing", want)
+			t.Fatalf("recovered %v missing", want)
 		}
 	}
 	waitForScopedCallbacks(t)

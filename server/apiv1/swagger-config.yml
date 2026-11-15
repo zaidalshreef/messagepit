@@ -569,6 +569,10 @@ paths:
             scenario:
               type: string
               enum: [delivered, failed, unreachable, unknown, landline, sent]
+            receipt_time_utc:
+              type: string
+              pattern: '^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$'
+              description: Optional synthetic UTC receipt time, YYYY-MM-DDTHH:mm in 2000–2099. Valid only for delivered, unreachable, unknown or landline scenarios. The delivered or undelivered callback includes it as RawDlrDoneDate (YYMMDDhhmm); it is not a real carrier receipt.
       responses:
         '202':
           description: The simulation was queued.

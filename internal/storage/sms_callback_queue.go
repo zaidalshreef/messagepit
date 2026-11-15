@@ -152,7 +152,7 @@ func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 		}
 		for key, values := range params {
 			switch key {
-			case "MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion", "MessagingServiceSid", "SentAs", "ErrorCode", "ErrorMessage":
+			case "MessageSid", "SmsSid", "MessageStatus", "SmsStatus", "To", "From", "AccountSid", "ApiVersion", "MessagingServiceSid", "SentAs", "RawDlrDoneDate", "ErrorCode", "ErrorMessage":
 			default:
 				return false
 			}
@@ -174,6 +174,9 @@ func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 		if values, present := params["SentAs"]; present && (event.Status != "delivered" || values[0] != "MMS") {
 			return false
 		}
+		if values, present := params["RawDlrDoneDate"]; present && ((event.Status != "delivered" && event.Status != "undelivered") || !validSMSReceiptDate(values[0])) {
+			return false
+		}
 		if event.Signature != "" {
 			signature, err := base64.StdEncoding.Strict().DecodeString(event.Signature)
 			if err != nil || len(signature) != 20 { // HMAC-SHA1 is the callback protocol's signature format.
@@ -182,6 +185,19 @@ func validSMSCallbackJobForMode(job SMSCallbackJob, allowStandalone bool) bool {
 		}
 	}
 	return true
+}
+
+func validSMSReceiptDate(value string) bool {
+	if len(value) != 10 {
+		return false
+	}
+	for _, c := range value {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	parsed, err := time.Parse("0601021504", value)
+	return err == nil && parsed.Format("0601021504") == value
 }
 
 func validIncomingSMSCallback(job SMSCallbackJob, event SMSCallbackEvent) bool {

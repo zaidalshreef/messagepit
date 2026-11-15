@@ -137,6 +137,11 @@ const arabic = {
 	"Schedule status unavailable": "حالة الجدولة غير متاحة",
 	"Scheduled time": "الوقت المجدول",
 	"Simulate SMS status": "محاكاة حالة الرسائل النصية",
+	"Receipt time (UTC, optional)": "وقت تقرير التسليم (UTC، اختياري)",
+	"Use a synthetic UTC time for the delivery receipt sent to your test receiver.":
+		"استخدم وقتًا تجريبيًا بالتوقيت العالمي لتقرير التسليم المرسل إلى جهة الاستقبال الاختبارية.",
+	"Check the account, scenario and receipt time, then try again.":
+		"تحقق من الحساب والسيناريو ووقت تقرير التسليم، ثم حاول مجددًا.",
 	"Send simulated status events to an approved receiver. The message ID, account and phone numbers are included; no SMS is sent.":
 		"أرسل أحداث حالة محاكاة إلى مستقبل معتمد. تتضمن الأحداث معرّف الرسالة والحساب وأرقام الهاتف؛ لا تُرسل رسالة نصية.",
 	"This does not change the capture's status. The configured simulator key signs events when set.":

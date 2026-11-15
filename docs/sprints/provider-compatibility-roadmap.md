@@ -58,7 +58,7 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [SMS retention-option checks](twilio-retention-validation.md) reject discard and obfuscation requests that the local capture cannot honor.
 
-[SMS smart-encoding checks](sms-smart-encoding-verification.md) reject an unsupported character-substitution request rather than silently keeping the original text.
+[SMS smart-encoding checks](sms-smart-encoding-verification.md) support an explicit text-only local character-substitution request using a pinned map and the existing inbox and segment estimate. Media combinations and service-level defaults remain unsupported.
 
 [Forced-MMS checks](sms-force-mms-verification.md) reject an unsupported request instead of treating it as ordinary SMS; existing media URL capture remains available.
 

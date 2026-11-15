@@ -111,12 +111,15 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	smartEncoded, problem := parseBooleanOption(r.Form, "SmartEncoded")
+	if problem != "" {
+		httpError(w, http.StatusBadRequest, problem)
+		return
+	}
 	// Do not silently accept transformations the simulator cannot perform.
-	for _, option := range []string{"SmartEncoded", "SendAsMms"} {
-		if problem := unsupportedEnabledOption(r.Form, option); problem != "" {
-			httpError(w, http.StatusBadRequest, problem)
-			return
-		}
+	if problem := unsupportedEnabledOption(r.Form, "SendAsMms"); problem != "" {
+		httpError(w, http.StatusBadRequest, problem)
+		return
 	}
 	// Preserve a single unambiguous value for each scalar message field.
 	for _, expected := range []string{"To", "From", "Body", "MessagingServiceSid", "ApplicationSid", "StatusCallback"} {
@@ -186,6 +189,21 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(body) > maxTwilioBodyCharacters {
 		twilioError(w, http.StatusBadRequest, 21617, "The message body exceeds 1600 characters")
 		return
+	}
+	if smartEncoded {
+		if len(r.Form["MediaUrl"]) != 0 {
+			httpError(w, http.StatusBadRequest, "SmartEncoded=true is not supported with MediaUrl")
+			return
+		}
+		body = smartEncodeSMS(body)
+		if strings.TrimSpace(body) == "" {
+			httpError(w, http.StatusBadRequest, "SmartEncoded produced an empty message body")
+			return
+		}
+		if utf8.RuneCountInString(body) > maxTwilioBodyCharacters {
+			twilioError(w, http.StatusBadRequest, 21617, "The transformed message body exceeds 1600 characters")
+			return
+		}
 	}
 
 	// Twilio rejects its reserved magic test numbers before queueing, so no
@@ -338,27 +356,35 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	if sendAt != nil {
+	if sendAt != nil || smartEncoded {
 		w.Header().Set("X-MIM-DevLab-Simulation", "true")
 	}
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-func unsupportedEnabledOption(form url.Values, name string) string {
+func parseBooleanOption(form url.Values, name string) (bool, string) {
 	for field := range form {
 		if field != name && strings.EqualFold(field, name) {
-			return "Invalid " + name + " field name"
+			return false, "Invalid " + name + " field name"
 		}
 	}
 	values, present := form[name]
 	if !present {
-		return ""
+		return false, ""
 	}
 	if len(values) != 1 || (!strings.EqualFold(values[0], "true") && !strings.EqualFold(values[0], "false")) {
-		return "Invalid " + name + " value"
+		return false, "Invalid " + name + " value"
 	}
-	if strings.EqualFold(values[0], "true") {
+	return strings.EqualFold(values[0], "true"), ""
+}
+
+func unsupportedEnabledOption(form url.Values, name string) string {
+	enabled, problem := parseBooleanOption(form, name)
+	if problem != "" {
+		return problem
+	}
+	if enabled {
 		return name + "=true is not supported"
 	}
 	return ""

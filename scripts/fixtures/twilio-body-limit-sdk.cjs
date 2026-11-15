@@ -65,9 +65,14 @@ async function main() {
 	assert.equal(unencoded.numSegments, "2");
 	assert.equal((await api.messages(unencoded.sid).fetch()).body, unicodeBody);
 	expected.add(unencoded.sid);
+	const encoded = await api.messages.create({ ...input, body: unicodeBody, smartEncoded: true });
+	assert.equal(encoded.body, '"' + "a".repeat(100) + '"');
+	assert.equal(encoded.numSegments, "1");
+	assert.equal((await api.messages(encoded.sid).fetch()).body, encoded.body);
+	expected.add(encoded.sid);
 	await assert.rejects(
-		api.messages.create({ ...input, body: unicodeBody, smartEncoded: true }),
-		(error) => error.status === 400 && error.message.includes("SmartEncoded=true is not supported"),
+		api.messages.create({ ...input, body: unicodeBody, smartEncoded: true, mediaUrl: ["https://example.test/image"] }),
+		(error) => error.status === 400 && error.message.includes("SmartEncoded=true is not supported with MediaUrl"),
 	);
 	const ordinarySMS = await api.messages.create({ ...input, body: "x".repeat(161), sendAsMms: false });
 	assert.equal(ordinarySMS.numSegments, "2");
@@ -79,12 +84,14 @@ async function main() {
 	const messagingServiceSid = "MG0123456789abcdef0123456789abcdef";
 	const scheduled = await api.messages.create({
 		...input,
-		body: "Synthetic scheduled message",
+		body: "Synthetic “scheduled” message",
+		smartEncoded: true,
 		messagingServiceSid,
 		scheduleType: "fixed",
 		sendAt: new Date(Date.now() + 60 * 60 * 1000),
 	});
 	assert.equal(scheduled.status, "scheduled");
+	assert.equal(scheduled.body, 'Synthetic "scheduled" message');
 	assert.equal(scheduled.dateSent, null);
 	assert.equal((await api.messages(scheduled.sid).fetch()).status, "scheduled");
 	const canceled = await api.messages(scheduled.sid).update({ status: "canceled" });
@@ -119,7 +126,7 @@ async function main() {
 	const updated = await api.messages([...expected][0]).update({ body: "" });
 	assertUnpriced(updated);
 	assert.equal(updated.body, "");
-	console.log("PASS: SDK body limits, unsupported options, scheduling, cancellation and response fields");
+	console.log("PASS: SDK body limits, smart encoding, MMS rejection, scheduling and response fields");
 }
 
 main().catch((error) => {

@@ -27,6 +27,7 @@ LABEL org.opencontainers.image.title="MIM DevLab" \
   org.opencontainers.image.licenses="MIT"
 
 COPY --from=builder /messagepit /messagepit
+COPY --from=builder /app/internal/twilio/SMART_ENCODING_LICENSE /licenses/SMART_ENCODING_LICENSE
 
 RUN apk upgrade --no-cache && apk add --no-cache tzdata
 

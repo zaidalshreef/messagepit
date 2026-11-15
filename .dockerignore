@@ -38,6 +38,7 @@
 !internal/tools/*.go
 !internal/transport/*.go
 !internal/twilio/*.go
+!internal/twilio/SMART_ENCODING_LICENSE
 !internal/webhookd/*.go
 !internal/websession/*.go
 !sendmail/cmd/*.go

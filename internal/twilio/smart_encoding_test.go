@@ -2,6 +2,7 @@ package twilio
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -23,9 +24,6 @@ func TestSmartEncodingRequest(t *testing.T) {
 				name string
 				form url.Values
 			}{
-				{"enabled", url.Values{"SmartEncoded": {"true"}}},
-				{"enabled uppercase", url.Values{"SmartEncoded": {"TRUE"}}},
-				{"enabled with service", url.Values{"SmartEncoded": {"true"}, "MessagingServiceSid": {"MG0123456789abcdef0123456789abcdef"}}},
 				{"enabled with media", url.Values{"SmartEncoded": {"true"}, "MediaUrl": {"https://example.test/synthetic"}}},
 				{"empty", url.Values{"SmartEncoded": {""}}},
 				{"invalid", url.Values{"SmartEncoded": {"private-invalid-marker"}}},
@@ -59,6 +57,14 @@ func TestSmartEncodingRequest(t *testing.T) {
 			CreateMessage(duplicate, req)
 			if duplicate.Code != http.StatusBadRequest {
 				t.Error("query/form duplicate was accepted")
+			}
+			req.URL.RawQuery = "MediaUrl=" + url.QueryEscape("https://example.test/synthetic")
+			req.Body = io.NopCloser(strings.NewReader(payload.Encode()))
+			req.Form, req.PostForm = nil, nil
+			queryMedia := httptest.NewRecorder()
+			CreateMessage(queryMedia, req)
+			if queryMedia.Code != http.StatusBadRequest {
+				t.Error("smart encoding accepted a media URL from the query")
 			}
 			stats, err := storage.GetSMSMailboxStats()
 			if err != nil || stats.Total != 0 {
@@ -111,10 +117,13 @@ func TestSmartEncodingRejectsBeforeCallback(t *testing.T) {
 			if mode != "standalone" {
 				setScopedPolicy(t, f.env, target)
 			}
-			for _, option := range []string{"SmartEncoded", "SendAsMms"} {
-				blocked := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{option: {"true"}, "StatusCallback": {target}})
-				if blocked.Code != http.StatusBadRequest || !strings.Contains(blocked.Body.String(), option+"=true is not supported") {
-					t.Fatalf("unsupported %s returned %d", option, blocked.Code)
+			for _, test := range []struct{ option, value, problem string }{
+				{"SmartEncoded", "invalid", "Invalid SmartEncoded"},
+				{"SendAsMms", "true", "SendAsMms=true is not supported"},
+			} {
+				blocked := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{test.option: {test.value}, "StatusCallback": {target}})
+				if blocked.Code != http.StatusBadRequest || !strings.Contains(blocked.Body.String(), test.problem) {
+					t.Fatalf("invalid %s returned %d", test.option, blocked.Code)
 				}
 			}
 			stats, err := storage.GetSMSMailboxStats()
@@ -134,9 +143,10 @@ func TestSmartEncodingRejectsBeforeCallback(t *testing.T) {
 				t.Fatal("unsupported option sent a callback")
 			case <-time.After(100 * time.Millisecond):
 			}
-			accepted := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{"SmartEncoded": {"false"}, "StatusCallback": {target}})
-			if accepted.Code != http.StatusCreated {
-				t.Fatalf("disabled encoding did not recover: %d", accepted.Code)
+			accepted := createSMSBodyForLimitTest(f, "Synthetic “message”", f.writer, url.Values{"SmartEncoded": {"true"}, "StatusCallback": {target}})
+			var capture twilioMessageResponse
+			if accepted.Code != http.StatusCreated || json.Unmarshal(accepted.Body.Bytes(), &capture) != nil || capture.Body != `Synthetic "message"` {
+				t.Fatalf("smart encoding did not recover: %d", accepted.Code)
 			}
 			for _, want := range []string{"queued", "sent", "delivered"} {
 				select {

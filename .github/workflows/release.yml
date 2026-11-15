@@ -54,7 +54,7 @@ jobs:
           binary_name: messagepit
           pre_command: export CGO_ENABLED=0
           asset_name: messagepit-${{ matrix.goos }}-${{ matrix.goarch }}
-          extra_files: LICENSE README.md
+          extra_files: LICENSE README.md internal/twilio/SMART_ENCODING_LICENSE
           md5sum: false
           overwrite: true
           retry: 5

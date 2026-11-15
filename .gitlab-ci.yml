@@ -2,6 +2,10 @@ stages:
   - verify
   - build
 
+default:
+  tags:
+    - internet-runner
+
 frontend:
   stage: verify
   image: node:24-bookworm

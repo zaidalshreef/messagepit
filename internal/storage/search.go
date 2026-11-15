@@ -104,7 +104,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 		limit = 50
 	}
 
-	q := searchQueryBuilderForScope(search, timezone, environmentID != "")
+	q := searchQueryBuilderForScope(search, timezone, environmentID)
 
 	if beforeTS > 0 {
 		q = q.Where(`Created < ?`, beforeTS)
@@ -412,10 +412,47 @@ func SetSearchReadStatus(search, timezone string, read bool) error {
 
 // SearchParser returns the SQL syntax for the database search based on the search arguments
 func searchQueryBuilder(searchString, timezone string) *sqlf.Stmt {
-	return searchQueryBuilderForScope(searchString, timezone, false)
+	return searchQueryBuilderForScope(searchString, timezone, "")
 }
 
-func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sqlf.Stmt {
+// scopedAddressMatch builds validation and decoded-value predicates for one
+// fixed address field. The field is never taken from user input.
+func scopedAddressMatch(field string) (string, string) {
+	var single bool
+	switch field {
+	case "From":
+		single = true
+	case "To", "Cc", "Bcc", "ReplyTo":
+	default:
+		panic("unknown address filter")
+	}
+	top := `json_each(m.Metadata) AS top WHERE top.key = '` + field + `' COLLATE NOCASE`
+	root := `json_each((SELECT top.value FROM ` + top + ` LIMIT 1))`
+	members := root + ` AS member`
+	later := root
+	// Duplicate top-level keys can merge differently when decoded by Go. Do not
+	// silently search only one of several ambiguous stored address fields.
+	ambiguous := `(SELECT COUNT(*) FROM ` + top + `) > 1`
+	kind := `(SELECT top.type FROM ` + top + ` LIMIT 1)`
+	invalid := ambiguous + ` OR ` + kind + ` NOT IN ('object', 'null')`
+	if !single {
+		object := `CASE WHEN address.type = 'object' THEN address.value ELSE '{}' END`
+		members = root + ` AS address CROSS JOIN json_each(` + object + `) AS member`
+		later = `json_each(` + object + `)`
+		invalid = ambiguous + ` OR ` + kind + ` NOT IN ('array', 'null') OR EXISTS (SELECT 1 FROM ` + root + ` AS address WHERE address.type NOT IN ('object', 'null'))`
+	}
+	// Go's JSON decoder accepts null for a string as a no-op and uses the last
+	// non-null duplicate field. Invalid field types must not disappear from a
+	// filtered result merely because they cannot be compared as text.
+	keys := `member.key COLLATE NOCASE IN ('Name', 'Address')`
+	invalid += ` OR EXISTS (SELECT 1 FROM ` + members + ` WHERE ` + keys + ` AND member.type NOT IN ('text', 'null'))`
+	match := `EXISTS (SELECT 1 FROM ` + members + ` WHERE ` + keys + ` AND member.type = 'text' AND member.value LIKE ? ESCAPE '\'
+		AND NOT EXISTS (SELECT 1 FROM ` + later + ` AS next WHERE next.key = member.key COLLATE NOCASE AND next.id > member.id AND next.type != 'null'))`
+	return `(` + invalid + `)`, match
+}
+
+func searchQueryBuilderForScope(searchString, timezone, environmentID string) *sqlf.Stmt {
+	literal := environmentID != ""
 	searchString, exactTags, valid := extractExactTags(searchString)
 	// group strings with quotes as a single argument and remove quotes
 	args := tools.ArgsParser(searchString)
@@ -471,6 +508,41 @@ func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sq
 		}
 		q.Where("("+strings.Join(conditions, join)+")", values...)
 	}
+	addAddressMatch := func(fields []string, value string, exclude bool) {
+		if value == "" {
+			return
+		}
+		if !literal {
+			aliases := make([]string, 0, len(fields))
+			for _, field := range fields {
+				aliases = append(aliases, field+"JSON")
+			}
+			addMatch(aliases, value, exclude)
+			return
+		}
+		join := " OR "
+		if exclude {
+			join = " AND "
+		}
+		conditions := make([]string, 0, len(fields))
+		invalid := make([]string, 0, len(fields))
+		values := make([]any, 0, len(fields))
+		for _, field := range fields {
+			bad, condition := scopedAddressMatch(field)
+			invalid = append(invalid, bad)
+			if exclude {
+				condition = "NOT (" + condition + ")"
+			}
+			conditions = append(conditions, condition)
+			values = append(values, literalSearchPattern(value))
+		}
+		condition := "CASE WHEN " + strings.Join(invalid, " OR ") + " THEN json('invalid address metadata') ELSE (" + strings.Join(conditions, join) + ") END"
+		// SQLite may evaluate the JSON predicate before the outer ownership
+		// filter. Do not let another environment's damaged row affect this one.
+		condition = "CASE WHEN " + ownershipPredicate("m.ID") + " THEN " + condition + " ELSE 0 END"
+		values = append([]any{"email", LegacyEnvironmentID, environmentID}, values...)
+		q.Where(condition, values...)
+	}
 	addressFilter := cleanString
 	if literal {
 		// SQLite LIKE folds ASCII only. Keep the original non-ASCII case so
@@ -500,17 +572,17 @@ func searchQueryBuilderForScope(searchString, timezone string, literal bool) *sq
 		}
 
 		if strings.HasPrefix(lw, "to:") {
-			addMatch([]string{"ToJSON"}, addressFilter(w[3:]), exclude)
+			addAddressMatch([]string{"To"}, addressFilter(w[3:]), exclude)
 		} else if strings.HasPrefix(lw, "from:") {
-			addMatch([]string{"FromJSON"}, addressFilter(w[5:]), exclude)
+			addAddressMatch([]string{"From"}, addressFilter(w[5:]), exclude)
 		} else if strings.HasPrefix(lw, "cc:") {
-			addMatch([]string{"CcJSON"}, addressFilter(w[3:]), exclude)
+			addAddressMatch([]string{"Cc"}, addressFilter(w[3:]), exclude)
 		} else if strings.HasPrefix(lw, "bcc:") {
-			addMatch([]string{"BccJSON"}, addressFilter(w[4:]), exclude)
+			addAddressMatch([]string{"Bcc"}, addressFilter(w[4:]), exclude)
 		} else if strings.HasPrefix(lw, "reply-to:") {
-			addMatch([]string{"ReplyToJSON"}, addressFilter(w[9:]), exclude)
+			addAddressMatch([]string{"ReplyTo"}, addressFilter(w[9:]), exclude)
 		} else if strings.HasPrefix(lw, "addressed:") {
-			addMatch([]string{"ToJSON", "FromJSON", "CcJSON", "BccJSON", "ReplyToJSON"}, addressFilter(w[10:]), exclude)
+			addAddressMatch([]string{"To", "From", "Cc", "Bcc", "ReplyTo"}, addressFilter(w[10:]), exclude)
 		} else if strings.HasPrefix(lw, "subject:") {
 			addMatch([]string{"Subject"}, w[8:], exclude)
 		} else if strings.HasPrefix(lw, "message-id:") {

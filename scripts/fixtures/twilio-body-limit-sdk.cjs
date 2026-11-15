@@ -17,7 +17,7 @@ const api = twilio(account, secret, {
 			assert.equal(target.origin, "https://api.twilio.com");
 			assert.match(
 				target.pathname,
-				new RegExp(`^/2010-04-01/Accounts/${account}/Messages(?:\\.json|/SM[0-9a-f]{32}\\.json)$`),
+				new RegExp(`^/2010-04-01/Accounts/${account}/Messages(?:\\.json|/(?:SM|MM)[0-9a-f]{32}\\.json)$`),
 			);
 			assert.ok(["get", "post"].includes(options.method.toLowerCase()));
 			options.uri = "http://127.0.0.1:8200" + target.pathname + target.search;
@@ -71,15 +71,43 @@ async function main() {
 	assert.equal((await api.messages(encoded.sid).fetch()).body, encoded.body);
 	expected.add(encoded.sid);
 	await assert.rejects(
-		api.messages.create({ ...input, body: unicodeBody, smartEncoded: true, mediaUrl: ["https://example.test/image"] }),
-		(error) => error.status === 400 && error.message.includes("SmartEncoded=true is not supported with MediaUrl"),
+		api.messages.create({
+			...input,
+			body: unicodeBody,
+			smartEncoded: true,
+			mediaUrl: ["https://example.test/image"],
+		}),
+		(error) => error.status === 400 && error.message.includes("SmartEncoded=true is not supported for MMS"),
 	);
 	const ordinarySMS = await api.messages.create({ ...input, body: "x".repeat(161), sendAsMms: false });
 	assert.equal(ordinarySMS.numSegments, "2");
 	expected.add(ordinarySMS.sid);
+	const forced = await api.messages.create({ ...input, body: "x".repeat(161), sendAsMms: true });
+	assert.match(forced.sid, /^MM[0-9a-f]{32}$/);
+	assert.equal(forced.numSegments, "1");
+	assert.equal(forced.numMedia, "0");
+	const fetchedForced = await api.messages(forced.sid).fetch();
+	assert.equal(fetchedForced.body, forced.body);
+	assert.equal(fetchedForced.numSegments, "1");
+	assert.equal(fetchedForced.numMedia, "0");
+	expected.add(forced.sid);
+	const forcedMedia = await api.messages.create({
+		...input,
+		body: "Synthetic forced MMS with media",
+		sendAsMms: true,
+		mediaUrl: ["https://example.test/image"],
+	});
+	assert.match(forcedMedia.sid, /^MM[0-9a-f]{32}$/);
+	assert.equal(forcedMedia.numMedia, "1");
+	assert.equal(forcedMedia.numSegments, "1");
+	const fetchedForcedMedia = await api.messages(forcedMedia.sid).fetch();
+	assert.equal(fetchedForcedMedia.body, forcedMedia.body);
+	assert.equal(fetchedForcedMedia.numMedia, "1");
+	assert.equal(fetchedForcedMedia.numSegments, "1");
+	expected.add(forcedMedia.sid);
 	await assert.rejects(
-		api.messages.create({ ...input, body: "x".repeat(161), sendAsMms: true }),
-		(error) => error.status === 400 && error.message.includes("SendAsMms=true is not supported"),
+		api.messages.create({ ...input, body: unicodeBody, smartEncoded: true, sendAsMms: true }),
+		(error) => error.status === 400 && error.message.includes("SmartEncoded=true is not supported for MMS"),
 	);
 	const messagingServiceSid = "MG0123456789abcdef0123456789abcdef";
 	const scheduled = await api.messages.create({
@@ -117,8 +145,11 @@ async function main() {
 	assert.equal((await api.messages(explicit.sid).fetch()).from, input.from);
 	expected.add(explicit.sid);
 	const captures = await api.messages.list({ limit: 10 });
+	assert.equal(expected.size, 10);
 	assert.deepEqual(new Set(captures.map((message) => message.sid)), expected);
 	for (const message of captures) assertUnpriced(message);
+	assert.equal(captures.find((message) => message.sid === forced.sid).numSegments, "1");
+	assert.equal(captures.find((message) => message.sid === forcedMedia.sid).numMedia, "1");
 	assert.equal(captures.find((message) => message.sid === senderless.sid).from, null);
 	assert.equal(captures.find((message) => message.sid === explicit.sid).from, input.from);
 	assert.equal((await api.messages(senderless.sid).update({ body: "" })).from, null);
@@ -126,7 +157,7 @@ async function main() {
 	const updated = await api.messages([...expected][0]).update({ body: "" });
 	assertUnpriced(updated);
 	assert.equal(updated.body, "");
-	console.log("PASS: SDK body limits, smart encoding, MMS rejection, scheduling and response fields");
+	console.log("PASS: SDK body limits, smart encoding, forced MMS, scheduling and response fields");
 }
 
 main().catch((error) => {

@@ -58,7 +58,7 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [SMS retention-option checks](twilio-retention-validation.md) reject discard and obfuscation requests that the local capture cannot honor.
 
-[SMS queue-expiry checks](sms-validity-period-verification.md) reject a supplied validity period in URL-encoded forms or query values before capture because queue expiry is not simulated. Owner: SMS storage and simulation. Next check: define a durable local outgoing queue with consistent expiry, fetch/list and callback behavior, then verify scheduling, cancellation, restart and retry. JSON and multipart body fields are outside this guard's parsing scope.
+[SMS queue validity](sms-validity-queue-workflow.md) now simulates a durable local hold, expiry and handoff, with consistent inbox, client fetch/list and automatic callback outcomes. Environment administrators can set a local default for unchanged clients; an explicit valid period takes precedence. The [earlier rejection checks](sms-validity-period-verification.md) retain the historical gap. JSON and multipart request bodies are rejected rather than silently ignored; broader provider parity, other SDKs, clustered behavior and real carrier delivery remain open.
 
 [SMS smart-encoding checks](sms-smart-encoding-verification.md) support an explicit text-only local character-substitution request using a pinned map and the existing inbox and segment estimate. Media combinations and service-level defaults remain unsupported.
 

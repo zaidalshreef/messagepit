@@ -77,9 +77,9 @@ deploy-qa:
   resource_group: mim-devlab-qa
   environment:
     name: qa/mim-devlab
-    url: http://192.168.122.63:8025
+    url: http://devmsg.mim.gov.sa
   script:
-    - bash deploy/gitlab-deploy-qa.sh
+    - bash deploy/gitlab-deploy-qa.sh --as-ansible
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual

@@ -856,6 +856,8 @@ The sign-in and signed-out pages can switch between English and Arabic, includin
 
 The default local public origin is `http://127.0.0.1:8025`. Set `MP_LOCAL_PUBLIC_URL` to the exact public origin when using a different host or port. Remote local-account access uses HTTPS by default. To use HTTP on a development network, set `MP_ALLOW_INSECURE_HTTP=true` (or `--allow-insecure-http`) and an HTTP public origin; passwords, session cookies and service credentials then travel unencrypted. The same option permits remote HTTP credentials on the capture APIs. Forwarded headers do not establish transport security. When TLS terminates at a proxy, bind MIM DevLab to loopback and have the proxy connect over loopback. The sign-in limiter uses the direct peer address, so users behind one proxy share a limit. Local authentication cannot be combined with the existing UI, Send API, SMTP, or POP3 password-file options. The standalone mode remains available without sign-in.
 
+The [HTTPS and sign-in operations guide](docs/sprints/session-proxy-operations.md) covers certificate configuration and rotation, the shared-proxy limit, recovery and its effect on users.
+
 For offline administrator recovery, stop MIM DevLab, set `MP_LOCAL_ADMIN_PASSWORD` to a new password, and run `messagepit reset-local-admin /path/to/messagepit.db`. If the initial administrator had a custom username, add `--username <name>`; if the database uses a tenant prefix, add `--tenant-id <id>`. The command updates the existing account and invalidates its old sessions without initializing another tenant or applying schema migrations. It does not stop the server for you. Unset the password environment variable afterward.
 
 ### Shared access

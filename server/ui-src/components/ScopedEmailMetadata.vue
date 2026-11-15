@@ -52,9 +52,15 @@ const rows = computed(() =>
 		{ label: "Reply-To", addresses: props.message.ReplyTo || [] },
 	].filter((row) => row.required || row.addresses.length),
 );
+const localCopyRecipients = computed(() =>
+	Array.isArray(props.message.LocalCopyRecipients) ? props.message.LocalCopyRecipients : [],
+);
 </script>
 
 <template>
+	<p v-if="localCopyRecipients.length" class="small text-muted">
+		{{ t("The original recipient information remains unchanged in this copy.") }}
+	</p>
 	<dl class="devlab-email-metadata">
 		<div v-for="field in captureFields" :key="field.label">
 			<dt>{{ t(field.label) }}</dt>
@@ -85,6 +91,16 @@ const rows = computed(() =>
 					</template>
 				</template>
 				<span v-else class="text-muted">{{ t("No address available") }}</span>
+			</dd>
+		</div>
+		<div v-if="localCopyRecipients.length">
+			<dt>{{ t("New local envelope recipients") }}</dt>
+			<dd>
+				<ul class="list-unstyled mb-0">
+					<li v-for="(recipient, index) in localCopyRecipients" :key="index">
+						<bdi class="text-break" dir="ltr" translate="no">{{ recipient }}</bdi>
+					</li>
+				</ul>
 			</dd>
 		</div>
 	</dl>

@@ -2,6 +2,31 @@ import { ref } from "vue";
 
 const storageKey = "mim-devlab-locale";
 const arabic = {
+	"Create local copy": "إنشاء نسخة محلية",
+	"This creates another capture in this environment. The original body, headers and Message-ID remain unchanged and may contain previous recipients or codes.":
+		"ينشئ هذا سجلًا آخر في هذه البيئة. يظل محتوى الرسالة الأصلية وترويساتها ومعرّف الرسالة كما هي، وقد تتضمن مستلمين أو رموزًا سابقة.",
+	"No email, HTTP callback or Web Push notification is sent. A copy does not satisfy correlation assertions.":
+		"لا تُرسل رسالة بريد أو طلب استدعاء HTTP أو إشعار Web Push. ولا تحقق النسخة تأكيدات ربط الاختبار.",
+	"New local envelope recipients, one per line": "مستلمو الغلاف المحلي الجدد، عنوان واحد في كل سطر",
+	"New local envelope recipients": "مستلمو الغلاف المحلي الجدد",
+	"The original recipient information remains unchanged in this copy.":
+		"تبقى معلومات المستلمين الأصلية دون تغيير في هذه النسخة.",
+	"Create copy": "إنشاء النسخة",
+	"Creating copy…": "جارٍ إنشاء النسخة…",
+	"Enter at least one envelope recipient.": "أدخل مستلم غلاف واحدًا على الأقل.",
+	"Check the envelope recipients and try again.": "تحقق من مستلمي الغلاف وحاول مرة أخرى.",
+	"This email or your access is no longer available.": "لم تعد هذه الرسالة أو صلاحية الوصول إليها متاحة.",
+	"This request or email is too large to copy.": "الطلب أو الرسالة أكبر من الحد المسموح للنسخ.",
+	"This email changed before the copy was created. Refresh the inbox and try again.":
+		"تغيرت الرسالة قبل إنشاء النسخة. حدّث صندوق الوارد وحاول مرة أخرى.",
+	"Could not confirm the copy. Check the inbox before trying again; another attempt creates another copy.":
+		"تعذر التأكد من إنشاء النسخة. تحقق من صندوق الوارد قبل المحاولة مجددًا؛ تنشئ كل محاولة أخرى نسخة إضافية.",
+	"An interrupted copy request may have completed. Check this environment's inbox before trying again; another attempt creates another copy.":
+		"قد يكون طلب النسخ الذي انقطع قد اكتمل. تحقق من صندوق الوارد في هذه البيئة قبل المحاولة مجددًا؛ تنشئ كل محاولة أخرى نسخة إضافية.",
+	"I checked the inbox": "تحققت من صندوق الوارد",
+	"Local copy created. The new capture is open.": "تم إنشاء النسخة المحلية وفتح السجل الجديد.",
+	"Local copy created, but its details could not be opened. Refresh the inbox to find it.":
+		"تم إنشاء النسخة المحلية، لكن تعذر فتح تفاصيلها. حدّث صندوق الوارد للعثور عليها.",
 	"Simulate email events": "محاكاة أحداث البريد الإلكتروني",
 	"Send simulated events to an approved receiver. The chosen recipient and application event metadata are included; the email body and attachments are not sent automatically.":
 		"أرسل أحداثًا محاكاة إلى مستقبل معتمد. تتضمن الأحداث المستلم المحدد وبيانات الحدث من التطبيق؛ لا يُرسل محتوى الرسالة ومرفقاتها تلقائيًا.",

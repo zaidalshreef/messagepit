@@ -43,9 +43,13 @@ func sourceReadCredential(r *http.Request) (storage.ServiceToken, error) {
 }
 
 func withSourceRead(w http.ResponseWriter, r *http.Request, read func(*http.Request, storage.ServiceToken, string)) {
+	withSourceAccess(w, r, sourceReadCredential, "message read is busy; retry", read)
+}
+
+func withSourceAccess(w http.ResponseWriter, r *http.Request, credential func(*http.Request) (storage.ServiceToken, error), busy string, read func(*http.Request, storage.ServiceToken, string)) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-MIM-DevLab-Simulation", "true")
-	token, err := sourceReadCredential(r)
+	token, err := credential(r)
 	if err != nil {
 		status, message := http.StatusUnauthorized, "invalid service credential"
 		if config.WorkspaceEnabled() {
@@ -64,7 +68,7 @@ func withSourceRead(w http.ResponseWriter, r *http.Request, read func(*http.Requ
 		defer func() { <-sourceReadSlots }()
 	default:
 		w.Header().Set("Retry-After", "1")
-		jsonError(w, http.StatusServiceUnavailable, "message read is busy; retry")
+		jsonError(w, http.StatusServiceUnavailable, busy)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

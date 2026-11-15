@@ -192,6 +192,51 @@
         }
       }
     },
+    "/api/v1/environments/{env}/messages/{record}/copies": {
+      "post": {
+        "tags": ["Scoped workspace"],
+        "summary": "Create a local copy of an email",
+        "operationId": "DevLabCopyEmail",
+        "description": "Requires environment write access. Stores the original MIME with a new local recipient envelope; it does not send email, trigger callbacks or send push notifications. Original headers and content may still contain previous recipients or codes. A retry creates another copy. Available with SQLite workspaces.",
+        "consumes": ["application/json"],
+        "produces": ["application/json", "text/plain"],
+        "parameters": [
+          {"$ref": "#/parameters/DevLabEnvironmentID"},
+          {"$ref": "#/parameters/DevLabRecordID"},
+          {
+            "name": "copy",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["recipients"],
+              "properties": {
+                "recipients": {
+                  "type": "array",
+                  "items": {"type": "string"},
+                  "description": "One or more mailbox addresses or comma-separated address lists; duplicates are removed."
+                }
+              }
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Local copy created",
+            "schema": {
+              "type": "object",
+              "properties": {"id": {"type": "string", "description": "New capture ID"}}
+            }
+          },
+          "400": {"description": "Invalid request or recipients"},
+          "404": {"$ref": "#/responses/DevLabNotFound"},
+          "409": {"description": "The source changed during the copy"},
+          "413": {"description": "The request or source exceeds the copy limit"},
+          "503": {"description": "Local copying is unavailable or timed out"}
+        }
+      }
+    },
     "/api/v1/environments/{env}/messages/{record}/simulate-events": {
       "post": {
         "tags": [
@@ -6280,6 +6325,11 @@
         "SourceDomain": {
           "description": "Captured sending domain, when the source recorded one; not proof of domain ownership or delivery.",
           "type": "string"
+        },
+        "LocalCopyRecipients": {
+          "description": "New local envelope recipients for a copied capture; the original message headers remain unchanged.",
+          "type": "array",
+          "items": {"type": "string"}
         },
         "ReplyTo": {
           "description": "ReplyTo addresses",

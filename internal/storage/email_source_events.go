@@ -20,9 +20,11 @@ type EmailSourceEvent struct {
 }
 
 type emailSourceMetadata struct {
-	Username   string
-	Source     *EmailCaptureSource
-	CapturedAt *int64
+	Username            string
+	Source              *EmailCaptureSource
+	CapturedAt          *int64
+	LocalCopy           bool
+	LocalCopyRecipients []string
 }
 
 func validEmailSourceID(id string) bool {
@@ -50,10 +52,10 @@ func emailSourceArguments(environmentID, username, domain string) error {
 
 func decodeEmailSourceMetadata(data []byte) (emailSourceMetadata, error) {
 	var metadata emailSourceMetadata
-	if len(data) > maxEmailClientPageBytes || !validEmailSourceEnvelope(data) || json.Unmarshal(data, &metadata) != nil || !ValidEmailCaptureSource(metadata.Source) {
+	if len(data) > maxEmailClientPageBytes || !validEmailSourceEnvelope(data) || json.Unmarshal(data, &metadata) != nil || !ValidEmailCaptureSource(metadata.Source) || !validEmailLocalCopy(metadata.LocalCopy, metadata.LocalCopyRecipients, metadata.Source) {
 		return emailSourceMetadata{}, unreadableCapture("email")
 	}
-	if metadata.Source != nil && (metadata.CapturedAt == nil || *metadata.CapturedAt < minEmailCaptureUnixMillis || *metadata.CapturedAt > maxEmailCaptureUnixMillis) {
+	if (metadata.Source != nil || metadata.LocalCopy) && (metadata.CapturedAt == nil || *metadata.CapturedAt < minEmailCaptureUnixMillis || *metadata.CapturedAt > maxEmailCaptureUnixMillis) {
 		return emailSourceMetadata{}, unreadableCapture("email")
 	}
 	return metadata, nil

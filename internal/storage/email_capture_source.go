@@ -68,6 +68,15 @@ func ValidEmailCaptureSource(source *EmailCaptureSource) bool {
 	return true
 }
 
+// A local copy has exactly one authoritative new envelope: either the generic
+// list or the provider source, never both. Existing captures have neither.
+func validEmailLocalCopy(localCopy bool, recipients []string, source *EmailCaptureSource) bool {
+	if !localCopy || source != nil {
+		return recipients == nil
+	}
+	return ValidEmailCaptureSource(&EmailCaptureSource{Domain: "local", Recipients: recipients})
+}
+
 // UnmarshalJSON prevents ambiguous stored provenance from being trusted.
 func (source *EmailCaptureSource) UnmarshalJSON(data []byte) error {
 	invalid := errors.New("invalid email capture source")
@@ -123,7 +132,7 @@ func validEmailSourceEnvelope(data []byte) bool {
 	if start != json.Delim('{') {
 		return false
 	}
-	sourceKeys, usernameKeys, captureTimeKeys := 0, 0, 0
+	sourceKeys, usernameKeys, captureTimeKeys, copyKeys, recipientKeys := 0, 0, 0, 0, 0
 	canonical := true
 	for decoder.More() {
 		token, err := decoder.Token()
@@ -143,6 +152,14 @@ func validEmailSourceEnvelope(data []byte) bool {
 			captureTimeKeys++
 			canonical = canonical && name == "CapturedAt"
 		}
+		if strings.EqualFold(name, "LocalCopy") {
+			copyKeys++
+			canonical = canonical && name == "LocalCopy"
+		}
+		if strings.EqualFold(name, "LocalCopyRecipients") {
+			recipientKeys++
+			canonical = canonical && name == "LocalCopyRecipients"
+		}
 		var value json.RawMessage
 		if decoder.Decode(&value) != nil {
 			return false
@@ -153,5 +170,6 @@ func validEmailSourceEnvelope(data []byte) bool {
 		return false
 	}
 	_, err = decoder.Token()
-	return errors.Is(err, io.EOF) && (sourceKeys == 0 || sourceKeys == 1 && usernameKeys <= 1 && captureTimeKeys <= 1 && canonical)
+	return errors.Is(err, io.EOF) && (sourceKeys == 0 && copyKeys == 0 && recipientKeys == 0 ||
+		sourceKeys <= 1 && usernameKeys <= 1 && captureTimeKeys <= 1 && copyKeys <= 1 && recipientKeys <= 1 && canonical)
 }

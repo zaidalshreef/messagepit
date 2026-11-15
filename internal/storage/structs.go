@@ -42,6 +42,8 @@ type Message struct {
 	Username string
 	// SourceDomain identifies the declared capture domain, when known.
 	SourceDomain string `json:",omitempty"`
+	// LocalCopyRecipients is the new envelope of a manually captured copy.
+	LocalCopyRecipients []string `json:",omitempty"`
 	// Application-supplied capture metadata, when present.
 	CaptureMetadata map[string]string `json:",omitempty"`
 	// CaptureMetadataUnavailable indicates that metadata could not be represented in the shared view.
@@ -292,6 +294,8 @@ type Metadata struct {
 	ReplyTo                     []*mail.Address        `json:"ReplyTo,omitempty"`
 	Username                    string                 `json:"Username,omitempty"`
 	Source                      *EmailCaptureSource    `json:"Source,omitempty"`
+	LocalCopy                   bool                   `json:"LocalCopy,omitempty"`
+	LocalCopyRecipients         []string               `json:"LocalCopyRecipients,omitempty"`
 	CapturedAt                  *int64                 `json:"CapturedAt,omitempty"`
 	CaptureMetadata             map[string]string      `json:"CaptureMetadata,omitempty"`
 	CaptureMetadataUnavailable  bool                   `json:"CaptureMetadataUnavailable,omitempty"`

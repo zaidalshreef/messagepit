@@ -93,7 +93,7 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !ValidEmailCaptureSource(capture.Source) || !ValidCaptureMetadata(capture.CaptureMetadata) || !ValidEmailTracking(capture.Tracking) || !ValidEmailDeliverySecurity(capture.DeliverySecurity) || capture.DeliverySecurityUnavailable && capture.DeliverySecurity != nil {
+	if !ValidEmailCaptureSource(capture.Source) || !validEmailLocalCopy(capture.LocalCopy, capture.LocalCopyRecipients, capture.Source) || !ValidCaptureMetadata(capture.CaptureMetadata) || !ValidEmailTracking(capture.Tracking) || !ValidEmailDeliverySecurity(capture.DeliverySecurity) || capture.DeliverySecurityUnavailable && capture.DeliverySecurity != nil {
 		return nil, errors.New("invalid capture metadata")
 	}
 	if !ValidEmailCaptureTags(capture.Tags) {
@@ -137,6 +137,8 @@ func prepareEmail(ctx context.Context, environmentID string, capture EmailCaptur
 		TrackingUnavailable:         capture.TrackingUnavailable,
 		DeliverySecurity:            capture.DeliverySecurity,
 		DeliverySecurityUnavailable: capture.DeliverySecurityUnavailable,
+		LocalCopy:                   capture.LocalCopy,
+		LocalCopyRecipients:         append([]string(nil), capture.LocalCopyRecipients...),
 	}
 	if capture.Source != nil {
 		obj.Source = &EmailCaptureSource{Domain: capture.Source.Domain, Recipients: append([]string(nil), capture.Source.Recipients...)}
@@ -634,6 +636,13 @@ func getMessage(ctx context.Context, id string, markRead bool) (*Message, error)
 	}
 	if meta.Source != nil {
 		obj.SourceDomain = meta.Source.Domain
+	}
+	if meta.LocalCopy {
+		if meta.Source != nil {
+			obj.LocalCopyRecipients = append([]string(nil), meta.Source.Recipients...)
+		} else {
+			obj.LocalCopyRecipients = append([]string(nil), meta.LocalCopyRecipients...)
+		}
 	}
 	if meta.BccFromEnvelope {
 		obj.Bcc = meta.Bcc
@@ -1151,6 +1160,10 @@ func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 	if err := row.Scan(&metadataJSON); err != nil {
 		return Metadata{}, err
 	}
+	return decodeEmailMetadata(metadataJSON)
+}
+
+func decodeEmailMetadata(metadataJSON string) (Metadata, error) {
 	var meta Metadata
 	if !validDeliverySecurityEnvelope([]byte(metadataJSON)) {
 		return Metadata{}, unreadableCapture("email")
@@ -1158,10 +1171,10 @@ func getMetadataContext(ctx context.Context, id string) (Metadata, error) {
 	if err := json.Unmarshal([]byte(metadataJSON), &meta); err != nil {
 		return Metadata{}, err
 	}
-	if !ValidEmailCaptureSource(meta.Source) || !validEmailSourceEnvelope([]byte(metadataJSON)) || !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) || !ValidEmailDeliverySecurity(meta.DeliverySecurity) || meta.DeliverySecurityUnavailable && meta.DeliverySecurity != nil {
+	if !ValidEmailCaptureSource(meta.Source) || !validEmailLocalCopy(meta.LocalCopy, meta.LocalCopyRecipients, meta.Source) || !validEmailSourceEnvelope([]byte(metadataJSON)) || !ValidCaptureMetadata(meta.CaptureMetadata) || !ValidEmailTracking(meta.Tracking) || !ValidEmailDeliverySecurity(meta.DeliverySecurity) || meta.DeliverySecurityUnavailable && meta.DeliverySecurity != nil {
 		return Metadata{}, unreadableCapture("email")
 	}
-	if meta.Source != nil && meta.CapturedAt == nil || meta.CapturedAt != nil && (*meta.CapturedAt < minEmailCaptureUnixMillis || *meta.CapturedAt > maxEmailCaptureUnixMillis) {
+	if (meta.Source != nil || meta.LocalCopy) && meta.CapturedAt == nil || meta.CapturedAt != nil && (*meta.CapturedAt < minEmailCaptureUnixMillis || *meta.CapturedAt > maxEmailCaptureUnixMillis) {
 		return Metadata{}, unreadableCapture("email")
 	}
 	return meta, nil

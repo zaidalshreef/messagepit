@@ -33,10 +33,19 @@ func ReadIncomingEmailSource(ctx context.Context, environmentID, id string) ([]b
 	if err != nil {
 		return nil, err
 	}
+	raw, err := decodeBoundedStoredEmail(ctx, size, storedSize, compressed, encoded, inboundemail.MaxRawBytes)
+	if err != nil {
+		return nil, err
+	}
+	markDatabaseAction()
+	return raw, nil
+}
+
+func decodeBoundedStoredEmail(ctx context.Context, size, storedSize int64, compressed int, encoded []byte, maximum int64) ([]byte, error) {
 	if size < 0 || storedSize < 0 {
 		return nil, inboundemail.ErrInvalid
 	}
-	if size > inboundemail.MaxRawBytes || storedSize > maxStoredBytes {
+	if size > maximum || storedSize > maximum+(1<<20) {
 		return nil, inboundemail.ErrTooLarge
 	}
 	if int64(len(encoded)) != storedSize {
@@ -47,11 +56,11 @@ func ReadIncomingEmailSource(ctx context.Context, environmentID, id string) ([]b
 	case 0:
 		raw = encoded
 	case 1:
-		decoder, err := zstd.NewReader(bytes.NewReader(encoded), zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(inboundemail.MaxRawBytes+1))
+		decoder, err := zstd.NewReader(bytes.NewReader(encoded), zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxMemory(uint64(maximum+1)))
 		if err != nil {
 			return nil, inboundemail.ErrInvalid
 		}
-		raw, err = io.ReadAll(io.LimitReader(decoder, inboundemail.MaxRawBytes+1))
+		raw, err = io.ReadAll(io.LimitReader(decoder, maximum+1))
 		decoder.Close()
 		if err != nil {
 			return nil, inboundemail.ErrInvalid
@@ -62,12 +71,11 @@ func ReadIncomingEmailSource(ctx context.Context, environmentID, id string) ([]b
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if len(raw) > inboundemail.MaxRawBytes {
+	if int64(len(raw)) > maximum {
 		return nil, inboundemail.ErrTooLarge
 	}
 	if int64(len(raw)) != size {
 		return nil, inboundemail.ErrInvalid
 	}
-	markDatabaseAction()
 	return raw, nil
 }

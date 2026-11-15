@@ -13,6 +13,11 @@ if [ ! -f "$sdk/node_modules/mailgun.js/package.json" ] || [ ! -f "$sdk/node_mod
   echo "The SDK directory must contain the installed mail client." >&2
   exit 2
 fi
+case "${DEVLAB_STORED_EMAIL_CHECK:-retrieve}" in
+  retrieve) fixture=stored-email-sdk.cjs ;;
+  copy) fixture=stored-email-copy-sdk.cjs ;;
+  *) echo "Unknown stored-email SDK check." >&2; exit 2 ;;
+esac
 
 name="devlab-stored-email-sdk-$$"
 created=0
@@ -43,4 +48,4 @@ fi
 docker run --rm --pull=never --network "container:$name" --read-only --tmpfs /tmp:rw,nosuid,size=16m \
   -e MAILGUN_SDK_DIR=/sdk -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
   -v "$root:/src:ro" -v "$sdk:/sdk:ro" -w /src node:22-bookworm-slim \
-  node scripts/fixtures/stored-email-sdk.cjs
+  node "scripts/fixtures/$fixture"

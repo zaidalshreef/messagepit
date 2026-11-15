@@ -13,6 +13,7 @@ import ScopedCallbackReport from "./ScopedCallbackReport.vue";
 import SMSMediaLinks from "./SMSMediaLinks.vue";
 import SimulatedInboundSMS from "./SimulatedInboundSMS.vue";
 import SimulatedIncomingEmail from "./SimulatedIncomingEmail.vue";
+import LocalEmailCopy from "./LocalEmailCopy.vue";
 import SimulatedEmailEvents from "./SimulatedEmailEvents.vue";
 import SMSFeedback from "./SMSFeedback.vue";
 import SMSScheduleStatus from "./SMSScheduleStatus.vue";
@@ -80,6 +81,9 @@ const searchPages = ref({});
 const expandedSearch = ref(false);
 const busy = ref(false);
 const error = ref("");
+const localCopyNotice = ref("");
+const interruptedCopyEnvironments = ref(new Set());
+const copyInterruptedHere = computed(() => interruptedCopyEnvironments.value.has(props.environment.id));
 const rawRecovery = ref("");
 const live = ref(false);
 const newActivity = ref(false);
@@ -120,6 +124,7 @@ function compareCaptures(a, b) {
 
 async function load(preserveActivity = false) {
 	const version = ++requestVersion;
+	localCopyNotice.value = "";
 	cancelInspection();
 	stopAIRequest();
 	if (!preserveActivity) newActivity.value = false;
@@ -332,8 +337,33 @@ async function showSimulatedInbound(id) {
 	if (item) await show(item);
 }
 
+async function showLocalCopy({ id, environment, messageId }) {
+	if (environment !== props.environment.id || detailKind.value !== "messages" || detail.value?.ID !== messageId)
+		return;
+	newActivity.value = true;
+	const opening = show({ ID: id, _kind: "messages" });
+	const version = requestVersion;
+	await opening;
+	if (version !== requestVersion || environment !== props.environment.id) return;
+	localCopyNotice.value =
+		detail.value?.ID === id
+			? "Local copy created. The new capture is open."
+			: "Local copy created, but its details could not be opened. Refresh the inbox to find it.";
+}
+
+function markCopyInterrupted(environment) {
+	interruptedCopyEnvironments.value = new Set([...interruptedCopyEnvironments.value, environment]);
+}
+
+function dismissCopyInterruption() {
+	const environments = new Set(interruptedCopyEnvironments.value);
+	environments.delete(props.environment.id);
+	interruptedCopyEnvironments.value = environments;
+}
+
 async function show(item) {
 	const version = ++requestVersion;
+	localCopyNotice.value = "";
 	cancelInspection();
 	stopAIRequest();
 	detailKind.value = item._kind || kind.value;
@@ -779,6 +809,17 @@ onBeforeUnmount(() => {
 				{{ t("Results can change while you browse. Refresh to see new activity.") }}
 			</p>
 			<OTPNotifications :environment="environment" />
+			<p v-if="localCopyNotice" class="small text-muted" role="status">{{ t(localCopyNotice) }}</p>
+			<div v-if="copyInterruptedHere" class="alert alert-warning" role="status">
+				{{
+					t(
+						"An interrupted copy request may have completed. Check this environment's inbox before trying again; another attempt creates another copy.",
+					)
+				}}
+				<button type="button" class="btn btn-sm btn-outline-secondary ms-2" @click="dismissCopyInterruption">
+					{{ t("I checked the inbox") }}
+				</button>
+			</div>
 			<div v-if="error" ref="errorRegion" class="alert alert-danger" role="alert" tabindex="-1">
 				{{ t(error) }}
 				<a
@@ -980,6 +1021,14 @@ onBeforeUnmount(() => {
 							<EmailCaptureMetadata
 								:metadata="detail.CaptureMetadata"
 								:unavailable="detail.CaptureMetadataUnavailable"
+							/>
+							<LocalEmailCopy
+								v-if="canDelete"
+								:key="`${environment.id}:${detail.ID}`"
+								:environment="environment.id"
+								:message-id="detail.ID"
+								@created="showLocalCopy"
+								@interrupted="markCopyInterrupted"
 							/>
 							<SimulatedIncomingEmail
 								v-if="canDelete"

@@ -2,7 +2,7 @@ product	method	path	operation_id	tags	state
 mailgun	POST	/v3/{domain_name}/messages	POST-v3--domain-name--messages	Messages	partial
 mailgun	POST	/v3/{domain_name}/messages.mime	POST-v3--domain-name--messages-mime	Messages	partial
 mailgun	GET	/v3/domains/{domain_name}/messages/{storage_key}	GET-v3-domains--domain-name--messages--storage-key-	Messages	partial
-mailgun	POST	/v3/domains/{domain_name}/messages/{storage_key}	POST-v3-domains--domain-name--messages--storage-key-	Messages	unverified
+mailgun	POST	/v3/domains/{domain_name}/messages/{storage_key}	POST-v3-domains--domain-name--messages--storage-key-	Messages	partial
 mailgun	GET	/v4/domains	GET-v4-domains	Domains	unverified
 mailgun	POST	/v4/domains	POST-v4-domains	Domains	unverified
 mailgun	GET	/v4/domains/{name}	GET-v4-domains--name-	Domains	unverified

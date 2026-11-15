@@ -85,11 +85,17 @@ func expandTemplateHelpers(source, alias, arrayAlias string, indexed bool) (stri
 			}
 			section := &stack[len(stack)-1]
 			section.otherwise = true
-			if section.indexed {
-				rendered.WriteString("{{/" + indexFrameValue + "}}")
+			separator := ""
+			if standalone {
+				// Keep generated close and inverse tags on separate standalone
+				// lines so the original else line contributes no whitespace.
+				separator = "\n" + indent
 			}
-			rendered.WriteString("{{/" + section.renderPath + "}}{{^" + section.renderPath + "}}")
-			validation.WriteString("{{/" + section.marker + "}}{{^" + section.marker + "}}")
+			if section.indexed {
+				rendered.WriteString("{{/" + indexFrameValue + "}}" + separator)
+			}
+			rendered.WriteString("{{/" + section.renderPath + "}}" + separator + "{{^" + section.renderPath + "}}")
+			validation.WriteString("{{/" + section.marker + "}}" + separator + "{{^" + section.marker + "}}")
 			continue
 		}
 		if open == 2 && (tag[0] == '#' || tag[0] == '^') {

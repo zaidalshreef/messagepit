@@ -195,7 +195,13 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 	}
 	work := 0
 	for _, template := range compiled {
-		if !boundedWork(template.render.Tags(), 1, largestArray, &work, template.indexed) {
+		tags := template.render.Tags()
+		if template.validation != nil {
+			// The validation tree retains the explicit helper kinds. The render
+			// tree loses that distinction when helpers become Mustache sections.
+			tags = template.validation.Tags()
+		}
+		if !boundedWork(tags, 1, largestArray, &work, template.helpers, template.indexed) {
 			return Definition{}, ErrInvalid
 		}
 		if template.validation != nil && !validHelperInputs(template.validation.Tags(), []any{model}, template.helpers, template.alias, template.arrayAlias) {
@@ -279,8 +285,8 @@ func validModel(value any, depth int, nodes, largestArray *int) bool {
 	return true
 }
 
-// Conservative work estimate prevents nested sections from amplifying small inputs.
-func boundedWork(tags []mustache.Tag, multiplier, largestArray int, work *int, indexed bool) bool {
+// Conservative work estimate prevents nested array sections from amplifying small inputs.
+func boundedWork(tags []mustache.Tag, multiplier, largestArray int, work *int, helpers map[string]templateHelper, indexed bool) bool {
 	for _, tag := range tags {
 		if multiplier > maxRenderWork-*work {
 			return false
@@ -288,13 +294,23 @@ func boundedWork(tags []mustache.Tag, multiplier, largestArray int, work *int, i
 		*work += multiplier
 		if tag.Type() == mustache.Section || tag.Type() == mustache.InvertedSection {
 			nextMultiplier := multiplier
-			if !indexed || tag.Name() != indexFrameValue {
+			helper, explicit := helpers[tag.Name()]
+			// An object context or inverted section renders at most once;
+			// other positive sections may iterate over the largest array.
+			if tag.Type() == mustache.Section && (!explicit || helper.kind != "with") {
 				if multiplier > maxRenderWork/largestArray {
 					return false
 				}
 				nextMultiplier *= largestArray
 			}
-			if !boundedWork(tag.Tags(), nextMultiplier, largestArray, work, indexed) {
+			// Indexed loops render an extra private section for each item.
+			if indexed && explicit && helper.kind == "each" && tag.Type() == mustache.Section {
+				if nextMultiplier > maxRenderWork-*work {
+					return false
+				}
+				*work += nextMultiplier
+			}
+			if !boundedWork(tag.Tags(), nextMultiplier, largestArray, work, helpers, indexed) {
 				return false
 			}
 		}

@@ -9,3 +9,9 @@ The original focused tests failed because the syntax was rejected. Race-enabled 
 Frontend lint and build passed using an existing local dependency directory. The first build attempt used a directory whose name prevented Node from resolving peer packages; linking the worktree to an existing `node_modules` directory corrected the lookup. No package, image or container configuration was changed.
 
 No browser, official SDK, rqlite, full-regression or deployed-application verification was performed for this change. Existing standalone mode has no scoped template store. Other provider behavior and the broader M3 acceptance gates remain open.
+
+## Work limit and standalone fallback follow-up
+
+An independent review found that nested object contexts could exceed the work estimate solely because an unrelated model array had 100 elements. It also found that a standalone indented `{{else}}` could add whitespace. The original focused checks reproduced both failures. The renderer now counts an object context once and retains the maximum-array multiplier for positive sections that can iterate; indexed loops also count their internal per-item frame. Standalone fallback tags retain their ordinary line and indentation behavior, including inside indexed loops.
+
+The full shared-renderer race suite passed with nested objects, large unrelated arrays, both fallback branches, LF and CRLF, mixed nested indexed loops, inline content, and rejection of genuinely excessive ordinary and indexed array expansion. Focused race checks also passed for scoped preview and selected multipart and JSON template-capture and validation handlers. No browser, deployed-client or full-application regression was performed for this follow-up.

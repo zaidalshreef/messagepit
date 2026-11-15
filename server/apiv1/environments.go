@@ -669,7 +669,7 @@ func environmentVerificationCode(w http.ResponseWriter, r *http.Request, readCod
 	}{code})
 }
 
-// EnvironmentTokens lists or issues short-lived environment-scoped service tokens.
+// EnvironmentTokens lists or issues environment-scoped service tokens.
 func EnvironmentTokens(w http.ResponseWriter, r *http.Request) {
 	environment, ok := environmentForRequest(w, r, access.ManageProject)
 	if !ok {
@@ -698,7 +698,7 @@ func EnvironmentTokens(w http.ResponseWriter, r *http.Request) {
 	if input.TTLSeconds == 0 {
 		input.TTLSeconds = 3600
 	}
-	if input.TTLSeconds < 60 || input.TTLSeconds > 86400 {
+	if input.TTLSeconds < 60 || input.TTLSeconds > int64(storage.MaxServiceTokenLifetime/time.Second) {
 		groupError(w, storage.ErrInvalidTokenRequest)
 		return
 	}

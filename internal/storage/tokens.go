@@ -23,6 +23,9 @@ var (
 	ErrTokenNotFound       = errors.New("service token not found")
 )
 
+// MaxServiceTokenLifetime caps environment-scoped service credentials at one year.
+const MaxServiceTokenLifetime = 365 * 24 * time.Hour
+
 // ServiceToken contains token metadata; the secret is returned only when issued.
 type ServiceToken struct {
 	ID            string      `json:"id"`
@@ -34,10 +37,10 @@ type ServiceToken struct {
 	Revoked       bool        `json:"revoked"`
 }
 
-// IssueServiceToken creates a short-lived read or developer token for one environment.
+// IssueServiceToken creates a read or developer token for one environment.
 func IssueServiceToken(ctx context.Context, environmentID, name string, role access.Role, ttl time.Duration) (ServiceToken, string, error) {
 	name = strings.TrimSpace(name)
-	if !validGroupText(name, 100) || (role != access.Viewer && role != access.Developer) || ttl < time.Minute || ttl > 24*time.Hour {
+	if !validGroupText(name, 100) || (role != access.Viewer && role != access.Developer) || ttl < time.Minute || ttl > MaxServiceTokenLifetime {
 		return ServiceToken{}, "", ErrInvalidTokenRequest
 	}
 	if _, err := GetProjectEnvironment(ctx, environmentID); err != nil {

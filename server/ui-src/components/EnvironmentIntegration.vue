@@ -261,7 +261,7 @@ async function copy(value, label) {
 					{{ t("Append") }} <bdi dir="ltr"><code>/messages</code></bdi
 					>, <bdi dir="ltr"><code>/sms</code></bdi> {{ t("or") }}
 					<bdi dir="ltr"><code>/webhooks</code></bdi>
-					{{ t("to the API base and use a bearer credential. Credentials expire within 24 hours.") }}
+					{{ t("to the API base and use a bearer credential. Credentials expire after the selected lifetime.") }}
 				</p>
 			</section>
 		</div>

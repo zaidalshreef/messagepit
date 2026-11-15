@@ -281,7 +281,7 @@ watch(
 		<div class="card-body">
 			<h2 id="credentials-title" class="h5">{{ t("Service credentials") }}</h2>
 			<p class="text-muted small">
-				{{ t("Credentials are limited to this environment and expire within 24 hours.") }}
+				{{ t("Credentials are limited to this environment and can last up to one year.") }}
 			</p>
 			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
 			<div v-if="notice" class="alert alert-success" role="status">{{ t(notice) }}</div>
@@ -321,7 +321,7 @@ watch(
 						class="form-control"
 						type="number"
 						min="1"
-						max="1440"
+						max="525600"
 						required
 					/>
 				</div>

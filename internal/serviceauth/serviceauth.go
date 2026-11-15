@@ -1,4 +1,4 @@
-// Package serviceauth authenticates short-lived credentials used by ingest adapters.
+// Package serviceauth authenticates scoped credentials used by ingest adapters.
 package serviceauth
 
 import (

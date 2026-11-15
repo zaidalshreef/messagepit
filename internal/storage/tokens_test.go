@@ -11,7 +11,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/access"
 )
 
-func TestServiceTokensAreScopedShortLivedAndRevocable(t *testing.T) {
+func TestServiceTokensAreScopedExpiringAndRevocable(t *testing.T) {
 	setup("tokens_test")
 	defer Close()
 	ctx := context.Background()
@@ -21,6 +21,10 @@ func TestServiceTokensAreScopedShortLivedAndRevocable(t *testing.T) {
 	}
 	if value == "" || issued.EnvironmentID != LegacyEnvironmentID || issued.Role != access.Developer {
 		t.Fatalf("unexpected token: %+v", issued)
+	}
+	longLived, _, err := IssueServiceToken(ctx, LegacyEnvironmentID, "QA integration", access.Developer, 365*24*time.Hour)
+	if err != nil || longLived.Expires.Sub(longLived.Created) != 365*24*time.Hour {
+		t.Fatalf("one-year service credential was not issued with its requested lifetime: %+v, %v", longLived, err)
 	}
 	authenticated, err := AuthenticateServiceToken(ctx, value)
 	if err != nil || authenticated.ID != issued.ID || authenticated.EnvironmentID != LegacyEnvironmentID {
@@ -36,7 +40,7 @@ func TestServiceTokensAreScopedShortLivedAndRevocable(t *testing.T) {
 		}
 	}
 	tokens, err := ListServiceTokens(ctx, LegacyEnvironmentID)
-	if err != nil || len(tokens) != 1 {
+	if err != nil || len(tokens) != 2 {
 		t.Fatalf("list tokens: %+v, %v", tokens, err)
 	}
 	encoded, err := json.Marshal(tokens)
@@ -70,7 +74,7 @@ func TestServiceTokensAreScopedShortLivedAndRevocable(t *testing.T) {
 	}{
 		{access.Admin, time.Hour},
 		{access.Viewer, 0},
-		{access.Developer, 25 * time.Hour},
+		{access.Developer, 365*24*time.Hour + time.Second},
 	} {
 		if _, _, err := IssueServiceToken(ctx, LegacyEnvironmentID, "CI", request.role, request.ttl); !errors.Is(err, ErrInvalidTokenRequest) {
 			t.Errorf("invalid token request accepted: %v", err)

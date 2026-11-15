@@ -806,8 +806,8 @@ const arabic = {
 	Append: "أضف",
 	or: "أو",
 	"to the API base.": "إلى عنوان واجهة البرمجة.",
-	"to the API base and use a bearer credential. Credentials expire within 24 hours.":
-		"إلى عنوان واجهة البرمجة واستخدم بيانات اعتماد Bearer. تنتهي صلاحيتها خلال 24 ساعة.",
+	"to the API base and use a bearer credential. Credentials expire after the selected lifetime.":
+		"إلى عنوان واجهة البرمجة واستخدم بيانات اعتماد Bearer. تنتهي صلاحيتها بعد المدة المحددة.",
 	"No environments available": "لا توجد بيئات متاحة",
 	"Select an environment": "اختر بيئة",
 	"Manage projects": "إدارة المشاريع",
@@ -1005,8 +1005,8 @@ const arabic = {
 	"Available in English": "متاح باللغة الإنجليزية",
 	"Environment settings": "إعدادات البيئة",
 	"Service credentials": "بيانات اعتماد الخدمة",
-	"Credentials are limited to this environment and expire within 24 hours.":
-		"تقتصر بيانات الاعتماد على هذه البيئة وتنتهي صلاحيتها خلال 24 ساعة.",
+	"Credentials are limited to this environment and can last up to one year.":
+		"تقتصر بيانات الاعتماد على هذه البيئة ويمكن أن تصل مدتها إلى سنة واحدة.",
 	"Credential name": "اسم بيانات الاعتماد",
 	Role: "الدور",
 	"Lifetime (minutes)": "مدة الصلاحية (بالدقائق)",

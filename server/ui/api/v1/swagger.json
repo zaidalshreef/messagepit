@@ -4055,7 +4055,7 @@
         ],
         "summary": "Create an environment service credential",
         "operationId": "DevLabCreateToken",
-        "description": "Requires an authorized user session with project administrator rights, or an open workspace. Service tokens cannot administer tokens or project membership. The secret is shown once in this response. Token lifetime is 60–86400 seconds; omitting it or specifying zero selects 3600.",
+        "description": "Requires an authorized user session with project administrator rights, or an open workspace. Service tokens cannot administer tokens or project membership. The secret is shown once in this response. Token lifetime is 60–31536000 seconds; omitting it or specifying zero selects 3600.",
         "produces": [
           "application/json",
           "text/plain"
@@ -8047,9 +8047,9 @@
         },
         "ttl_seconds": {
           "type": "integer",
-          "description": "Zero or omission selects 3600; otherwise use 60–86400 seconds.",
+          "description": "Zero or omission selects 3600; otherwise use 60–31536000 seconds.",
           "minimum": 0,
-          "maximum": 86400
+          "maximum": 31536000
         }
       },
       "required": [

@@ -588,40 +588,25 @@ func listenAndServe(addr string, handler MsgIDHandler, authHandler AuthHandler) 
 		srv.AppName = fmt.Sprintf("MessagePit (%s)", config.Label)
 	}
 
+	// The built-in credential handlers support PLAIN and LOGIN. Without an
+	// explicit plaintext override, the session enables them only after TLS.
+	srv.AuthMechs = map[string]bool{"CRAM-MD5": false}
 	if config.SMTPAuthAllowInsecure {
-		srv.AuthMechs = map[string]bool{
-			"CRAM-MD5": false,
-			"PLAIN":    true,
-			"LOGIN":    true,
-		}
+		srv.AuthMechs["PLAIN"] = true
+		srv.AuthMechs["LOGIN"] = true
 	}
 
 	if config.WorkspaceEnabled() {
 		srv.MaxSize = 10 << 20
 	}
 	if config.SharedAuthEnabled() {
-		srv.AuthMechs = map[string]bool{"CRAM-MD5": false}
-		if config.SMTPAuthAllowInsecure {
-			srv.AuthMechs["PLAIN"] = true
-			srv.AuthMechs["LOGIN"] = true
-		}
 		srv.AuthHandler = authHandler
 		srv.AuthIdentity = scopedSMTPIdentity
 		srv.AuthRequired = true
 	} else if auth.SMTPCredentials != nil {
-		srv.AuthMechs = map[string]bool{
-			"CRAM-MD5": false,
-			"PLAIN":    true,
-			"LOGIN":    true,
-		}
 		srv.AuthHandler = authHandler
 		srv.AuthRequired = true
 	} else if config.SMTPAuthAcceptAny {
-		srv.AuthMechs = map[string]bool{
-			"CRAM-MD5": false,
-			"PLAIN":    true,
-			"LOGIN":    true,
-		}
 		srv.AuthHandler = authHandlerAny
 	}
 
@@ -657,9 +642,6 @@ func listenAndServe(addr string, handler MsgIDHandler, authHandler AuthHandler) 
 				smtpType = "STARTTLS required"
 			} else {
 				smtpType = "STARTTLS optional"
-				if !config.SMTPAuthAllowInsecure && auth.SMTPCredentials != nil {
-					smtpType = "STARTTLS required"
-				}
 			}
 		}
 

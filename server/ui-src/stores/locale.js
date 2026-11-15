@@ -368,6 +368,7 @@ const arabic = {
 	"Use variables such as": "استخدم متغيرات مثل",
 	"Test data is used only for this preview.": "تُستخدم بيانات الاختبار لهذه المعاينة فقط.",
 	"For a list, repeat content with:": "لتكرار المحتوى لكل عنصر في قائمة، استخدم:",
+	"For a nested object, use:": "لاستخدام كائن متداخل، استخدم:",
 	"Template name": "اسم القالب",
 	"Application reference (optional)": "مرجع التطبيق (اختياري)",
 	Reference: "المرجع",

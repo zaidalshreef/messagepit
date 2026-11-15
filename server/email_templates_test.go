@@ -104,6 +104,19 @@ func TestEnvironmentEmailTemplateWorkflow(t *testing.T) {
 	if w := api(http.MethodPost, envs[1], loopPreview, `{"data":{"items":["wrong"]}}`, other); w.Code != http.StatusNotFound {
 		t.Fatal("loop preview crossed environments")
 	}
+	contextDraft := func(data string) string {
+		return `{"template":{"name":"Draft","subject":"Receipt","text":"{{#with user}}Hello {{this.name}}{{else}}No user{{/with}}","html":"{{#with user}}<b>{{this.name}}</b>{{else}}<i>No user</i>{{/with}}"},"data":` + data + `}`
+	}
+	if w := api(http.MethodPost, envs[0], "/preview", contextDraft(`{"user":"wrong"}`), viewer); w.Code != http.StatusBadRequest {
+		t.Fatalf("invalid object preview returned %d", w.Code)
+	}
+	w = api(http.MethodPost, envs[0], "/preview", contextDraft(`{"user":{"name":"<علي>"}}`), viewer)
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &loopResult) != nil || loopResult.Rendered.Text != "Hello <علي>" || loopResult.Rendered.HTML != "<b>&lt;علي&gt;</b>" {
+		t.Fatalf("object preview did not recover: %d", w.Code)
+	}
+	if w := api(http.MethodPost, envs[1], "/preview", contextDraft(`{"user":{"name":"Other"}}`), viewer); w.Code != http.StatusNotFound {
+		t.Fatal("object preview crossed environments")
+	}
 	if w := api(http.MethodGet, envs[0], "", "", viewer); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), id) {
 		t.Fatal("viewer could not list template")
 	}

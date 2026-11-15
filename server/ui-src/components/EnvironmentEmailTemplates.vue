@@ -34,6 +34,7 @@ const previewView = ref("preview");
 const editorHeading = ref(null);
 const variableExample = ["{{", "name", "}}"].join("");
 const loopExample = ["{{#each items}}", "{{this.name}}", "{{else}}", "{{empty_message}}", "{{/each}}"].join("");
+const objectExample = ["{{#with user}}", "{{this.name}}", "{{else}}", "{{empty_message}}", "{{/with}}"].join("");
 const contentExample = "{{{ @content }}}";
 const templateData = () => ({
 	name: form.name,
@@ -525,6 +526,10 @@ load();
 						<p class="small text-muted">
 							{{ t("For a list, repeat content with:") }}
 							<code class="text-break" dir="ltr">{{ loopExample }}</code>
+						</p>
+						<p class="small text-muted">
+							{{ t("For a nested object, use:") }}
+							<code class="text-break" dir="ltr">{{ objectExample }}</code>
 						</p>
 						<form @submit.prevent="save">
 							<div class="mb-3">

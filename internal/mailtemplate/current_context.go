@@ -188,9 +188,8 @@ func usesLoopIndex(source string) bool {
 	return false
 }
 
-// Existing templates need no wrapping unless an explicit array loop actually
-// uses a current-property path. Literal text, comments and legacy this fields
-// outside these loops retain their original execution path.
+// Existing templates need no wrapping unless an explicit helper uses a
+// current-property path. Legacy this fields outside helpers are unchanged.
 func usesCurrentProperty(source string) bool {
 	var stack []bool
 	loopDepth := 0
@@ -217,12 +216,12 @@ func usesCurrentProperty(source string) bool {
 		if open == 2 && (tag[0] == '#' || tag[0] == '^') {
 			name := strings.TrimSpace(tag[1:])
 			parts := strings.Fields(name)
-			each := tag[0] == '#' && len(parts) > 1 && parts[0] == "each"
-			if each && strings.HasPrefix(parts[1], "this.") || loopDepth > 0 && strings.HasPrefix(name, "this.") {
+			helper := tag[0] == '#' && len(parts) > 1 && (parts[0] == "each" || parts[0] == "with")
+			if helper && strings.HasPrefix(parts[1], "this.") || loopDepth > 0 && strings.HasPrefix(name, "this.") {
 				return true
 			}
-			stack = append(stack, each)
-			if each {
+			stack = append(stack, helper)
+			if helper {
 				loopDepth++
 			}
 			continue

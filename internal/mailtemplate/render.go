@@ -47,7 +47,7 @@ func Validate(definition Definition) error {
 type compiledTemplate struct {
 	render     *mustache.Template
 	validation *mustache.Template
-	loops      map[string]string
+	helpers    map[string]templateHelper
 	alias      string
 	arrayAlias string
 	indexed    bool
@@ -72,7 +72,7 @@ func compile(definition Definition) ([]compiledTemplate, error) {
 			return nil, ErrInvalid
 		}
 		indexed := usesLoopIndex(source)
-		renderSource, validationSource, loops, err := expandArrayLoops(source, alias, arrayAlias, indexed)
+		renderSource, validationSource, helpers, err := expandTemplateHelpers(source, alias, arrayAlias, indexed)
 		if err != nil {
 			return nil, ErrInvalid
 		}
@@ -81,8 +81,8 @@ func compile(definition Definition) ([]compiledTemplate, error) {
 		if err != nil || !validTags(template.Tags(), 0, indexed) {
 			return nil, ErrInvalid
 		}
-		item := compiledTemplate{render: template, loops: loops, alias: alias, arrayAlias: arrayAlias, indexed: indexed}
-		if len(loops) != 0 {
+		item := compiledTemplate{render: template, helpers: helpers, alias: alias, arrayAlias: arrayAlias, indexed: indexed}
+		if len(helpers) != 0 {
 			item.validation, err = mustache.ParseStringPartialsRaw(validationSource, &mustache.StaticProvider{}, index != 2)
 			if err != nil {
 				return nil, ErrInvalid
@@ -198,7 +198,7 @@ func Render(definition Definition, raw json.RawMessage) (Definition, error) {
 		if !boundedWork(template.render.Tags(), 1, largestArray, &work, template.indexed) {
 			return Definition{}, ErrInvalid
 		}
-		if template.validation != nil && !validArrayLoops(template.validation.Tags(), []any{model}, template.loops, template.alias, template.arrayAlias) {
+		if template.validation != nil && !validHelperInputs(template.validation.Tags(), []any{model}, template.helpers, template.alias, template.arrayAlias) {
 			return Definition{}, ErrInvalid
 		}
 	}

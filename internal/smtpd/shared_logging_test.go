@@ -8,9 +8,12 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/logger"
+	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/sirupsen/logrus"
 )
@@ -40,6 +43,14 @@ func TestScopedSMTPLogsOmitMessageDetails(t *testing.T) {
 	if err != nil || len(envs) != 1 {
 		t.Fatal("project fixture has no default environment")
 	}
+	_, secret, err := storage.IssueServiceToken(ctx, envs[0].ID, "SMTP log test", access.Developer, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := serviceauth.Authenticate(ctx, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	var logs bytes.Buffer
 	log := logger.Log()
@@ -50,11 +61,11 @@ func TestScopedSMTPLogsOmitMessageDetails(t *testing.T) {
 
 	origin := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 12345}
 	message := []byte("From: private-sender@example.test\r\nTo: private-recipient@example.test\r\nSubject: private-subject\r\n\r\nSynthetic body\r\n")
-	if _, err := saveToDatabase(origin, "private-sender@example.test", []string{"private-bcc@example.test"}, message, nil, envs[0].ID, nil); err != nil {
+	if _, err := saveToDatabase(origin, "private-sender@example.test", []string{"private-bcc@example.test"}, message, nil, envs[0].ID, &token); err != nil {
 		t.Fatal(err)
 	}
 	badMessage := []byte("private-malformed-header\r\n\r\nbody")
-	if _, err := saveToDatabase(origin, "private-sender@example.test", nil, badMessage, nil, envs[0].ID, nil); err == nil {
+	if _, err := saveToDatabase(origin, "private-sender@example.test", nil, badMessage, nil, envs[0].ID, &token); err == nil {
 		t.Fatal("malformed message was accepted")
 	}
 	if handlerRcpt(origin, "private-sender@example.test", "private-rejected@example.test") {

@@ -124,7 +124,7 @@ func TestEnvironmentAPIScopesLegacyRecordsAndAttachments(t *testing.T) {
 		t.Fatalf("email callback activity exposed in another environment: %d", w.Code)
 	}
 	callbackPath := base + "/sms/" + smsID + "/callback"
-	if w := request(callbackPath, alice); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Body.String() != "{\"state\":\"not_recorded\",\"attempts\":[]}\n" {
+	if w := request(callbackPath, alice); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || w.Body.String() != "{\"state\":\"not_recorded\",\"attempts\":[],\"previous\":[]}\n" {
 		t.Fatalf("missing callback report: %d %s", w.Code, w.Body.String())
 	}
 	if w := request("/api/v1/environments/"+environments[0].ID+"/sms/"+smsID+"/callback", alice); w.Code != http.StatusNotFound {

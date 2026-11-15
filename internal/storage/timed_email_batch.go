@@ -310,6 +310,7 @@ func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail,
 	statements := make([]gorqlite.ParameterizedStatement, 0, 2*(len(immediate)+len(queued)))
 	guards := make(map[int]bool, len(queued))
 	batchGuard := -1
+	duplicateGuard := -1
 	if batchID != "" {
 		batchGuard = len(statements)
 		statements = append(statements, gorqlite.ParameterizedStatement{
@@ -318,6 +319,7 @@ func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail,
 		})
 	}
 	if duplicateMessageID != "" {
+		duplicateGuard = len(statements)
 		statements = append(statements, gorqlite.ParameterizedStatement{
 			Query:     `SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ` + tenant("mailbox") + ` WHERE MessageID = ?) THEN 1 ELSE json('duplicate smtp batch') END`,
 			Arguments: []any{duplicateMessageID},
@@ -349,7 +351,7 @@ func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail,
 			}
 			return false, ErrScheduledEmailBatchConflict
 		}
-		if duplicateMessageID != "" && len(results) > 0 && results[0].Err != nil {
+		if duplicateGuard >= 0 && len(results) > duplicateGuard && results[duplicateGuard].Err != nil {
 			var exists float64 // rqlite returns numeric query results as float64.
 			if queryErr := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("mailbox")+` WHERE MessageID = ?)`, duplicateMessageID).Scan(&exists); queryErr != nil {
 				return false, queryErr
@@ -375,7 +377,7 @@ func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail,
 		return false, errors.New("invalid timed email storage response")
 	}
 	for i, result := range results {
-		query := guards[i] || i == batchGuard || duplicateMessageID != "" && i == 0
+		query := guards[i] || i == batchGuard || i == duplicateGuard
 		if query && result.Query == nil || !query && result.Write == nil {
 			return false, errors.New("invalid timed email storage response")
 		}

@@ -20,6 +20,7 @@ var errSMTPAPI = errors.New("invalid SMTP API header")
 const maxSMTPAPIHeaderBytes = mailadapter.MaxJSONHeaderBytes
 
 type smtpAPIOptions struct {
+	batchID       string
 	scheduled     bool
 	globalDue     time.Time
 	expanded      bool
@@ -43,8 +44,10 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time, workspa
 	if err != nil {
 		return options, err
 	}
-	if len(fields["batch_id"]) != 0 {
-		return options, errSMTPAPI
+	if raw, present := fields["batch_id"]; present {
+		if json.Unmarshal(raw, &options.batchID) != nil || options.batchID == "" || len(options.batchID) > 128 {
+			return smtpAPIOptions{}, errSMTPAPI
+		}
 	}
 	global, hasGlobal, err := mailadapter.ParseUnixSchedule(fields["send_at"], now)
 	if err != nil {
@@ -58,19 +61,19 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time, workspa
 	}
 	options.scheduled, options.globalDue, options.expanded = hasGlobal || hasEach, global, hasTo || hasEach || hasSubstitutions
 	if workspace {
-		options.bypassList, err = smtpAPISuppressionBypass(fields["filters"], options.scheduled || options.expanded)
+		options.bypassList, err = smtpAPISuppressionBypass(fields["filters"], options.scheduled || options.expanded || options.batchID != "")
 		if err != nil {
 			return options, err
 		}
 	}
-	if !options.scheduled && !options.expanded {
+	if !options.scheduled && !options.expanded && options.batchID == "" {
 		return options, nil
 	}
 	// These fields affect routing or message transformation and cannot be
 	// silently passed through as if the simulator applied them.
 	for name := range fields {
 		switch name {
-		case "to", "send_at", "send_each_at", "category", "unique_args", "sub":
+		case "to", "send_at", "send_each_at", "batch_id", "category", "unique_args", "sub":
 		case "filters":
 			if !workspace {
 				return options, errSMTPAPI

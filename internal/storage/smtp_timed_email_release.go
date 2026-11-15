@@ -9,7 +9,7 @@ import (
 	"github.com/rqlite/gorqlite"
 )
 
-func releaseSMTPTimedEmail(ctx context.Context, id, environmentID, encoded string, now time.Time, payload scheduledPayload) error {
+func releaseSMTPTimedEmail(ctx context.Context, id, environmentID, batchID, encoded string, now time.Time, payload scheduledPayload) error {
 	timed := payload.SMTPTimed
 	if len(payload.Captures) != 0 || payload.UniqueCapture != nil || timed == nil || len(timed.Items) == 0 || len(timed.Items) > MaxEmailBatchMessages ||
 		timed.IgnoreDuplicate && (environmentID != "" || timed.MessageID == "") || !timed.IgnoreDuplicate && (timed.MessageID != "" || timed.DuplicateChecked) {
@@ -59,20 +59,25 @@ func releaseSMTPTimedEmail(ctx context.Context, id, environmentID, encoded strin
 		if updated.IgnoreDuplicate {
 			updated.DuplicateChecked = true
 		}
-		encodedNext, err := json.Marshal(scheduledPayload{Username: payload.Username, SMTPTimed: &updated})
+		nextPayload := scheduledPayload{Username: payload.Username, SMTPTimed: &updated}
+		if batchID != "" {
+			nextPayload.SMTPTimed = nil
+			nextPayload.Batch = &scheduledBatchPayload{ID: batchID, SMTPTimed: &updated}
+		}
+		encodedNext, err := json.Marshal(nextPayload)
 		if err != nil || len(encodedNext) > maxScheduledPayloadBytes {
 			return ErrInvalidScheduledEmail
 		}
 		next = string(encodedNext)
 	}
-	query, args := smtpTimedQueueMutation(id, environmentID, encoded, now, next, remaining)
+	query, args := smtpTimedQueueMutation(id, environmentID, batchID, encoded, now, next, remaining)
 	checkDuplicate := timed.IgnoreDuplicate && !timed.DuplicateChecked
 	var released bool
 	var err error
 	if sqlDriver == "rqlite" {
-		released, err = releaseRqliteSMTPTimedEmail(ctx, id, environmentID, encoded, now, query, args, prepared, checkDuplicate, timed.MessageID)
+		released, err = releaseRqliteSMTPTimedEmail(ctx, id, environmentID, batchID, encoded, now, query, args, prepared, checkDuplicate, timed.MessageID)
 	} else {
-		released, err = releaseSQLiteSMTPTimedEmail(ctx, id, environmentID, query, args, next, prepared, checkDuplicate, timed.MessageID)
+		released, err = releaseSQLiteSMTPTimedEmail(ctx, id, environmentID, batchID, query, args, next, prepared, checkDuplicate, timed.MessageID)
 	}
 	if err != nil || !released {
 		return err
@@ -81,17 +86,21 @@ func releaseSMTPTimedEmail(ctx context.Context, id, environmentID, encoded strin
 	return nil
 }
 
-func smtpTimedQueueMutation(id, environmentID, encoded string, now time.Time, next string, remaining []scheduledSMTPItem) (string, []any) {
-	queue := tenant("scheduled_emails")
-	if len(remaining) == 0 {
-		return `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ?`,
-			[]any{id, environmentID, encoded, now.UnixMilli(), now.UnixMilli()}
-	}
-	return `UPDATE ` + queue + ` SET Due = ?, Count = ?, Payload = ?, Size = ?, Attempts = 0, RetryAfter = 0 WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ?`,
-		[]any{remaining[0].Due, len(remaining), next, len(next), id, environmentID, encoded, now.UnixMilli(), now.UnixMilli()}
+func smtpTimedActiveGuard(queue string) string {
+	return ` AND BatchID = ? AND (BatchID = '' OR EXISTS (SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` AS b WHERE b.ID = ` + queue + `.BatchID AND b.EnvironmentID = ` + queue + `.EnvironmentID AND ` + scheduledBatchIntegritySQL("b") + ` AND b.Status = ''))`
 }
 
-func releaseSQLiteSMTPTimedEmail(ctx context.Context, id, environmentID, query string, args []any, next string, prepared []*preparedEmail, checkDuplicate bool, messageID string) (bool, error) {
+func smtpTimedQueueMutation(id, environmentID, batchID, encoded string, now time.Time, next string, remaining []scheduledSMTPItem) (string, []any) {
+	queue := tenant("scheduled_emails")
+	if len(remaining) == 0 {
+		return `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ?` + smtpTimedActiveGuard(queue),
+			[]any{id, environmentID, encoded, now.UnixMilli(), now.UnixMilli(), batchID}
+	}
+	return `UPDATE ` + queue + ` SET Due = ?, Count = ?, Payload = ?, Size = ?, Attempts = 0, RetryAfter = 0 WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ?` + smtpTimedActiveGuard(queue),
+		[]any{remaining[0].Due, len(remaining), next, len(next), id, environmentID, encoded, now.UnixMilli(), now.UnixMilli(), batchID}
+}
+
+func releaseSQLiteSMTPTimedEmail(ctx context.Context, id, environmentID, batchID, query string, args []any, next string, prepared []*preparedEmail, checkDuplicate bool, messageID string) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -132,6 +141,15 @@ func releaseSQLiteSMTPTimedEmail(ctx context.Context, id, environmentID, query s
 			return false, err
 		}
 	}
+	if batchID != "" {
+		var active bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("scheduled_email_batches")+` WHERE ID = ? AND EnvironmentID = ? AND `+scheduledBatchIntegritySQL("")+` AND Status = '')`, batchID, environmentID).Scan(&active); err != nil {
+			return false, err
+		}
+		if !active {
+			return false, ErrScheduledEmailBatchConflict
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -141,7 +159,7 @@ func releaseSQLiteSMTPTimedEmail(ctx context.Context, id, environmentID, query s
 	return true, nil
 }
 
-func releaseRqliteSMTPTimedEmail(ctx context.Context, id, environmentID, encoded string, now time.Time, query string, args []any, prepared []*preparedEmail, checkDuplicate bool, messageID string) (bool, error) {
+func releaseRqliteSMTPTimedEmail(ctx context.Context, id, environmentID, batchID, encoded string, now time.Time, query string, args []any, prepared []*preparedEmail, checkDuplicate bool, messageID string) (bool, error) {
 	if environmentID != "" {
 		return false, ErrEnvironmentNotFound
 	}
@@ -167,12 +185,21 @@ func releaseRqliteSMTPTimedEmail(ctx context.Context, id, environmentID, encoded
 			)
 		}
 	}
+	stateGuard := -1
+	if batchID != "" {
+		stateGuard = len(statements)
+		statements = append(statements, gorqlite.ParameterizedStatement{
+			Query:     `SELECT CASE WHEN EXISTS(SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` WHERE ID = ? AND EnvironmentID = ? AND ` + scheduledBatchIntegritySQL("") + ` AND Status = '') THEN 1 ELSE json('scheduled email batch changed') END`,
+			Arguments: []any{batchID, environmentID},
+		})
+	}
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
-		checkPending := len(results) > 1 && results[1].Err != nil
+		checkPending := len(results) > 1 && results[1].Err != nil || stateGuard >= 0 && len(results) > stateGuard && results[stateGuard].Err != nil
 		if checkDuplicate && len(results) > 2 && results[2].Err != nil {
-			remove := `DELETE FROM ` + tenant("scheduled_emails") + ` WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ? AND EXISTS(SELECT 1 FROM ` + tenant("mailbox") + ` WHERE MessageID = ?)`
-			result, deleteErr := db.ExecContext(ctx, remove, id, environmentID, encoded, now.UnixMilli(), now.UnixMilli(), messageID)
+			queue := tenant("scheduled_emails")
+			remove := `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ? AND EXISTS(SELECT 1 FROM ` + tenant("mailbox") + ` WHERE MessageID = ?)` + smtpTimedActiveGuard(queue)
+			result, deleteErr := db.ExecContext(ctx, remove, id, environmentID, encoded, now.UnixMilli(), now.UnixMilli(), messageID, batchID)
 			if deleteErr != nil {
 				return false, deleteErr
 			}
@@ -190,8 +217,9 @@ func releaseRqliteSMTPTimedEmail(ctx context.Context, id, environmentID, encoded
 		}
 		if checkPending {
 			var pending float64
-			lookup := `SELECT EXISTS(SELECT 1 FROM ` + tenant("scheduled_emails") + ` WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ?)`
-			if queryErr := db.QueryRowContext(ctx, lookup, id, environmentID, encoded, now.UnixMilli(), now.UnixMilli()).Scan(&pending); queryErr != nil {
+			queue := tenant("scheduled_emails")
+			lookup := `SELECT EXISTS(SELECT 1 FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND Payload = ? AND Due <= ? AND RetryAfter <= ?` + smtpTimedActiveGuard(queue) + `)`
+			if queryErr := db.QueryRowContext(ctx, lookup, id, environmentID, encoded, now.UnixMilli(), now.UnixMilli(), batchID).Scan(&pending); queryErr != nil {
 				return false, queryErr
 			}
 			if pending == 0 {
@@ -207,7 +235,7 @@ func releaseRqliteSMTPTimedEmail(ctx context.Context, id, environmentID, encoded
 		return false, errors.New("invalid scheduled email storage response")
 	}
 	for i, result := range results {
-		isQuery := i == 1 || checkDuplicate && i == 2
+		isQuery := i == 1 || checkDuplicate && i == 2 || i == stateGuard
 		if isQuery && result.Query == nil || !isQuery && result.Write == nil {
 			return false, errors.New("invalid scheduled email storage response")
 		}

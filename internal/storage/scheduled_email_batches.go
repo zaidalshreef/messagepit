@@ -382,14 +382,18 @@ func changeScheduledEmailBatchControl(ctx context.Context, environmentID, tokenI
 		if mode == "create" && item.Status != "" || (mode == "update" || mode == "delete") && item.Status == "" || mode == "compare" && item.Status != expected {
 			return ErrScheduledEmailBatchConflict
 		}
-		now := time.Now().UTC().UnixMilli()
-		if _, err := tx.ExecContext(ctx, discardedScheduledBatchRowsSQL(), environmentID, id, now, now-int64(scheduledEmailPauseExpiry/time.Millisecond)); err != nil {
+		now := time.Now().UTC()
+		plans, _, _, err := scheduledBatchDiscardPlans(ctx, tx, environmentID, id, item.Status, "", now)
+		if err != nil {
+			return err
+		}
+		if err := applySQLiteBatchDiscards(ctx, tx, plans); err != nil {
 			return err
 		}
 		if status != "" && status != item.Status {
 			var tooLate bool
 			query := `SELECT EXISTS(SELECT 1 FROM ` + tenant("scheduled_emails") + ` WHERE EnvironmentID = ? AND BatchID = ? AND Due < ?)`
-			if err := tx.QueryRowContext(ctx, query, environmentID, id, now+int64(scheduledEmailControlCutoff/time.Millisecond)).Scan(&tooLate); err != nil {
+			if err := tx.QueryRowContext(ctx, query, environmentID, id, now.Add(scheduledEmailControlCutoff).UnixMilli()).Scan(&tooLate); err != nil {
 				return err
 			}
 			if tooLate {
@@ -424,12 +428,6 @@ func changeScheduledEmailBatchControl(ctx context.Context, environmentID, tokenI
 	return err
 }
 
-// Remove rows that must never be revived when a control is cleared or changed.
-func discardedScheduledBatchRowsSQL() string {
-	queue := tenant("scheduled_emails")
-	return `DELETE FROM ` + queue + ` WHERE EnvironmentID = ? AND BatchID = ? AND EXISTS (SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` AS b WHERE b.ID = ` + queue + `.BatchID AND b.EnvironmentID = ` + queue + `.EnvironmentID AND ` + scheduledBatchIntegritySQL("b") + ` AND ((b.Status = 'cancel' AND ` + queue + `.Due <= ?) OR (b.Status = 'pause' AND ` + queue + `.Due <= ?)))`
-}
-
 // Rqlite's database/sql driver does not provide transactions. Keep cleanup,
 // compare-and-set and its guard in one server-side transaction instead.
 func changeRqliteScheduledEmailBatchControl(ctx context.Context, environmentID, tokenID, id, expected, status, mode string) error {
@@ -452,26 +450,59 @@ func changeRqliteScheduledEmailBatchControl(ctx context.Context, environmentID, 
 	default:
 		return ErrScheduledEmailBatchConflict
 	}
-	now := time.Now().UTC().UnixMilli()
+	item, err := scheduledBatchRow(ctx, db, environmentID, id)
+	if err != nil {
+		return err
+	}
+	nowTime := time.Now().UTC()
+	now := nowTime.UnixMilli()
+	plans, cutoff, _, err := scheduledBatchDiscardPlans(ctx, db, environmentID, id, item.Status, "", nowTime)
+	if err != nil {
+		return err
+	}
+	statements := make([]gorqlite.ParameterizedStatement, 0, len(plans)*2+4)
+	guards := make(map[int]bool)
+	for _, plan := range plans {
+		statements = append(statements, plan)
+		guards[len(statements)] = true
+		statements = append(statements, gorqlite.ParameterizedStatement{Query: `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('scheduled batch changed') END`})
+	}
+	if _, controlled := controlledDiscardCutoff(item.Status, nowTime); controlled {
+		guards[len(statements)] = true
+		statements = append(statements, scheduledBatchStatusGuard(environmentID, id, item.Status))
+		guards[len(statements)] = true
+		statements = append(statements, gorqlite.ParameterizedStatement{
+			Query:     `SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ` + tenant("scheduled_emails") + ` WHERE EnvironmentID = ? AND BatchID = ? AND Due <= ?) THEN 1 ELSE json('scheduled batch changed') END`,
+			Arguments: []any{environmentID, id, cutoff},
+		})
+	}
 	query := `UPDATE ` + tenant("scheduled_email_batches") + ` SET Status = ? WHERE EnvironmentID = ? AND ID = ? AND ` + scheduledBatchIntegritySQL("") + condition +
+		` AND Status = ?` +
 		` AND (? = '' OR ? = Status OR NOT EXISTS (SELECT 1 FROM ` + tenant("scheduled_emails") + ` AS s WHERE s.EnvironmentID = ? AND s.BatchID = ? AND s.Due < ?))` +
 		` AND (? = '' OR Status != '' OR (SELECT COUNT(*) FROM ` + tenant("scheduled_email_batches") + ` WHERE EnvironmentID = ? AND Status != '') < ?)`
 	updateArgs := []any{status, environmentID, id}
 	updateArgs = append(updateArgs, args...)
-	updateArgs = append(updateArgs, status, status, environmentID, id, now+int64(scheduledEmailControlCutoff/time.Millisecond), status, environmentID, maxScheduledEmailBatchControls)
-	results, err := rqliteBatch(ctx, []gorqlite.ParameterizedStatement{
-		{Query: discardedScheduledBatchRowsSQL(), Arguments: []any{environmentID, id, now, now - int64(scheduledEmailPauseExpiry/time.Millisecond)}},
-		{Query: query, Arguments: updateArgs},
-		{Query: `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('scheduled email batch control rejected') END`},
-	})
+	updateArgs = append(updateArgs, item.Status, status, status, environmentID, id, now+int64(scheduledEmailControlCutoff/time.Millisecond), status, environmentID, maxScheduledEmailBatchControls)
+	updateIndex := len(statements)
+	statements = append(statements, gorqlite.ParameterizedStatement{Query: query, Arguments: updateArgs})
+	guards[len(statements)] = true
+	statements = append(statements, gorqlite.ParameterizedStatement{Query: `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('scheduled email batch control rejected') END`})
+	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
-		if len(results) > 2 && results[2].Err != nil {
-			return classifyRqliteScheduledBatchControl(ctx, environmentID, id, expected, status, mode, now)
+		for index, result := range results {
+			if guards[index] && result.Err != nil {
+				return classifyRqliteScheduledBatchControl(ctx, environmentID, id, expected, status, mode, now)
+			}
 		}
 		return err
 	}
-	if len(results) != 3 || results[0].Write == nil || results[1].Write == nil || results[1].Write.RowsAffected != 1 || results[2].Query == nil {
+	if len(results) != len(statements) || results[updateIndex].Write == nil || results[updateIndex].Write.RowsAffected != 1 {
 		return errors.New("invalid batch storage response")
+	}
+	for i, result := range results {
+		if guards[i] && result.Query == nil || !guards[i] && result.Write == nil {
+			return errors.New("invalid batch storage response")
+		}
 	}
 	return nil
 }
@@ -485,6 +516,15 @@ func classifyRqliteScheduledBatchControl(ctx context.Context, environmentID, id,
 		return ErrScheduledEmailBatchConflict
 	}
 	if status != "" && status != item.Status {
+		// The transaction rolled its trim back. A multi-recipient SMTP row can
+		// still contain later recipients even when its original Due was discarded.
+		_, _, earliestRemaining, err := scheduledBatchDiscardPlans(ctx, db, environmentID, id, item.Status, "", time.UnixMilli(now))
+		if err != nil {
+			return err
+		}
+		if earliestRemaining != 0 && earliestRemaining < now+int64(scheduledEmailControlCutoff/time.Millisecond) {
+			return ErrScheduledEmailBatchTooLate
+		}
 		query := `SELECT EXISTS(SELECT 1 FROM ` + tenant("scheduled_emails") + ` WHERE EnvironmentID = ? AND BatchID = ? AND Due < ? AND NOT ((? = 'cancel' AND Due <= ?) OR (? = 'pause' AND Due <= ?)))`
 		var tooLate float64
 		if err := db.QueryRowContext(ctx, query, environmentID, id, now+int64(scheduledEmailControlCutoff/time.Millisecond), item.Status, now, item.Status, now-int64(scheduledEmailPauseExpiry/time.Millisecond)).Scan(&tooLate); err != nil {

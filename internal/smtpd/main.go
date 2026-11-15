@@ -62,6 +62,13 @@ func smtpCaptureError(err error, environmentID string) error {
 	if errors.Is(err, storage.ErrScheduledEmailLimit) {
 		return errors.New("452 4.3.1 scheduled capture queue is full")
 	}
+	if errors.Is(err, storage.ErrScheduledEmailBatchLimit) {
+		return errors.New("452 4.3.1 scheduled batch capacity is exhausted")
+	}
+	if errors.Is(err, storage.ErrScheduledEmailBatchNotFound) || errors.Is(err, storage.ErrScheduledEmailBatchExpired) || errors.Is(err, storage.ErrScheduledEmailBatchConflict) || errors.Is(err, storage.ErrScheduledEmailBatchTooLate) {
+		stats.LogSMTPRejected()
+		return errors.New("550 5.6.0 invalid or unavailable scheduled batch")
+	}
 	if errors.Is(err, storage.ErrEmailCallbackQueueFull) || errors.Is(err, storage.ErrEmailCallbackUnavailable) {
 		return errors.New("452 4.3.1 email callback service is unavailable")
 	}
@@ -200,9 +207,12 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			options.due[i] = due
 		}
 	}
-	if (!due.IsZero() || options.expanded || personalized) && environmentID == "" && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
+	if (!due.IsZero() || options.expanded || personalized || options.batchID != "") && environmentID == "" && (config.SMTPRelayAll || config.SMTPRelayMatchingRegexp != nil || config.SMTPForwardConfig.Host != "") {
 		stats.LogSMTPRejected()
 		return "", errors.New("550 5.7.0 scheduled capture unavailable with SMTP relay or forwarding")
+	}
+	if options.batchID != "" {
+		skipAutomaticDelivery = true
 	}
 
 	// check / set the Return-Path based on SMTP from
@@ -222,7 +232,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		messageID = shortuuid.New() + "@messagepit"
 		// add unique ID
 		data = append([]byte("Message-ID: <"+messageID+">\r\n"), data...)
-	} else if due.IsZero() && !options.expanded && !personalized && config.IgnoreDuplicateIDs && environmentID == "" {
+	} else if due.IsZero() && !options.expanded && !personalized && options.batchID == "" && config.IgnoreDuplicateIDs && environmentID == "" {
 		if storage.MessageIDExists(messageID) {
 			logger.Log().Debugf("[smtpd] duplicate message found, ignoring %s", messageID)
 			stats.LogSMTPIgnored()
@@ -266,7 +276,9 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			tokenID = captureToken.ID
 		}
 		var id string
-		if environmentID != "" && !options.bypassList {
+		if options.batchID != "" {
+			id, err = storage.StoreSMTPTimedCapturesInBatch(context.Background(), environmentID, tokenID, options.batchID, captures, smtpUser, environmentID == "" && config.IgnoreDuplicateIDs, environmentID != "" && !options.bypassList)
+		} else if environmentID != "" && !options.bypassList {
 			id, err = storage.StoreSMTPTimedCapturesRejectingSuppressions(context.Background(), environmentID, tokenID, captures, smtpUser)
 		} else {
 			id, err = storage.StoreSMTPTimedCaptures(context.Background(), environmentID, tokenID, captures, smtpUser, environmentID == "" && config.IgnoreDuplicateIDs)
@@ -386,7 +398,13 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		}
 	}
 	var id string
-	if !due.IsZero() {
+	if options.batchID != "" {
+		tokenID := ""
+		if captureToken != nil {
+			tokenID = captureToken.ID
+		}
+		id, err = storage.StoreSMTPTimedCapturesInBatch(context.Background(), environmentID, tokenID, options.batchID, []storage.TimedEmailCapture{{Capture: capture, Due: due}}, smtpUser, environmentID == "" && config.IgnoreDuplicateIDs, environmentID != "" && !options.bypassList)
+	} else if !due.IsZero() {
 		tokenID := ""
 		if captureToken != nil {
 			tokenID = captureToken.ID
@@ -417,6 +435,10 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	}
 	if err != nil {
 		return "", smtpCaptureError(err, environmentID)
+	}
+	if options.batchID != "" && id == "" {
+		stats.LogSMTPIgnored()
+		return "", nil
 	}
 
 	stats.LogSMTPAccepted(len(data))

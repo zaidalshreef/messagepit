@@ -6,6 +6,7 @@ import contextlib
 import email
 import email.policy
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -17,9 +18,7 @@ import socket
 import subprocess
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
 
 REFERENCE_SHA256 = "07689c5ee40a18141185282adb616b60ad8aa3c4f04158a14b178c7b5e2efb0e"
@@ -30,12 +29,6 @@ ATTACHMENT = b"synthetic attachment"
 SUBJECTS = ["مفدار – compat", "Matrix second", "Matrix third"]
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args, **_kwargs):
-        return None
-
-
-OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 BASELINE = b'''From: =?ISO-8859-1?Q?Andr=E9?= <sender@example.test>\r
 To: Developer <developer@example.test>\r
 Bcc: old@example.test\r
@@ -64,20 +57,52 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def response(port, path, method="GET", body=None):
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}{path}", data=body, method=method,
-        headers={"Content-Type": "application/json"} if body is not None else {},
-    )
-    try:
-        with OPENER.open(request, timeout=5) as result:
+def verify_connected_peer(process, connection):
+    local_ip, local_port = connection.getsockname()
+    remote_ip, remote_port = connection.getpeername()
+    if local_ip != "127.0.0.1" or remote_ip != "127.0.0.1":
+        raise RuntimeError("fixture connection is not loopback")
+    server_end = f"n{remote_ip}:{remote_port}->{local_ip}:{local_port}"
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("fixture process exited before connection verification")
+        try:
+            result = subprocess.run(
+                ["lsof", "-nP", "-a", "-p", str(process.pid), "-iTCP", "-sTCP:ESTABLISHED", "-Fn"],
+                capture_output=True, text=True, timeout=3, check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RuntimeError("cannot inspect fixture connection") from error
+        if result.returncode not in (0, 1):
+            raise RuntimeError("cannot inspect fixture connection")
+        if server_end in result.stdout.splitlines():
+            if process.poll() is not None:
+                raise RuntimeError("fixture process exited during connection verification")
+            return
+        time.sleep(0.05)
+    raise RuntimeError("fixture process does not own the connected peer")
+
+
+def response(process, port, path, method="GET", body=None):
+    # Keep the verified connection open: a replacement listener cannot receive
+    # bytes sent on an established socket, and http.client must not reconnect.
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
+        verify_connected_peer(process, sock)
+        client = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        client.auto_open = 0
+        client.sock = sock
+        try:
+            headers = {"Content-Type": "application/json"} if body is not None else {}
+            client.request(method, path, body=body, headers=headers)
+            result = client.getresponse()
             return result.status, result.read()
-    except urllib.error.HTTPError as error:
-        return error.code, error.read()
+        finally:
+            client.close()
 
 
-def json_response(port, path, method="GET", body=None):
-    code, content = response(port, path, method, body)
+def json_response(process, port, path, method="GET", body=None):
+    code, content = response(process, port, path, method, body)
     if code != 200:
         raise RuntimeError(f"{method} {path} returned {code}")
     return json.loads(content)
@@ -147,10 +172,11 @@ def simple_message(number):
 
 
 def inspect(port, smtp_port, pop_port, process, observations):
-    initial = json_response(port, "/api/v1/messages")
+    initial = json_response(process, port, "/api/v1/messages")
     if initial["total"] != 0:
         raise RuntimeError("refusing to use a nonempty mailbox")
-    with smtplib.SMTP("127.0.0.1", smtp_port, timeout=5) as smtp:
+    with contextlib.closing(smtplib.SMTP("127.0.0.1", smtp_port, timeout=5)) as smtp:
+        verify_connected_peer(process, smtp.sock)
         ehlo, _ = smtp.ehlo("compat.example.test")
         rejected = smtp.sendmail(
             "sender@example.test", ["developer@example.test", "old@example.test", "hidden@example.test"], BASELINE,
@@ -161,8 +187,9 @@ def inspect(port, smtp_port, pop_port, process, observations):
         for number in ("second", "third"):
             smtp.sendmail("sender@example.test", ["developer@example.test"], simple_message(number))
             time.sleep(0.02)
+        smtp.quit()
 
-    pages = [json_response(port, f"/api/v1/messages?start={offset}&limit=2") for offset in (0, 2)]
+    pages = [json_response(process, port, f"/api/v1/messages?start={offset}&limit=2") for offset in (0, 2)]
     entries = pages[0]["messages"] + pages[1]["messages"]
     by_subject = {entry["Subject"]: entry["ID"] for entry in entries}
     if set(by_subject) != set(SUBJECTS):
@@ -174,20 +201,20 @@ def inspect(port, smtp_port, pop_port, process, observations):
                        "totals": [page["total"] for page in pages]},
     })
     for key, query in (("search_subject", 'subject:"Matrix second"'), ("search_unicode", "مفدار")):
-        result = json_response(port, "/api/v1/search?" + urllib.parse.urlencode({"query": query, "limit": 5}))
+        result = json_response(process, port, "/api/v1/search?" + urllib.parse.urlencode({"query": query, "limit": 5}))
         observations[key] = {"count": result["messages_count"],
                              "subjects": [item["Subject"] for item in result["messages"]]}
 
     identifier = urllib.parse.quote(by_subject[SUBJECTS[0]], safe="")
-    detail = json_response(port, f"/api/v1/message/{identifier}")
-    headers = json_response(port, f"/api/v1/message/{identifier}/headers")
+    detail = json_response(process, port, f"/api/v1/message/{identifier}")
+    headers = json_response(process, port, f"/api/v1/message/{identifier}/headers")
     attachments = detail["Attachments"]
     if len(attachments) != 1:
         raise RuntimeError("fixture attachment is missing or duplicated")
     part = attachments[0]
     part_id = urllib.parse.quote(part["PartID"], safe="")
-    part_status, part_body = response(port, f"/api/v1/message/{identifier}/part/{part_id}")
-    raw_status, raw = response(port, f"/api/v1/message/{identifier}/raw?dl=1")
+    part_status, part_body = response(process, port, f"/api/v1/message/{identifier}/part/{part_id}")
+    raw_status, raw = response(process, port, f"/api/v1/message/{identifier}/raw?dl=1")
     parsed = email.message_from_bytes(raw, policy=email.policy.default)
     raw_attachments = [item.get_payload(decode=True) for item in parsed.iter_attachments()]
     observations["detail"] = {"subject": detail["Subject"], "from": detail["From"],
@@ -201,6 +228,7 @@ def inspect(port, smtp_port, pop_port, process, observations):
     }
 
     with contextlib.closing(poplib.POP3("127.0.0.1", pop_port, timeout=5)) as wrong_client:
+        verify_connected_peer(process, wrong_client.sock)
         wrong_client.user(POP_USER)
         try:
             wrong_client.pass_("synthetic-wrong-password")
@@ -208,6 +236,7 @@ def inspect(port, smtp_port, pop_port, process, observations):
         except poplib.error_proto:
             bad_password_accepted = False
     with contextlib.closing(poplib.POP3("127.0.0.1", pop_port, timeout=5)) as client:
+        verify_connected_peer(process, client.sock)
         client.user(POP_USER)
         client.pass_(POP_PASSWORD)
         count, _ = client.stat()
@@ -224,26 +253,24 @@ def inspect(port, smtp_port, pop_port, process, observations):
                             "unique_uidls": len({item.split(maxsplit=1)[-1] for item in identifiers}),
                             "subjects": sorted(subjects)}
 
-    wait_for_owned_listeners(process, (port, smtp_port, pop_port))
     body = json.dumps({"IDs": [by_subject[SUBJECTS[0]]], "Read": False}).encode()
-    unread_status, _ = response(port, "/api/v1/messages", "PUT", body)
-    unread = json_response(port, "/api/v1/messages")["unread"]
+    unread_status, _ = response(process, port, "/api/v1/messages", "PUT", body)
+    unread = json_response(process, port, "/api/v1/messages")["unread"]
     body = json.dumps({"IDs": [by_subject[SUBJECTS[0]]], "Read": True}).encode()
-    read_status, _ = response(port, "/api/v1/messages", "PUT", body)
-    read = json_response(port, "/api/v1/messages")["unread"]
+    read_status, _ = response(process, port, "/api/v1/messages", "PUT", body)
+    read = json_response(process, port, "/api/v1/messages")["unread"]
     body = json.dumps({"IDs": [by_subject[SUBJECTS[1]]]}).encode()
-    delete_status, _ = response(port, "/api/v1/messages", "DELETE", body)
-    after_delete = json_response(port, "/api/v1/messages")
+    delete_status, _ = response(process, port, "/api/v1/messages", "DELETE", body)
+    after_delete = json_response(process, port, "/api/v1/messages")
     observations["read_and_delete"] = {"unread_status": unread_status, "unread": unread,
                                        "read_status": read_status, "after_read": read,
                                        "delete_status": delete_status,
                                        "remaining": sorted(item["Subject"] for item in after_delete["messages"])}
 
     # v1.33.1 treats an unknown key as an empty ID list; DevLab rejects it.
-    wait_for_owned_listeners(process, (port, smtp_port, pop_port))
-    bad_status, _ = response(port, "/api/v1/messages", "DELETE", b'{"ID":["synthetic"]}')
+    bad_status, _ = response(process, port, "/api/v1/messages", "DELETE", b'{"ID":["synthetic"]}')
     observations["unknown_delete_field"] = {"status": bad_status,
-                                             "remaining": json_response(port, "/api/v1/messages")["total"]}
+                                             "remaining": json_response(process, port, "/api/v1/messages")["total"]}
 
 
 def expected_observations():

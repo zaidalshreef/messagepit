@@ -156,11 +156,9 @@ previous_current=$(readlink "$root/current" || true)
 native_was_active=false
 native_was_enabled=false
 container_was_active=false
-container_was_enabled=false
 if systemctl is-active --quiet "$native_unit"; then native_was_active=true; fi
 if systemctl is-enabled --quiet "$native_unit"; then native_was_enabled=true; fi
-if systemctl is-active --quiet "$container_unit"; then container_was_active=true; fi
-if systemctl is-enabled --quiet "$container_unit"; then container_was_enabled=true; fi
+if systemctl is-active --quiet "$container_unit" 2>/dev/null; then container_was_active=true; fi
 if [[ -e $unit_file ]]; then cp -p "$unit_file" "$backup_dir/container.unit"; had_container_unit=true; fi
 if [[ -e $container_env ]]; then cp -p "$container_env" "$backup_dir/container.env"; had_container_env=true; fi
 
@@ -168,7 +166,6 @@ rollback() {
   local rollback_failed=false
   echo 'Podman deployment failed; restoring the previous service configuration' >&2
   systemctl stop "$container_unit" >/dev/null 2>&1 || true
-  systemctl disable "$container_unit" >/dev/null 2>&1 || true
   if "$had_container_unit"; then
     cp -p "$backup_dir/container.unit" "$unit_file" || rollback_failed=true
   else
@@ -187,7 +184,6 @@ rollback() {
   systemctl daemon-reload || rollback_failed=true
   if "$native_was_enabled"; then systemctl enable "$native_unit" >/dev/null 2>&1 || rollback_failed=true; fi
   if "$native_was_active"; then systemctl restart "$native_unit" || rollback_failed=true; fi
-  if "$container_was_enabled"; then systemctl enable "$container_unit" >/dev/null 2>&1 || rollback_failed=true; fi
   if "$container_was_active"; then systemctl start "$container_unit" || rollback_failed=true; fi
   if "$rollback_failed"; then
     keep_backup=true
@@ -203,7 +199,7 @@ if "$activation_ok" && ! mv -Tf "$root/.current-$revision" "$root/current"; then
 if "$activation_ok" && ! systemctl stop "$native_unit"; then activation_ok=false; fi
 if "$activation_ok" && "$native_was_enabled" && ! systemctl disable "$native_unit" >/dev/null; then activation_ok=false; fi
 if "$activation_ok" && ! systemctl daemon-reload; then activation_ok=false; fi
-if "$activation_ok" && ! systemctl enable --now "$container_unit"; then activation_ok=false; fi
+if "$activation_ok" && ! systemctl start "$container_unit"; then activation_ok=false; fi
 if ! "$activation_ok"; then
   rollback
   exit 1

@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	commonVerificationLabels = `[ht]?otp|verification code|security code|passcode|رمز التحقق`
+	commonVerificationLabels = `[ht]?otp|verification code|security code|passcode|رمز (?:التحقق|التأكيد|الدخول|المصادقة|الأمان)`
 	verificationLabels       = commonVerificationLabels + `|one[- ]time(?: password| code)?`
 	verificationSubjects     = commonVerificationLabels + `|one[- ]time (?:password|code)`
 )
@@ -187,7 +187,7 @@ func separatedDigitFollows(text string) bool {
 }
 
 func validLabelBoundary(text string, start, end int) bool {
-	if text[start:end] == "رمز التحقق" {
+	if strings.HasPrefix(text[start:end], "رمز ") {
 		return arabicLabelBoundary(text, start, end)
 	}
 	return englishLabelBoundary(text, start, end)

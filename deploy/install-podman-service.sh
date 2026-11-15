@@ -194,7 +194,8 @@ rollback() {
 }
 
 activation_ok=true
-if ! install -m 0644 "$unit_source" "$unit_file"; then activation_ok=false; fi
+if "$container_was_active" && ! systemctl stop "$container_unit"; then activation_ok=false; fi
+if "$activation_ok" && ! install -m 0644 "$unit_source" "$unit_file"; then activation_ok=false; fi
 if "$activation_ok" && ! mv "$temporary_env" "$container_env"; then activation_ok=false; fi
 if "$activation_ok" && ! ln -sfn "$release" "$root/.current-$revision"; then activation_ok=false; fi
 if "$activation_ok" && ! mv -Tf "$root/.current-$revision" "$root/current"; then activation_ok=false; fi

@@ -100,6 +100,13 @@ func verificationCode(text string, pattern *regexp.Regexp, rejectInvalidLength b
 		end := offset + match[5]
 		found := text[start:end]
 		label, connector := text[labelStart:labelEnd], text[labelEnd:start]
+		if crossesVerificationStatement(connector) {
+			// A later number belongs to another statement. Start searching again
+			// after this label so a subsequent label can still identify a code.
+			_, size := utf8.DecodeRuneInString(text[labelStart:])
+			offset = labelStart + size
+			continue
+		}
 		if strings.HasPrefix(label, "رمز ") && label != "رمز التحقق" && !validArabicCodeConnector(connector) {
 			if containsVerificationLabel(text, labelEnd, start, pattern == emailCodePattern) {
 				// Do not consume a later recognized label and its code.
@@ -159,6 +166,29 @@ func verificationCode(text string, pattern *regexp.Regexp, rejectInvalidLength b
 		return "", ErrNoCode
 	}
 	return code, nil
+}
+
+func crossesVerificationStatement(connector string) bool {
+	afterPeriod := false
+	for _, r := range connector {
+		if isCodeLineBreak(r) || strings.ContainsRune("!?؟;؛", r) {
+			return true
+		}
+		if r == '.' {
+			afterPeriod = true
+			continue
+		}
+		if afterPeriod {
+			if unicode.Is(unicode.Cf, r) || unicode.IsMark(r) {
+				continue
+			}
+			if unicode.IsSpace(r) {
+				return true
+			}
+			afterPeriod = false
+		}
+	}
+	return false
 }
 
 func explicitArabicCodeConnector(connector string) bool {

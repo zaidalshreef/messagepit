@@ -1,0 +1,10 @@
+# Verification-code statement boundaries
+
+The shared SMS and email extractor no longer pairs an OTP label with a number beyond a line break, semicolon, question or exclamation mark, or a period followed by whitespace. Unicode line separators and direction-format characters between a period and whitespace are included. Periods inside a domain such as `example.test` remain supported. A later valid label is examined independently; normal ambiguity, supported digit normalization, unsupported-format handling and origin-bound footer comparison still apply.
+
+This is an observable change to the existing heuristic: a number after one of these boundaries may now produce no code rather than a misleading value or conflict. Some writers may place a real code after such punctuation, so the original capture remains the source to inspect when extraction misses it. Other punctuation, unrecognized labels and unrelated numbers within the same statement remain heuristic limits.
+
+- **FAIL, then PASS:** focused synthetic English, Arabic, Unicode-separator and email examples initially selected unrelated order numbers or reported false ambiguity. The extractor rerun rejects those candidates, finds a later valid label, retains real conflicts and supports the existing Arabic digit ranges and matching SMS footer behavior.
+- **PASS after fixture correction:** focused race checks used disposable SQLite workspaces for direct and correlated SMS/email lookups, recovery after a conflicting capture was removed, environment isolation and role revocation. The first race command accidentally included a wider API authorization selection and was interrupted; its incomplete run is not a pass. The first narrow API run failed because the test fixture supplied the route name `messages` instead of the storage kind `email` when removing a synthetic conflict; the same check passed after correcting it.
+
+The change does not verify actual message delivery or Web Push, and it does not close the broader SMS/OTP state milestone.

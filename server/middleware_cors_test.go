@@ -3,6 +3,8 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -32,8 +34,8 @@ func TestMiddlewareConcurrentCORSRequests(t *testing.T) {
 }
 
 func TestMiddlewarePreviewCORSAtWebroots(t *testing.T) {
-	oldRoot, oldOrigins := config.Webroot, corsAllowOrigins
-	t.Cleanup(func() { config.Webroot, corsAllowOrigins = oldRoot, oldOrigins })
+	oldRoot, oldOrigins, oldAllow := config.Webroot, corsAllowOrigins, AccessControlAllowOrigin
+	t.Cleanup(func() { config.Webroot, corsAllowOrigins, AccessControlAllowOrigin = oldRoot, oldOrigins, oldAllow })
 	corsAllowOrigins = map[string]bool{}
 	for _, root := range []string{"/", "/sandbox/"} {
 		config.Webroot = root
@@ -54,6 +56,22 @@ func TestMiddlewarePreviewCORSAtWebroots(t *testing.T) {
 			if response.Code != tc.want {
 				t.Errorf("root %q path %q: HTTP %d, want %d", root, tc.path, response.Code, tc.want)
 			}
+		}
+	}
+	AccessControlAllowOrigin = "https://app.example.test"
+	setCORSOrigins()
+	for _, root := range []string{"/", "/sandbox/"} {
+		config.Webroot = root
+		r := httptest.NewRequest(http.MethodOptions, root+"api/v1/environments/env/scheduled-email-batches/batch", nil)
+		r.Host = "server.example.test"
+		r.Header.Set("Origin", "https://app.example.test")
+		r.Header.Set("Access-Control-Request-Method", http.MethodPatch)
+		r.Header.Set("Access-Control-Request-Headers", "content-type")
+		w := httptest.NewRecorder()
+		apiRoutes().ServeHTTP(w, r)
+		methods := strings.Split(strings.ReplaceAll(w.Header().Get("Access-Control-Allow-Methods"), " ", ""), ",")
+		if w.Code != http.StatusOK || w.Header().Get("Access-Control-Allow-Origin") != "https://app.example.test" || !slices.Contains(methods, http.MethodPatch) {
+			t.Errorf("root %q: allowed PATCH preflight returned HTTP %d, origin %q, methods %q", root, w.Code, w.Header().Get("Access-Control-Allow-Origin"), w.Header().Get("Access-Control-Allow-Methods"))
 		}
 	}
 }

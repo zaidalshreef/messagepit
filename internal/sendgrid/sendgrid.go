@@ -367,11 +367,22 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	batchID, err := scheduledBatchID(msg.BatchID)
+	if err != nil {
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if batchID != "" && len(r.Header.Values("On-Behalf-Of")) != 0 {
+		jsonError(w, http.StatusBadRequest, "delegated accounts are not supported")
+		return
+	}
 	dueTimes, hasSchedule, err := scheduleTimes(&msg, time.Now())
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	// A batch ID must be verified atomically even when every capture is due now.
+	hasSchedule = hasSchedule || batchID != ""
 	if field := unsupportedSendGridField([]unsupportedJSONField{
 		{"substitutions", msg.Substitutions},
 		{"dynamic_template_data", msg.DynamicTemplateData},
@@ -749,6 +760,21 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if validationOnly {
+			if batchID != "" {
+				tokenID := ""
+				if environmentID != "" && !config.OpenWorkspace {
+					tokenID = captureToken.ID
+				}
+				batch, err := storage.ReadScheduledEmailBatch(r.Context(), environmentID, tokenID, batchID)
+				if err != nil {
+					scheduledBatchError(w, err, http.StatusBadRequest, http.StatusTooManyRequests)
+					return
+				}
+				if !time.Now().Before(batch.Expires) {
+					jsonError(w, http.StatusBadRequest, "batch_id is invalid or unavailable")
+					return
+				}
+			}
 			if bypassSuppressions {
 				w.Header().Set("X-MIM-DevLab-Simulation", "true")
 			}
@@ -765,7 +791,9 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			for i, capture := range batchCaptures {
 				timed[i] = storage.TimedEmailCapture{Capture: capture, Due: captureDueTimes[i]}
 			}
-			if environmentID != "" && !bypassSuppressions {
+			if batchID != "" {
+				err = storage.StoreTimedEmailCapturesInBatch(r.Context(), environmentID, tokenID, batchID, timed, &username, environmentID != "" && !bypassSuppressions)
+			} else if environmentID != "" && !bypassSuppressions {
 				err = storage.StoreTimedEmailCapturesRejectingSuppressions(r.Context(), environmentID, tokenID, timed, &username)
 			} else {
 				err = storage.StoreTimedEmailCaptures(r.Context(), environmentID, tokenID, timed, &username)
@@ -795,6 +823,10 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 				jsonError(w, http.StatusRequestEntityTooLarge, "expanded email batch too large")
 			case errors.Is(err, storage.ErrScheduledEmailLimit):
 				jsonError(w, http.StatusTooManyRequests, "scheduled email queue is full")
+			case errors.Is(err, storage.ErrScheduledEmailBatchNotFound), errors.Is(err, storage.ErrScheduledEmailBatchExpired), errors.Is(err, storage.ErrScheduledEmailBatchConflict), errors.Is(err, storage.ErrScheduledEmailBatchTooLate):
+				jsonError(w, http.StatusBadRequest, "batch_id is invalid or unavailable")
+			case errors.Is(err, storage.ErrScheduledEmailBatchLimit):
+				jsonError(w, http.StatusTooManyRequests, "scheduled email batch limit reached")
 			case errors.Is(err, storage.ErrEmailCallbackQueueFull), errors.Is(err, storage.ErrEmailCallbackUnavailable):
 				jsonError(w, http.StatusServiceUnavailable, "email callback service is unavailable")
 			case mimeparser.IsPartLimitError(err):
@@ -815,7 +847,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 202 Accepted — no body, matching real SendGrid.
-	if bypassSuppressions {
+	if bypassSuppressions || batchID != "" {
 		w.Header().Set("X-MIM-DevLab-Simulation", "true")
 	}
 	w.WriteHeader(http.StatusAccepted)

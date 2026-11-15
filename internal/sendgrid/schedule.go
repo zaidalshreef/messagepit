@@ -1,6 +1,7 @@
 package sendgrid
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -9,8 +10,8 @@ import (
 )
 
 func scheduleTimes(msg *mailSendRequest, now time.Time) ([]time.Time, bool, error) {
-	if len(msg.SendEachAt) != 0 || len(msg.BatchID) != 0 {
-		return nil, false, errors.New("send_each_at and batch_id are not supported")
+	if len(msg.SendEachAt) != 0 {
+		return nil, false, errors.New("send_each_at is not supported")
 	}
 	root, hasSchedule, err := mailadapter.ParseUnixSchedule(msg.SendAt, now)
 	if err != nil {
@@ -31,4 +32,15 @@ func scheduleTimes(msg *mailSendRequest, now time.Time) ([]time.Time, bool, erro
 		}
 	}
 	return due, hasSchedule, nil
+}
+
+func scheduledBatchID(raw json.RawMessage) (string, error) {
+	if len(raw) == 0 {
+		return "", nil
+	}
+	var id string
+	if json.Unmarshal(raw, &id) != nil || id == "" || len(id) > 128 {
+		return "", errors.New("batch_id is invalid or unavailable")
+	}
+	return id, nil
 }

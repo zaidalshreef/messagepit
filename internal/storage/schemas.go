@@ -105,7 +105,7 @@ func dbApplySchemas() error {
 			// Shared mode requires transactional SQLite. These schemas are not
 			// needed by the standalone rqlite workflow.
 			switch s.Semver {
-			case "4.0.0", "4.1.0", "4.2.0", "4.3.0", "4.4.0", "4.5.0", "4.6.0", "4.7.0", "4.8.0", "4.9.0", "4.10.0", "4.13.0", "4.14.0", "4.16.0", "4.18.0", "4.19.0", "4.21.0", "4.22.0", "4.23.0", "4.26.0", "4.27.0", "4.28.0", "4.29.0", "4.30.0", "4.31.0", "4.33.0", "4.35.0", "4.37.0", "4.38.0":
+			case "4.0.0", "4.1.0", "4.2.0", "4.3.0", "4.4.0", "4.5.0", "4.6.0", "4.7.0", "4.8.0", "4.9.0", "4.10.0", "4.13.0", "4.14.0", "4.16.0", "4.18.0", "4.19.0", "4.21.0", "4.22.0", "4.23.0", "4.26.0", "4.27.0", "4.28.0", "4.29.0", "4.30.0", "4.31.0", "4.33.0", "4.35.0", "4.37.0", "4.38.0", "4.40.0":
 				continue
 			}
 		}
@@ -150,10 +150,10 @@ func dbApplySchemas() error {
 // applySchema commits shared-era SQLite migrations with their version marker.
 // Older migrations retain their existing behavior because some change PRAGMAs
 // that cannot take effect inside a transaction. Rqlite migrations 4.11, 4.12
-// 4.15, 4.17, 4.20, 4.24, 4.25, 4.32, 4.34 and 4.36 use its atomic batch API so changes and markers commit together.
+// 4.15, 4.17, 4.20, 4.24, 4.25, 4.32, 4.34, 4.36 and 4.39 use its atomic batch API so changes and markers commit together.
 func applySchema(version, script string) error {
 	marker := `INSERT INTO ` + tenant("schemas") + ` (Version) VALUES (?)`
-	if sqlDriver == "rqlite" && (version == "4.11.0" || version == "4.12.0" || version == "4.15.0" || version == "4.17.0" || version == "4.20.0" || version == "4.24.0" || version == "4.25.0" || version == "4.32.0" || version == "4.34.0" || version == "4.36.0") {
+	if sqlDriver == "rqlite" && (version == "4.11.0" || version == "4.12.0" || version == "4.15.0" || version == "4.17.0" || version == "4.20.0" || version == "4.24.0" || version == "4.25.0" || version == "4.32.0" || version == "4.34.0" || version == "4.36.0" || version == "4.39.0") {
 		return applyRqliteSchema(script, marker, version)
 	}
 	if sqlDriver != "sqlite" || semver.Compare(version, "4.0.0") < 0 {

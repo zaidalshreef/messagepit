@@ -32,20 +32,30 @@ var (
 
 // ScheduledEmail is safe to show to readers of its owning environment.
 type ScheduledEmail struct {
-	ID        string    `json:"id"`
-	Subject   string    `json:"subject"`
-	MessageID string    `json:"message_id"`
-	Count     int       `json:"count"`
-	Created   time.Time `json:"created_at"`
-	Due       time.Time `json:"due_at"`
-	Attempts  int       `json:"attempts"`
+	ID          string    `json:"id"`
+	Subject     string    `json:"subject"`
+	MessageID   string    `json:"message_id"`
+	Count       int       `json:"count"`
+	Created     time.Time `json:"created_at"`
+	Due         time.Time `json:"due_at"`
+	Attempts    int       `json:"attempts"`
+	BatchID     string    `json:"batch_id,omitempty"`
+	BatchStatus string    `json:"batch_status,omitempty"`
 }
 
 type scheduledPayload struct {
-	Captures      []EmailCapture      `json:"captures"`
-	Username      *string             `json:"username,omitempty"`
-	UniqueCapture *EmailCapture       `json:"unique_capture,omitempty"`
-	SMTPTimed     *scheduledSMTPTimed `json:"smtp_timed,omitempty"`
+	Captures      []EmailCapture         `json:"captures"`
+	Username      *string                `json:"username,omitempty"`
+	UniqueCapture *EmailCapture          `json:"unique_capture,omitempty"`
+	SMTPTimed     *scheduledSMTPTimed    `json:"smtp_timed,omitempty"`
+	Batch         *scheduledBatchPayload `json:"batch,omitempty"`
+}
+
+// Old workers ignore this field and reject the empty Captures list, leaving
+// controlled work queued rather than releasing it without the batch policy.
+type scheduledBatchPayload struct {
+	ID       string         `json:"id"`
+	Captures []EmailCapture `json:"captures"`
 }
 
 type scheduledSMTPTimed struct {
@@ -226,11 +236,19 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 
 // The caller has validated and prepared every capture before building this row.
 func newScheduledEmailInsert(environmentID string, captures []EmailCapture, first *preparedEmail, username *string, due, now time.Time, ignoreExistingMessageID bool) (scheduledEmailInsert, error) {
+	return newScheduledEmailInsertForBatch(environmentID, "", captures, first, username, due, now, ignoreExistingMessageID)
+}
+
+func newScheduledEmailInsertForBatch(environmentID, batchID string, captures []EmailCapture, first *preparedEmail, username *string, due, now time.Time, ignoreExistingMessageID bool) (scheduledEmailInsert, error) {
 	var empty scheduledEmailInsert
-	if first == nil || len(captures) == 0 || !validScheduledEmailDue(due, now) || ignoreExistingMessageID && (environmentID != "" || len(captures) != 1 || first.messageID == "") {
+	if first == nil || len(captures) == 0 || !validScheduledEmailDue(due, now) || ignoreExistingMessageID && (batchID != "" || environmentID != "" || len(captures) != 1 || first.messageID == "") {
 		return empty, ErrInvalidScheduledEmail
 	}
 	payload := scheduledPayload{Captures: captures, Username: username}
+	if batchID != "" {
+		payload.Captures = nil
+		payload.Batch = &scheduledBatchPayload{ID: batchID, Captures: captures}
+	}
 	if ignoreExistingMessageID {
 		// Older workers reject an empty capture list instead of bypassing this policy.
 		payload.Captures = nil
@@ -240,10 +258,14 @@ func newScheduledEmailInsert(environmentID string, captures []EmailCapture, firs
 	if err != nil || len(encoded) > maxScheduledPayloadBytes {
 		return empty, ErrEmailBatchTooLarge
 	}
-	return scheduledEmailInsertFromPayload(environmentID, first, len(captures), encoded, due, now)
+	return scheduledEmailInsertFromPayloadForBatch(environmentID, batchID, first, len(captures), encoded, due, now)
 }
 
 func scheduledEmailInsertFromPayload(environmentID string, first *preparedEmail, count int, encoded []byte, due, now time.Time) (scheduledEmailInsert, error) {
+	return scheduledEmailInsertFromPayloadForBatch(environmentID, "", first, count, encoded, due, now)
+}
+
+func scheduledEmailInsertFromPayloadForBatch(environmentID, batchID string, first *preparedEmail, count int, encoded []byte, due, now time.Time) (scheduledEmailInsert, error) {
 	var empty scheduledEmailInsert
 	if first == nil || count == 0 || count > MaxEmailBatchMessages || len(encoded) > maxScheduledPayloadBytes || !validScheduledEmailDue(due, now) {
 		return empty, ErrInvalidScheduledEmail
@@ -252,12 +274,12 @@ func scheduledEmailInsertFromPayload(environmentID string, first *preparedEmail,
 	if utf8.RuneCountInString(subject) > 256 {
 		subject = string([]rune(subject)[:256])
 	}
-	item := ScheduledEmail{ID: shortuuid.New(), Subject: subject, MessageID: first.messageID, Count: count, Created: now.Truncate(time.Millisecond), Due: due.UTC().Truncate(time.Millisecond)}
-	query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Created, Due, Subject, MessageID, Count, Payload, Size)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE
+	item := ScheduledEmail{ID: shortuuid.New(), Subject: subject, MessageID: first.messageID, Count: count, Created: now.Truncate(time.Millisecond), Due: due.UTC().Truncate(time.Millisecond), BatchID: batchID}
+	query := fmt.Sprintf(`INSERT INTO %s (ID, EnvironmentID, Created, Due, Subject, MessageID, Count, Payload, Size, BatchID)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE
 		(SELECT COUNT(*) FROM %s WHERE EnvironmentID = ?) < ? AND
 		COALESCE((SELECT SUM(Size) FROM %s WHERE EnvironmentID = ?), 0) <= ?`, tenant("scheduled_emails"), tenant("scheduled_emails"), tenant("scheduled_emails"))
-	args := []any{item.ID, environmentID, item.Created.UnixMilli(), item.Due.UnixMilli(), item.Subject, item.MessageID, item.Count, string(encoded), len(encoded), environmentID, MaxScheduledEmails, environmentID, MaxScheduledEmailBytes - len(encoded)}
+	args := []any{item.ID, environmentID, item.Created.UnixMilli(), item.Due.UnixMilli(), item.Subject, item.MessageID, item.Count, string(encoded), len(encoded), batchID, environmentID, MaxScheduledEmails, environmentID, MaxScheduledEmailBytes - len(encoded)}
 	return scheduledEmailInsert{item: item, query: query, args: args}, nil
 }
 
@@ -267,7 +289,7 @@ func validScheduledEmailDue(due, now time.Time) bool {
 
 // ListScheduledEmails returns pending summaries from exactly one environment.
 func ListScheduledEmails(ctx context.Context, environmentID string) ([]ScheduledEmail, error) {
-	query := fmt.Sprintf(`SELECT ID, Subject, MessageID, Count, Created, Due, Attempts FROM %s WHERE EnvironmentID = ? ORDER BY Due, ID LIMIT ?`, tenant("scheduled_emails"))
+	query := fmt.Sprintf(`SELECT s.ID, s.Subject, s.MessageID, s.Count, s.Created, s.Due, s.Attempts, s.BatchID, b.Status, CAST(b.Created AS TEXT), CAST(b.Expires AS TEXT) FROM %s AS s LEFT JOIN %s AS b ON b.ID = s.BatchID AND b.EnvironmentID = s.EnvironmentID WHERE s.EnvironmentID = ? ORDER BY s.Due, s.ID LIMIT ?`, tenant("scheduled_emails"), tenant("scheduled_email_batches"))
 	rows, err := db.QueryContext(ctx, query, environmentID, MaxScheduledEmails)
 	if err != nil {
 		return nil, err
@@ -277,12 +299,15 @@ func ListScheduledEmails(ctx context.Context, environmentID string) ([]Scheduled
 	for rows.Next() {
 		var item ScheduledEmail
 		var created, due float64 // rqlite returns numeric columns as float64.
-		if err := rows.Scan(&item.ID, &item.Subject, &item.MessageID, &item.Count, &created, &due, &item.Attempts); err != nil {
+		var status sql.NullString
+		var batchCreated, batchExpires sql.NullString
+		if err := rows.Scan(&item.ID, &item.Subject, &item.MessageID, &item.Count, &created, &due, &item.Attempts, &item.BatchID, &status, &batchCreated, &batchExpires); err != nil {
 			return nil, err
 		}
-		if item.ID == "" || item.Count < 1 || item.Count > MaxEmailBatchMessages || item.Attempts < 0 || created <= 0 || due <= 0 || created >= 1<<52 || due >= 1<<52 || math.Trunc(created) != created || math.Trunc(due) != due {
+		if item.ID == "" || item.Count < 1 || item.Count > MaxEmailBatchMessages || item.Attempts < 0 || created <= 0 || due <= 0 || created >= 1<<52 || due >= 1<<52 || math.Trunc(created) != created || math.Trunc(due) != due || item.BatchID != "" && (!status.Valid || !validScheduledEmailBatchStatus(status.String) || !validScheduledBatchTimeFields(batchCreated, batchExpires)) {
 			return nil, ErrInvalidScheduledEmail
 		}
+		item.BatchStatus = status.String
 		item.Created, item.Due = time.UnixMilli(int64(created)).UTC(), time.UnixMilli(int64(due)).UTC()
 		items = append(items, item)
 	}
@@ -336,16 +361,32 @@ func scheduledEmailWorker(ctx context.Context) {
 func processScheduledEmails(ctx context.Context, now time.Time) error {
 	var firstErr error
 	for i := 0; i < 32; i++ {
-		var id, environmentID, encoded string
-		query := fmt.Sprintf(`SELECT ID, EnvironmentID, Payload FROM %s WHERE Due <= ? AND RetryAfter <= ? ORDER BY Due, ID LIMIT 1`, tenant("scheduled_emails"))
-		err := db.QueryRowContext(ctx, query, now.UnixMilli(), now.UnixMilli()).Scan(&id, &environmentID, &encoded)
+		var id, environmentID, encoded, batchID string
+		var batchStatus sql.NullString
+		var batchCreated, batchExpires sql.NullString
+		query := fmt.Sprintf(`SELECT s.ID, s.EnvironmentID, s.Payload, s.BatchID, b.Status, CAST(b.Created AS TEXT), CAST(b.Expires AS TEXT) FROM %s AS s LEFT JOIN %s AS b ON b.ID = s.BatchID AND b.EnvironmentID = s.EnvironmentID WHERE s.Due <= ? AND s.RetryAfter <= ? AND (s.BatchID = '' OR b.ID IS NULL OR b.Status IS NULL OR NOT (%s) OR b.Status IN ('', 'cancel') OR (b.Status = 'pause' AND s.Due <= ?)) ORDER BY s.Due, s.ID LIMIT 1`, tenant("scheduled_emails"), tenant("scheduled_email_batches"), scheduledBatchIntegritySQL("b"))
+		err := db.QueryRowContext(ctx, query, now.UnixMilli(), now.UnixMilli(), now.Add(-scheduledEmailPauseExpiry).UnixMilli()).Scan(&id, &environmentID, &encoded, &batchID, &batchStatus, &batchCreated, &batchExpires)
 		if errors.Is(err, sql.ErrNoRows) {
 			return firstErr
 		}
 		if err != nil {
 			return err
 		}
-		if err := releaseScheduledEmail(ctx, id, environmentID, encoded, now); err != nil {
+		if batchID != "" {
+			if !batchStatus.Valid || !validScheduledEmailBatchStatus(batchStatus.String) || !validScheduledBatchTimeFields(batchCreated, batchExpires) {
+				err = ErrInvalidScheduledEmail
+			} else {
+				var discarded bool
+				discarded, err = discardScheduledBatchEmail(ctx, id, environmentID, batchID, now)
+				if err == nil && discarded {
+					continue
+				}
+			}
+		}
+		if err == nil {
+			err = releaseScheduledEmail(ctx, id, environmentID, batchID, encoded, now)
+		}
+		if err != nil {
 			if firstErr == nil {
 				firstErr = err
 			}
@@ -358,6 +399,28 @@ func processScheduledEmails(ctx context.Context, now time.Time) error {
 	return firstErr
 }
 
+// Discard a due cancellation or an expired pause under the same write that
+// checks its current control, so a concurrent resume cannot resurrect it.
+func discardScheduledBatchEmail(ctx context.Context, id, environmentID, batchID string, now time.Time) (bool, error) {
+	queue := tenant("scheduled_emails")
+	query := `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND BatchID = ? AND Due <= ? AND EXISTS (SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` AS b WHERE b.ID = ` + queue + `.BatchID AND b.EnvironmentID = ` + queue + `.EnvironmentID AND ` + scheduledBatchIntegritySQL("b") + ` AND (b.Status = 'cancel' OR (b.Status = 'pause' AND ` + queue + `.Due <= ?)))`
+	result, err := db.ExecContext(ctx, query, id, environmentID, batchID, now.UnixMilli(), now.Add(-scheduledEmailPauseExpiry).UnixMilli())
+	if err != nil {
+		return false, err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if count > 1 {
+		return false, ErrInvalidScheduledEmail
+	}
+	if count == 1 && environmentID != "" {
+		scopedevents.Notify(environmentID)
+	}
+	return count == 1, nil
+}
+
 // Older scheduled payloads cannot reconstruct an SMTP or MIME envelope.
 func scheduledCaptureForRelease(environmentID string, capture EmailCapture) EmailCapture {
 	if environmentID != "" && !capture.CallbackRecipientSelectionKnown && capture.CallbackRecipients == nil {
@@ -366,9 +429,17 @@ func scheduledCaptureForRelease(environmentID string, capture EmailCapture) Emai
 	return capture
 }
 
-func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded string, now time.Time) error {
+func releaseScheduledEmail(ctx context.Context, id, environmentID, batchID, encoded string, now time.Time) error {
 	var payload scheduledPayload
 	if len(encoded) > maxScheduledPayloadBytes || json.Unmarshal([]byte(encoded), &payload) != nil {
+		return ErrInvalidScheduledEmail
+	}
+	if batchID != "" {
+		if payload.Batch == nil || payload.Batch.ID != batchID || payload.SMTPTimed != nil || payload.UniqueCapture != nil || len(payload.Captures) != 0 {
+			return ErrInvalidScheduledEmail
+		}
+		payload.Captures = payload.Batch.Captures
+	} else if payload.Batch != nil {
 		return ErrInvalidScheduledEmail
 	}
 	if payload.SMTPTimed != nil {
@@ -411,9 +482,9 @@ func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded strin
 	var released bool
 	var err error
 	if sqlDriver == "rqlite" {
-		released, err = releaseRqliteScheduledEmail(ctx, id, environmentID, now, prepared, unique)
+		released, err = releaseRqliteScheduledEmail(ctx, id, environmentID, batchID, now, prepared, unique)
 	} else {
-		released, err = releaseSQLiteScheduledEmail(ctx, id, environmentID, now, prepared, unique)
+		released, err = releaseSQLiteScheduledEmail(ctx, id, environmentID, batchID, now, prepared, unique)
 	}
 	if err != nil || !released {
 		return err
@@ -428,13 +499,15 @@ func releaseScheduledEmail(ctx context.Context, id, environmentID, encoded strin
 	return nil
 }
 
-func releaseSQLiteScheduledEmail(ctx context.Context, id, environmentID string, now time.Time, prepared []*preparedEmail, ignoreExistingMessageID bool) (bool, error) {
+func releaseSQLiteScheduledEmail(ctx context.Context, id, environmentID, batchID string, now time.Time, prepared []*preparedEmail, ignoreExistingMessageID bool) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	result, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("scheduled_emails")+` WHERE ID = ? AND EnvironmentID = ? AND Due <= ? AND RetryAfter <= ?`, id, environmentID, now.UnixMilli(), now.UnixMilli())
+	queue := tenant("scheduled_emails")
+	query := `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND BatchID = ? AND Due <= ? AND RetryAfter <= ? AND (BatchID = '' OR EXISTS (SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` AS b WHERE b.ID = ` + queue + `.BatchID AND b.EnvironmentID = ` + queue + `.EnvironmentID AND ` + scheduledBatchIntegritySQL("b") + ` AND b.Status = ''))`
+	result, err := tx.ExecContext(ctx, query, id, environmentID, batchID, now.UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return false, err
 	}
@@ -457,6 +530,15 @@ func releaseSQLiteScheduledEmail(ctx context.Context, id, environmentID string, 
 	for _, item := range prepared {
 		if err := insertPreparedEmail(ctx, tx, environmentID, item); err != nil {
 			return false, err
+		}
+	}
+	if batchID != "" {
+		var active bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("scheduled_email_batches")+` WHERE ID = ? AND EnvironmentID = ? AND `+scheduledBatchIntegritySQL("")+` AND Status = '')`, batchID, environmentID).Scan(&active); err != nil {
+			return false, err
+		}
+		if !active {
+			return false, ErrScheduledEmailBatchConflict
 		}
 	}
 	if err := ctx.Err(); err != nil {

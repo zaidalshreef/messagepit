@@ -21,6 +21,61 @@ produces:
 tags:
 - name: Scoped workspace
 paths:
+  /api/v1/environments/{env}/scheduled-emails:
+    get:
+      tags: [Scoped workspace]
+      summary: List locally scheduled email
+      operationId: DevLabListScheduledEmails
+      description: Requires environment read access. Each pending item may identify its local batch and current pause or cancellation state.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      responses:
+        '200': {description: Pending scheduled email, schema: {$ref: '#/definitions/DevLabScheduledEmailQueue'}}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+  /api/v1/environments/{env}/scheduled-email-batches/{batch}:
+    patch:
+      tags: [Scoped workspace]
+      summary: Change a scheduled email batch state
+      operationId: DevLabUpdateScheduledEmailBatch
+      description: Requires environment write access. The expected state prevents a stale request from undoing another change. An empty state means active. Paused or canceled items remain pending until resumed, expired or discarded.
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - {name: batch, in: path, required: true, type: string}
+      - {name: transition, in: body, required: true, schema: {$ref: '#/definitions/DevLabScheduledBatchTransition'}}
+      responses:
+        '204': {description: Batch state changed.}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: 'The batch changed, expired or passed its control deadline.'}
+        '429': {description: The scheduled batch control limit was reached.}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+  /api/v1/scheduled-emails:
+    get:
+      summary: List standalone scheduled email
+      operationId: DevLabListStandaloneScheduledEmails
+      description: Lists pending standalone email and any local batch state. Unavailable in workspace mode.
+      responses:
+        '200': {description: Pending scheduled email, schema: {$ref: '#/definitions/DevLabScheduledEmailQueue'}}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '500': {$ref: '#/responses/DevLabStorageError'}
+  /api/v1/scheduled-email-batches/{batch}:
+    patch:
+      summary: Change a standalone scheduled email batch state
+      operationId: DevLabUpdateStandaloneScheduledEmailBatch
+      description: Uses the same expected-state and scheduling rules as the workspace operation. Unavailable in workspace mode.
+      parameters:
+      - {name: batch, in: path, required: true, type: string}
+      - {name: transition, in: body, required: true, schema: {$ref: '#/definitions/DevLabScheduledBatchTransition'}}
+      responses:
+        '204': {description: Batch state changed.}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {description: 'The batch changed, expired or passed its control deadline.'}
+        '429': {description: The scheduled batch control limit was reached.}
+        '500': {$ref: '#/responses/DevLabStorageError'}
   /api/v1/environments/{env}/email-suppressions:
     get:
       tags: [Scoped workspace]
@@ -2321,6 +2376,32 @@ parameters:
     type: string
     description: Environment service-token ID, not its secret.
 definitions:
+  DevLabScheduledBatchTransition:
+    type: object
+    additionalProperties: false
+    required: [expected_status, status]
+    properties:
+      expected_status: {type: string, enum: ['', pause, cancel], description: State previously read by the caller.}
+      status: {type: string, enum: ['', pause, cancel], description: Desired state; an empty string resumes the batch.}
+  DevLabScheduledEmailQueue:
+    type: object
+    required: [scheduled]
+    properties:
+      scheduled:
+        type: array
+        items:
+          type: object
+          required: [id, subject, message_id, count, created_at, due_at, attempts]
+          properties:
+            id: {type: string}
+            subject: {type: string}
+            message_id: {type: string}
+            count: {type: integer}
+            created_at: {type: string, format: date-time}
+            due_at: {type: string, format: date-time}
+            attempts: {type: integer}
+            batch_id: {type: string, description: Local batch identifier when grouped.}
+            batch_status: {type: string, enum: [pause, cancel], description: Omitted when the batch is active.}
   DevLabImageAlternatives:
     type: object
     required: [images, missing_alt, empty_alt, truncated]

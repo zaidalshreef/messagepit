@@ -77,6 +77,15 @@ func authenticate(ctx context.Context, secret string, permission access.Permissi
 
 // Bearer authenticates an ingest request without trusting forwarded headers.
 func Bearer(r *http.Request) (storage.ServiceToken, error) {
+	return bearer(r, access.WriteMessages)
+}
+
+// BearerRead permits viewer and developer credentials for scoped reads.
+func BearerRead(r *http.Request) (storage.ServiceToken, error) {
+	return bearer(r, access.ReadMessages)
+}
+
+func bearer(r *http.Request, permission access.Permission) (storage.ServiceToken, error) {
 	if config.OpenWorkspace {
 		return openCapture(r)
 	}
@@ -84,7 +93,7 @@ func Bearer(r *http.Request) (storage.ServiceToken, error) {
 	if !ok || !transport.CredentialsAllowed(r, config.AllowInsecureHTTP) {
 		return storage.ServiceToken{}, ErrUnauthorized
 	}
-	return Authenticate(r.Context(), value)
+	return authenticate(r.Context(), value, permission)
 }
 
 // APIKey authenticates a capture using the X-API-Key header.

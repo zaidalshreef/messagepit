@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/coreydaley/messagepit/config"
+	"github.com/coreydaley/messagepit/internal/access"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 	"github.com/rqlite/gorqlite"
@@ -49,7 +50,7 @@ func prepareTimedEmailSuppression(ctx context.Context, environmentID string, cap
 // StoreTimedEmailCaptures commits immediate captures and future queue entries
 // together. tokenID is required for local-account workspaces.
 func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string) error {
-	return storeTimedEmailCaptures(ctx, environmentID, tokenID, captures, username, false)
+	return storeTimedEmailCaptures(ctx, environmentID, tokenID, "", captures, username, false)
 }
 
 // StoreTimedEmailCapturesRejectingSuppressions rejects the entire request when
@@ -59,10 +60,25 @@ func StoreTimedEmailCapturesRejectingSuppressions(ctx context.Context, environme
 	if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
 		return err
 	}
-	return storeTimedEmailCaptures(ctx, environmentID, tokenID, captures, username, true)
+	return storeTimedEmailCaptures(ctx, environmentID, tokenID, "", captures, username, true)
 }
 
-func storeTimedEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string, rejectSuppressed bool) error {
+// StoreTimedEmailCapturesInBatch associates future work with an issued ID.
+// Immediate captures commit in the same transaction and are only accepted
+// while the batch is active, since already captured messages cannot be paused.
+func StoreTimedEmailCapturesInBatch(ctx context.Context, environmentID, tokenID, batchID string, captures []TimedEmailCapture, username *string, rejectSuppressed bool) error {
+	if batchID == "" {
+		return ErrScheduledEmailBatchNotFound
+	}
+	if rejectSuppressed {
+		if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
+			return err
+		}
+	}
+	return storeTimedEmailCaptures(ctx, environmentID, tokenID, batchID, captures, username, rejectSuppressed)
+}
+
+func storeTimedEmailCaptures(ctx context.Context, environmentID, tokenID, batchID string, captures []TimedEmailCapture, username *string, rejectSuppressed bool) error {
 	if err := validateTimedEmailScope(environmentID, tokenID); err != nil {
 		return err
 	}
@@ -128,7 +144,7 @@ func storeTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 	queued := make([]scheduledEmailInsert, 0, len(keys))
 	for _, key := range keys {
 		group := groups[key]
-		entry, err := newScheduledEmailInsert(environmentID, group.captures, group.first, username, group.due, now, false)
+		entry, err := newScheduledEmailInsertForBatch(environmentID, batchID, group.captures, group.first, username, group.due, now, false)
 		if err != nil {
 			return err
 		}
@@ -137,9 +153,9 @@ func storeTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 
 	var err error
 	if sqlDriver == "rqlite" {
-		_, err = storeRqliteTimedEmailBatch(ctx, immediate, queued, "")
+		_, err = storeRqliteTimedEmailBatch(ctx, immediate, queued, "", batchID)
 	} else {
-		_, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, "", suppression)
+		_, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, "", suppression, batchID)
 	}
 	if err != nil {
 		return err
@@ -177,12 +193,24 @@ func finishTimedEmailCaptures(ctx context.Context, environmentID string, immedia
 }
 
 // duplicateMessageID is used only for standalone SMTP batches with an immediate capture.
-func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID string, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID string, suppression *timedEmailSuppression) (bool, error) {
+func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID string, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID string, suppression *timedEmailSuppression, batchID string) (bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if batchID != "" {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("scheduled_email_batches")+` WHERE 0`); err != nil {
+			return false, err
+		}
+		outcome := checkScheduledBatchForEnqueue(ctx, tx, environmentID, batchID, len(immediate), time.Now())
+		if err := scheduledBatchAccess(ctx, tx, environmentID, tokenID, access.WriteMessages); err != nil {
+			return false, err
+		}
+		if outcome != nil {
+			return false, outcome
+		}
+	}
 	if suppression != nil {
 		// Lock before reading the list so changes to it cannot race this batch.
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+tenant("email_suppressions")+` WHERE 0`); err != nil {
@@ -260,6 +288,15 @@ func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID stri
 			return false, err
 		}
 	}
+	if batchID != "" {
+		outcome := checkScheduledBatchForEnqueue(ctx, tx, environmentID, batchID, len(immediate), time.Now())
+		if err := scheduledBatchAccess(ctx, tx, environmentID, tokenID, access.WriteMessages); err != nil {
+			return false, err
+		}
+		if outcome != nil {
+			return false, outcome
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -269,9 +306,17 @@ func storeSQLiteTimedEmailBatch(ctx context.Context, environmentID, tokenID stri
 	return true, nil
 }
 
-func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID string) (bool, error) {
+func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail, queued []scheduledEmailInsert, duplicateMessageID, batchID string) (bool, error) {
 	statements := make([]gorqlite.ParameterizedStatement, 0, 2*(len(immediate)+len(queued)))
 	guards := make(map[int]bool, len(queued))
+	batchGuard := -1
+	if batchID != "" {
+		batchGuard = len(statements)
+		statements = append(statements, gorqlite.ParameterizedStatement{
+			Query:     `SELECT CASE WHEN EXISTS(SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` WHERE ID = ? AND EnvironmentID = '' AND ` + scheduledBatchIntegritySQL("") + ` AND Expires > ? AND (? = 0 OR Status = '')) THEN 1 ELSE json('scheduled batch unavailable') END`,
+			Arguments: []any{batchID, time.Now().UnixMilli(), len(immediate)},
+		})
+	}
 	if duplicateMessageID != "" {
 		statements = append(statements, gorqlite.ParameterizedStatement{
 			Query:     `SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM ` + tenant("mailbox") + ` WHERE MessageID = ?) THEN 1 ELSE json('duplicate smtp batch') END`,
@@ -298,6 +343,12 @@ func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail,
 	}
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
+		if batchGuard >= 0 && len(results) > batchGuard && results[batchGuard].Err != nil {
+			if checkErr := checkScheduledBatchForEnqueue(ctx, db, "", batchID, len(immediate), time.Now()); checkErr != nil {
+				return false, checkErr
+			}
+			return false, ErrScheduledEmailBatchConflict
+		}
 		if duplicateMessageID != "" && len(results) > 0 && results[0].Err != nil {
 			var exists float64 // rqlite returns numeric query results as float64.
 			if queryErr := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM `+tenant("mailbox")+` WHERE MessageID = ?)`, duplicateMessageID).Scan(&exists); queryErr != nil {
@@ -324,7 +375,7 @@ func storeRqliteTimedEmailBatch(ctx context.Context, immediate []*preparedEmail,
 		return false, errors.New("invalid timed email storage response")
 	}
 	for i, result := range results {
-		query := guards[i] || duplicateMessageID != "" && i == 0
+		query := guards[i] || i == batchGuard || duplicateMessageID != "" && i == 0
 		if query && result.Query == nil || !query && result.Write == nil {
 			return false, errors.New("invalid timed email storage response")
 		}

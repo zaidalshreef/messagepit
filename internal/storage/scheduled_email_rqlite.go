@@ -10,13 +10,14 @@ import (
 
 // The guard and all captures run in the same rqlite transaction. A concurrent
 // cancellation or another worker makes the guard fail before any insert.
-func releaseRqliteScheduledEmail(ctx context.Context, id, environmentID string, now time.Time, prepared []*preparedEmail, ignoreExistingMessageID bool) (bool, error) {
+func releaseRqliteScheduledEmail(ctx context.Context, id, environmentID, batchID string, now time.Time, prepared []*preparedEmail, ignoreExistingMessageID bool) (bool, error) {
 	if environmentID != "" {
 		return false, ErrEnvironmentNotFound
 	}
 	queue := tenant("scheduled_emails")
+	active := `BatchID = ? AND (BatchID = '' OR EXISTS (SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` AS b WHERE b.ID = ` + queue + `.BatchID AND b.EnvironmentID = ` + queue + `.EnvironmentID AND ` + scheduledBatchIntegritySQL("b") + ` AND b.Status = ''))`
 	statements := []gorqlite.ParameterizedStatement{
-		{Query: `UPDATE ` + queue + ` SET RetryAfter = RetryAfter WHERE ID = ? AND EnvironmentID = ? AND Due <= ? AND RetryAfter <= ?`, Arguments: []any{id, environmentID, now.UnixMilli(), now.UnixMilli()}},
+		{Query: `UPDATE ` + queue + ` SET RetryAfter = RetryAfter WHERE ID = ? AND EnvironmentID = ? AND Due <= ? AND RetryAfter <= ? AND ` + active, Arguments: []any{id, environmentID, now.UnixMilli(), now.UnixMilli(), batchID}},
 		{Query: `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('scheduled email no longer pending') END`},
 	}
 	if ignoreExistingMessageID {
@@ -38,15 +39,27 @@ func releaseRqliteScheduledEmail(ctx context.Context, id, environmentID string, 
 			)
 		}
 	}
-	statements = append(statements, gorqlite.ParameterizedStatement{Query: `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ?`, Arguments: []any{id, environmentID}})
+	deleteIndex := len(statements)
+	statements = append(statements,
+		gorqlite.ParameterizedStatement{Query: `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND ` + active, Arguments: []any{id, environmentID, batchID}},
+		gorqlite.ParameterizedStatement{Query: `SELECT CASE WHEN changes() = 1 THEN 1 ELSE json('scheduled email no longer pending') END`},
+	)
+	stateGuard := -1
+	if batchID != "" {
+		stateGuard = len(statements)
+		statements = append(statements, gorqlite.ParameterizedStatement{
+			Query:     `SELECT CASE WHEN EXISTS(SELECT 1 FROM ` + tenant("scheduled_email_batches") + ` WHERE ID = ? AND EnvironmentID = ? AND ` + scheduledBatchIntegritySQL("") + ` AND Status = '') THEN 1 ELSE json('scheduled email batch changed') END`,
+			Arguments: []any{batchID, environmentID},
+		})
+	}
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
-		checkPending := len(results) > 1 && results[1].Err != nil
+		checkPending := len(results) > 1 && results[1].Err != nil || len(results) > deleteIndex+1 && results[deleteIndex+1].Err != nil || stateGuard >= 0 && len(results) > stateGuard && results[stateGuard].Err != nil
 		if ignoreExistingMessageID && len(results) > 2 && results[2].Err != nil {
 			// Delete only while the duplicate still exists. If it disappeared, leave
 			// the item queued for retry rather than losing an eligible capture.
-			query := `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND EXISTS(SELECT 1 FROM ` + tenant("mailbox") + ` WHERE MessageID = ?)`
-			result, deleteErr := db.ExecContext(ctx, query, id, environmentID, prepared[0].messageID)
+			query := `DELETE FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND ` + active + ` AND EXISTS(SELECT 1 FROM ` + tenant("mailbox") + ` WHERE MessageID = ?)`
+			result, deleteErr := db.ExecContext(ctx, query, id, environmentID, batchID, prepared[0].messageID)
 			if deleteErr != nil {
 				return false, deleteErr
 			}
@@ -64,8 +77,8 @@ func releaseRqliteScheduledEmail(ctx context.Context, id, environmentID string, 
 		}
 		if checkPending {
 			var pending float64 // rqlite represents numeric results as float64.
-			query := `SELECT EXISTS(SELECT 1 FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND Due <= ? AND RetryAfter <= ?)`
-			if queryErr := db.QueryRowContext(ctx, query, id, environmentID, now.UnixMilli(), now.UnixMilli()).Scan(&pending); queryErr != nil {
+			query := `SELECT EXISTS(SELECT 1 FROM ` + queue + ` WHERE ID = ? AND EnvironmentID = ? AND Due <= ? AND RetryAfter <= ? AND ` + active + `)`
+			if queryErr := db.QueryRowContext(ctx, query, id, environmentID, now.UnixMilli(), now.UnixMilli(), batchID).Scan(&pending); queryErr != nil {
 				return false, queryErr
 			}
 			if pending == 0 {
@@ -77,14 +90,14 @@ func releaseRqliteScheduledEmail(ctx context.Context, id, environmentID string, 
 		}
 		return false, err
 	}
-	if len(results) != len(statements) || results[0].Write == nil || results[0].Write.RowsAffected != 1 || results[1].Query == nil || results[len(results)-1].Write == nil || results[len(results)-1].Write.RowsAffected != 1 {
+	if len(results) != len(statements) || results[0].Write == nil || results[0].Write.RowsAffected != 1 || results[1].Query == nil || results[deleteIndex].Write == nil || results[deleteIndex].Write.RowsAffected != 1 || results[deleteIndex+1].Query == nil || stateGuard >= 0 && results[stateGuard].Query == nil {
 		return false, errors.New("invalid scheduled email storage response")
 	}
 	if ignoreExistingMessageID && results[2].Query == nil {
 		return false, errors.New("invalid scheduled email storage response")
 	}
 	for i, result := range results {
-		if i != 1 && !(ignoreExistingMessageID && i == 2) && result.Write == nil {
+		if i != 1 && i != deleteIndex+1 && i != stateGuard && !(ignoreExistingMessageID && i == 2) && result.Write == nil {
 			return false, errors.New("invalid scheduled email storage response")
 		}
 	}

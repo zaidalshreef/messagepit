@@ -316,6 +316,13 @@ func ListenOurSMS() {
 func emailCaptureRoutes() *mux.Router {
 	r := mux.NewRouter()
 	r.HandleFunc("/v3/mail/send", sendgrid.CreateMessage).Methods("POST")
+	r.HandleFunc("/v3/mail/batch", sendgrid.CreateMailBatch).Methods("POST")
+	r.HandleFunc("/v3/mail/batch/{batch}", sendgrid.GetMailBatch).Methods("GET")
+	r.HandleFunc("/v3/user/scheduled_sends", sendgrid.ListScheduledSends).Methods("GET")
+	r.HandleFunc("/v3/user/scheduled_sends", sendgrid.CreateScheduledSend).Methods("POST")
+	r.HandleFunc("/v3/user/scheduled_sends/{batch}", sendgrid.GetScheduledSend).Methods("GET")
+	r.HandleFunc("/v3/user/scheduled_sends/{batch}", sendgrid.UpdateScheduledSend).Methods("PATCH")
+	r.HandleFunc("/v3/user/scheduled_sends/{batch}", sendgrid.DeleteScheduledSend).Methods("DELETE")
 	r.HandleFunc("/v3/{domain}/messages", mailgun.CreateMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/messages.mime", mailgun.CreateMIMEMessage).Methods("POST")
 	r.HandleFunc("/v3/{domain}/events", mailgun.ListSourceEvents).Methods("GET")
@@ -449,6 +456,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-templates/{template}/preview", middleWareFunc(apiv1.EnvironmentEmailTemplatePreview)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/scheduled-emails", middleWareFunc(apiv1.EnvironmentScheduledEmails)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/scheduled-emails/{scheduled}", middleWareFunc(auditMutation("environment.scheduled_email", apiv1.CancelEnvironmentScheduledEmail))).Methods("DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/scheduled-email-batches/{batch}", middleWareFunc(auditMutation("environment.scheduled_email_batch", apiv1.UpdateEnvironmentScheduledEmailBatch))).Methods("PATCH")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}", middleWareFunc(apiv1.EnvironmentCorrelation)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/observations", middleWareFunc(apiv1.EnvironmentCorrelationObservation)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/correlations/{correlation}/observations/{observation}", middleWareFunc(apiv1.EnvironmentCorrelationObservation)).Methods("GET", "DELETE")
@@ -472,6 +480,7 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/scheduled-emails", middleWareFunc(apiv1.StandaloneScheduledEmails)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/email-address-check", middleWareFunc(apiv1.StandaloneEmailAddressCheck)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/scheduled-emails/{scheduled}", middleWareFunc(auditMutation("scheduled_email", apiv1.CancelStandaloneScheduledEmail))).Methods("DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/scheduled-email-batches/{batch}", middleWareFunc(auditMutation("scheduled_email_batch", apiv1.UpdateStandaloneScheduledEmailBatch))).Methods("PATCH")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.SetReadStatus)).Methods("PUT")
 	r.HandleFunc(config.Webroot+"api/v1/messages", middleWareFunc(apiv1.DeleteMessages)).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/search", middleWareFunc(apiv1.Search)).Methods("GET")
@@ -617,7 +626,7 @@ func middleWareFunc(fn http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 			w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, PUT, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, PUT, PATCH, OPTIONS")
 			w.Header().Set("Access-Control-Allow-Headers", "*")
 		}
 

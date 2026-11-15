@@ -198,6 +198,10 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 				t.Error("document does not explain the supported authentication modes")
 			}
 			want := map[string]map[string]string{
+				"/api/v1/environments/{env}/scheduled-emails":                                {"get": "200"},
+				"/api/v1/environments/{env}/scheduled-email-batches/{batch}":                 {"patch": "204"},
+				"/api/v1/scheduled-emails":                                                   {"get": "200"},
+				"/api/v1/scheduled-email-batches/{batch}":                                    {"patch": "204"},
 				"/api/v1/environments/{env}/sms/{record}/simulate-status":                    {"post": "202"},
 				"/api/v1/environments/{env}/sms/{record}/callback":                           {"get": "200"},
 				"/api/v1/environments/{env}/messages/{record}/simulate-events":               {"post": "202"},
@@ -267,7 +271,7 @@ func TestOpenAPIDocumentsScopedWorkflows(t *testing.T) {
 							t.Errorf("%s %s lacks required path parameter %q", strings.ToUpper(method), path, match[1])
 						}
 					}
-					concrete := strings.NewReplacer("{env}", "env", "{id}", "id", "{kind}", "messages", "{record}", "record", "{correlation}", "run", "{token}", "token").Replace(path)
+					concrete := strings.NewReplacer("{env}", "env", "{id}", "id", "{kind}", "messages", "{record}", "record", "{correlation}", "run", "{token}", "token", "{batch}", "batch").Replace(path)
 					request := httptest.NewRequest(strings.ToUpper(method), root+strings.TrimPrefix(concrete, "/"), nil)
 					var match mux.RouteMatch
 					if !router.Match(request, &match) {

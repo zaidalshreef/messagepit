@@ -160,6 +160,12 @@ func TestScopedAddressSearchRejectsMalformedLegacyData(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	setSQLNull := func(id string) {
+		t.Helper()
+		if _, err := db.Exec(`UPDATE `+tenant("mailbox")+` SET Metadata = NULL WHERE ID = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, tc := range []struct{ metadata, query string }{
 		{`{"From":`, "from:target"},
 		{`{"From":"private-invalid-marker"}`, "from:private-invalid-marker"},
@@ -185,6 +191,20 @@ func TestScopedAddressSearchRejectsMalformedLegacyData(t *testing.T) {
 			if err == nil || len(items) != 0 || total != 0 || strings.Contains(err.Error(), "private-invalid-marker") {
 				t.Errorf("invalid root %d, query %q: items=%d total=%d err=%v", i, query, len(items), total, err)
 			}
+		}
+	}
+	setSQLNull(good)
+	for _, query := range []string{"from:target", "-from:target", "to:target", "-to:target", "addressed:target", "-addressed:target"} {
+		items, total, err := SearchEnvironmentMessages(env, query, "", 0, 0, 10)
+		if err == nil || len(items) != 0 || total != 0 {
+			t.Errorf("SQL NULL metadata, query %q: items=%d total=%d err=%v", query, len(items), total, err)
+		}
+	}
+	set(good, `{From:{Name:"target"}}`)
+	for _, query := range []string{"from:missing", "-from:target"} {
+		items, total, err := SearchEnvironmentMessages(env, query, "", 0, 0, 10)
+		if err == nil || len(items) != 0 || total != 0 {
+			t.Errorf("JSON5 metadata, query %q: items=%d total=%d err=%v", query, len(items), total, err)
 		}
 	}
 	set(good, `null`)
@@ -218,6 +238,20 @@ func TestScopedAddressSearchRejectsMalformedLegacyData(t *testing.T) {
 			if err != nil || total != 1 || len(items) != 1 || items[0].ID != good {
 				t.Errorf("another environment's invalid root affected query %q", query)
 			}
+		}
+	}
+	setSQLNull(foreign)
+	for _, query := range []string{"to:to@example.test", "-to:missing@example.test"} {
+		items, total, err = SearchEnvironmentMessages(env, query, "", 0, 0, 10)
+		if err != nil || total != 1 || len(items) != 1 || items[0].ID != good {
+			t.Errorf("another environment's SQL NULL affected query %q", query)
+		}
+	}
+	set(foreign, `{To:[{Address:"to@example.test"}]}`)
+	for _, query := range []string{"to:to@example.test", "-to:missing@example.test"} {
+		items, total, err = SearchEnvironmentMessages(env, query, "", 0, 0, 10)
+		if err != nil || total != 1 || len(items) != 1 || items[0].ID != good {
+			t.Errorf("another environment's JSON5 affected query %q", query)
 		}
 	}
 	set(foreign, `{}`)

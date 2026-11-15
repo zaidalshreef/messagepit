@@ -1909,7 +1909,7 @@ paths:
       - Scoped workspace
       summary: Check a captured webhook signature
       operationId: DevLabAssertWebhookHMAC
-      description: Requires read access. Checks exactly one hexadecimal HMAC-SHA256 signature over the captured body bytes. The prefix is literal and optional. Restricted credential headers cannot be checked. A 200 response can report match, mismatch, or a missing header; inspect matched and reason. The transient test secret and captured data are not returned or saved by this check.
+      description: Requires read access. Checks exactly one HMAC-SHA256 signature over the captured body bytes, encoded as hexadecimal (default) or standard padded Base64. The prefix is literal and optional. Restricted credential headers cannot be checked. A 200 response can report match, mismatch, or a missing header; inspect matched and reason. The transient test secret and captured data are not returned or saved by this check.
       consumes:
       - application/json
       produces:
@@ -1928,7 +1928,7 @@ paths:
                 enum: [match, mismatch, missing]
             required: [matched, reason]
         '400':
-          description: Invalid request, secret, prefix, or restricted header.
+          description: Invalid request, secret, prefix, encoding, or restricted header.
           schema:
             type: string
         '401':
@@ -1968,6 +1968,11 @@ paths:
             prefix:
               type: string
               description: Optional literal signature prefix, up to 128 UTF-8 bytes.
+            encoding:
+              type: string
+              enum: [hex, base64]
+              default: hex
+              description: Signature encoding. Base64 uses the standard alphabet with canonical padding.
           required: [header, secret]
   /api/v1/webhook/{id}/body:
     get:

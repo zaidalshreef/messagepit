@@ -7,6 +7,7 @@ const props = defineProps({ url: { type: String, required: true } });
 const header = ref("");
 const prefix = ref("");
 const secret = ref("");
+const encoding = ref("hex");
 const pending = ref(false);
 const result = ref("");
 const error = ref("");
@@ -21,6 +22,10 @@ function clear() {
 }
 
 watch([header, prefix], clear);
+watch(encoding, () => {
+	clear();
+	secret.value = "";
+});
 watch(
 	() => props.url,
 	() => {
@@ -28,6 +33,7 @@ watch(
 		header.value = "";
 		prefix.value = "";
 		secret.value = "";
+		encoding.value = "hex";
 	},
 );
 onBeforeUnmount(() => {
@@ -40,7 +46,12 @@ async function check() {
 	const current = new AbortController();
 	controller = current;
 	pending.value = true;
-	const request = { header: header.value.trim(), prefix: prefix.value, secret: secret.value };
+	const request = {
+		header: header.value.trim(),
+		prefix: prefix.value,
+		secret: secret.value,
+		encoding: encoding.value,
+	};
 	secret.value = "";
 	try {
 		const response = await axios.post(props.url, request, { signal: current.signal });
@@ -84,7 +95,7 @@ async function check() {
 	<details class="devlab-webhook-section devlab-webhook-json-check">
 		<summary>{{ t("Check a signature") }}</summary>
 		<p id="webhook-hmac-help" class="small text-muted mt-2 mb-3">
-			{{ t("Check one hexadecimal HMAC-SHA256 signature against the captured body.") }}
+			{{ t("Check one HMAC-SHA256 signature against the captured body.") }}
 			{{ t("The test secret is sent to this workspace, then cleared from this form.") }}
 		</p>
 		<form @submit.prevent="check">
@@ -100,6 +111,11 @@ async function check() {
 				aria-describedby="webhook-hmac-help"
 				required
 			/>
+			<label class="form-label small" for="webhook-hmac-encoding">{{ t("Signature encoding") }}</label>
+			<select id="webhook-hmac-encoding" v-model="encoding" class="form-select form-select-sm mb-2">
+				<option value="hex">{{ t("Hexadecimal") }}</option>
+				<option value="base64">{{ t("Base64 (standard, padded)") }}</option>
+			</select>
 			<label class="form-label small" for="webhook-hmac-prefix">{{ t("Signature prefix (optional)") }}</label>
 			<input
 				id="webhook-hmac-prefix"

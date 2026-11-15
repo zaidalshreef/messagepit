@@ -148,7 +148,7 @@ func TestWebhookHMACAssertionRechecksRevokedService(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := websession.ServicePrincipal{ID: token.ID, EnvironmentID: f.environment, Role: token.Role}
-	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"header":"X-Signature","secret":"synthetic"}`))
+	r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"header":"X-Signature","secret":"synthetic","encoding":"base64"}`))
 	r = mux.SetURLVars(r, map[string]string{"env": f.environment, "kind": "webhooks", "record": id})
 	r = r.WithContext(websession.WithServicePrincipal(r.Context(), service))
 	started, release, result := make(chan struct{}), make(chan struct{}), make(chan int, 1)

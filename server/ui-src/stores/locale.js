@@ -831,11 +831,13 @@ const arabic = {
 	"The captured headers are not supported for this check.": "الترويسات المستقبلة غير مدعومة لهذا الفحص.",
 	"Header check is busy. Try again shortly.": "فحص الترويسة مشغول. حاول مرة أخرى بعد قليل.",
 	"Check a signature": "فحص التوقيع",
-	"Check one hexadecimal HMAC-SHA256 signature against the captured body.":
-		"تحقق من توقيع HMAC-SHA256 سداسي عشري مقابل المحتوى المستقبَل.",
+	"Check one HMAC-SHA256 signature against the captured body.": "تحقق من توقيع HMAC-SHA256 مقابل المحتوى المستقبَل.",
 	"The test secret is sent to this workspace, then cleared from this form.":
 		"تُرسل القيمة السرية للاختبار إلى مساحة العمل هذه، ثم تُمسح من النموذج.",
 	"Signature header": "ترويسة التوقيع",
+	"Signature encoding": "ترميز التوقيع",
+	Hexadecimal: "سداسي عشري",
+	"Base64 (standard, padded)": "Base64 (قياسي مع حشو)",
 	"Signature prefix (optional)": "بادئة التوقيع (اختياري)",
 	"Test secret": "القيمة السرية للاختبار",
 	"Check signature": "فحص التوقيع",

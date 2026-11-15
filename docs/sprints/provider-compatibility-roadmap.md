@@ -50,6 +50,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Capture-time checks](email-search-time-bounds.md) align new message details and date search; historical records without a reliable capture time remain explicitly unknown.
 
+[Message-tag header metadata](email-message-tag-metadata-workflow.md) adds bounded key/value header capture and search to SMTP and prebuilt MIME, including personalized and scheduled messages.
+
 [SMS deletion checks](twilio-delete-verification.md) let application clients remove their own captured messages through the existing inbox and ownership rules. [SMS body update checks](sms-redaction-verification.md) cover clearing the body while retaining the record.
 
 [SMS media reference deletion](sms-media-delete-workflow.md) lets clients remove an individual local reference without changing the IDs of the remaining ones. It does not fetch or delete the external file.

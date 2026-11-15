@@ -15,7 +15,7 @@ Repository: `/Users/zaid/Documents/Digital-Transformation/senaei/backend`. At in
 
 ### Email
 
-`config/mail.php` contains an SMTP mailer configured with `MAIL_MAILER`, `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, and `MAIL_PASSWORD`. A [local SMTP drill](senaei-smtp-verification.md) exercised runtime settings, queued mail and worker restart against DevLab without changing the application branch. It identified an empty-`MAIL_URL` failure and showed that `MAIL_ENCRYPTION=tls` did not by itself require TLS in the tested Laravel/Symfony versions. The selected local `mim/qa` source passed with uncached settings and its locked packages but failed configuration caching; the cached remote-tracking source passed with a cache. Neither test reproduces the complete deployed runtime or a deployed application.
+`config/mail.php` contains an SMTP mailer configured with `MAIL_MAILER`, `MAIL_URL`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_ENCRYPTION`, `MAIL_USERNAME`, and `MAIL_PASSWORD`. A [local SMTP drill](senaei-smtp-verification.md) exercised runtime settings, queued mail and worker restart against DevLab without changing the application branch. It identified an empty-`MAIL_URL` failure and showed that `MAIL_ENCRYPTION=tls` did not by itself require TLS in the tested Laravel/Symfony versions. The selected local `mim/qa` source passed the separate uncached mail drill but failed configuration caching and its [actual HTTP challenge](senaei-host-runtime-verification.md). A different [cached remote-tracking source](senaei-cached-qa-http-verification.md) passed the actual HTTP challenge with uncached and cached settings. These checks do not establish the current remote ref or a deployed application.
 
 ### SMS
 
@@ -43,7 +43,7 @@ The [legacy GET ingress assessment](legacy-sms-ingress-assessment.md) reproduces
 
 1. Preserve the existing SMTP and Twilio contracts while completing shared-mode authorization and environment isolation.
 2. The observed SMS subset has local implementation and test evidence. Before claiming deployment compatibility, verify the selected current QA source, locked dependencies, runtime settings, TLS trust and other callers in an isolated Senaei test deployment, with synthetic data and no application code changes.
-3. Prove SMTP capture with an isolated Laravel test deployment using runtime-only settings, including any cached configuration and queue workers. Record exact source, application configuration *names*, DevLab candidate, network and test evidence separately.
+3. The [selected cached-QA source](senaei-cached-qa-http-verification.md) passes a local HTTP challenge using runtime-only SMTP settings with and without cached configuration. The separate [queue drill](senaei-smtp-verification.md) used a synthetic mailable and worker. Confirm the intended current source and its deployed configuration and queue independently; the earlier local `mim/qa` candidate's failures remain open.
 4. For each additional application, inspect the exact selected source and decide whether runtime configuration, an existing compatible adapter, or a controlled test-only proxy is sufficient. Treat a hard-coded endpoint, URL credentials, TLS trust, or an unproven settings store as an explicit unresolved prerequisite, not a pass.
 5. Add application-specific fixtures and a supported-contract matrix only after these tests pass. Keep real delivery disabled by default, avoid storing or printing secrets, and isolate test data from real users and production services.
 

@@ -129,7 +129,7 @@ func TestMediaMetadataScopePagingRecoveryAndCleanup(t *testing.T) {
 					t.Fatal("content was not explicitly unavailable")
 				}
 			}
-			for _, query := range []string{"PageSize=0", "PageSize=1001", "Page=-1", "Page=1000001", "Page=0&Page=1", "DateCreated=2024-01-01", "PageToken=secret"} {
+			for _, query := range []string{"PageSize=0", "PageSize=1001", "Page=-1", "Page=1000001", "Page=0&Page=1", "DateCreated=invalid", "PageToken=secret"} {
 				if w := call("list", account, "", query, f.viewer, f.env); w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "secret") {
 					t.Fatal("invalid or unsupported page parameters were accepted or exposed")
 				}

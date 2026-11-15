@@ -70,10 +70,15 @@ func ListMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for key, value := range values {
-		if len(value) != 1 || (key != "Page" && key != "PageSize") {
+		if len(value) != 1 || (key != "Page" && key != "PageSize" && key != "DateCreated" && key != "DateCreated<" && key != "DateCreated>") {
 			httpError(w, http.StatusBadRequest, "invalid media list parameters")
 			return
 		}
+	}
+	dates, err := parseSMSDateFilter(values, "DateCreated", beforeMidnight)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, "invalid media list parameters")
+		return
 	}
 	page, size := 0, 50
 	if values.Has("Page") {
@@ -93,16 +98,22 @@ func ListMedia(w http.ResponseWriter, r *http.Request) {
 	account := mux.Vars(r)["AccountSid"]
 	base := simulatedMediaBase(account, message.ID) + ".json"
 	pageURI := func(n int) string {
-		query := url.Values{"Page": {strconv.Itoa(n)}, "PageSize": {strconv.Itoa(size)}}
+		query := dates.valuesFor("DateCreated")
+		query.Set("Page", strconv.Itoa(n))
+		query.Set("PageSize", strconv.Itoa(size))
 		return base + "?" + query.Encode()
 	}
 	start := page * size
 	items := make([]simulatedMedia, 0)
-	for i := start; i < len(message.MediaURLs) && i-start < size; i++ {
+	count := len(message.MediaURLs)
+	if !dates.matchesTime(message.Created) {
+		count = 0
+	}
+	for i := start; i < count && i-start < size; i++ {
 		items = append(items, mediaForCapture(message, account, i))
 	}
 	var next, previous *string
-	if start+len(items) < len(message.MediaURLs) {
+	if start+len(items) < count {
 		uri := pageURI(page + 1)
 		next = &uri
 	}

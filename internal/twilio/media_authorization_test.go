@@ -88,7 +88,12 @@ func TestMediaReadRechecksInFlightChanges(t *testing.T) {
 				}
 				armed.Store(true)
 				responses := make(chan *httptest.ResponseRecorder, 1)
-				go func() { responses <- mediaRequest(f, account, id, sid, "", f.viewer, f.env, kind) }()
+				query := ""
+				if kind == "list" {
+					// Even an empty filtered result must recheck ownership and access.
+					query = "DateCreated=2099-01-01"
+				}
+				go func() { responses <- mediaRequest(f, account, id, sid, query, f.viewer, f.env, kind) }()
 				select {
 				case <-entered:
 				case <-time.After(5 * time.Second):

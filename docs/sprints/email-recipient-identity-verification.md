@@ -13,8 +13,8 @@ domain folding or IDNA conversion. This is DevLab's local capture behavior;
 matching details of external providers have not been verified.
 
 The changes preserve existing valid scheduled payloads, authorization checks,
-recipient limits, and local-only simulation. The SMTP adapter's own recipient
-matching is unchanged.
+recipient limits, and local-only simulation. The SMTP adapter's ordinary
+envelope-to-header comparison uses the same identity rule as described below.
 
 ## Focused checks
 
@@ -106,6 +106,37 @@ differ in case, including Unicode characters, remain distinct both in the
 captured message and in each queued callback event. The check covers the local
 adapter and callback records; it does not establish external provider behavior
 or delivery. The broader regression suite was not rerun for this follow-up.
+
+## SMTP envelope reconciliation
+
+Ordinary SMTP captures now compare parsed envelope and header mailboxes with
+the shared identity rule. A case-distinct envelope recipient absent from the
+headers is retained in the captured Bcc field; ASCII domain-case differences
+do not invent a blind recipient, and an address quoted in the visible headers
+is not added to Bcc merely because its parsed local part contains `@`.
+Existing Bcc values and header-only visible addresses remain present. The
+change does not alter repeated-recipient or repeated-header handling, nor does
+it establish external provider delivery behavior.
+
+Before the correction, `TestSMTPRecipientIdentityCapture` failed over real
+local SMTP connections in standalone, open and local-account modes. It showed
+missing case-distinct blind recipients and spurious quoted visible recipients
+in both raw and inspected messages. After the correction, the focused race run
+below passed, including existing Bcc, SMTP callback, scoped authorization and
+scheduled-capture checks. The first combined run also exposed an outdated Bcc
+test fixture: it attempted a scoped capture while both workspace modes were
+disabled, so the suppression guard correctly rejected it. The fixture was
+updated to enable open workspace mode for that scoped case, and the same run
+passed. Synthetic addresses and local SQLite were used; no external email was
+sent and a full regression suite was not run.
+
+```sh
+docker run --rm --pull=never --network none \
+  -v "$PWD:/src:ro" -v "$PWD/../messagepit-go-mod:/go/pkg/mod:ro" \
+  -v "$PWD/../messagepit-go-build:/root/.cache/go-build" \
+  -e GOPROXY=off -w /src golang:1.25.14 \
+  go test -race -count=1 -run '^(TestSMTPRecipientIdentityCapture|TestCapturePreservesExistingAndEnvelopeOnlyBlindRecipients|TestEmailCallbacksUseSMTPEnvelopeRecipients|TestQuotedCallbackEnvelope|TestScopedSMTPAuthenticationAndRevocation|TestSMTPScheduledCaptureModes)$' ./internal/smtpd
+```
 
 Reference: [RFC 5321 section 2.4](https://www.rfc-editor.org/rfc/rfc5321.html#section-2.4)
 describes the potentially case-sensitive mailbox local part; the

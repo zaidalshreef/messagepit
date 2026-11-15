@@ -44,9 +44,10 @@ func TestCapturePreservesExistingAndEnvelopeOnlyBlindRecipients(t *testing.T) {
 		{"existing blind recipient with LF headers", "Bcc: First <first@example.test>\r\n", []string{"visible@example.test", "first@example.test", "second@example.test"}, []string{"first@example.test", "second@example.test"}, true},
 		{"empty Bcc header", "Bcc:\r\n", []string{"visible@example.test", "second@example.test"}, []string{"second@example.test"}, false},
 		{"missing Bcc header", "", []string{"visible@example.test", "second@example.test"}, []string{"second@example.test"}, false},
-		{"no missing recipients", "Bcc: First <first@example.test>\r\n", []string{"VISIBLE@example.test", "FIRST@example.test"}, []string{"first@example.test"}, false},
+		{"no missing recipients", "Bcc: First <first@example.test>\r\n", []string{"visible@EXAMPLE.test", "first@EXAMPLE.test"}, []string{"first@example.test"}, false},
 	}
 	for _, environment := range []struct{ name, id string }{{"standalone", ""}, {"scoped", envs[0].ID}} {
+		config.OpenWorkspace = environment.id != ""
 		for _, tc := range cases {
 			t.Run(environment.name+"/"+tc.name, func(t *testing.T) {
 				message := []byte("From: sender@example.test\r\nTo: visible@example.test\r\n" + tc.bcc + "Subject: Synthetic Bcc test\r\n\r\nBody\r\n")

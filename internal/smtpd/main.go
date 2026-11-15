@@ -351,8 +351,8 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	missingAddresses := []string{}
 	for _, a := range to {
 		// loop through passed email addresses to check if they are in the headers
-		if _, err := mail.ParseAddress(a); err == nil {
-			_, ok := emails[strings.ToLower(a)]
+		if recipient, err := mail.ParseAddress(a); err == nil {
+			_, ok := emails[mailaddress.Key(recipient.Address)]
 			if !ok {
 				missingAddresses = append(missingAddresses, a)
 			}
@@ -675,28 +675,28 @@ func cleanIP(i net.Addr) string {
 	return parts[0]
 }
 
-// Returns a list of all lowercased emails found in To, Cc and Bcc,
-// as well as whether there is a Bcc field
+// Returns the parsed mailbox identities in To, Cc and Bcc, and whether a
+// parseable Bcc field is present.
 func scanAddressesInHeader(h mail.Header) (map[string]bool, bool) {
 	emails := make(map[string]bool)
 	hasBccHeader := false
 
 	if recipients, err := h.AddressList("To"); err == nil {
 		for _, r := range recipients {
-			emails[strings.ToLower(r.Address)] = true
+			emails[mailaddress.Key(r.Address)] = true
 		}
 	}
 
 	if recipients, err := h.AddressList("Cc"); err == nil {
 		for _, r := range recipients {
-			emails[strings.ToLower(r.Address)] = true
+			emails[mailaddress.Key(r.Address)] = true
 		}
 	}
 
 	recipients, err := h.AddressList("Bcc")
 	if err == nil {
 		for _, r := range recipients {
-			emails[strings.ToLower(r.Address)] = true
+			emails[mailaddress.Key(r.Address)] = true
 		}
 
 		hasBccHeader = true

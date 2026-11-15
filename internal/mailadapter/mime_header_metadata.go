@@ -15,11 +15,11 @@ func MIMEHeaderMetadata(ctx context.Context, headers mail.Header) (map[string]st
 	values := textproto.MIMEHeader(headers)
 	variables := values.Values("X-Mailgun-Variables")
 	tags := values.Values("X-SES-MESSAGE-TAGS")
-	decodedTags := make([]string, 0, len(tags))
+	var decodedTags []string
 	encodedBytes, decodedBytes := 0, 0
 	for i, group := range [][]string{variables, tags} {
 		for _, header := range group {
-			if ctx.Err() != nil || len(header) > MaxJSONHeaderBytes-encodedBytes {
+			if ctx.Err() != nil || len(header) == 0 || len(header) > MaxJSONHeaderBytes-encodedBytes {
 				return nil, errVariableMetadata
 			}
 			encodedBytes += len(header)

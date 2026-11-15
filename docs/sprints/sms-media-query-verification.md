@@ -1,0 +1,5 @@
+# SMS media references in form and query
+
+The local SMS create endpoint now captures exact-case `MediaUrl` values from both the form body and query string, keeping the form values first. All references share the existing ten-item limit and URL validation. Case variants are rejected before capture or callback, as are malformed URLs and combinations that the simulator cannot process. Query-string support is a local convenience, not a claim about an external service. The [reference message API](https://www.twilio.com/docs/messaging/api/message-resource) documents form-encoded requests and multiple media references.
+
+The original standalone test reproduced a silent loss: a message with one body reference and one query reference returned success but recorded only the former. Focused synthetic tests cover query-only media, combined ordering, limits across both sources, invalid and differently cased fields, smart-encoding conflicts, rejected callbacks, a valid retry, workspace isolation and no media fetch. Tests use temporary SQLite databases and a local receiver. This does not verify live provider behavior, deployed clients or other storage backends.

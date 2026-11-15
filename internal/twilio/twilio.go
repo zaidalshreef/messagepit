@@ -134,6 +134,12 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	for field := range r.Form {
+		if field != "MediaUrl" && strings.EqualFold(field, "MediaUrl") {
+			httpError(w, http.StatusBadRequest, "Invalid MediaUrl field name")
+			return
+		}
+	}
 	callbackURL := strings.TrimSpace(r.FormValue("StatusCallback"))
 	// There is no application registry from which to resolve an implicit URL.
 	if strings.TrimSpace(r.FormValue("ApplicationSid")) != "" && callbackURL == "" {
@@ -145,7 +151,7 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 	messagingServiceSID := strings.TrimSpace(r.FormValue("MessagingServiceSid"))
 	to := strings.TrimSpace(r.FormValue("To"))
 	body := r.FormValue("Body")
-	mediaURLs := r.PostForm["MediaUrl"]
+	mediaURLs := r.Form["MediaUrl"]
 	feedback := false
 	if values := r.Form["ProvideFeedback"]; len(values) != 0 {
 		if len(values) != 1 || (!strings.EqualFold(values[0], "true") && !strings.EqualFold(values[0], "false")) {

@@ -22,6 +22,7 @@ import (
 	"github.com/coreydaley/messagepit/internal/mailevents"
 	"github.com/coreydaley/messagepit/internal/mailtemplate"
 	"github.com/coreydaley/messagepit/internal/mimeparser"
+	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/storage"
 	"github.com/lithammer/shortuuid/v4"
@@ -332,6 +333,11 @@ func CreateMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// encoding/json otherwise replaces malformed Unicode with U+FFFD silently.
+	if !utf8.Valid(b) || !qa.ValidJSONSurrogates(b) {
+		jsonError(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
 	var msg mailSendRequest
 	if err := json.Unmarshal(b, &msg); err != nil {
 		logger.Log().Warnf("[sendgrid] invalid JSON: %s", err)

@@ -1158,6 +1158,8 @@ The extractor does not join code fragments or return part of a detected alphanum
 
 For an automated test run, `GET /api/v1/environments/{env}/correlations/{id}/otp?kind=messages` or `?kind=sms` checks correlated captures in the authorized environment. Repeated occurrences of the same normalized code are accepted; different codes return 409. Unsupported decimal digits or detected unsupported formats prevent a successful lookup even when another capture has a supported code; the response is normally 422, though a conflict detected first can return 409. A response of 404 means no matching code was found or the environment is inaccessible. The matching channel is scanned in pages, with a 20-second deadline and up to four concurrent lookups per server. A busy server, incomplete scan, unreadable capture or changed capture set returns 503 and may be retried. Parsing an individual message may finish before cancellation takes effect. Large runs or a busy server may exceed the deadline. Responses are marked `no-store`.
 
+Direct and correlated SMS code lookups inspect stored message bodies regardless of their simulated status, including scheduled or canceled captures. Finding a code does not mean that a message was delivered; scheduled capture notifications follow the separate release behavior described above.
+
 Use a unique correlation ID for each test and wait for its expected capture before retrieving the code. The lookup checks matching capture IDs again before responding; changes between pages or after the final check can still affect the result. Access is also checked again before returning a result. For example, in a CI job with `curl`, `jq`, and a short-lived viewer token in the masked variable `MESSAGEPIT_TOKEN`:
 
 ```sh

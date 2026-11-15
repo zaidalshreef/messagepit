@@ -144,4 +144,4 @@ The original inventory covered 69 explicit `server.apiRoutes` declarations; sele
 
 ## Verification still required
 
-M1.3 defines the declared policy and maps the registered routes; M1.4–M1.9 still own independent positive and negative tests across users, projects, environments, service tokens, input types and long-lived connections. Existing tests cover selected cases only. M6.7 must specifically review whether viewer and viewer-token access to AI summary requests meets the intended data-disclosure and cost policy. No exhaustive authorization or production-readiness claim follows from this matrix.
+M1.3 defines the declared policy and maps the registered routes. Current app work retains focused checks for local users, projects, environments, service tokens and feature behavior. Broad content/resource hardening (M1.8), remote transport/deployment assurance (M1.9), all remaining AI work (M6.1, M6.7–M6.9) and the complete release matrix (M7) are deferred; existing tests cover selected cases only. The existing AI code and its evidence are preserved for later review. This matrix does not claim exhaustive authorization or production readiness.

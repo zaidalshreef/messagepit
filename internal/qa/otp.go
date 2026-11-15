@@ -23,6 +23,8 @@ var (
 	codePattern          = regexp.MustCompile(`(?i)(` + verificationLabels + `)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
 	emailCodePattern     = regexp.MustCompile(`(?i)(` + verificationLabels + `|following code)[^\p{Nd}\r\n]{0,40}([\p{Nd}]+)`)
 	subjectPattern       = regexp.MustCompile(`(?i)(` + verificationSubjects + `)`)
+	labelPattern         = regexp.MustCompile(`(?i)(?:` + verificationLabels + `)`)
+	emailLabelPattern    = regexp.MustCompile(`(?i)(?:` + verificationLabels + `|following code)`)
 )
 
 // VerificationCode extracts a uniquely identified numeric verification code.
@@ -97,6 +99,30 @@ func verificationCode(text string, pattern *regexp.Regexp, rejectInvalidLength b
 		start := offset + match[4]
 		end := offset + match[5]
 		found := text[start:end]
+		label, connector := text[labelStart:labelEnd], text[labelEnd:start]
+		if strings.HasPrefix(label, "رمز ") && label != "رمز التحقق" && !validArabicCodeConnector(connector) {
+			if containsVerificationLabel(text, labelEnd, start, pattern == emailCodePattern) {
+				// Do not consume a later recognized label and its code.
+				_, size := utf8.DecodeRuneInString(text[labelStart:])
+				offset = labelStart + size
+				continue
+			}
+			_, supported := normalizeCode(found)
+			length := utf8.RuneCountInString(found)
+			if !supported && length >= 4 && length <= 10 {
+				unsupported = true
+				offset += match[1]
+			} else if rejectInvalidLength || likelyArabicAlphanumericCode(connector) || explicitArabicCodeConnector(connector) {
+				// A possible code with an unsupported format must not be hidden
+				// by a later code or an origin-bound footer.
+				unsupportedFormat = true
+				offset += match[1]
+			} else {
+				_, size := utf8.DecodeRuneInString(text[labelStart:])
+				offset = labelStart + size
+			}
+			continue
+		}
 		offset += match[1]
 		if separatedDigitFollows(text[end:]) {
 			unsupportedFormat = true
@@ -133,6 +159,94 @@ func verificationCode(text string, pattern *regexp.Regexp, rejectInvalidLength b
 		return "", ErrNoCode
 	}
 	return code, nil
+}
+
+func explicitArabicCodeConnector(connector string) bool {
+	// A colon commonly introduces the code, but a sentence boundary before it
+	// suggests the number belongs to a different statement.
+	hasColon := false
+	for _, r := range connector {
+		if isCodeLineBreak(r) || strings.ContainsRune(".؛;!?؟", r) {
+			return false
+		}
+		if r == ':' || r == '：' {
+			hasColon = true
+		}
+	}
+	return hasColon
+}
+
+func containsVerificationLabel(text string, start, end int, emailContext bool) bool {
+	labels := labelPattern
+	if emailContext {
+		labels = emailLabelPattern
+	}
+	for start < end {
+		match := labels.FindStringIndex(text[start:end])
+		if match == nil {
+			return false
+		}
+		first, last := start+match[0], start+match[1]
+		if validLabelBoundary(text, first, last) {
+			return true
+		}
+		_, size := utf8.DecodeRuneInString(text[first:])
+		start = first + size
+	}
+	return false
+}
+
+// Additional Arabic labels need a direct, recognizable connection to the
+// number; otherwise a later order or account number can be mistaken for a code.
+func validArabicCodeConnector(value string) bool {
+	var words strings.Builder
+	for _, r := range value {
+		switch {
+		case isCodeLineBreak(r):
+			return false
+		case unicode.Is(unicode.Cf, r):
+		case unicode.IsSpace(r) || strings.ContainsRune(":：=()[]،-‐‑‒–−", r):
+			words.WriteByte(' ')
+		case unicode.IsLetter(r) || unicode.IsMark(r):
+			words.WriteRune(r)
+		default:
+			return false
+		}
+	}
+	switch strings.Join(strings.Fields(words.String()), " ") {
+	case "", "هو", "هي", "الخاص بك", "الخاص بك هو", "الخاص بكم", "الخاص بكم هو",
+		"الخاصة بك", "الخاصة بك هي", "الخاصة بكم", "الخاصة بكم هي", "المؤقت", "المؤقت هو",
+		"لمرة واحدة", "لمرة واحدة هو", "هو التالي", "هو الآتي", "التالي", "الآتي", "كالتالي", "كالآتي", "هو كالتالي", "هو كالآتي":
+		return true
+	default:
+		return false
+	}
+}
+
+// Retain unsupported-format handling for a likely alphanumeric code directly
+// after an otherwise valid connector, including a separated ASCII prefix.
+func likelyArabicAlphanumericCode(connector string) bool {
+	runes := []rune(connector)
+	end := len(runes)
+	for end > 0 && (unicode.IsSpace(runes[end-1]) || isCodeJoiner(runes[end-1])) {
+		end--
+	}
+	start := end
+	for start > 0 && (isLabelWordRune(runes[start-1]) || isCodeJoiner(runes[start-1]) || strings.ContainsRune("./", runes[start-1])) {
+		start--
+	}
+	if start == end || !validArabicCodeConnector(string(runes[:start])) {
+		return false
+	}
+	if wordBeforeDigits(connector) {
+		return true
+	}
+	for _, r := range runes[start:end] {
+		if (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') {
+			return false
+		}
+	}
+	return true
 }
 
 func wordBeforeDigits(text string) bool {

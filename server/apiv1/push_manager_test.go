@@ -7,6 +7,7 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+	"github.com/coreydaley/messagepit/internal/qa"
 	"github.com/coreydaley/messagepit/internal/scopedevents"
 )
 
@@ -61,6 +62,39 @@ func TestOTPPushIsScopedAndStopsOnDisableOrSessionEnd(t *testing.T) {
 	case <-delivered:
 		t.Fatal("notification delivered after session ended")
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestOTPPushSkipsUnrelatedArabicReference(t *testing.T) {
+	manager := newOTPPushManager()
+	lifetime, end := context.WithCancel(context.Background())
+	defer end()
+	delivered := make(chan string, 2)
+	err := manager.enable(lifetime, "arabic-otp-env", otpDelivery{
+		authorized: func(context.Context) bool { return true },
+		lookup: func(_ context.Context, record scopedevents.Capture) (string, error) {
+			if record.ID == "order" {
+				return qa.VerificationCode("رمز الدخول سيتغير. رقم الطلب 123456")
+			}
+			return qa.VerificationCode("رمز التأكيد: 654321")
+		},
+		send: func(_ context.Context, _ webpush.Subscription, code string) error {
+			delivered <- code
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopedevents.NotifyCapture("arabic-otp-env", "sms", "order")
+	scopedevents.NotifyCapture("arabic-otp-env", "sms", "valid")
+	select {
+	case code := <-delivered:
+		if code != "654321" {
+			t.Fatal("an unrelated order number was sent as a notification")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("valid notification did not follow the ignored capture")
 	}
 }
 

@@ -143,6 +143,8 @@ set_env MP_LOCAL_PUBLIC_URL "$origin"
 set_env MP_UI_BIND_ADDR 0.0.0.0:8443
 set_env MP_UI_TLS_CERT /run/mim-devlab-tls/cert.pem
 set_env MP_UI_TLS_KEY /run/mim-devlab-tls/key.pem
+set_env MP_CAPTURE_TLS_CERT /run/mim-devlab-tls/cert.pem
+set_env MP_CAPTURE_TLS_KEY /run/mim-devlab-tls/key.pem
 set_env MP_SMTP_TLS_CERT /run/mim-devlab-tls/cert.pem
 set_env MP_SMTP_TLS_KEY /run/mim-devlab-tls/key.pem
 chmod 0600 "$temporary_env"

@@ -2,7 +2,7 @@
 
 The QA host runs the static application binary in rootful Podman under a systemd Quadlet unit. Deployment reuses the host's cached runtime image; CI builds the application binary and UI but does not build a container image.
 
-The UI uses HTTPS at `https://devmsg.mim.gov.sa` on host port 443. SMTP listens on 1025 with STARTTLS. The local capture endpoints remain on HTTP ports 8100, 8200, 8201 and 8300. The existing `/etc/mim-devlab/mim-devlab.env` remains the host-side configuration source; deployment copies it to a root-only container environment file and preserves its credentials.
+The UI uses HTTPS at `https://devmsg.mim.gov.sa` on host port 443. SMTP listens on 1025 with STARTTLS. Capture APIs use HTTPS on ports 8100, 8200, 8201 and 8300, using the same host certificate. The existing `/etc/mim-devlab/mim-devlab.env` remains the host-side configuration source; deployment copies it to a root-only container environment file and preserves its credentials.
 
 On the first container deployment, the installer takes a consistent SQLite backup from the native service into `/opt/mim-devlab/data/messagepit.db` and checks its integrity. Later deployments preserve this container database. The original native database and systemd unit remain on the host for recovery; they are a point-in-time copy, so changes made after cutover live in the Podman database.
 

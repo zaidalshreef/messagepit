@@ -126,7 +126,11 @@ async function copy(value, label) {
 			>
 		</p>
 		<p v-else>
-			{{ t("For HTTP captures, send the developer credential as a bearer token:") }}
+			{{
+				t(
+					"For the email and SMS JSON examples and webhook capture, send the developer credential as a bearer token:",
+				)
+			}}
 			<bdi dir="ltr" class="devlab-connection-value"
 				><code>Authorization: Bearer &lt;developer-credential&gt;</code></bdi
 			>
@@ -225,6 +229,16 @@ async function copy(value, label) {
 					<bdi dir="ltr">POST <code>/2010-04-01/Accounts/{account-id}/Messages.json</code></bdi
 					>.
 					{{ t("Include the approved receiver URL as StatusCallback along with the message fields.") }}
+				</p>
+				<p v-if="openWorkspace">
+					{{ t("No credentials are required for this endpoint. Use the environment header shown above.") }}
+				</p>
+				<p v-else>
+					{{
+						t(
+							"Use HTTP Basic authentication. The username must match the account ID in the path; use an environment-scoped developer credential as the password.",
+						)
+					}}
 				</p>
 				<ReceiverSettings v-if="canManageReceivers" :environment="environment.id" kind="sms-status" />
 			</section>

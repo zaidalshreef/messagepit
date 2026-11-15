@@ -194,6 +194,10 @@ const arabic = {
 	"For simulated status events, send form fields to:": "لاستقبال أحداث الحالة المحاكاة، أرسل حقول النموذج إلى:",
 	"Include the approved receiver URL as StatusCallback along with the message fields.":
 		"أدرج رابط المستقبل المعتمد في حقل StatusCallback مع حقول الرسالة.",
+	"No credentials are required for this endpoint. Use the environment header shown above.":
+		"لا تتطلب نقطة النهاية هذه بيانات اعتماد. استخدم ترويسة البيئة الموضحة أعلاه.",
+	"Use HTTP Basic authentication. The username must match the account ID in the path; use an environment-scoped developer credential as the password.":
+		"استخدم مصادقة HTTP Basic. يجب أن يطابق اسم المستخدم معرّف الحساب في المسار؛ واستخدم بيانات اعتماد مطور مخصّصة للبيئة ككلمة مرور.",
 	"Approve the exact receiver URL and its IP ranges for this environment. Saving does not contact it.":
 		"اعتمد رابط المستقبل ونطاقات عناوينه لهذه البيئة. لا يتصل الحفظ بالمستقبل.",
 	"Loading receiver settings…": "جارٍ تحميل إعدادات المستقبلات…",
@@ -681,8 +685,8 @@ const arabic = {
 		"قد تستخدم منافذ الاستقبال عناوين ومنافذ تختلف عن واجهة البرمجة. اطلب من المدير عنوان الاستقبال وإعدادات TLS.",
 	"For HTTP captures, select this environment using the request header:":
 		"لالتقاط طلبات HTTP، حدد هذه البيئة باستخدام ترويسة الطلب:",
-	"For HTTP captures, send the developer credential as a bearer token:":
-		"لالتقاط طلبات HTTP، أرسل بيانات اعتماد المطور كرمز Bearer:",
+	"For the email and SMS JSON examples and webhook capture, send the developer credential as a bearer token:":
+		"لأمثلة البريد الإلكتروني والرسائل النصية بصيغة JSON واستقبال طلبات الويب، أرسل بيانات اعتماد المطور كرمز Bearer:",
 	SMTP: "SMTP",
 	"HTTP API": "واجهة HTTP",
 	"Use the SMTP listener address and port in your application.": "استخدم عنوان استقبال SMTP ومنفذه في تطبيقك.",

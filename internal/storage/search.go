@@ -536,7 +536,7 @@ func searchQueryBuilderForScope(searchString, timezone, environmentID string) *s
 			conditions = append(conditions, condition)
 			values = append(values, literalSearchPattern(value))
 		}
-		condition := "CASE WHEN " + strings.Join(invalid, " OR ") + " THEN json('invalid address metadata') ELSE (" + strings.Join(conditions, join) + ") END"
+		condition := "CASE WHEN json_type(m.Metadata) NOT IN ('object', 'null') OR " + strings.Join(invalid, " OR ") + " THEN json('invalid address metadata') ELSE (" + strings.Join(conditions, join) + ") END"
 		// SQLite may evaluate the JSON predicate before the outer ownership
 		// filter. Do not let another environment's damaged row affect this one.
 		condition = "CASE WHEN " + ownershipPredicate("m.ID") + " THEN " + condition + " ELSE 0 END"

@@ -4,7 +4,7 @@
 
 Scoped SQLite email searches now compare the decoded `Name` and `Address` values for `from`, `to`, `cc`, `bcc`, `reply-to`, and `addressed`. This lets equivalent JSON escapes match the displayed values and avoids matching the JSON property names themselves. The existing search-term normalization, literal `%`, `_`, and backslash handling, and SQLite LIKE case behavior remain in effect: ASCII case is folded, while non-ASCII case is preserved. Standalone search retains its earlier behavior.
 
-Missing and null address fields, including null recipient entries, remain valid. ASCII mixed-case JSON keys are recognized; duplicate address object properties use the last non-null string value. Ambiguous duplicate top-level address fields and invalid shapes or value types in a searched field fail closed rather than silently hiding damaged data. The `addressed` filter checks all its fields for these errors before matching. A malformed row belonging to another environment does not break the scoped search. This validation covers the fields being searched; it is not a general legacy JSON normalization or database integrity audit. Non-ASCII variants of JSON property names are not claimed as normalized.
+Missing and null address fields, including null recipient entries, remain valid. Legacy metadata with a JSON null root also remains valid; other non-object roots fail closed. ASCII mixed-case JSON keys are recognized; duplicate address object properties use the last non-null string value. Ambiguous duplicate top-level address fields and invalid shapes or value types in a searched field fail closed rather than silently hiding damaged data. The `addressed` filter checks all its fields for these errors before matching. A malformed row belonging to another environment does not break the scoped search. This validation covers the fields being searched; it is not a general legacy JSON normalization or database integrity audit. Non-ASCII variants of JSON property names are not claimed as normalized.
 
 ## Focused evidence
 
@@ -22,5 +22,12 @@ docker exec -w /src/node_modules/.codex-dev-worktrees/m4-webhook-fidelity-1115 m
 ```
 
 The tests cover positive and negative matches across all address filters, escaped Unicode and slash/backslash, literal wildcard characters, malformed and ambiguous metadata, environment isolation, standalone compatibility, and API cursor paging. The API pagination test added on the main branch after this candidate's base still requires an integrated rerun.
+
+On follow-up base `e0722704`, `TestScopedAddressSearchRejectsMalformedLegacyData` initially failed for positive `from`, `to`, and `addressed` searches against numeric, string, and array metadata roots: each returned an empty result without an error. The same test passed after adding the scoped root-type guard. It also verifies negative filters, legacy null roots, and invalid roots in another environment. A subsequent race run passed the malformed-data, decoded-value, and standalone-compatibility tests (4.386s). The focused commands, using the same offline container environment above, were:
+
+```sh
+go test ./internal/storage -run '^TestScopedAddressSearchRejectsMalformedLegacyData$' -count=1 -v
+go test -race ./internal/storage -run '^(TestScopedAddressSearchRejectsMalformedLegacyData|TestScopedAddressSearchDecodesStoredValues|TestStandaloneAddressSearchKeepsLegacyBehavior)$' -count=1 -v
+```
 
 Live rqlite, a browser, full-suite and load verification were not run. Workspace-scoped search uses SQLite; standalone/rqlite search was not changed by this fix, and the standalone regression was verified only with SQLite. Decoded address filtering adds JSON traversal and has not been benchmarked for large mailboxes.

@@ -178,8 +178,26 @@ func TestScopedAddressSearchRejectsMalformedLegacyData(t *testing.T) {
 			}
 		}
 	}
+	for i, metadata := range []string{`42`, `"private-invalid-marker"`, `[]`} {
+		set(good, metadata)
+		for _, query := range []string{"from:target", "-from:target", "to:target", "-to:target", "addressed:target", "-addressed:target"} {
+			items, total, err := SearchEnvironmentMessages(env, query, "", 0, 0, 10)
+			if err == nil || len(items) != 0 || total != 0 || strings.Contains(err.Error(), "private-invalid-marker") {
+				t.Errorf("invalid root %d, query %q: items=%d total=%d err=%v", i, query, len(items), total, err)
+			}
+		}
+	}
+	set(good, `null`)
+	items, total, err := SearchEnvironmentMessages(env, "from:target", "", 0, 0, 10)
+	if err != nil || total != 0 || len(items) != 0 {
+		t.Fatal("legacy null metadata should not match an address")
+	}
+	items, total, err = SearchEnvironmentMessages(env, "-from:target", "", 0, 0, 10)
+	if err != nil || total != 1 || len(items) != 1 || items[0].ID != good {
+		t.Fatal("legacy null metadata should remain visible to a negative address search")
+	}
 	set(good, `{"From":null,"To":[null,{"Name":"Élodie & Co","Address":"to@example.test"}]}`)
-	items, total, err := SearchEnvironmentMessages(env, `to:"Élodie & Co"`, "", 0, 0, 10)
+	items, total, err = SearchEnvironmentMessages(env, `to:"Élodie & Co"`, "", 0, 0, 10)
 	if err != nil || total != 1 || len(items) != 1 || items[0].ID != good {
 		t.Fatal("null legacy entries did not preserve a valid recipient")
 	}
@@ -192,6 +210,15 @@ func TestScopedAddressSearchRejectsMalformedLegacyData(t *testing.T) {
 	items, total, err = SearchEnvironmentMessages(env, "to:to@example.test", "", 0, 0, 10)
 	if err != nil || total != 1 || len(items) != 1 || items[0].ID != good {
 		t.Fatal("another environment's invalid JSON affected this search")
+	}
+	for _, metadata := range []string{`42`, `"private-invalid-marker"`, `[]`} {
+		set(foreign, metadata)
+		for _, query := range []string{"to:to@example.test", "-to:missing@example.test"} {
+			items, total, err = SearchEnvironmentMessages(env, query, "", 0, 0, 10)
+			if err != nil || total != 1 || len(items) != 1 || items[0].ID != good {
+				t.Errorf("another environment's invalid root affected query %q", query)
+			}
+		}
 	}
 	set(foreign, `{}`)
 	set(good, `{"From":{"Name":"first"},"FROM":{"Name":"second"},"To":[{"Name":"matched","Address":"to@example.test"}]}`)

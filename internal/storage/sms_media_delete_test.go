@@ -224,6 +224,13 @@ func TestDeleteTwilioSMSMediaWaitsForInboundCallback(t *testing.T) {
 	if err := DeleteTwilioSMSMedia(ctx, token, input.AccountSID, snapshot, 0, 1); !errors.Is(err, ErrSMSMediaConflict) {
 		t.Fatalf("pending callback did not block deletion: %v", err)
 	}
+	// A SQLite database can retain an inbound capture after switching modes.
+	config.OpenWorkspace = false
+	err = DeleteTwilioSMSMedia(ctx, ServiceToken{}, input.AccountSID, snapshot, 0, 1)
+	config.OpenWorkspace = true
+	if !errors.Is(err, ErrSMSMediaConflict) {
+		t.Fatalf("standalone caller bypassed the inbound callback guard: %v", err)
+	}
 	claimed, err := ClaimSMSCallbackJob(ctx, input.ID, time.Now().Add(time.Second))
 	if err != nil || claimed == nil {
 		t.Fatal("unable to claim inbound callback")

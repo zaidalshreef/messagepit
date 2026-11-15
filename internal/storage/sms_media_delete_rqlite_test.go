@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"os"
 	"reflect"
@@ -32,6 +33,21 @@ func TestRqliteSMSMediaDeleteMigrationRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkSMSMediaOrdinalMigrationRollback(t, "sms_media_delete_rqlite_", id, links)
+	// Rqlite has no scoped callback table. An unexpected inbound row must fail
+	// closed instead of bypassing the pending-callback guard.
+	if _, err := db.Exec(`UPDATE sms_media_delete_rqlite_sms_mailbox SET Direction = 'inbound' WHERE ID = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	inbound, err := GetSMS(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := DeleteTwilioSMSMedia(context.Background(), ServiceToken{}, "account", inbound, 0, 1); !errors.Is(err, ErrSMSMediaConflict) {
+		t.Fatalf("unexpected rqlite inbound deletion outcome: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE sms_media_delete_rqlite_sms_mailbox SET Direction = 'outbound' WHERE ID = ?`, id); err != nil {
+		t.Fatal(err)
+	}
 	snapshot, err := GetSMS(id)
 	if err != nil {
 		t.Fatal(err)

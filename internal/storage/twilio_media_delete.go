@@ -74,7 +74,13 @@ func DeleteTwilioSMSMedia(ctx context.Context, token ServiceToken, account strin
 		return err
 	}
 	predicate, args := twilioSMSPredicate(token, account, snapshot.ID)
-	query := fmt.Sprintf(`UPDATE %s AS m SET MediaURLs = ?, DeclaredMediaContentTypes = ?, MediaOrdinals = ?, OriginalSegments = CASE WHEN OriginalSegments = 0 THEN ? ELSE OriginalSegments END WHERE %s AND m.MediaURLs = ? AND m.DeclaredMediaContentTypes = ? AND m.MediaOrdinals = ? AND m.Body = ? AND m.Direction = ? AND m.ForcedMMS = ? AND m.OriginalSegments = ? AND (m.Direction <> 'inbound' OR NOT EXISTS (SELECT 1 FROM %s j WHERE j.RecordID = m.ID))`, tenant("sms_mailbox"), predicate, tenant("sms_callback_jobs"))
+	callbackGuard := fmt.Sprintf(` AND (m.Direction <> 'inbound' OR NOT EXISTS (SELECT 1 FROM %s j WHERE j.RecordID = m.ID))`, tenant("sms_callback_jobs"))
+	if sqlDriver == "rqlite" {
+		// Workspace inbound simulations are unavailable on rqlite, which does
+		// not have the scoped callback table. Fail closed on inbound rows.
+		callbackGuard = ` AND m.Direction = 'outbound'`
+	}
+	query := fmt.Sprintf(`UPDATE %s AS m SET MediaURLs = ?, DeclaredMediaContentTypes = ?, MediaOrdinals = ?, OriginalSegments = CASE WHEN OriginalSegments = 0 THEN ? ELSE OriginalSegments END WHERE %s AND m.MediaURLs = ? AND m.DeclaredMediaContentTypes = ? AND m.MediaOrdinals = ? AND m.Body = ? AND m.Direction = ? AND m.ForcedMMS = ? AND m.OriginalSegments = ?`, tenant("sms_mailbox"), predicate) + callbackGuard
 	forced := 0
 	if snapshot.ForcedMMS {
 		forced = 1

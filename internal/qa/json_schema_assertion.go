@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,7 @@ const (
 	MaxJSONSchemaDocumentBytes         = 64 << 10
 	maxSchemaJSONNodes                 = 4096
 	maxSchemaNodes                     = 128
+	maxSchemaRequired                  = 64
 	maxSchemaJSONDepth                 = 32
 	schemaDraft                        = "https://json-schema.org/draft/2020-12/schema"
 )
@@ -192,6 +194,15 @@ func validateSchemaKeywords(value any, root bool, count *int) error {
 			if err := validateSchemaKeywords(item, false, count); err != nil {
 				return err
 			}
+		case "required":
+			names, ok := item.([]any)
+			if !ok || len(names) > maxSchemaRequired {
+				return errors.New("unsupported required list")
+			}
+		case "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties":
+			if !schemaBoundedCount(item) {
+				return errors.New("unsupported schema count")
+			}
 		case "const":
 			if !schemaScalar(item) {
 				return errors.New("unsupported const")
@@ -206,7 +217,7 @@ func validateSchemaKeywords(value any, root bool, count *int) error {
 					return errors.New("unsupported enum value")
 				}
 			}
-		case "type", "required", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties", "title", "description":
+		case "type", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "title", "description":
 			// The library validates keyword values against the draft's metaschema.
 		default:
 			return errors.New("unsupported schema keyword")
@@ -222,4 +233,15 @@ func schemaScalar(v any) bool {
 	default:
 		return false
 	}
+}
+
+// JSON Schema counts can exceed machine integers. Reject values beyond the
+// body limit before the validator converts them to a native int.
+func schemaBoundedCount(value any) bool {
+	number, ok := value.(json.Number)
+	if !ok {
+		return false
+	}
+	count, ok := new(big.Rat).SetString(string(number))
+	return ok && count.IsInt() && count.Sign() >= 0 && count.Cmp(big.NewRat(MaxJSONSchemaDocumentBytes, 1)) <= 0
 }

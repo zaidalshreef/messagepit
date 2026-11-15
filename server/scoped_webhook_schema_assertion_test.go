@@ -102,6 +102,7 @@ func TestScopedWebhookSchemaAssertion(t *testing.T) {
 		{"mismatch", first, `{"type":"object","properties":{"count":{"maximum":9007199254740992}}}`, "mismatch", 200, true},
 		{"reference unavailable", first, `{"$ref":"https://example.test/synthetic-secret"}`, "", 400, false},
 		{"unknown keyword", first, `{"requried":["synthetic-secret"]}`, "", 400, false},
+		{"overlarge length", first, `{"minLength":18446744073709551616}`, "", 400, false},
 		{"duplicate document", duplicate, `{}`, "", 422, false},
 		{"oversized document", large, `{}`, "", 422, false},
 		{"inconsistent stored length", corrupt, `{}`, "", 422, false},

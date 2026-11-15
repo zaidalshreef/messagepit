@@ -3,6 +3,7 @@ package qa
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,9 @@ func TestWebhookJSONSchemaValidation(t *testing.T) {
 		{"duplicate schema key", `{}`, `{"type":"object","type":"string"}`, "", ErrInvalidJSONSchema},
 		{"complex enum unsupported", `{}`, `{"enum":[{}]}`, "", ErrInvalidJSONSchema},
 		{"fractional multiple", `0.3`, `{"multipleOf":0.1}`, "match", nil},
+		{"invalid zero multiple", `1`, `{"multipleOf":0}`, "", ErrInvalidJSONSchema},
+		{"invalid negative multiple", `1`, `{"multipleOf":-1}`, "", ErrInvalidJSONSchema},
+		{"fractional mismatch", `0.3`, `{"multipleOf":0.2}`, "mismatch", nil},
 		{"integer decimal", `12.0`, `{"type":"integer"}`, "match", nil},
 		{"additional schema mismatch", `{"extra":2}`, `{"additionalProperties":{"type":"string"}}`, "mismatch", nil},
 		{"unsupported format", `"x"`, `{"type":"string","format":"email"}`, "", ErrInvalidJSONSchema},
@@ -67,5 +71,36 @@ func TestParseWebhookJSONSchemaRequest(t *testing.T) {
 		if (err == nil) != tc.ok {
 			t.Fatalf("valid=%v, got %v", tc.ok, err)
 		}
+	}
+}
+
+func TestWebhookSchemaBoundsPreventAmplificationAndIntegerOverflow(t *testing.T) {
+	for _, name := range []string{"minLength", "maxLength", "minItems", "maxItems", "minProperties", "maxProperties"} {
+		t.Run(name, func(t *testing.T) {
+			for _, limit := range []string{"18446744073709551616", "1e100", "-1", "1.1", "65537"} {
+				schema := []byte(`{"` + name + `":` + limit + `}`)
+				if result, err := CheckJSONSchema(context.Background(), []byte(`"text"`), schema); !errors.Is(err, ErrInvalidJSONSchema) {
+					t.Fatalf("%s=%s returned %q, %v", name, limit, result, err)
+				}
+			}
+			for _, limit := range []string{"0", "1.0", "65536"} {
+				schema := []byte(`{"` + name + `":` + limit + `}`)
+				if _, err := CheckJSONSchema(context.Background(), []byte(`"text"`), schema); err != nil {
+					t.Fatalf("valid %s=%s failed: %v", name, limit, err)
+				}
+			}
+		})
+	}
+	names := make([]string, 65)
+	for i := range names {
+		names[i] = fmt.Sprintf(`"field%d"`, i)
+	}
+	schema := []byte(`{"items":{"required":[` + strings.Join(names, ",") + `]}}`)
+	if result, err := CheckJSONSchema(context.Background(), []byte(`[{},{}]`), schema); !errors.Is(err, ErrInvalidJSONSchema) {
+		t.Fatalf("oversized required list returned %q, %v", result, err)
+	}
+	schema = []byte(`{"items":{"required":[` + strings.Join(names[:64], ",") + `]}}`)
+	if result, err := CheckJSONSchema(context.Background(), []byte(`[{},{}]`), schema); err != nil || result != "mismatch" {
+		t.Fatalf("bounded required list returned %q, %v", result, err)
 	}
 }

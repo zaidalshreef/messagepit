@@ -16,7 +16,7 @@ func TestMIMEMessageTagsCapture(t *testing.T) {
 			raw := "From: sender@example.test\r\nTo: one@example.test\r\nSubject: Synthetic\r\n" +
 				"x-SeS-MesSaGe-TaGs: campaign=synthetic_run,\r\n flow=qa-1\r\n" +
 				"X-Mailgun-Variables: {\"original\":\"source\"}\r\n\r\nBody"
-			fields := []testField{textField("to", "one@example.test"), {name: "message", data: []byte(raw)}, textField("v:form", "value")}
+			fields := []testField{textField("to", "one@example.test"), {name: "message", data: []byte(raw)}, textField("v:form", "value"), textField("h:X-SES-MESSAGE-TAGS", "origin=synthetic")}
 			if mode == "local" && requestPersonalizedMIME(t, h, fields, h.env, h.viewer).Code != http.StatusUnauthorized {
 				t.Fatal("viewer submitted a message")
 			}
@@ -28,9 +28,9 @@ func TestMIMEMessageTagsCapture(t *testing.T) {
 				t.Fatalf("got %d captures", len(items))
 			}
 			message, err := storage.ReadMessage(items[0].ID)
-			if err != nil || message.CaptureMetadataUnavailable || len(message.CaptureMetadata) != 4 ||
+			if err != nil || message.CaptureMetadataUnavailable || len(message.CaptureMetadata) != 5 ||
 				message.CaptureMetadata["campaign"] != "synthetic_run" || message.CaptureMetadata["flow"] != "qa-1" ||
-				message.CaptureMetadata["original"] != "source" || message.CaptureMetadata["form"] != "value" {
+				message.CaptureMetadata["original"] != "source" || message.CaptureMetadata["form"] != "value" || message.CaptureMetadata["origin"] != "synthetic" {
 				t.Fatalf("incorrect captured metadata: %+v, %v", message.CaptureMetadata, err)
 			}
 			stored, err := storage.GetMessageRaw(items[0].ID)
@@ -56,6 +56,7 @@ func TestMIMEMessageTagsPersonalized(t *testing.T) {
 		{name: "message", data: []byte(raw)},
 		textField("recipient-variables", `{"alice@example.test":{"name":"Alice","city":"Riyadh","private":"alice-only"},"bob@example.test":{"name":"Bob,forged=tag","city":"Jeddah","private":"bob-only"}}`),
 		textField("v:batch", "synthetic"),
+		textField("h:X-SES-MESSAGE-TAGS", "source=%recipient.city%"),
 	}
 	if response := requestPersonalizedMIME(t, h, fields, h.env, h.writer); response.Code != http.StatusOK {
 		t.Fatalf("personalized capture returned %d", response.Code)
@@ -76,7 +77,7 @@ func TestMIMEMessageTagsPersonalized(t *testing.T) {
 		}
 		if message.To[0].Address == "alice@example.test" {
 			if message.CaptureMetadataUnavailable || message.CaptureMetadata["recipient"] != "Alice" ||
-				message.CaptureMetadata["area"] != "Riyadh" || message.CaptureMetadata["batch"] != "synthetic" ||
+				message.CaptureMetadata["area"] != "Riyadh" || message.CaptureMetadata["source"] != "Riyadh" || message.CaptureMetadata["batch"] != "synthetic" ||
 				strings.Contains(string(stored), "bob@example.test") {
 				t.Fatal("safe recipient metadata was not isolated")
 			}

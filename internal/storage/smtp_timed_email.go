@@ -10,6 +10,19 @@ import (
 // StoreSMTPTimedCaptures accepts one expanded SMTP transaction atomically.
 // Future recipients share one cancelable queue item whose next due time advances.
 func StoreSMTPTimedCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string, ignoreDuplicate bool) (string, error) {
+	return storeSMTPTimedCaptures(ctx, environmentID, tokenID, captures, username, ignoreDuplicate, false)
+}
+
+// StoreSMTPTimedCapturesRejectingSuppressions applies the local recipient list
+// to an entire scoped SMTP transaction before any immediate or future capture.
+func StoreSMTPTimedCapturesRejectingSuppressions(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string) (string, error) {
+	if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
+		return "", err
+	}
+	return storeSMTPTimedCaptures(ctx, environmentID, tokenID, captures, username, false, true)
+}
+
+func storeSMTPTimedCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string, ignoreDuplicate, rejectSuppressed bool) (string, error) {
 	if err := validateTimedEmailScope(environmentID, tokenID); err != nil {
 		return "", err
 	}
@@ -79,7 +92,14 @@ func StoreSMTPTimedCaptures(ctx context.Context, environmentID, tokenID string, 
 		queued = append(queued, entry)
 	}
 	duplicateMessageID := ""
-	if err := prepareEmailCallbackJobs(ctx, environmentID, immediate); err != nil {
+	var suppression *timedEmailSuppression
+	if rejectSuppressed {
+		var err error
+		suppression, err = prepareTimedEmailSuppression(ctx, environmentID, captures)
+		if err != nil {
+			return "", err
+		}
+	} else if err := prepareEmailCallbackJobs(ctx, environmentID, immediate); err != nil {
 		return "", err
 	}
 	if ignoreDuplicate && len(immediate) > 0 {
@@ -90,7 +110,7 @@ func StoreSMTPTimedCaptures(ctx context.Context, environmentID, tokenID string, 
 	if sqlDriver == "rqlite" {
 		accepted, err = storeRqliteTimedEmailBatch(ctx, immediate, queued, duplicateMessageID)
 	} else {
-		accepted, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, duplicateMessageID, nil)
+		accepted, err = storeSQLiteTimedEmailBatch(ctx, environmentID, tokenID, immediate, queued, duplicateMessageID, suppression)
 	}
 	if err != nil || !accepted {
 		return "", err

@@ -30,6 +30,22 @@ type timedEmailSuppression struct {
 	callbackErr   error
 }
 
+func prepareTimedEmailSuppression(ctx context.Context, environmentID string, captures []TimedEmailCapture) (*timedEmailSuppression, error) {
+	all := make([]EmailCapture, len(captures))
+	for i, timed := range captures {
+		all[i] = timed.Capture
+	}
+	keys, err := emailSuppressionKeys(all)
+	if err != nil {
+		return nil, err
+	}
+	// Preserve policy validation for future-only requests. Managed policy uses
+	// the DB's one connection, so load it before the transaction and defer any
+	// error until the suppression decision is made.
+	setup, callbackErr := loadEmailCallbackSetup(ctx, environmentID)
+	return &timedEmailSuppression{keys: keys, callbackSetup: setup, callbackErr: callbackErr}, nil
+}
+
 // StoreTimedEmailCaptures commits immediate captures and future queue entries
 // together. tokenID is required for local-account workspaces.
 func StoreTimedEmailCaptures(ctx context.Context, environmentID, tokenID string, captures []TimedEmailCapture, username *string) error {
@@ -96,19 +112,11 @@ func storeTimedEmailCaptures(ctx context.Context, environmentID, tokenID string,
 	}
 	var suppression *timedEmailSuppression
 	if rejectSuppressed {
-		all := make([]EmailCapture, len(captures))
-		for i, timed := range captures {
-			all[i] = timed.Capture
-		}
-		recipientKeys, err := emailSuppressionKeys(all)
+		var err error
+		suppression, err = prepareTimedEmailSuppression(ctx, environmentID, captures)
 		if err != nil {
 			return err
 		}
-		suppression = &timedEmailSuppression{keys: recipientKeys}
-		// Preserve policy validation for future-only requests. Managed policy
-		// uses the DB's one connection, so load it before the transaction and
-		// defer any error until the suppression decision is made.
-		suppression.callbackSetup, suppression.callbackErr = loadEmailCallbackSetup(ctx, environmentID)
 	} else if err := prepareEmailCallbackJobs(ctx, environmentID, immediate); err != nil {
 		return err
 	}

@@ -154,7 +154,7 @@ func TestSMTPEventMetadataRespectsExpandedBatchLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options, err := parseSMTPAPI(message.Header, []string{"original@example.test"}, time.Now())
+	options, err := parseSMTPAPI(message.Header, []string{"original@example.test"}, time.Now(), false)
 	if err != nil {
 		t.Fatal(err)
 	}

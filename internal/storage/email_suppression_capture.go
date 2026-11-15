@@ -22,13 +22,21 @@ type EmailCaptureSuppressionResult struct {
 // envelope is on the environment's local suppression list.
 var ErrEmailRecipientSuppressed = errors.New("email recipient is suppressed")
 
+type emailSuppressionMode uint8
+
+const (
+	emailSuppressionPerMessage emailSuppressionMode = iota
+	emailSuppressionWholeBatch
+	emailSuppressionSingle
+)
+
 // StoreEmailCapturesInEnvironmentWithSuppressions applies local suppressions
 // to open-workspace captures. Any listed recipient rejects the whole message.
 func StoreEmailCapturesInEnvironmentWithSuppressions(ctx context.Context, environmentID string, captures []EmailCapture, username *string) ([]EmailCaptureSuppressionResult, error) {
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return storeEmailBatchWithSuppressions(ctx, environmentID, "", captures, username, false)
+	return storeEmailBatchWithSuppressions(ctx, environmentID, "", captures, username, emailSuppressionPerMessage)
 }
 
 // StoreServiceEmailCapturesWithSuppressions applies the same policy and rechecks
@@ -37,7 +45,7 @@ func StoreServiceEmailCapturesWithSuppressions(ctx context.Context, token Servic
 	if token.ID == "" || token.EnvironmentID == "" {
 		return nil, ErrInvalidToken
 	}
-	return storeEmailBatchWithSuppressions(ctx, token.EnvironmentID, token.ID, captures, username, false)
+	return storeEmailBatchWithSuppressions(ctx, token.EnvironmentID, token.ID, captures, username, emailSuppressionPerMessage)
 }
 
 // StoreEmailCapturesRejectingSuppressions rejects the entire capture batch if
@@ -46,8 +54,24 @@ func StoreEmailCapturesRejectingSuppressions(ctx context.Context, environmentID,
 	if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
 		return err
 	}
-	_, err := storeEmailBatchWithSuppressions(ctx, environmentID, tokenID, captures, username, true)
+	_, err := storeEmailBatchWithSuppressions(ctx, environmentID, tokenID, captures, username, emailSuppressionWholeBatch)
 	return err
+}
+
+// StoreEmailCaptureRejectingSuppressions stores one SMTP capture and returns
+// its ID, or rejects it when any explicit envelope recipient is suppressed.
+func StoreEmailCaptureRejectingSuppressions(ctx context.Context, environmentID, tokenID string, capture EmailCapture, username *string) (string, error) {
+	if err := validateSuppressionWriteScope(environmentID, tokenID); err != nil {
+		return "", err
+	}
+	results, err := storeEmailBatchWithSuppressions(ctx, environmentID, tokenID, []EmailCapture{capture}, username, emailSuppressionSingle)
+	if err != nil {
+		return "", err
+	}
+	if len(results) != 1 || results[0].ID == "" || results[0].Suppressed {
+		return "", errors.New("invalid email capture result")
+	}
+	return results[0].ID, nil
 }
 
 func validateSuppressionWriteScope(environmentID, tokenID string) error {
@@ -63,15 +87,32 @@ func validateSuppressionWriteScope(environmentID, tokenID string) error {
 	return nil
 }
 
-func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, rejectBatch bool) ([]EmailCaptureSuppressionResult, error) {
+func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID string, captures []EmailCapture, username *string, mode emailSuppressionMode) ([]EmailCaptureSuppressionResult, error) {
 	if !config.WorkspaceEnabled() || sqlDriver != "sqlite" || db == nil {
 		return nil, ErrEmailSuppressionsUnavailable
 	}
-	prepared, err := prepareEmailBatch(ctx, environmentID, captures, username)
-	if err != nil {
-		return nil, err
+	var prepared []*preparedEmail
+	var keys [][]string
+	var err error
+	if mode == emailSuppressionSingle {
+		if len(captures) != 1 {
+			return nil, errors.New("one email is required")
+		}
+		message, prepareErr := prepareEmail(ctx, environmentID, captures[0], username)
+		if prepareErr != nil {
+			return nil, prepareErr
+		}
+		if message == nil {
+			return nil, errors.New("unable to prepare scoped email")
+		}
+		prepared = []*preparedEmail{message}
+		keys, err = emailSingleSuppressionKeys(captures[0])
+	} else {
+		prepared, err = prepareEmailBatch(ctx, environmentID, captures, username)
+		if err == nil {
+			keys, err = emailSuppressionKeys(captures)
+		}
 	}
-	keys, err := emailSuppressionKeys(captures)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +138,7 @@ func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID
 	accepted := make([]*preparedEmail, 0, len(prepared))
 	for i, message := range prepared {
 		if suppressed[i] {
-			if rejectBatch {
+			if mode != emailSuppressionPerMessage {
 				if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
 					return nil, err
 				}
@@ -112,9 +153,15 @@ func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID
 	}
 	if len(accepted) > 0 {
 		if callbackErr != nil {
+			if err := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); err != nil {
+				return nil, err
+			}
 			return nil, callbackErr
 		}
 		if err := prepareEmailCallbackJobsFromSetup(ctx, callbackSetup, accepted); err != nil {
+			if authErr := checkSuppressionCaptureScope(ctx, tx, environmentID, tokenID); authErr != nil {
+				return nil, authErr
+			}
 			return nil, err
 		}
 		for _, message := range accepted {
@@ -141,21 +188,39 @@ func storeEmailBatchWithSuppressions(ctx context.Context, environmentID, tokenID
 // These checks use the explicit envelope, including any blind copies; MIME
 // headers alone cannot establish the actual recipients of a provider request.
 func emailSuppressionKeys(captures []EmailCapture) ([][]string, error) {
+	return emailSuppressionKeysWithLimit(captures, true)
+}
+
+// Ordinary single SMTP captures and scheduled entries can carry more than a
+// callback batch's recipient limit when no callback is configured. Validate
+// their envelope in bounded chunks without changing the callback limit.
+func emailSingleSuppressionKeys(capture EmailCapture) ([][]string, error) {
+	return emailSuppressionKeysWithLimit([]EmailCapture{capture}, false)
+}
+
+func emailSuppressionKeysWithLimit(captures []EmailCapture, enforceLimit bool) ([][]string, error) {
 	keys := make([][]string, len(captures))
 	for i, capture := range captures {
 		if len(capture.CallbackRecipients) == 0 {
 			return nil, errors.New("missing capture recipients")
 		}
-		recipients, err := emailCallbackRecipients(Metadata{}, capture.CallbackRecipients, nil)
-		if err != nil || len(recipients) == 0 {
+		if enforceLimit && len(capture.CallbackRecipients) > MaxEmailBatchMessages {
 			return nil, errors.New("invalid capture recipients")
 		}
-		for _, recipient := range recipients {
-			parsed, err := mail.ParseAddress(recipient)
-			if err != nil || parsed.Name != "" {
+		for start := 0; start < len(capture.CallbackRecipients); {
+			end := min(start+MaxEmailBatchMessages, len(capture.CallbackRecipients))
+			recipients, err := emailCallbackRecipients(Metadata{}, capture.CallbackRecipients[start:end], nil)
+			if err != nil || len(recipients) == 0 {
 				return nil, errors.New("invalid capture recipients")
 			}
-			keys[i] = append(keys[i], mailaddress.Key(parsed.Address))
+			for _, recipient := range recipients {
+				parsed, err := mail.ParseAddress(recipient)
+				if err != nil || parsed.Name != "" {
+					return nil, errors.New("invalid capture recipients")
+				}
+				keys[i] = append(keys[i], mailaddress.Key(parsed.Address))
+			}
+			start = end
 		}
 	}
 	return keys, nil

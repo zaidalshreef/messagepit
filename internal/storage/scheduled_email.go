@@ -138,7 +138,11 @@ func queueEmailCaptures(ctx context.Context, environmentID, tokenID string, capt
 	var recipientKeys [][]string
 	if rejectSuppressed {
 		var err error
-		recipientKeys, err = emailSuppressionKeys(captures)
+		if len(captures) == 1 {
+			recipientKeys, err = emailSingleSuppressionKeys(captures[0])
+		} else {
+			recipientKeys, err = emailSuppressionKeys(captures)
+		}
 		if err != nil {
 			return empty, err
 		}

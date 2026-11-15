@@ -53,7 +53,7 @@ paths:
       tags: [Scoped workspace]
       summary: Add a locally suppressed recipient
       operationId: DevLabAddEmailSuppression
-      description: Requires environment write access. Idempotently adds one address. Single-object JSON sends reject messages with listed recipients; multipart, MIME and personalized JSON sends reject the whole request. Scheduled requests are checked at submission. The personalized JSON API permits an explicit list bypass. SMTP and standalone sends are unaffected.
+      description: Requires environment write access. Idempotently adds one address. Single-object JSON sends reject messages with listed recipients; multipart, MIME, personalized JSON and SMTP submissions reject the whole request. Scheduled requests are checked at submission. Personalized JSON and SMTP support explicit list bypasses. Standalone sends are unaffected.
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
       - name: recipient

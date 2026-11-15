@@ -28,6 +28,7 @@ type smtpAPIOptions struct {
 	metadata      map[string]json.RawMessage
 	substitutions []smtpAPISubstitution
 	uniqueArgs    map[string]string
+	bypassList    bool
 }
 
 type smtpAPISubstitution struct {
@@ -36,7 +37,7 @@ type smtpAPISubstitution struct {
 }
 
 // parseSMTPAPI keeps category-only headers on their existing capture path.
-func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAPIOptions, error) {
+func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time, workspace bool) (smtpAPIOptions, error) {
 	var options smtpAPIOptions
 	fields, err := smtpAPIFields(headers)
 	if err != nil {
@@ -56,6 +57,12 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 		return options, errSMTPAPI
 	}
 	options.scheduled, options.globalDue, options.expanded = hasGlobal || hasEach, global, hasTo || hasEach || hasSubstitutions
+	if workspace {
+		options.bypassList, err = smtpAPISuppressionBypass(fields["filters"], options.scheduled || options.expanded)
+		if err != nil {
+			return options, err
+		}
+	}
 	if !options.scheduled && !options.expanded {
 		return options, nil
 	}
@@ -64,6 +71,10 @@ func parseSMTPAPI(headers mail.Header, envelope []string, now time.Time) (smtpAP
 	for name := range fields {
 		switch name {
 		case "to", "send_at", "send_each_at", "category", "unique_args", "sub":
+		case "filters":
+			if !workspace {
+				return options, errSMTPAPI
+			}
 		default:
 			return options, errSMTPAPI
 		}

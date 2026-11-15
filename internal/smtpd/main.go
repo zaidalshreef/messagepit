@@ -49,6 +49,10 @@ func smtpCaptureError(err error, environmentID string) error {
 	if limitErr := mimePartLimitRejection(err); limitErr != nil {
 		return limitErr
 	}
+	if errors.Is(err, storage.ErrEmailRecipientSuppressed) {
+		stats.LogSMTPRejected()
+		return errors.New("550 5.7.1 recipient suppressed in this local environment")
+	}
 	if errors.Is(err, storage.ErrInvalidToken) {
 		return serviceauth.ErrUnauthorized
 	}
@@ -153,7 +157,7 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			return "", errors.New("550 5.6.0 invalid scheduled capture time")
 		}
 	}
-	options, err := parseSMTPAPI(msg.Header, to, now)
+	options, err := parseSMTPAPI(msg.Header, to, now, environmentID != "")
 	if err != nil || options.scheduled && len(schedule) != 0 {
 		stats.LogSMTPRejected()
 		return "", errors.New("550 5.6.0 invalid SMTP API routing or schedule")
@@ -261,7 +265,12 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 		if captureToken != nil {
 			tokenID = captureToken.ID
 		}
-		id, err := storage.StoreSMTPTimedCaptures(context.Background(), environmentID, tokenID, captures, smtpUser, environmentID == "" && config.IgnoreDuplicateIDs)
+		var id string
+		if environmentID != "" && !options.bypassList {
+			id, err = storage.StoreSMTPTimedCapturesRejectingSuppressions(context.Background(), environmentID, tokenID, captures, smtpUser)
+		} else {
+			id, err = storage.StoreSMTPTimedCaptures(context.Background(), environmentID, tokenID, captures, smtpUser, environmentID == "" && config.IgnoreDuplicateIDs)
+		}
 		if err != nil {
 			return "", smtpCaptureError(err, environmentID)
 		}
@@ -369,9 +378,11 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 	if environmentID != "" {
 		capture.CallbackRecipients = make([]string, 0, len(to))
 		for _, value := range to {
-			if recipient, err := mail.ParseAddress(value); err == nil {
-				capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(recipient.Address))
+			recipient, err := mail.ParseAddress(value)
+			if err != nil {
+				return "", smtpCaptureError(err, environmentID)
 			}
+			capture.CallbackRecipients = append(capture.CallbackRecipients, mailaddress.Spec(recipient.Address))
 		}
 	}
 	var id string
@@ -381,14 +392,22 @@ func saveToDatabase(origin net.Addr, from string, to []string, data []byte, smtp
 			tokenID = captureToken.ID
 		}
 		var item storage.ScheduledEmail
-		if environmentID == "" && config.IgnoreDuplicateIDs {
+		if environmentID != "" && !options.bypassList {
+			item, err = storage.QueueEmailCapturesRejectingSuppressions(context.Background(), environmentID, tokenID, []storage.EmailCapture{capture}, smtpUser, due)
+		} else if environmentID == "" && config.IgnoreDuplicateIDs {
 			item, err = storage.QueueStandaloneUniqueEmailCapture(context.Background(), capture, smtpUser, due)
 		} else {
 			item, err = storage.QueueEmailCaptures(context.Background(), environmentID, tokenID, []storage.EmailCapture{capture}, smtpUser, due)
 		}
 		id = item.ID
 	} else if environmentID != "" {
-		if captureToken != nil {
+		if !options.bypassList {
+			tokenID := ""
+			if captureToken != nil {
+				tokenID = captureToken.ID
+			}
+			id, err = storage.StoreEmailCaptureRejectingSuppressions(context.Background(), environmentID, tokenID, capture, smtpUser)
+		} else if captureToken != nil {
 			id, err = storage.StoreServiceEmailCapture(context.Background(), *captureToken, capture, smtpUser)
 		} else {
 			id, err = storage.StoreEmailCaptureInEnvironment(context.Background(), environmentID, capture, smtpUser)

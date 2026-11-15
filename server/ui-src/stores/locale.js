@@ -3,10 +3,10 @@ import { ref } from "vue";
 const storageKey = "mim-devlab-locale";
 const arabic = {
 	"Suppressed recipients": "المستلمون المستبعدون",
-	"The list applies to supported /email, personalized JSON, multipart and MIME sends. A listed recipient rejects the entire personalized JSON, multipart or MIME request with HTTP 422; nothing is captured or queued.":
-		"تسري القائمة على طلبات /email وJSON المخصصة وطلبات الإرسال المدعومة متعددة الأجزاء ورسائل MIME. يُرفض طلب JSON المخصص أو الطلب متعدد الأجزاء أو MIME بالكامل برمز HTTP 422 إذا تضمّن مستلمًا في القائمة؛ ولا تُحفظ رسالة ولا تُضاف إلى قائمة الانتظار.",
-	"Scheduled sends are checked on submission; queued messages are not rechecked. Validation-only requests skip the list. Personalized JSON can explicitly bypass it; narrower bypass options cannot be enabled. SMTP and standalone sends are unaffected. This local simulation sends no real email.":
-		"تُفحص الرسائل المجدولة عند إرسال الطلب؛ ولا يُعاد فحص الرسائل الموجودة في قائمة الانتظار. تتجاوز طلبات التحقق فقط القائمة. يمكن لطلبات JSON المخصصة تجاوزها صراحةً؛ ولا يمكن تفعيل خيارات التجاوز المحددة. لا يتأثر إرسال SMTP والوضع المستقل. لا ترسل هذه المحاكاة المحلية بريدًا حقيقيًا.",
+	"The list applies to scoped SMTP and supported email APIs. A listed recipient rejects the whole SMTP transaction after DATA; API responses vary by endpoint.":
+		"تسري القائمة على SMTP المخصص للبيئة وواجهات البريد المدعومة. يرفض وجود مستلم في القائمة معاملة SMTP بالكامل بعد DATA؛ وتختلف استجابات واجهات API بحسب نقطة النهاية.",
+	"Scheduled sends are checked at submission. Queued messages, validation-only requests and standalone sends are unaffected. Supported clients can explicitly bypass the list. This local simulation may differ from real services.":
+		"تُفحص الرسائل المجدولة عند الإرسال. لا تتأثر الرسائل الموجودة في قائمة الانتظار وطلبات التحقق فقط والإرسال في الوضع المستقل. يمكن للعملاء المدعومين تجاوز القائمة صراحةً. قد تختلف المحاكاة المحلية عن الخدمات الحقيقية.",
 	"Loading suppressed recipients…": "جارٍ تحميل المستلمين المستبعدين…",
 	"Saving changes…": "جارٍ حفظ التغييرات…",
 	"Email address": "عنوان البريد الإلكتروني",

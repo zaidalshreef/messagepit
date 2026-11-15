@@ -50,6 +50,6 @@ func DeleteMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Context().Err() == nil {
-		httpError(w, http.StatusConflict, "media changed or its incoming callback is still pending")
+		httpError(w, http.StatusConflict, "media changed or cannot be deleted in its current state")
 	}
 }

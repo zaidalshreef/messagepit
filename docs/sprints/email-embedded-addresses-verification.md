@@ -32,3 +32,23 @@ or other sensitive message content.
 These checks used temporary SQLite fixtures and the existing development
 container. No image was built and no service was restarted. Other MIME/CSS
 forms, real clients and the wider M3.2 acceptance remain unverified.
+
+## Responsive attribute and quoted CSS follow-up
+
+The inspector now reads `srcset` from `img` and `source`, and `imagesrcset`
+from `link`, even if an element also has an unrelated attribute with the other
+name. A CSS URL containing adjacent quoted strings is reported as an incomplete
+scan instead of being combined into a fabricated address. A matching quote
+escaped inside a single CSS string and an unescaped opposite quote remain valid.
+
+- **FAIL, then PASS:** a `link` with both attributes originally returned its
+  `srcset` decoy and omitted its `imagesrcset` value. Focused checks now verify
+  the correct source on all three element types.
+- **FAIL, then PASS:** two malformed adjacent quoted CSS strings originally
+  produced fabricated addresses with the incomplete flag unset. Focused checks
+  now reject both quote styles, preserve valid escaped and opposite quotes, and
+  mark the scan incomplete.
+- **FAIL, then PASS:** an unquoted CSS URL ending with an escaped space was
+  incorrectly marked incomplete because whitespace trimming removed part of
+  the escape. The inspector now keeps escaped trailing spaces while removing
+  ordinary padding, including the even-backslash and hexadecimal cases.

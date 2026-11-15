@@ -94,3 +94,49 @@ func TestEmbeddedAddressInspectionCSSCaseEscapesAndDeduplication(t *testing.T) {
 		t.Fatalf("embedded addresses: %#v", got)
 	}
 }
+
+func TestResponsiveImageAddressUsesAttributeForElement(t *testing.T) {
+	html := `<link rel="preload" as="image" srcset="https://example.test/wrong-link 1x" imagesrcset="https://example.test/link 1x">
+<img srcset="https://example.test/image 1x" imagesrcset="https://example.test/wrong-image 1x">
+<picture><source srcset="https://example.test/source 1x" imagesrcset="https://example.test/wrong-source 1x"></picture>`
+	got := ExtractWebAddresses(&storage.Message{HTML: html})
+	want := []string{"https://example.test/link", "https://example.test/image", "https://example.test/source"}
+	if got.Truncated || !slices.Equal(got.Links, want) {
+		t.Fatalf("unexpected responsive sources: %#v", got)
+	}
+}
+
+func TestMalformedQuotedCSSURLReportsIncomplete(t *testing.T) {
+	for _, css := range []string{
+		`background: URL("https://example.test/first" "second")`,
+		`background: url('https://example.test/first' 'second')`,
+	} {
+		got := ExtractWebAddresses(&storage.Message{HTML: `<style>.x {` + css + `}</style>`})
+		if !got.Truncated || len(got.Links) != 0 {
+			t.Errorf("malformed quoted CSS returned %#v", got)
+		}
+	}
+}
+
+func TestCSSURLKeepsQuotedAndEscapedValues(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{`"https://example.test/a\"b"`, `https://example.test/a"b`},
+		{`'https://example.test/a"b'`, `https://example.test/a"b`},
+		{`"https://example.test/a\29 b"`, `https://example.test/a)b`},
+		{`https://example.test/a\20  `, "https://example.test/a "},
+		{`https://example.test/a\\ `, `https://example.test/a\`},
+	} {
+		if got, ok := cssURLValue(tc.input); !ok || got != tc.want {
+			t.Errorf("valid CSS URL returned %q, %t", got, ok)
+		}
+	}
+}
+
+func TestCSSURLKeepsEscapedTrailingSpace(t *testing.T) {
+	html := `<style>.one{background:url(https://example.test/a\ )}.two{background:url(https://example.test/b\   )}</style>`
+	got := ExtractWebAddresses(&storage.Message{HTML: html})
+	want := []string{"https://example.test/a ", "https://example.test/b "}
+	if got.Truncated || !slices.Equal(got.Links, want) {
+		t.Fatalf("escaped trailing spaces: %#v", got)
+	}
+}

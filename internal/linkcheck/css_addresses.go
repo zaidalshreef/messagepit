@@ -65,15 +65,42 @@ func extractCSSAddresses(source string) ([]string, bool) {
 }
 
 func cssURLValue(value string) (string, bool) {
-	value = strings.Trim(value, " \t\n\r\f")
+	value = trimCSSURLWhitespace(value)
 	quoted := len(value) > 0 && (value[0] == '\'' || value[0] == '"')
 	if quoted {
 		if len(value) < 2 || value[len(value)-1] != value[0] {
 			return "", false
 		}
+		// The URL must contain one quoted string, not adjacent strings or
+		// additional unescaped tokens between its opening and closing quotes.
+		for i := 1; i < len(value)-1; i++ {
+			if value[i] == '\\' {
+				i++
+			} else if value[i] == value[0] {
+				return "", false
+			}
+		}
 		value = value[1 : len(value)-1]
 	}
 	return decodeCSSEscapes(value, quoted)
+}
+
+// Only unescaped trailing whitespace is CSS padding. An odd run of
+// backslashes immediately before whitespace makes that byte part of the URL.
+func trimCSSURLWhitespace(value string) string {
+	value = strings.TrimLeft(value, " \t\n\r\f")
+	end := len(value)
+	for end > 0 && htmlSpace(value[end-1]) {
+		slashes := 0
+		for i := end - 2; i >= 0 && value[i] == '\\'; i-- {
+			slashes++
+		}
+		if slashes%2 != 0 {
+			break
+		}
+		end--
+	}
+	return value[:end]
 }
 
 // decodeCSSEscapes handles CSS hexadecimal escapes and escaped characters.

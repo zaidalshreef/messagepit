@@ -68,10 +68,11 @@ func extractScopedHTMLAddresses(source string) ([]string, bool) {
 	}
 	addresses := extractHTMLDocumentLinks(doc, isWebAddress)
 	doc.Find("img[srcset], source[srcset], link[imagesrcset]").Each(func(_ int, element *goquery.Selection) {
-		value, ok := element.Attr("srcset")
-		if !ok {
-			value, _ = element.Attr("imagesrcset")
+		attribute := "srcset"
+		if goquery.NodeName(element) == "link" {
+			attribute = "imagesrcset"
 		}
+		value, _ := element.Attr(attribute)
 		addresses = append(addresses, extractSrcsetAddresses(value)...)
 	})
 	doc.Find("body[background], table[background], tr[background], td[background], th[background]").Each(func(_ int, element *goquery.Selection) {

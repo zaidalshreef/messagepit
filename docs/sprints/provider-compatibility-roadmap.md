@@ -52,6 +52,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [SMS deletion checks](twilio-delete-verification.md) let application clients remove their own captured messages through the existing inbox and ownership rules. [SMS body update checks](sms-redaction-verification.md) cover clearing the body while retaining the record.
 
+[SMS media reference deletion](sms-media-delete-workflow.md) lets clients remove an individual local reference without changing the IDs of the remaining ones. It does not fetch or delete the external file.
+
 [SMS recipient-action feedback](sms-feedback-workflow.md) uses the same scoped capture and detail to record an application's explicit confirmation. It is a local report, not evidence of carrier delivery or a person's action.
 
 [SMS body-limit checks](twilio-body-limit-verification.md) validate a bounded Unicode approximation before capture or callback creation.

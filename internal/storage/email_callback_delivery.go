@@ -49,13 +49,19 @@ func validEmailCallbackJob(job *EmailCallbackJob) bool {
 		}
 	}
 	if len(job.Events) == 1 && job.Events[0].Name == IncomingEmailEventName {
+		if job.Events[0].Format != "" {
+			return false
+		}
 		_, ok := ParseIncomingEmailCallback(job)
 		return ok
+	}
+	if job.Events[0].Format == mailevents.FormatObject {
+		return len(job.Events) == 1 && job.KeyFingerprint == "" && job.Delay == 0 && validEmailSourceID(job.ID) && validEmailObjectEvent(job.Events[0], job.Recipient)
 	}
 	seen := map[string]bool{}
 	messageID := ""
 	for _, event := range job.Events {
-		if event.Name == IncomingEmailEventName || !validEmailEventName(event.Name) || len(event.Body) == 0 || len(event.Body) > 65536 {
+		if event.Format != "" || event.Name == IncomingEmailEventName || !validEmailEventName(event.Name) || len(event.Body) == 0 || len(event.Body) > 65536 {
 			return false
 		}
 		var values []struct {
@@ -121,7 +127,8 @@ func ClaimEmailCallbackJob(ctx context.Context, now time.Time) (*EmailCallbackJo
 		return nil, err
 	}
 	job.Delay, job.NextAt, job.LeaseToken = time.Duration(delay)*time.Millisecond, time.UnixMilli(next), lease
-	if len(encoded) > 65536 || json.Unmarshal([]byte(encoded), &job.Events) != nil || !validEmailCallbackJob(&job) {
+	if len(encoded) > 65536 || json.Unmarshal([]byte(encoded), &job.Events) != nil ||
+		len(job.Events) == 1 && job.Events[0].Format == mailevents.FormatObject && !validStoredEmailObjectEvent(ctx, []byte(encoded)) || !validEmailCallbackJob(&job) {
 		return nil, errEmailCallbackInvalid
 	}
 	return &job, nil

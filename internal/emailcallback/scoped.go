@@ -258,6 +258,10 @@ func post(parent context.Context, job *storage.EmailCallbackJob, event mailevent
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-MIM-DevLab-Simulation", "true")
+	if event.Format == mailevents.FormatObject {
+		// The persisted ID remains stable when this job is retried.
+		req.Header.Set("X-PM-Webhook-Trace-Id", job.ID)
+	}
 	if job.KeyFingerprint != "" {
 		timestamp := strconv.FormatInt(time.Now().Unix(), 10)
 		signature, err := mailevents.Sign(config.EmailWebhookPrivateKey(), body, timestamp)

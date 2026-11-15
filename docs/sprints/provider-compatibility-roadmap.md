@@ -4,6 +4,8 @@ Updated 14 November 2026. Provider interoperability is an active priority within
 
 [Scoped simulated email events](scoped-email-event-workflow.md) now use one approved-destination workflow for selected SMTP and email API captures, with optional signing, recipient isolation, retries and restart recovery. They do not establish full webhook compatibility for every provider.
 
+[Single-object simulated email events](single-object-email-events.md) extend that same workflow with an unsigned delivery or hard-bounce object for compatible receivers. Their values are synthetic; no delivery, bounce lookup or recipient suppression is implied.
+
 Developers can also [queue a selected email event scenario](../../README.md#email-event-webhooks) for an existing capture and approved receiver. Focused local checks cover signed ordered events, stable retry IDs, isolated access, revoked credentials at submission, withdrawn approval, queue rollback, oversized event data and recovery after closing and reopening the database. Frontend lint and build pass; browser interaction, process-kill recovery, the full regression and broader event formats remain unverified.
 
 [Simulated incoming SMS](simulated-inbound-sms-workflow.md) adds a separately approved receiver, selected signed form fields, failure/delay cases and restart recovery to the existing shared inbox. It does not send carrier messages or establish full SMS-provider compatibility.

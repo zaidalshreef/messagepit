@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
@@ -13,6 +13,7 @@ const emit = defineEmits(["queued"]);
 const { resolve } = useCommon();
 const recipient = ref(props.initialRecipient);
 const destination = ref("");
+const eventFormat = ref("array");
 const scenario = ref("delivered");
 const pending = ref(false);
 const message = ref("");
@@ -31,6 +32,18 @@ const scenarios = [
 	["group_unsubscribe", "Group unsubscribed"],
 	["group_resubscribe", "Group resubscribed"],
 ];
+const availableScenarios = computed(() =>
+	eventFormat.value === "object"
+		? scenarios.filter(([value]) => value === "delivered" || value === "bounce")
+		: scenarios,
+);
+
+function changeFormat() {
+	message.value = "";
+	if (eventFormat.value === "object" && !["delivered", "bounce"].includes(scenario.value)) {
+		scenario.value = "delivered";
+	}
+}
 
 async function submit() {
 	if (pending.value) return;
@@ -39,12 +52,14 @@ async function submit() {
 	pending.value = true;
 	message.value = "";
 	messageError.value = false;
+	const payload = { recipient: recipient.value, callback_url: destination.value, scenario: scenario.value };
+	if (eventFormat.value === "object") payload.event_format = "object";
 	try {
 		const response = await axios.post(
 			resolve(
 				`/api/v1/environments/${encodeURIComponent(props.environment)}/messages/${encodeURIComponent(props.messageId)}/simulate-events`,
 			),
-			{ recipient: recipient.value, callback_url: destination.value, scenario: scenario.value },
+			payload,
 			{ signal: current.signal },
 		);
 		if (current.signal.aborted) return;
@@ -54,16 +69,26 @@ async function submit() {
 	} catch (error) {
 		if (current.signal.aborted) return;
 		messageError.value = true;
-		message.value =
-			error.response?.status === 400
-				? "Check the recipient and scenario, then try again."
-				: error.response?.status === 403
-					? "This receiver is not approved for email events in this environment."
-					: error.response?.status === 413 || error.response?.status === 422
-						? "The captured email cannot be used for this simulation."
-						: error.response?.status === 503
-							? "Email event simulation is unavailable. Check the receiver policy and try again."
-							: "Could not confirm the simulation. Check callback activity before trying again.";
+		switch (error.response?.status) {
+			case 400:
+				message.value = "Check the recipient and scenario, then try again.";
+				break;
+			case 403:
+				message.value = "This receiver is not approved for email events in this environment.";
+				break;
+			case 409:
+				message.value = "This email changed before the simulation was queued. Refresh it and try again.";
+				break;
+			case 413:
+			case 422:
+				message.value = "The captured email cannot be used for this simulation.";
+				break;
+			case 503:
+				message.value = "Email event simulation is unavailable. Check the receiver policy and try again.";
+				break;
+			default:
+				message.value = "Could not confirm the simulation. Check callback activity before trying again.";
+		}
 	} finally {
 		if (!current.signal.aborted) pending.value = false;
 	}
@@ -98,10 +123,44 @@ onBeforeUnmount(() => controller?.abort());
 				/>
 			</div>
 			<div class="col-md-6">
-				<label class="form-label" for="email-events-scenario">{{ t("Delivery scenario") }}</label>
-				<select id="email-events-scenario" v-model="scenario" class="form-select" :disabled="pending">
-					<option v-for="[value, label] in scenarios" :key="value" :value="value">{{ t(label) }}</option>
+				<label class="form-label" for="email-events-format">{{ t("Event format") }}</label>
+				<select
+					id="email-events-format"
+					v-model="eventFormat"
+					class="form-select"
+					:disabled="pending"
+					@change="changeFormat"
+				>
+					<option value="array">{{ t("Event array") }}</option>
+					<option value="object">{{ t("Single event object") }}</option>
 				</select>
+			</div>
+			<div class="col-md-6">
+				<label class="form-label" for="email-events-scenario">{{ t("Delivery scenario") }}</label>
+				<select
+					id="email-events-scenario"
+					v-model="scenario"
+					class="form-select"
+					:aria-describedby="eventFormat === 'object' ? 'email-events-object-disclosure' : undefined"
+					:disabled="pending"
+				>
+					<option v-for="[value, label] in availableScenarios" :key="value" :value="value">
+						{{ t(label) }}
+					</option>
+				</select>
+			</div>
+			<div
+				v-if="eventFormat === 'object'"
+				id="email-events-object-disclosure"
+				class="col-12 small text-muted"
+				role="status"
+			>
+				{{ t("Only delivery and bounce scenarios are available in single-object format.") }}
+				{{
+					t(
+						"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata. This simulation does not change suppression or confirm delivery.",
+					)
+				}}
 			</div>
 			<div class="col-12">
 				<label class="form-label" for="email-events-url">{{ t("Approved receiver URL") }}</label>

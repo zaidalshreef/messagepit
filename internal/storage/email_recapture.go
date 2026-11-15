@@ -50,12 +50,16 @@ func emailRecaptureLock(ctx context.Context, tx *sql.Tx) error {
 }
 
 func readEmailRecaptureSnapshot(ctx context.Context, reader sqlf.Executor, environmentID, id, sourceUsername, sourceDomain string) (emailRecaptureSnapshot, error) {
+	return readEmailSnapshot(ctx, reader, environmentID, id, sourceUsername, sourceDomain, MaxEmailBatchBytes)
+}
+
+func readEmailSnapshot(ctx context.Context, reader sqlf.Executor, environmentID, id, sourceUsername, sourceDomain string, maximum int64) (emailRecaptureSnapshot, error) {
 	var snapshot emailRecaptureSnapshot
 	query := fmt.Sprintf(`SELECT m.MessageID, m.Size, d.Compressed, length(CAST(d.Email AS BLOB)),
 		CASE WHEN length(CAST(m.Metadata AS BLOB)) <= ? THEN m.Metadata ELSE NULL END,
 		CASE WHEN m.Size >= 0 AND m.Size <= ? AND length(CAST(d.Email AS BLOB)) <= ? THEN d.Email ELSE NULL END
 		FROM %s m JOIN %s d ON d.ID = m.ID WHERE m.ID = ?`, tenant("mailbox"), tenant("mailbox_data"))
-	args := []any{MaxEmailBatchBytes, MaxEmailBatchBytes, MaxEmailBatchBytes + (1 << 20), id}
+	args := []any{MaxEmailBatchBytes, maximum, maximum + (1 << 20), id}
 	if environmentID != "" {
 		query += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "email", LegacyEnvironmentID, environmentID)
@@ -81,7 +85,7 @@ func readEmailRecaptureSnapshot(ctx context.Context, reader sqlf.Executor, envir
 		return snapshot, unreadableCapture("email")
 	}
 	snapshot.storedSize, snapshot.metadataJSON = storedSize.Int64, metadata.String
-	if snapshot.size > MaxEmailBatchBytes || snapshot.storedSize > MaxEmailBatchBytes+(1<<20) {
+	if snapshot.size > maximum || snapshot.storedSize > maximum+(1<<20) {
 		return snapshot, ErrEmailBatchTooLarge
 	}
 	if snapshot.compression != 0 && snapshot.compression != 1 || int64(len(snapshot.encoded)) != snapshot.storedSize {

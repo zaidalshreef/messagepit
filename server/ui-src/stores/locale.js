@@ -31,11 +31,20 @@ const arabic = {
 	"Send simulated events to an approved receiver. The chosen recipient and application event metadata are included; the email body and attachments are not sent automatically.":
 		"أرسل أحداثًا محاكاة إلى مستقبل معتمد. تتضمن الأحداث المستلم المحدد وبيانات الحدث من التطبيق؛ لا يُرسل محتوى الرسالة ومرفقاتها تلقائيًا.",
 	"Recipient for this simulation": "المستلم لهذه المحاكاة",
+	"Event format": "صيغة الحدث",
+	"Event array": "مصفوفة أحداث",
+	"Single event object": "كائن حدث واحد",
+	"Only delivery and bounce scenarios are available in single-object format.":
+		"لا تتوفر في صيغة الحدث الواحد إلا محاكاة التسليم والارتداد.",
+	"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata. This simulation does not change suppression or confirm delivery.":
+		"حدث الكائن الواحد غير موقّع. قد يتضمن المرسل والموضوع وعلامة واحدة وبيانات التطبيق المحفوظة. لا تغيّر المحاكاة حالة الاستبعاد ولا تؤكد التسليم.",
 	"Delivery scenario": "سيناريو التسليم",
 	Blocked: "حُظرت الرسالة",
 	"Check the recipient and scenario, then try again.": "تحقق من المستلم والسيناريو، ثم حاول مجددًا.",
 	"This receiver is not approved for email events in this environment.":
 		"هذا المستقبل غير معتمد لأحداث البريد الإلكتروني في هذه البيئة.",
+	"This email changed before the simulation was queued. Refresh it and try again.":
+		"تغيرت هذه الرسالة قبل إضافة المحاكاة إلى قائمة الانتظار. حدّثها وحاول مجددًا.",
 	"The captured email cannot be used for this simulation.": "لا يمكن استخدام الرسالة المحفوظة لهذه المحاكاة.",
 	"Email event simulation is unavailable. Check the receiver policy and try again.":
 		"محاكاة أحداث البريد الإلكتروني غير متاحة. تحقق من سياسة المستقبل وحاول مجددًا.",

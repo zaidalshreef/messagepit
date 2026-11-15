@@ -22,7 +22,15 @@ var (
 
 // SimulateEmailEvents queues one selected lifecycle for an approved receiver.
 func SimulateEmailEvents(ctx context.Context, environmentID, recordID, target, recipient, scenario string) (string, error) {
+	return SimulateEmailEventsWithFormat(ctx, environmentID, recordID, target, recipient, scenario, "")
+}
+
+// SimulateEmailEventsWithFormat queues a supported local event format.
+func SimulateEmailEventsWithFormat(ctx context.Context, environmentID, recordID, target, recipient, scenario, format string) (string, error) {
 	if environmentID == "" || recordID == "" || recordID == "latest" || target == "" || len(target) > 2048 || !inboundemail.ValidRecipient(recipient) || !mailevents.ValidScenario(scenario) {
+		return "", ErrEventSimulationInvalid
+	}
+	if format != "" && format != "array" && format != "object" || format == "object" && scenario != mailevents.ScenarioDelivered && scenario != mailevents.ScenarioBounce {
 		return "", ErrEventSimulationInvalid
 	}
 	policy, present, err := storage.LoadReceiverPolicy(ctx, storage.EmailEventPolicy, config.ScopedEmailCallbackPolicyFile, environmentID)
@@ -38,6 +46,9 @@ func SimulateEmailEvents(ctx context.Context, environmentID, recordID, target, r
 		return "", ctx.Err()
 	}
 	defer func() { <-emailSourceSlots }()
+	if format == "object" {
+		return simulateObjectEmailEvent(ctx, environmentID, recordID, target, recipient, scenario)
+	}
 	raw, err := storage.ReadIncomingEmailSource(ctx, environmentID, recordID)
 	if err != nil {
 		return "", err

@@ -88,10 +88,14 @@ type Message struct {
 }
 
 // PreparedEvent contains one immutable event payload for a delivery sequence.
+// Format is empty for the original array format, including old queued events.
 type PreparedEvent struct {
-	Name string          `json:"name"`
-	Body json.RawMessage `json:"body"`
+	Name   string          `json:"name"`
+	Body   json.RawMessage `json:"body"`
+	Format string          `json:"format,omitempty"`
 }
+
+const FormatObject = "object"
 
 // Prepare creates one recipient's event sequence with stable event IDs for retry.
 func Prepare(m Message) ([]PreparedEvent, error) {

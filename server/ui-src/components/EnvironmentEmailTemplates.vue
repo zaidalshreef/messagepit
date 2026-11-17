@@ -33,6 +33,7 @@ const sample = ref('{\n  "name": "Sample user"\n}');
 const rendered = ref(null);
 const previewView = ref("preview");
 const editorHeading = ref(null);
+const nameInput = ref(null);
 const variableExample = ["{{", "name", "}}"].join("");
 const loopExample = ["{{#each items}}", "{{this.name}}", "{{else}}", "{{empty_message}}", "{{/each}}"].join("");
 const objectExample = ["{{#with user}}", "{{this.name}}", "{{else}}", "{{empty_message}}", "{{/with}}"].join("");
@@ -107,6 +108,17 @@ function choose(item, discard = false, kind = "Standard") {
 	notice.value = "";
 	editing.value = true;
 	nextTick(() => editorHeading.value?.focus());
+}
+
+function duplicateDraft() {
+	if (!props.canWrite || !selectedID.value || busy.value) return;
+	const copied = templateData();
+	choose(null, true, copied.kind);
+	Object.assign(form, copied, { name: "", reference: "" });
+	notice.value = copied.layout_id
+		? "Draft copied. Enter a new name; the selected layout uses its current version."
+		: "Draft copied. Enter a new name before saving.";
+	nextTick(() => nameInput.value?.focus());
 }
 
 async function save() {
@@ -565,6 +577,7 @@ load();
 								}}</label
 								><input
 									id="template-name"
+									ref="nameInput"
 									v-model="form.name"
 									class="form-control"
 									maxlength="256"
@@ -687,6 +700,15 @@ load();
 									:disabled="busy || !dirty || missingLayout"
 								>
 									{{ t(form.kind === "Layout" ? "Save layout" : "Save template") }}
+								</button>
+								<button
+									v-if="selectedID"
+									type="button"
+									class="btn btn-outline-secondary btn-sm"
+									:disabled="busy"
+									@click="duplicateDraft"
+								>
+									{{ t("Duplicate as draft") }}
 								</button>
 								<button
 									v-if="selectedID"

@@ -446,6 +446,10 @@ const arabic = {
 	"Create reusable messages and test them in this environment.":
 		"أنشئ رسائل قابلة لإعادة الاستخدام واختبرها في هذه البيئة.",
 	"New template": "قالب جديد",
+	"Duplicate as draft": "نسخ كمسودة",
+	"Draft copied. Enter a new name before saving.": "تم نسخ المسودة. أدخل اسمًا جديدًا قبل الحفظ.",
+	"Draft copied. Enter a new name; the selected layout uses its current version.":
+		"تم نسخ المسودة. أدخل اسمًا جديدًا؛ يستخدم التصميم المحدد إصداره الحالي.",
 	"Unable to load email templates. Try again.": "تعذر تحميل قوالب البريد الإلكتروني. حاول مرة أخرى.",
 	"Discard unsaved template changes?": "هل تريد تجاهل تغييرات القالب غير المحفوظة؟",
 	"Template saved. Use its ID or application reference in your test application.":

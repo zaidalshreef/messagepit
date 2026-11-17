@@ -1,0 +1,106 @@
+/* Run only against a disposable local-account workspace on 127.0.0.1:18765. */
+/* eslint-disable no-unused-expressions */
+// prettier-ignore
+async (page) => {
+	const check = (condition, message) => { if (!condition) throw new Error(message); };
+	const origin = "http://127.0.0.1:18765";
+	check(new URL(page.url()).origin === origin, "Use only the disposable template workspace.");
+	const errors = [];
+	page.on("pageerror", (error) => errors.push(error.message));
+	const login = async (target, username, password) => {
+		await target.goto(origin + "/auth/login");
+		await target.getByLabel("Username", { exact: true }).fill(username);
+		await target.getByLabel("Password", { exact: true }).fill(password);
+		await target.getByRole("button", { name: "Sign in", exact: true }).click();
+		await target.waitForURL((url) => !url.pathname.startsWith("/auth/login"));
+	};
+	await login(page, "admin", "synthetic-template-duplicate-admin-password");
+	const api = async (method, path, data, expected = 200) => {
+		const response = await page.request.fetch(origin + path, { method, data, headers: { Origin: origin } });
+		check(response.status() === expected, `Synthetic ${method} returned ${response.status()}, expected ${expected}.`);
+		const body = await response.text();
+		return body && response.ok() ? JSON.parse(body) : null;
+	};
+	const suffix = Date.now().toString(36);
+	const viewerName = `copy-viewer-${suffix}`;
+	await api("POST", "/api/v1/local-users", { username: viewerName, password: "synthetic-copy-viewer-password" }, 201);
+	const group = await api("POST", "/api/v1/groups", { name: `Template copy ${suffix}` }, 201);
+	await api("POST", `/api/v1/groups/${group.id}/members`, { subject: viewerName }, 204);
+	const project = await api("POST", `/api/v1/groups/${group.id}/projects`, { name: `Copy project ${suffix}` }, 201);
+	await api("POST", `/api/v1/projects/${project.id}/members`, { subject: viewerName, role: "viewer" }, 204);
+	const environment = (await api("GET", `/api/v1/projects/${project.id}/environments`)).environments[0].id;
+	const endpoint = `/api/v1/environments/${environment}/email-templates`;
+	const layoutData = { name: "Source layout", reference: "source-layout", kind: "Layout", layout_id: "", subject: "", text: "Old wrapper {{{ @content }}}", html: "" };
+	const layout = (await api("POST", endpoint, layoutData, 201)).template;
+	const templateData = { name: "Source message", reference: "source-message", kind: "Standard", layout_id: layout.id, subject: "Hello {{name}}", text: "Original {{name}}", html: "" };
+	const original = (await api("POST", endpoint, templateData, 201)).template;
+	await api("PUT", `${endpoint}/${layout.id}`, { revision: layout.revision, template: { ...layoutData, text: "Current wrapper {{{ @content }}}" } });
+	const workspace = `/projects?group=${encodeURIComponent(group.id)}&project=${encodeURIComponent(project.id)}&environment=${encodeURIComponent(environment)}`;
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+	await page.goto(origin + workspace);
+	await page.getByRole("button", { name: "Email templates", exact: true }).click();
+	const panel = page.locator('section[aria-labelledby="email-templates-title"]');
+	await panel.getByRole("button", { name: /^Source message/ }).click();
+	await panel.getByRole("button", { name: "Version history" }).click();
+	await panel.getByRole("button", { name: "Load version 1" }).click();
+	await panel.getByRole("button", { name: "Render preview" }).click();
+	await panel.getByText("Old wrapper Original Sample user", { exact: true }).waitFor();
+	await panel.getByRole("button", { name: "Duplicate as draft" }).click();
+	await panel.getByText("Draft copied. Enter a new name; the selected layout uses its current version.").waitFor();
+	check(await panel.getByLabel("Template name").inputValue() === "", "The copied name was not cleared.");
+	check(await panel.getByLabel("Application reference (optional)").inputValue() === "", "The original reference was copied.");
+	check(await panel.getByLabel("Layout", { exact: true }).inputValue() === layout.id, "The selected layout was lost.");
+	check(await panel.getByLabel("Plain text body").inputValue() === "Original {{name}}", "The copied content changed.");
+	check(await page.evaluate(() => document.activeElement?.id) === "template-name", "Focus did not move to the new name.");
+	check((await api("GET", endpoint)).templates.length === 2, "Duplicating the draft saved a template prematurely.");
+	await panel.getByLabel("Template name").fill("Copied message");
+	await panel.getByRole("button", { name: "Render preview" }).click();
+	await panel.getByText("Current wrapper Original Sample user", { exact: true }).waitFor();
+	await panel.getByRole("button", { name: "Save template", exact: true }).click();
+	await panel.getByText("Template saved. Use its ID or application reference in your test application.").waitFor();
+	let items = (await api("GET", endpoint)).templates;
+	const copy = items.find((item) => item.name === "Copied message");
+	check(copy?.id !== original.id && copy.reference === "" && copy.layout_id === layout.id, "The copy was not saved independently.");
+	await panel.getByRole("button", { name: /^Source message/ }).click();
+	await panel.getByLabel("Plain text body").fill("Unsaved {{name}}");
+	await panel.getByRole("button", { name: "Duplicate as draft" }).click();
+	check(await panel.getByLabel("Plain text body").inputValue() === "Unsaved {{name}}", "Unsaved content was not copied.");
+	await panel.getByLabel("Template name").fill("Copied edits");
+	await panel.getByLabel("Application reference (optional)").fill("source-message");
+	await panel.getByRole("button", { name: "Save template", exact: true }).click();
+	await panel.getByRole("alert").getByText("This reference is already used in this environment. Choose another.").waitFor();
+	check(await panel.getByLabel("Plain text body").inputValue() === "Unsaved {{name}}", "A failed save discarded the draft.");
+	await panel.getByLabel("Application reference (optional)").fill("copied-edits");
+	await panel.getByRole("button", { name: "Save template", exact: true }).click();
+	await panel.getByText("Template saved. Use its ID or application reference in your test application.").waitFor();
+	items = (await api("GET", endpoint)).templates;
+	check(items.find((item) => item.id === original.id)?.text === "Original {{name}}", "Saving a copy changed the original.");
+	await panel.getByRole("button", { name: /^Source layout/ }).click();
+	await panel.getByRole("button", { name: "Duplicate as draft" }).click();
+	check(await panel.getByLabel("Template type").inputValue() === "Layout", "A layout was copied as a message.");
+	check(await panel.getByLabel("Layout reference (required)").inputValue() === "", "The layout reference was copied.");
+	await panel.getByLabel("Layout name").fill("Copied layout");
+	await panel.getByLabel("Layout reference (required)").fill("copied-layout");
+	await panel.getByRole("button", { name: "Save layout", exact: true }).click();
+	await panel.getByText("Layout saved. Select it in a message template to reuse its content.").waitFor();
+	const viewerContext = await page.context().browser().newContext();
+	try {
+		const viewer = await viewerContext.newPage();
+		await login(viewer, viewerName, "synthetic-copy-viewer-password");
+		await viewer.goto(origin + workspace);
+		await viewer.getByRole("button", { name: "Email templates", exact: true }).click();
+		await viewer.getByRole("button", { name: /^Source message/ }).click();
+		check(await viewer.getByRole("button", { name: "Duplicate as draft" }).count() === 0, "A viewer was offered the copy action.");
+	} finally { await viewerContext.close(); }
+	await panel.getByRole("button", { name: /^Source message/ }).click();
+	await page.setViewportSize({ width: 320, height: 900 });
+	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+	await page.getByRole("button", { name: "التبديل إلى العربية" }).click();
+	await panel.getByRole("button", { name: "نسخ كمسودة" }).click();
+	await panel.getByText("تم نسخ المسودة. أدخل اسمًا جديدًا؛ يستخدم التصميم المحدد إصداره الحالي.").waitFor();
+	const sizing = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, dir: document.documentElement.dir, theme: document.documentElement.getAttribute("data-bs-theme") }));
+	check(sizing.scroll <= sizing.width && sizing.dir === "rtl" && sizing.theme === "dark", "The Arabic draft overflowed or lost RTL/dark mode.");
+	check(errors.length === 0, `Unexpected browser errors: ${errors.join(", ")}`);
+	return { result: "PASS", checks: ["historical content with current layout", "independent save", "unsaved edits", "reference conflict recovery", "layout copy", "viewer denial", "Arabic RTL dark mobile", "focus"] };
+}

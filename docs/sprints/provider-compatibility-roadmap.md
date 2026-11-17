@@ -22,6 +22,8 @@ Developers can also [queue a selected email event scenario](../../README.md#emai
 
 [Scoped template client updates and deletions](client-template-lifecycle-verification.md) reuse that store and its revision, authorization and layout-use rules. Unchanged retries avoid duplicate revisions when their layout snapshot is also unchanged. The client contract remains a local subset.
 
+[Template draft copies](email-template-duplicate-workflow.md) let writers reuse editor content or layouts in the same environment through the existing template store; they do not copy provider accounts or add another template store.
+
 [Stored-email discovery and retrieval](stored-email-retrieval-workflow.md) use capture-bound keys, source domains and actual envelope recipients from the existing inbox. [Local copying](stored-email-recapture-workflow.md) reuses a capture's MIME with a separate recipient envelope, without external delivery. The event, detail and copy endpoints are a bounded local subset; other event types and full provider pagination remain open.
 
 [Compressed email requests](compressed-email-request-verification.md) use the existing capture, scheduling and validation paths with separate wire and decoded size limits.

@@ -19,8 +19,6 @@ import (
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/auth"
 	"github.com/coreydaley/messagepit/internal/emailcallback"
-	"github.com/coreydaley/messagepit/internal/entadmin"
-	"github.com/coreydaley/messagepit/internal/entstore"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailgun"
 	"github.com/coreydaley/messagepit/internal/oursms"
@@ -402,46 +400,6 @@ func ListenWebhookCapture() {
 
 	logger.Log().Infof("[webhookd] starting on %s", config.WebhookCaptureListen)
 	if err := listenCapture(server); err != nil {
-		storage.Close()
-		logger.Log().Fatal(err)
-	}
-}
-
-// ListenEntAdmin starts the Studio enterprise admin twin (opt-in).
-func ListenEntAdmin() {
-	if config.EntAdminListen == "" {
-		return
-	}
-
-	st := entstore.NewState()
-	var db *entstore.DB
-	if config.EntAdminDB != "" {
-		var err error
-		db, err = entstore.Open(config.EntAdminDB)
-		if err != nil {
-			logger.Log().Fatalf("[entadmin] open db: %v", err)
-		}
-		if err := db.Hydrate(st); err != nil {
-			logger.Log().Fatalf("[entadmin] hydrate: %v", err)
-		}
-	}
-
-	h := &entadmin.Handler{State: st, DB: db, AdminToken: config.EntAdminAPIKey}
-	smux := http.NewServeMux()
-	h.Mount(smux, "/v1/admin")
-
-	server := &http.Server{
-		Addr:         config.EntAdminListen,
-		ReadTimeout:  30 * time.Second,
-		WriteTimeout: 30 * time.Second,
-		Handler:      smux,
-	}
-
-	logger.Log().Infof("[entadmin] starting on %s (db=%q)", config.EntAdminListen, config.EntAdminDB)
-	if err := listenCapture(server); err != nil {
-		if db != nil {
-			_ = db.Close()
-		}
 		storage.Close()
 		logger.Log().Fatal(err)
 	}

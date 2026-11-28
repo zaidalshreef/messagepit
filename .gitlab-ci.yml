@@ -7,6 +7,54 @@ default:
   tags:
     - internet-runner
 
+# Manual M5.4-style capture/assert against a running DevLab endpoint.
+# Never auto-runs on MR/default pipelines — play the job after credentials are set.
+#
+# Required CI/CD variables (project/group or pipeline-run scoped):
+#   MESSAGEPIT_URL             — HTTPS base URL of the DevLab instance
+#   MESSAGEPIT_ENVIRONMENT_ID  — target environment ID
+#   MESSAGEPIT_CORRELATION_ID  — correlation ID already used by the app under test
+# Optional when local accounts are enabled (store as Masked; prefer short-lived scoped token):
+#   MESSAGEPIT_TOKEN           — viewer/developer token — do not print / log / echo
+# Optional expectation overrides (helper defaults: 1 email, 0 SMS, 0 webhooks, 30s wait):
+#   MESSAGEPIT_EXPECT_EMAILS, MESSAGEPIT_EXPECT_SMS, MESSAGEPIT_EXPECT_WEBHOOKS,
+#   MESSAGEPIT_WAIT_SECONDS, and other MESSAGEPIT_EXPECT_* filters from README
+#
+# How to run a live M5.5 tip exercise (does not close M5.5 by itself):
+#   1. Push this branch/SHA to the authorized MIM GitLab project.
+#   2. Set the variables above (MESSAGEPIT_TOKEN masked; no long-lived admin token).
+#   3. Start a pipeline and play this job; record project, SHA, pipeline/job IDs, status,
+#      and redacted evidence of scoped credentials + safe JUnit artifacts.
+# Do not invent pipeline or job IDs. Prefer HTTPS; do not disable TLS verification.
+capture-assert:
+  stage: verify
+  needs: []
+  image: debian:bookworm-slim
+  rules:
+    - when: manual
+      allow_failure: true
+  variables:
+    MESSAGEPIT_JUNIT_REPORT: test-results/capture.xml
+    MESSAGEPIT_JUNIT_NAME: capture-assert
+  before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends bash curl jq ca-certificates
+    - mkdir -p test-results
+  script:
+    - |
+      set -euo pipefail
+      set +x
+      test -n "${MESSAGEPIT_URL:-}"
+      test -n "${MESSAGEPIT_ENVIRONMENT_ID:-}"
+      test -n "${MESSAGEPIT_CORRELATION_ID:-}"
+      bash scripts/assert-captures.sh
+  artifacts:
+    when: always
+    paths:
+      - test-results/capture.xml
+    reports:
+      junit: test-results/capture.xml
+    expire_in: 7 days
+
 frontend:
   stage: verify
   image: node:24-bookworm

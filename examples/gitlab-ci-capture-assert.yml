@@ -1,0 +1,41 @@
+# Optional include for consumer pipelines that assert against a DevLab endpoint.
+# Root `.gitlab-ci.yml` already defines an equivalent manual `capture-assert` job.
+#
+# include:
+#   - local: examples/gitlab-ci-capture-assert.yml
+#
+# Required CI/CD variables (Masked token when accounts are on):
+#   MESSAGEPIT_URL, MESSAGEPIT_ENVIRONMENT_ID, MESSAGEPIT_CORRELATION_ID
+# Optional: MESSAGEPIT_TOKEN (masked, short-lived scoped), MESSAGEPIT_EXPECT_*, MESSAGEPIT_WAIT_SECONDS
+#
+# Manual + allow_failure so default MR pipelines without credentials are unaffected.
+
+capture-assert:
+  stage: test
+  needs: []
+  image: debian:bookworm-slim
+  rules:
+    - when: manual
+      allow_failure: true
+  variables:
+    MESSAGEPIT_JUNIT_REPORT: test-results/capture.xml
+    MESSAGEPIT_JUNIT_NAME: capture-assert
+  before_script:
+    - apt-get update -qq && apt-get install -y --no-install-recommends bash curl jq ca-certificates
+    - mkdir -p test-results
+  script:
+    - |
+      set -euo pipefail
+      set +x
+      test -n "${MESSAGEPIT_URL:-}"
+      test -n "${MESSAGEPIT_ENVIRONMENT_ID:-}"
+      test -n "${MESSAGEPIT_CORRELATION_ID:-}"
+      # Prefer checking out this repo (or a trusted copy of scripts/assert-captures.sh).
+      bash scripts/assert-captures.sh
+  artifacts:
+    when: always
+    paths:
+      - test-results/capture.xml
+    reports:
+      junit: test-results/capture.xml
+    expire_in: 7 days

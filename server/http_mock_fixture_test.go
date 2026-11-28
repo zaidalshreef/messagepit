@@ -143,7 +143,7 @@ func TestHTTPMockFixtureRoundTrip(t *testing.T) {
 				`{"version":1,"rules":[{"method":"GET","path":"/x","status":200,"content_type":"text/plain","body":"\ud800"}]}`,
 				`{"version":1,"rules":[{"method":"GET","path":"/x","status":200,"content_type":"text/plain","body":"` + string([]byte{0xff}) + `"}]}`,
 				`{"version":1,"rules":[{"method":"GET","path":"/x","status":200,"content_type":"text/plain","body":"","headers":[{"name":"X-Test","name":"X-Other","value":"x"}]}]}`,
-				`{"version":1,"rules":[{"method":"GET","path":"/x","status":200,"content_type":"text/plain","body":"","headers":[{"name":"Set-Cookie","value":"x=y"}]}]}`,
+				`{"version":1,"rules":[{"method":"GET","path":"/x","status":200,"content_type":"text/plain","body":"","headers":[{"name":"Set-Cookie","value":"x=y; Domain=evil.test"}]}]}`,
 			}
 			tooMany := make([]map[string]any, 101)
 			for i := range tooMany {

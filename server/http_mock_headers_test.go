@@ -108,11 +108,20 @@ func TestHTTPMockResponseHeaders(t *testing.T) {
 					t.Fatal("viewer could not inspect headers")
 				}
 			}
-			for _, name := range []string{"Content-Type", "content-length", "Transfer-Encoding", "Connection", "Trailer", "Set-Cookie", "set-cookie2", "Strict-Transport-Security", "Clear-Site-Data", "Alt-Svc", "Access-Control-Allow-Origin", "X-MIM-DevLab-Mock", "Proxy-Authenticate", "Bad Name"} {
+			for _, name := range []string{"Content-Type", "content-length", "Transfer-Encoding", "Connection", "Trailer", "set-cookie2", "Strict-Transport-Security", "Clear-Site-Data", "Alt-Svc", "Access-Control-Allow-Origin", "X-MIM-DevLab-Mock", "Proxy-Authenticate", "Bad Name"} {
 				bad := map[string]any{"method": "GET", "path": "/invalid", "status": 200, "content_type": "text/plain", "headers": []map[string]string{{"name": name, "value": "x"}}}
 				if w := request(http.MethodPost, envs[0], "", bad, writer); w.Code != http.StatusBadRequest {
 					t.Fatalf("reserved or invalid header %q = %d", name, w.Code)
 				}
+			}
+			for _, cookie := range []string{"session=x; Domain=evil.test", "messagepit_session=x", "id=1; SameSite=None", "x"} {
+				bad := map[string]any{"method": "GET", "path": "/invalid", "status": 200, "content_type": "text/plain", "headers": []map[string]string{{"name": "Set-Cookie", "value": cookie}}}
+				if w := request(http.MethodPost, envs[0], "", bad, writer); w.Code != http.StatusBadRequest {
+					t.Fatalf("invalid Set-Cookie %q = %d", cookie, w.Code)
+				}
+			}
+			if w := request(http.MethodPost, envs[0], "", map[string]any{"method": "GET", "path": "/host-cookie", "status": 200, "content_type": "text/plain", "headers": []map[string]string{{"name": "Set-Cookie", "value": "session=x; Path=/"}}}, writer); w.Code != http.StatusCreated {
+				t.Fatalf("host-only Set-Cookie = %d", w.Code)
 			}
 			for _, raw := range []string{
 				`{"method":"GET","path":"/invalid","status":200,"content_type":"text/plain","headers":null}`,
@@ -237,7 +246,7 @@ func TestHTTPMockResponseHeaders(t *testing.T) {
 				t.Fatal("headers did not survive restart")
 			}
 			response.Body.Close()
-			for _, corrupt := range []string{`[{"name":"X-Test","name":"Set-Cookie","value":"x"}]`, `[{"name":"Set-Cookie","value":"session=x"}]`, `null`} {
+			for _, corrupt := range []string{`[{"name":"X-Test","name":"Set-Cookie","value":"x"}]`, `[{"name":"Set-Cookie","value":"session=x; Domain=evil.test"}]`, `[{"name":"Set-Cookie","value":"messagepit_session=x"}]`, `null`} {
 				if _, err := db.Exec(`UPDATE http_mock_rules SET Headers = ? WHERE ID = ?`, corrupt, created.Rule.ID); err != nil {
 					t.Fatal(err)
 				}

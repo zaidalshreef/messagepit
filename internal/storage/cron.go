@@ -116,9 +116,11 @@ func pruneMessages() {
 	var prunedSize uint64
 	var err error
 	if sqlDriver == "rqlite" {
-		deleted, prunedSize, err = deleteRqliteSelectedMessages(context.Background(), selection, args, 0)
+		// Defer (skip) IDs pinned by an active POP3 maildrop lease; do not fail the prune.
+		deleted, prunedSize, err = deleteRqliteSelectedMessages(context.Background(), selection, args, 0, pinSkip)
 	} else {
-		deleted, prunedSize, err = deleteSQLiteMessagesMatching(`m.ID IN (`+selection+`)`, args)
+		// Defer (skip) IDs pinned by an active POP3 maildrop lease; do not fail the prune.
+		deleted, prunedSize, err = deleteSQLiteMessagesMatchingWithPolicy(`m.ID IN (`+selection+`)`, args, pinSkip, "")
 	}
 	if err != nil {
 		logger.Log().Errorf("[db] %s", err.Error())

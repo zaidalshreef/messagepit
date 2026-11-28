@@ -150,7 +150,11 @@ func InitDB() error {
 		}
 	}
 
-	db, err = sql.Open(sqlDriver, dsn)
+	if sqlDriver == "rqlite" {
+		db, err = openRqliteDB(dsn)
+	} else {
+		db, err = sql.Open(sqlDriver, dsn)
+	}
 	if err != nil {
 		return err
 	}

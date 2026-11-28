@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/rqlite/gorqlite"
 )
@@ -17,7 +18,8 @@ var ErrSearchDeleteTooLarge = fmt.Errorf("search matches more than %d messages; 
 
 // deleteRqliteMessages uses one server-side batch because the driver's
 // database/sql transaction methods do not commit or roll back anything.
-func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, error) {
+// leaseToken non-empty asserts the POP3 holder; empty applies pinFail.
+func deleteRqliteMessages(ctx context.Context, ids []string, leaseToken string) ([]string, uint64, error) {
 	placeholders := "?" + strings.Repeat(",?", len(ids)-1)
 	mailbox := tenant("mailbox")
 	data := tenant("mailbox_data")
@@ -28,6 +30,7 @@ func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, 
 	for i, id := range ids {
 		args[i] = id
 	}
+	now := time.Now().UnixMilli()
 	// SQLite's RAISE is available only in triggers. Invalid JSON makes the
 	// transaction fail if data cannot be scanned like the SQLite path.
 	validateSizes := fmt.Sprintf(`SELECT CASE WHEN EXISTS (
@@ -38,7 +41,19 @@ func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, 
 		SELECT 1 FROM %s WHERE Name IS NULL
 	) THEN json('invalid tag data') ELSE 1 END`, tags)
 
-	statements := []gorqlite.ParameterizedStatement{
+	statements := make([]gorqlite.ParameterizedStatement, 0, 9)
+	guardIndex := -1
+	var guardSentinel error
+	if leaseToken != "" {
+		guardIndex = len(statements)
+		guardSentinel = ErrMaildropLease
+		statements = append(statements, rqliteLeaseTokenGuard(leaseToken, now))
+	} else {
+		guardIndex = len(statements)
+		guardSentinel = ErrMaildropPinned
+		statements = append(statements, rqlitePinnedIDsGuard(ids, now))
+	}
+	statements = append(statements, []gorqlite.ParameterizedStatement{
 		{Query: fmt.Sprintf(`SELECT ID, Size FROM %s WHERE ID IN (%s)`, mailbox, placeholders), Arguments: args},
 		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, data, selected), Arguments: args},
 		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, links, selected), Arguments: args},
@@ -46,28 +61,37 @@ func deleteRqliteMessages(ctx context.Context, ids []string) ([]string, uint64, 
 		{Query: fmt.Sprintf(`DELETE FROM %s WHERE ID IN (%s)`, mailbox, placeholders), Arguments: args},
 		{Query: validateTags},
 		{Query: fmt.Sprintf(`DELETE FROM %s WHERE changes() > 0 AND NOT EXISTS (SELECT 1 FROM %s WHERE %s.TagID = %s.ID)`, tags, links, links, tags)},
-	}
+	}...)
+	selectIndex := guardIndex + 1
 
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
-		if (len(results) > 3 && results[3].Err != nil) || (len(results) > 5 && results[5].Err != nil) {
+		if classified := classifyRqliteMaildropGuard(results, guardIndex, guardSentinel, err); !errors.Is(classified, err) {
+			return nil, 0, classified
+		}
+		if (len(results) > selectIndex+3 && results[selectIndex+3].Err != nil) || (len(results) > selectIndex+5 && results[selectIndex+5].Err != nil) {
 			return nil, 0, fmt.Errorf("validate selected message or tag data: %w", err)
 		}
+		return nil, 0, classifyRqliteMaildropBatchAmbiguous(results, len(statements), err)
+	}
+	if err := classifyRqliteMaildropBatchAmbiguous(results, len(statements), nil); err != nil {
 		return nil, 0, err
 	}
-	if len(results) != len(statements) || results[0].Query == nil {
-		return nil, 0, errors.New("invalid rqlite deletion response")
+	if results[selectIndex].Query == nil {
+		return nil, 0, fmt.Errorf("%w: missing deletion select result", ErrMaildropStorageAmbiguous)
 	}
-	return rqliteDeletedMessages(results[0].Query)
+	return rqliteDeletedMessages(results[selectIndex].Query)
 }
 
 // deleteRqliteSelectedMessages freezes selected IDs in the server-side batch,
 // because the rqlite database/sql driver's transaction methods are no-ops.
-func deleteRqliteSelectedMessages(ctx context.Context, selection string, args []any, maximum int) ([]string, uint64, error) {
+// pinFail rejects when any selected ID is leased; pinSkip drops those IDs first.
+func deleteRqliteSelectedMessages(ctx context.Context, selection string, args []any, maximum int, policy pinConflictPolicy) ([]string, uint64, error) {
 	const selected = `temp.__messagepit_delete_candidates`
 	mailbox, data := tenant("mailbox"), tenant("mailbox_data")
 	links, tags := tenant("message_tags"), tenant("tags")
 	selectedIDs := `SELECT ID FROM ` + selected
+	now := time.Now().UnixMilli()
 	validateSizes := fmt.Sprintf(`SELECT CASE WHEN EXISTS (
 		SELECT 1 FROM %s WHERE ID IN (%s) AND (Size IS NULL OR typeof(Size) NOT IN ('integer', 'real'))
 	) THEN json('invalid message size') ELSE 1 END`, mailbox, selectedIDs)
@@ -100,6 +124,22 @@ func deleteRqliteSelectedMessages(ctx context.Context, selection string, args []
 			gorqlite.ParameterizedStatement{Query: fmt.Sprintf(`SELECT SUM(length(json(Metadata))) FROM %s WHERE ID IN (%s)`, mailbox, selectedIDs)},
 		)
 	}
+	pinGuardIndex := -1
+	switch policy {
+	case pinSkip:
+		statements = append(statements, rqliteSkipPinnedFromTemp(selected, now))
+	default:
+		pinGuardIndex = len(statements)
+		statements = append(statements, gorqlite.ParameterizedStatement{
+			Query: fmt.Sprintf(`SELECT CASE WHEN EXISTS (
+				SELECT 1 FROM %s p
+				INNER JOIN %s l ON l.MaildropKey = p.MaildropKey
+				WHERE p.MaildropKey = ? AND l.ExpiresAt > ? AND p.MessageID IN (%s)
+			) THEN json('%s') ELSE 1 END`,
+				tenant("standalone_maildrop_lease_pins"), tenant("standalone_maildrop_lease"), selectedIDs, rqliteMaildropGuardPinned),
+			Arguments: []any{standaloneMaildropKey, maildropReapCutoff(now)},
+		})
+	}
 	selectedIndex := len(statements)
 	statements = append(statements, []gorqlite.ParameterizedStatement{
 		{Query: fmt.Sprintf(`SELECT ID, Size FROM %s WHERE ID IN (%s)`, mailbox, selectedIDs)},
@@ -113,6 +153,9 @@ func deleteRqliteSelectedMessages(ctx context.Context, selection string, args []
 	}...)
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
+		if classified := classifyRqliteMaildropGuard(results, pinGuardIndex, ErrMaildropPinned, err); !errors.Is(classified, err) {
+			return nil, 0, classified
+		}
 		return nil, 0, classifyRqliteSearchDeleteError(results, limitIndex, err)
 	}
 	if len(results) != len(statements) || results[selectedIndex].Query == nil {
@@ -148,25 +191,28 @@ func rqliteDeletedMessages(query *gorqlite.QueryResult) ([]string, uint64, error
 }
 
 func deleteAllRqliteMessages(ctx context.Context) (int, error) {
-	statements := []gorqlite.ParameterizedStatement{
-		{Query: fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant("mailbox"))},
-	}
+	now := time.Now().UnixMilli()
+	guard, _ := rqliteActiveLeaseGuard(now)
+	statements := []gorqlite.ParameterizedStatement{guard}
+	guardIndex := 0
+	statements = append(statements, gorqlite.ParameterizedStatement{Query: fmt.Sprintf(`SELECT COUNT(*) FROM %s`, tenant("mailbox"))})
+	countIndex := 1
 	for _, table := range []string{"mailbox", "mailbox_data", "tags", "message_tags"} {
 		statements = append(statements, gorqlite.ParameterizedStatement{Query: fmt.Sprintf(`DELETE FROM %s`, tenant(table))})
 	}
 	results, err := rqliteBatch(ctx, statements)
 	if err != nil {
-		return 0, err
+		return 0, classifyRqliteMaildropGuard(results, guardIndex, ErrMaildropPinned, err)
 	}
-	if len(results) != len(statements) || results[0].Query == nil {
+	if len(results) != len(statements) || results[countIndex].Query == nil {
 		return 0, errors.New("invalid rqlite delete-all response")
 	}
-	for _, result := range results[1:] {
+	for _, result := range results[countIndex+1:] {
 		if result.Write == nil {
 			return 0, errors.New("invalid rqlite delete-all response")
 		}
 	}
-	query := results[0].Query
+	query := results[countIndex].Query
 	if !query.Next() {
 		return 0, errors.New("missing rqlite delete-all count")
 	}

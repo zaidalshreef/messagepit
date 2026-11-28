@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net/http"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,6 +17,9 @@ const (
 	maxHTTPMockHeaders     = 32
 	maxHTTPMockHeaderBytes = 8192
 	maxHTTPMockHeaderJSON  = 64 << 10
+	// Cap Max-Age roughly to common browser persistence limits (~400 days).
+	maxHTTPMockCookieMaxAge = 400 * 24 * 60 * 60
+	devLabSessionCookieName = "messagepit_session"
 )
 
 // HTTPMockHeader is one custom response header; repeated names are allowed.
@@ -37,6 +41,9 @@ func validateHTTPMockHeaders(headers []HTTPMockHeader) error {
 			strings.ContainsFunc(header.Value, func(r rune) bool { return unicode.IsControl(r) && r != '\t' }) || reservedHTTPMockHeader(name) {
 			return ErrInvalidHTTPMock
 		}
+		if name == "set-cookie" && validateHTTPMockSetCookie(header.Value) != nil {
+			return ErrInvalidHTTPMock
+		}
 	}
 	return nil
 }
@@ -46,11 +53,41 @@ func reservedHTTPMockHeader(name string) bool {
 		return true
 	}
 	switch name {
-	case "content-type", "content-length", "transfer-encoding", "trailer", "connection", "keep-alive", "te", "upgrade", "host", "set-cookie", "set-cookie2", "strict-transport-security", "clear-site-data", "alt-svc":
+	case "content-type", "content-length", "transfer-encoding", "trailer", "connection", "keep-alive", "te", "upgrade", "host", "set-cookie2", "strict-transport-security", "clear-site-data", "alt-svc":
 		return true
 	default:
 		return false
 	}
+}
+
+// validateHTTPMockSetCookie accepts host-only Set-Cookie values for synthetic
+// application cookies. Domain is rejected so mocks cannot widen cookie scope;
+// callers must still use an isolated hostname because host-only cookies are
+// shared across ports on the same host.
+func validateHTTPMockSetCookie(value string) error {
+	cookie, err := http.ParseSetCookie(value)
+	if err != nil || cookie == nil || cookie.Valid() != nil || len(cookie.Unparsed) > 0 {
+		return ErrInvalidHTTPMock
+	}
+	if strings.EqualFold(cookie.Name, devLabSessionCookieName) || cookie.Domain != "" {
+		return ErrInvalidHTTPMock
+	}
+	if cookie.MaxAge > maxHTTPMockCookieMaxAge {
+		return ErrInvalidHTTPMock
+	}
+	if cookie.SameSite == http.SameSiteNoneMode && !cookie.Secure {
+		return ErrInvalidHTTPMock
+	}
+	if cookie.Partitioned && !cookie.Secure {
+		return ErrInvalidHTTPMock
+	}
+	if strings.HasPrefix(cookie.Name, "__Host-") && (!cookie.Secure || cookie.Path != "/" || cookie.Domain != "") {
+		return ErrInvalidHTTPMock
+	}
+	if strings.HasPrefix(cookie.Name, "__Secure-") && !cookie.Secure {
+		return ErrInvalidHTTPMock
+	}
+	return nil
 }
 
 // ParseHTTPMockHeaders rejects ambiguous JSON before decoding response headers.

@@ -12,6 +12,9 @@ import (
 // rqliteBatch uses the server's atomic batch API; database/sql transactions
 // in the rqlite driver do not provide commit or rollback.
 func rqliteBatch(ctx context.Context, statements []gorqlite.ParameterizedStatement) ([]gorqlite.RequestResult, error) {
+	if err := invokeMaildropLeaseMutationHook("rqlite-batch"); err != nil {
+		return nil, err
+	}
 	connection, err := db.Conn(ctx)
 	if err != nil {
 		return nil, err
@@ -36,7 +39,7 @@ func rqliteBatch(ctx context.Context, statements []gorqlite.ParameterizedStateme
 // applyRqliteSchema commits a schema change and its marker together.
 func applyRqliteSchema(script, marker, version string) error {
 	scripts := []string{script}
-	if version == "4.17.0" || version == "4.20.0" || version == "4.34.0" || version == "4.39.0" || version == "4.44.0" {
+	if version == "4.17.0" || version == "4.20.0" || version == "4.34.0" || version == "4.39.0" || version == "4.44.0" || version == "4.53.0" {
 		// Execute each simple DDL statement in the same atomic batch as its marker.
 		scripts = nil
 		for _, statement := range strings.Split(script, ";") {
@@ -44,7 +47,7 @@ func applyRqliteSchema(script, marker, version string) error {
 				scripts = append(scripts, statement)
 			}
 		}
-		if version == "4.17.0" && len(scripts) != 3 || version == "4.20.0" && len(scripts) != 2 || version == "4.34.0" && len(scripts) != 5 || version == "4.39.0" && len(scripts) != 3 || version == "4.44.0" && len(scripts) != 2 {
+		if version == "4.17.0" && len(scripts) != 3 || version == "4.20.0" && len(scripts) != 2 || version == "4.34.0" && len(scripts) != 5 || version == "4.39.0" && len(scripts) != 3 || version == "4.44.0" && len(scripts) != 2 || version == "4.53.0" && len(scripts) != 4 {
 			return errors.New("invalid rqlite schema migration")
 		}
 	}

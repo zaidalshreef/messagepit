@@ -13,6 +13,22 @@ var WebhookFunc func(data any)
 // Set by the server layer at boot; no-op if nil.
 var BroadcastClientErrorFunc func(severity, protocol, ip, message string)
 
+// MaildropLeaseReapedFunc is invoked with each standalone maildrop lease token
+// that was expired and removed during acquire. POP3 registers a close-on-reclaim
+// write fence here. Nil is a no-op.
+var MaildropLeaseReapedFunc func(token string)
+
+func notifyMaildropLeaseReaped(tokens []string) {
+	if MaildropLeaseReapedFunc == nil {
+		return
+	}
+	for _, token := range tokens {
+		if token != "" {
+			MaildropLeaseReapedFunc(token)
+		}
+	}
+}
+
 func broadcast(eventType string, data any) {
 	if BroadcastFunc != nil {
 		BroadcastFunc(eventType, data)

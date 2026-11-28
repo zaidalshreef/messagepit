@@ -79,7 +79,7 @@ func TestRqliteSearchDeleteRollsBackOnDataFailure(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := deleteRqliteSelectedMessages(ctx, "SELECT '' WHERE 0", nil, maxRqliteSearchDeleteMessages); !errors.Is(err, context.Canceled) {
+	if _, _, err := deleteRqliteSelectedMessages(ctx, "SELECT '' WHERE 0", nil, maxRqliteSearchDeleteMessages, pinFail); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled search deletion did not preserve its context error: %v", err)
 	}
 }

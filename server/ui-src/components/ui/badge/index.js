@@ -7,9 +7,10 @@ export const badgeVariants = cva(
 	{
 		variants: {
 			variant: {
-				default: "border-transparent bg-primary text-primary-foreground shadow",
-				secondary: "border-transparent bg-secondary text-secondary-foreground",
-				destructive: "border-transparent bg-destructive text-destructive-foreground shadow",
+				/* CSS vars — Bootstrap .bg-primary/.bg-secondary !important otherwise wins */
+				default: "border-transparent bg-[var(--primary)] text-[var(--primary-foreground)] shadow",
+				secondary: "border-transparent bg-[var(--secondary)] text-[var(--secondary-foreground)]",
+				destructive: "border-transparent bg-[var(--destructive)] text-[var(--destructive-foreground)] shadow",
 				outline: "text-foreground",
 			},
 		},

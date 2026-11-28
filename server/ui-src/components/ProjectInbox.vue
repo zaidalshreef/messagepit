@@ -1193,13 +1193,7 @@ onBeforeUnmount(() => {
 				</DialogContent>
 			</Dialog>
 			<Dialog
-				v-if="
-					detail &&
-					detailKind === 'sms' &&
-					canDelete &&
-					detail.Direction !== 'inbound' &&
-					!detail.Schedule
-				"
+				v-if="detail && detailKind === 'sms' && canDelete && detail.Direction !== 'inbound' && !detail.Schedule"
 				v-model:open="simulateSmsStatusOpen"
 			>
 				<DialogContent class="devlab-sim-dialog sm:max-w-xl" :close-label="t('Close')">
@@ -1224,11 +1218,7 @@ onBeforeUnmount(() => {
 					<DialogHeader>
 						<DialogTitle>{{ t("Simulate email events") }}</DialogTitle>
 						<DialogDescription>
-							{{
-								t(
-									"Queue open, click, or bounce events for this message. No email is sent.",
-								)
-							}}
+							{{ t("Queue open, click, or bounce events for this message. No email is sent.") }}
 						</DialogDescription>
 					</DialogHeader>
 					<SimulatedEmailEvents

@@ -212,9 +212,7 @@ onMounted(async () => {
 							class="mb-3 flex gap-2"
 							@submit.prevent="addMember"
 						>
-							<label class="sr-only" for="member-subject">{{
-								t("Username or member subject ID")
-							}}</label>
+							<label class="sr-only" for="member-subject">{{ t("Username or member subject ID") }}</label>
 							<Input
 								id="member-subject"
 								v-model="subject"

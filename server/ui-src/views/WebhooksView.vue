@@ -191,7 +191,11 @@ onUnmounted(() => {
 
 		<div id="webhook-list" class="min-h-0 flex-1 overflow-y-auto" :data-tick="tick">
 			<template v-if="!webhooksStore.messages.length">
-				<Empty class="devlab-channel-empty border-0 bg-transparent" role="status" data-legacy-body="body-localized">
+				<Empty
+					class="devlab-channel-empty border-0 bg-transparent"
+					role="status"
+					data-legacy-body="body-localized"
+				>
 					<EmptyMedia>
 						<i class="bi bi-arrow-left-right" aria-hidden="true"></i>
 					</EmptyMedia>

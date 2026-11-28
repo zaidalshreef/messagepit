@@ -353,9 +353,7 @@ onBeforeUnmount(() => {
 					:aria-label="t('Group')"
 				>
 					<div class="devlab-context-menu-search">
-						<label class="sr-only" for="devlab-context-group-filter">{{
-							t("Search groups")
-						}}</label>
+						<label class="sr-only" for="devlab-context-group-filter">{{ t("Search groups") }}</label>
 						<Input
 							id="devlab-context-group-filter"
 							v-model="filterQuery"
@@ -439,9 +437,7 @@ onBeforeUnmount(() => {
 					:aria-label="t('Project')"
 				>
 					<div class="devlab-context-menu-search">
-						<label class="sr-only" for="devlab-context-project-filter">{{
-							t("Search projects")
-						}}</label>
+						<label class="sr-only" for="devlab-context-project-filter">{{ t("Search projects") }}</label>
 						<Input
 							id="devlab-context-project-filter"
 							v-model="filterQuery"

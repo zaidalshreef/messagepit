@@ -698,9 +698,7 @@ onMounted(async () => {
 										{{ t(openWorkspace ? "Environments" : "Project access and environments") }}
 									</summary>
 									<form v-if="canManage" class="mt-3 flex gap-2" @submit.prevent="createEnvironment">
-										<label class="sr-only" for="new-environment">{{
-											t("New environment")
-										}}</label>
+										<label class="sr-only" for="new-environment">{{ t("New environment") }}</label>
 										<Input
 											id="new-environment"
 											v-model="environmentName"
@@ -760,9 +758,7 @@ onMounted(async () => {
 										@submit.prevent="grant"
 									>
 										<div class="md:col-span-6">
-											<label for="project-member" class="sr-only">{{
-												t("Group member")
-											}}</label
+											<label for="project-member" class="sr-only">{{ t("Group member") }}</label
 											><select
 												id="project-member"
 												v-model="memberSubject"
@@ -781,9 +777,7 @@ onMounted(async () => {
 											</select>
 										</div>
 										<div class="md:col-span-4">
-											<label for="project-role" class="sr-only">{{
-												t("Project role")
-											}}</label
+											<label for="project-role" class="sr-only">{{ t("Project role") }}</label
 											><select id="project-role" v-model="memberRole" :class="selectClass">
 												<option value="viewer">{{ t("Viewer") }}</option>
 												<option value="developer">{{ t("Developer") }}</option>

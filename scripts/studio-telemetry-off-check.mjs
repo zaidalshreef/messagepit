@@ -14,14 +14,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const helper = path.join(
-	root,
-	"companions/mim-api-studio/packages/hoppscotch-backend/src/infra-config/helper.ts",
-);
-const posthog = path.join(
-	root,
-	"companions/mim-api-studio/packages/hoppscotch-backend/src/posthog/posthog.service.ts",
-);
+const helper = path.join(root, "companions/mim-api-studio/packages/hoppscotch-backend/src/infra-config/helper.ts");
+const posthog = path.join(root, "companions/mim-api-studio/packages/hoppscotch-backend/src/posthog/posthog.service.ts");
 const envExample = path.join(root, "deploy/mim-api-studio.env.example");
 
 function fail(msg) {
@@ -33,11 +27,7 @@ if (!fs.existsSync(helper)) fail(`missing ${helper}`);
 if (!fs.existsSync(posthog)) fail(`missing ${posthog}`);
 
 const helperSrc = fs.readFileSync(helper, "utf8");
-if (
-	!/ALLOW_ANALYTICS_COLLECTION[\s\S]{0,120}?value:\s*false\.toString\(\)/.test(
-		helperSrc,
-	)
-) {
+if (!/ALLOW_ANALYTICS_COLLECTION[\s\S]{0,120}?value:\s*false\.toString\(\)/.test(helperSrc)) {
 	fail("InfraConfig default ALLOW_ANALYTICS_COLLECTION must be false.toString()");
 }
 

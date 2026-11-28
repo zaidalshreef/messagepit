@@ -33,7 +33,8 @@ const ID_RE = /\bC-[A-Z]+(?:-[A-Z]+)*-\d+\b/g;
 const URL_RE = /https?:\/\/[^\s)>\]"'`|]+/g;
 const MD_LINK_RE = /\]\(([^)\s]+)\)/g;
 
-const RE_TERM = /\b(decompil\w*|disassembl\w*|reverse[- ]engineer\w*|ghidra|jadx|frida|mitm(?:proxy)?|asar\s+extract)\b/i;
+const RE_TERM =
+	/\b(decompil\w*|disassembl\w*|reverse[- ]engineer\w*|ghidra|jadx|frida|mitm(?:proxy)?|asar\s+extract)\b/i;
 const VENDOR_NAME = /\b(postman|apidog|hoppscotch)\b/i;
 const PROHIBITION = /\b(no|not|never|without|forbid\w*|prohibit\w*|waived?)\b|do\s+not|don['’]t/i;
 const SCAN_DIRS = ["docs", "internal", "server", "cmd", "scripts", "examples", "companions"];
@@ -67,7 +68,10 @@ function vendorOf(u) {
 }
 
 function requiredVendors(source) {
-	const tokens = source.toLowerCase().split(/[^a-z-]+/).filter(Boolean);
+	const tokens = source
+		.toLowerCase()
+		.split(/[^a-z-]+/)
+		.filter(Boolean);
 	if (tokens.includes("mim-only")) return { need: [], known: true };
 	if (tokens.includes("both")) return { need: VENDORS, known: true, any: true };
 	const need = tokens.filter((t) => VENDORS.includes(t));
@@ -120,9 +124,18 @@ function auditCatalog() {
 		}
 		if (need.length === 0) return;
 		const hits = (list) => list.filter((u) => need.includes(vendorOf(u)));
-		row.channels = { row: hits(urls(notes)).length, docs: hits(docUrls).length, ledger: hits(ledger.get(id) ?? []).length };
+		row.channels = {
+			row: hits(urls(notes)).length,
+			docs: hits(docUrls).length,
+			ledger: hits(ledger.get(id) ?? []).length,
+		};
 		if (row.channels.row + row.channels.docs + row.channels.ledger === 0) {
-			failures.push({ id, line: row.line, check: "citation", detail: `no public ${need.join("|")} URL for "${capability}"` });
+			failures.push({
+				id,
+				line: row.line,
+				check: "citation",
+				detail: `no public ${need.join("|")} URL for "${capability}"`,
+			});
 		}
 	});
 	return { rows, failures };
@@ -145,14 +158,16 @@ function auditReverseEngineering() {
 		if (!fs.existsSync(base)) continue;
 		for (const file of walk(base)) {
 			if (file === self) continue;
-			fs.readFileSync(file, "utf8").split("\n").forEach((text, i) => {
-				if (!RE_TERM.test(text) || !VENDOR_NAME.test(text)) return;
-				if (PROHIBITION.test(text)) {
-					policyLines++;
-					return;
-				}
-				violations.push({ file: path.relative(root, file), line: i + 1, text: text.trim().slice(0, 200) });
-			});
+			fs.readFileSync(file, "utf8")
+				.split("\n")
+				.forEach((text, i) => {
+					if (!RE_TERM.test(text) || !VENDOR_NAME.test(text)) return;
+					if (PROHIBITION.test(text)) {
+						policyLines++;
+						return;
+					}
+					violations.push({ file: path.relative(root, file), line: i + 1, text: text.trim().slice(0, 200) });
+				});
 		}
 	}
 	return { violations, policyLines };
@@ -176,10 +191,18 @@ if (process.argv.includes("--json")) {
 	console.log(JSON.stringify({ summary, failures: catalog.failures, reViolations: re.violations }, null, 2));
 } else {
 	console.log(`catalog rows: ${summary.rows} (vendor-sourced: ${summary.vendorRows})`);
-	console.log(`vendor rows citing public URLs — row: ${summary.citedViaRow}, linked docs: ${summary.citedViaDocs}, scrape ledger: ${summary.citedViaLedger}`);
+	console.log(
+		`vendor rows citing public URLs — row: ${summary.citedViaRow}, linked docs: ${summary.citedViaDocs}, scrape ledger: ${summary.citedViaLedger}`,
+	);
 	for (const f of catalog.failures) console.log(`FAIL ${f.check} ${f.id} (catalog line ${f.line}): ${f.detail}`);
-	console.log(`reverse-engineering wording with a vendor name: ${summary.rePolicyLines} prohibition line(s), ${summary.reViolations} violation(s)`);
+	console.log(
+		`reverse-engineering wording with a vendor name: ${summary.rePolicyLines} prohibition line(s), ${summary.reViolations} violation(s)`,
+	);
 	for (const v of re.violations) console.log(`FAIL re ${v.file}:${v.line}: ${v.text}`);
-	console.log(summary.catalogFailures + summary.reViolations === 0 ? "PASS studio-public-sources-audit" : "FAIL studio-public-sources-audit");
+	console.log(
+		summary.catalogFailures + summary.reViolations === 0
+			? "PASS studio-public-sources-audit"
+			: "FAIL studio-public-sources-audit",
+	);
 }
 process.exit(summary.catalogFailures + summary.reViolations === 0 ? 0 : 1);

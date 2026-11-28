@@ -32,6 +32,14 @@ export default [
 		},
 	},
 
+	/* shadcn-vue primitives use single-word names by design */
+	{
+		files: ["server/ui-src/components/ui/**/*.vue"],
+		rules: {
+			"vue/multi-word-component-names": "off",
+		},
+	},
+
 	/* Our custom rules */
 	{
 		rules: {

@@ -13,10 +13,11 @@
 	function apply() {
 		resolved = preference === "auto" ? (system?.matches ? "dark" : "light") : preference;
 		document.documentElement.setAttribute("data-bs-theme", resolved);
+		document.documentElement.classList.toggle("dark", resolved === "dark");
 		document.documentElement.style.colorScheme = resolved;
 		document
 			.querySelector('meta[name="theme-color"]')
-			?.setAttribute("content", resolved === "dark" ? "#1a1a1a" : "#f5f7f6");
+			?.setAttribute("content", resolved === "dark" ? "#111827" : "#f9fafb");
 		document.querySelectorAll("[data-devlab-theme-select]").forEach((select) => {
 			select.value = preference;
 		});

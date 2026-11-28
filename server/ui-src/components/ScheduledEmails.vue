@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
+import { cn } from "@/lib/utils";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 const props = defineProps({
 	environment: { type: String, default: "" },
@@ -219,17 +221,19 @@ load();
 
 <template>
 	<section
-		class="card devlab-inbox mt-3"
+		class="mt-3 rounded-lg border border-border bg-card shadow-xs"
 		aria-labelledby="scheduled-email-title"
 		:aria-busy="loading || !!busy"
 		:dir="locale === 'ar' ? 'rtl' : 'ltr'"
 		:lang="locale"
 	>
-		<div class="card-body">
-			<div class="devlab-inbox-toolbar">
-				<div>
-					<h2 id="scheduled-email-title" class="h5 mb-1">{{ t("Scheduled emails") }}</h2>
-					<p class="small text-muted mb-0">
+		<div class="grid gap-4 p-4">
+			<div class="devlab-inbox-toolbar items-start! border-b-0! pb-0!">
+				<div class="grid min-w-0 flex-1 gap-1">
+					<h2 id="scheduled-email-title" class="text-sm font-semibold tracking-tight">
+						{{ t("Scheduled emails") }}
+					</h2>
+					<p class="text-sm text-muted-foreground">
 						{{
 							t(
 								"These test messages will appear in the inbox at their scheduled time. No email is delivered.",
@@ -240,19 +244,35 @@ load();
 				<button
 					ref="refreshButton"
 					type="button"
-					class="btn btn-outline-primary btn-sm"
+					:class="buttonVariants({ variant: 'outline', size: 'sm' })"
 					:disabled="loading || !!busy"
 					@click="load()"
 				>
-					<i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>{{ t("Refresh") }}
+					<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>{{ t("Refresh") }}
 				</button>
 			</div>
-			<p v-if="error" class="alert alert-danger mt-3 mb-0" role="alert">{{ t(error) }}</p>
-			<p v-if="notice" class="alert alert-success mt-3 mb-0" role="status">{{ t(notice) }}</p>
-			<p v-if="loading" class="text-muted mt-3 mb-0" role="status">{{ t("Loading scheduled emails…") }}</p>
-			<div v-else-if="!items.length && !error" class="devlab-scheduled-empty">
-				<h3 class="h6">{{ t("No scheduled emails") }}</h3>
-				<p class="small text-muted mb-0">
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+			>
+				{{ t(error) }}
+			</p>
+			<p v-if="notice" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(notice) }}
+			</p>
+			<p v-if="loading" class="text-sm text-muted-foreground" role="status">
+				{{ t("Loading scheduled emails…") }}
+			</p>
+			<div
+				v-else-if="!items.length && !error"
+				class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
+			>
+				<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
+					<i class="bi bi-clock" aria-hidden="true"></i>
+				</span>
+				<h3 class="text-sm font-medium">{{ t("No scheduled emails") }}</h3>
+				<p class="max-w-prose text-sm text-muted-foreground">
 					{{
 						t(
 							"Messages sent with a future capture time will appear here until they are captured or canceled.",
@@ -261,16 +281,16 @@ load();
 				</p>
 			</div>
 			<template v-else-if="items.length">
-				<p class="small text-muted mt-3 mb-2">{{ t("Times use your device’s time zone.") }}</p>
-				<div v-if="hasBatches" class="small text-muted mb-3">
-					<p class="mb-1">
+				<p class="text-sm text-muted-foreground">{{ t("Times use your device’s time zone.") }}</p>
+				<div v-if="hasBatches" class="grid gap-1.5 text-sm text-muted-foreground">
+					<p>
 						{{
 							t(
 								"Pause or cancel at least 10 minutes before the next scheduled time. Paused work is held until resumed and expires 72 hours after its scheduled time.",
 							)
 						}}
 					</p>
-					<p class="mb-0">
+					<p>
 						{{
 							t(
 								"Canceled work remains queued until its scheduled time, then is discarded. You can undo cancellation before then.",
@@ -278,40 +298,54 @@ load();
 						}}
 					</p>
 				</div>
-				<ul class="devlab-scheduled-list list-unstyled mb-0">
+				<ul class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 					<li v-for="group in groups" :key="group.key">
-						<component :is="group.batchId ? 'details' : 'div'" :open="group.batchId ? true : undefined">
-							<summary v-if="group.batchId" class="py-3 border-bottom">
+						<component
+							:is="group.batchId ? 'details' : 'div'"
+							:class="group.batchId ? 'group' : undefined"
+							:open="group.batchId ? true : undefined"
+						>
+							<summary
+								v-if="group.batchId"
+								class="flex cursor-pointer list-none flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2.5 text-sm [&::-webkit-details-marker]:hidden"
+							>
 								<strong>{{ t("Scheduled batch") }}</strong>
-								<code class="text-break mx-1" dir="ltr">{{ group.batchId }}</code>
-								<span class="small text-muted">
+								<code class="break-all font-mono text-xs" dir="ltr" translate="no">{{
+									group.batchId
+								}}</code>
+								<span class="text-xs text-muted-foreground">
 									· {{ t(batchStatus(group.status)) }} ·
 									{{ t("Scheduled entries: {count}", { count: group.items.length }) }}
 								</span>
+								<i
+									class="bi bi-chevron-down ms-auto text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+									aria-hidden="true"
+								></i>
 							</summary>
 							<div
 								v-if="group.batchId && canWrite && group.status !== 'unknown'"
-								class="devlab-scheduled-actions py-2"
+								class="devlab-scheduled-actions border-b border-border px-3 py-2"
 							>
 								<template v-if="confirming === batchKey(group)">
-									<span class="small">{{ t("Cancel this entire batch?") }}</span>
+									<span class="text-sm">{{ t("Cancel this entire batch?") }}</span>
 									<button
 										ref="batchKeepButtons"
 										type="button"
-										class="btn btn-outline-secondary btn-sm"
+										:class="buttonVariants({ variant: 'outline', size: 'xs' })"
 										:disabled="!!busy"
 										@click="keepBatch(group)"
 									>
 										{{ t("Keep") }}
 									</button>
-									<button
+									<Button
 										type="button"
-										class="btn btn-danger btn-sm"
+										variant="destructive"
+										size="xs"
 										:disabled="!!busy"
 										@click="changeBatch(group, 'cancel')"
 									>
 										{{ t("Cancel batch") }}
-									</button>
+									</Button>
 								</template>
 								<template v-else>
 									<button
@@ -319,7 +353,7 @@ load();
 										ref="batchButtons"
 										type="button"
 										:data-batch-id="group.batchId"
-										class="btn btn-outline-primary btn-sm"
+										:class="buttonVariants({ variant: 'outline', size: 'xs' })"
 										:disabled="!!busy"
 										:aria-label="t('Pause batch: {id}', { id: group.batchId })"
 										@click="changeBatch(group, 'pause')"
@@ -331,7 +365,7 @@ load();
 										ref="batchButtons"
 										type="button"
 										:data-batch-id="group.batchId"
-										class="btn btn-outline-primary btn-sm"
+										:class="buttonVariants({ variant: 'outline', size: 'xs' })"
 										:disabled="!!busy"
 										:aria-label="
 											group.status === 'cancel'
@@ -347,7 +381,12 @@ load();
 										ref="batchCancelButtons"
 										type="button"
 										:data-batch-id="group.batchId"
-										class="btn btn-outline-danger btn-sm"
+										:class="
+											cn(
+												buttonVariants({ variant: 'ghost', size: 'xs' }),
+												'text-destructive hover:text-destructive',
+											)
+										"
 										:disabled="!!busy"
 										:aria-label="t('Cancel batch: {id}', { id: group.batchId })"
 										@click="openBatchConfirmation(group)"
@@ -356,20 +395,24 @@ load();
 									</button>
 								</template>
 							</div>
-							<ul class="list-unstyled mb-0" :role="group.batchId ? undefined : 'presentation'">
-								<li v-for="item in group.items" :key="item.id" class="devlab-scheduled-row">
-									<div class="devlab-scheduled-info">
+							<ul :role="group.batchId ? undefined : 'presentation'">
+								<li
+									v-for="item in group.items"
+									:key="item.id"
+									class="devlab-scheduled-row gap-3! px-3! py-2.5! text-sm transition-colors last:border-b-0! hover:bg-muted/50"
+								>
+									<div class="devlab-scheduled-info gap-0.5!">
 										<strong dir="auto">{{ item.subject || t("Untitled email") }}</strong>
-										<span class="small text-muted"
+										<span class="text-xs text-muted-foreground"
 											><time :datetime="item.due_at">{{ dueTime(item.due_at) }}</time> ·
 											{{ t("Messages: {count}", { count: item.count }) }}</span
 										>
 										<span
-											class="small"
+											class="text-xs"
 											:class="
 												item.attempts && (!group.batchId || !group.status)
 													? 'devlab-scheduled-retry'
-													: 'text-muted'
+													: 'text-muted-foreground'
 											"
 											>{{
 												group.batchId && group.status
@@ -379,37 +422,47 @@ load();
 														: t("Waiting for scheduled time")
 											}}</span
 										>
-										<code v-if="item.message_id" class="small text-muted" dir="ltr">{{
-											item.message_id
-										}}</code>
+										<code
+											v-if="item.message_id"
+											class="font-mono text-xs text-muted-foreground"
+											dir="ltr"
+											translate="no"
+											>{{ item.message_id }}</code
+										>
 									</div>
 									<div v-if="canWrite" class="devlab-scheduled-actions">
 										<template v-if="confirming === entryKey(item)">
-											<span class="small">{{ t("Cancel this scheduled email?") }}</span>
+											<span class="text-sm">{{ t("Cancel this scheduled email?") }}</span>
 											<button
 												ref="keepButtons"
 												type="button"
-												class="btn btn-outline-secondary btn-sm"
+												:class="buttonVariants({ variant: 'outline', size: 'xs' })"
 												:disabled="!!busy"
 												@click="keep(item)"
 											>
 												{{ t("Keep") }}
 											</button>
-											<button
+											<Button
 												type="button"
-												class="btn btn-danger btn-sm"
+												variant="destructive"
+												size="xs"
 												:disabled="!!busy"
 												@click="cancel(item)"
 											>
 												{{ t("Cancel email") }}
-											</button>
+											</Button>
 										</template>
 										<button
 											v-else
 											ref="cancelButtons"
 											type="button"
 											:data-scheduled-id="item.id"
-											class="btn btn-outline-danger btn-sm"
+											:class="
+												cn(
+													buttonVariants({ variant: 'ghost', size: 'xs' }),
+													'text-destructive hover:text-destructive',
+												)
+											"
 											:disabled="!!busy"
 											:aria-label="
 												t('Cancel scheduled email: {subject}', {

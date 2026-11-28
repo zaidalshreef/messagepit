@@ -5,6 +5,11 @@ import axios from "axios";
 import EnvironmentSuppressions from "./EnvironmentSuppressions.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { signedOut, signOutPending, signOutUnknown, suppressSignOutUnload } from "../stores/session";
 
 const props = defineProps({
@@ -212,193 +217,101 @@ onBeforeUnmount(() => {
 <template>
 	<details
 		ref="streamPanel"
-		class="devlab-environment-settings mt-3"
+		class="group mt-3 rounded-lg border border-border bg-card"
 		:inert="signOutPending || signedOut || signOutUnknown"
 	>
-		<summary>{{ t("Email streams") }}</summary>
-		<section class="card shadow-sm mt-3" :aria-label="t('Email streams')">
-			<div class="card-body">
-				<p class="small text-muted">
-					{{
-						t(
-							"Streams keep recipient lists separate in this environment. SMTP uses the default stream; supported email APIs can choose a named stream. This is local simulation; no email is delivered.",
-						)
-					}}
-				</p>
-				<p class="small text-muted">
-					{{
-						t(
-							"Archived streams keep their recipient lists, but sends to them are rejected. The default stream cannot be archived.",
-						)
-					}}
-				</p>
-				<p v-if="loading" role="status">{{ t("Loading email streams…") }}</p>
-				<p v-else-if="busy" role="status">{{ t("Saving changes…") }}</p>
-				<p v-if="recipientUncertain" class="small text-muted">
-					{{ t("Reload the recipient list before changing streams.") }}
-				</p>
-				<p v-if="error" class="alert alert-danger small" role="alert">{{ t(error) }}</p>
-				<p v-if="notice" class="alert alert-success small" role="status">{{ t(notice) }}</p>
-				<button
-					v-if="(!loaded || needsReload) && !loading"
+		<summary
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Email streams") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<section class="grid gap-4 border-t border-border p-4" :aria-label="t('Email streams')">
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div class="grid min-w-0 flex-1 gap-1.5 text-sm text-muted-foreground">
+					<p>
+						{{
+							t(
+								"Streams keep recipient lists separate in this environment. SMTP uses the default stream; supported email APIs can choose a named stream. This is local simulation; no email is delivered.",
+							)
+						}}
+					</p>
+					<p>
+						{{
+							t(
+								"Archived streams keep their recipient lists, but sends to them are rejected. The default stream cannot be archived.",
+							)
+						}}
+					</p>
+				</div>
+				<Button
+					v-if="loaded && canWrite && !mode"
 					type="button"
-					class="btn btn-outline-secondary btn-sm mb-3"
+					size="sm"
+					:disabled="busy || loading || scopePending || recipientPending || recipientUncertain || needsReload"
+					@click="startCreate"
+				>
+					{{ t("Create stream") }}
+				</Button>
+			</div>
+			<p v-if="loading" class="text-sm text-muted-foreground" role="status">
+				{{ t("Loading email streams…") }}
+			</p>
+			<p v-else-if="busy" class="text-sm text-muted-foreground" role="status">{{ t("Saving changes…") }}</p>
+			<p v-if="recipientUncertain" class="text-sm text-muted-foreground">
+				{{ t("Reload the recipient list before changing streams.") }}
+			</p>
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+			>
+				{{ t(error) }}
+			</p>
+			<p v-if="notice" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(notice) }}
+			</p>
+			<div v-if="(!loaded || needsReload) && !loading">
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
 					:disabled="busy || scopePending || recipientPending || recipientUncertain"
 					@click="load()"
 				>
 					{{ t("Reload list") }}
-				</button>
-				<template v-if="loaded">
-					<ul class="list-group list-group-flush mb-3">
-						<li
-							v-for="stream in streams"
-							:key="stream.id"
-							class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2 px-0"
-						>
-							<div class="text-break">
+				</Button>
+			</div>
+			<template v-if="loaded">
+				<ul class="divide-y divide-border rounded-lg border border-border">
+					<li
+						v-for="stream in streams"
+						:key="stream.id"
+						class="flex items-center gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-muted/50"
+					>
+						<div class="min-w-0 flex-1 break-words">
+							<div class="flex flex-wrap items-center gap-2">
 								<strong
 									><bdi dir="auto">{{ stream.name }}</bdi></strong
 								>
-								<span class="small text-muted ms-2"
+								<span class="font-mono text-xs text-muted-foreground" translate="no"
 									><bdi dir="ltr">{{ stream.id }}</bdi></span
 								>
-								<span v-if="stream.id === 'outbound'" class="badge text-bg-secondary ms-2">{{
-									t("Default")
-								}}</span>
-								<span v-if="stream.archived" class="badge text-bg-secondary ms-2">{{
-									t("Archived")
-								}}</span>
-								<p v-if="stream.description" class="small text-muted mb-0" dir="auto">
-									{{ stream.description }}
-								</p>
+								<Badge v-if="stream.id === 'outbound'" variant="secondary">{{ t("Default") }}</Badge>
+								<Badge v-if="stream.archived" variant="secondary">{{ t("Archived") }}</Badge>
 							</div>
-							<div v-if="canWrite" class="d-flex flex-wrap gap-2">
-								<button
-									type="button"
-									class="btn btn-sm btn-outline-secondary"
-									:disabled="
-										busy ||
-										loading ||
-										scopePending ||
-										recipientPending ||
-										recipientUncertain ||
-										needsReload ||
-										(!!mode && !needsReview)
-									"
-									:aria-label="t('Edit {name}', { name: stream.name })"
-									@click="startEdit(stream)"
-								>
-									{{ t("Edit") }}
-								</button>
-								<button
-									v-if="stream.id !== 'outbound'"
-									type="button"
-									class="btn btn-sm btn-outline-secondary"
-									:disabled="
-										busy ||
-										loading ||
-										scopePending ||
-										recipientPending ||
-										recipientUncertain ||
-										needsReload ||
-										!!mode
-									"
-									:aria-label="
-										stream.archived
-											? t('Restore {name}', { name: stream.name })
-											: t('Archive {name}', { name: stream.name })
-									"
-									@click="save({ ...stream, archived: !stream.archived })"
-								>
-									{{ stream.archived ? t("Restore") : t("Archive") }}
-								</button>
-							</div>
-						</li>
-					</ul>
-					<button
-						v-if="canWrite && !mode"
-						type="button"
-						class="btn btn-outline-primary btn-sm"
-						:disabled="
-							busy || loading || scopePending || recipientPending || recipientUncertain || needsReload
-						"
-						@click="startCreate"
-					>
-						{{ t("Create stream") }}
-					</button>
-					<form v-if="canWrite && mode" class="mt-3" @submit.prevent="save()">
-						<h3 class="h6">{{ mode === "create" ? t("Create stream") : t("Edit stream") }}</h3>
-						<p class="small text-muted">
-							{{
-								t(
-									"Names and descriptions are measured in UTF-8 bytes; Arabic letters can use more than one byte.",
-								)
-							}}
-						</p>
-						<div class="mb-2">
-							<label for="email-stream-id" class="form-label">{{ t("Stream ID") }}</label>
-							<input
-								id="email-stream-id"
-								v-model="draft.id"
-								class="form-control"
-								dir="ltr"
-								maxlength="30"
-								pattern="[A-Za-z][A-Za-z0-9_.\-]{0,29}"
-								:disabled="mode === 'edit' || busy || scopePending"
-								aria-describedby="email-stream-id-help"
-								required
-							/>
-							<div id="email-stream-id-help" class="form-text">
-								{{
-									t(
-										"Start with an English letter. Use up to 30 English letters, numbers, periods, hyphens or underscores. The ID cannot be changed later.",
-									)
-								}}
-							</div>
-						</div>
-						<div class="mb-2">
-							<label for="email-stream-name" class="form-label">{{ t("Stream name") }}</label>
-							<input
-								id="email-stream-name"
-								v-model="draft.name"
-								class="form-control"
-								maxlength="200"
-								:disabled="busy || scopePending"
-								:aria-invalid="nameTooLong"
-								aria-describedby="email-stream-name-help"
-								required
-							/>
-							<div id="email-stream-name-help" class="form-text">
-								{{ t("{count} / 200 UTF-8 bytes", { count: nameBytes }) }}
-							</div>
-							<p v-if="nameTooLong" class="text-danger small" role="alert">
-								{{ t("Stream name exceeds 200 UTF-8 bytes.") }}
+							<p v-if="stream.description" class="text-sm text-muted-foreground" dir="auto">
+								{{ stream.description }}
 							</p>
 						</div>
-						<div class="mb-3">
-							<label for="email-stream-description" class="form-label">{{
-								t("Description (optional)")
-							}}</label>
-							<textarea
-								id="email-stream-description"
-								v-model="draft.description"
-								class="form-control"
-								rows="2"
-								maxlength="1000"
-								:disabled="busy || scopePending"
-								:aria-invalid="descriptionTooLong"
-								aria-describedby="email-stream-description-help"
-							></textarea>
-							<div id="email-stream-description-help" class="form-text">
-								{{ t("{count} / 1,000 UTF-8 bytes", { count: descriptionBytes }) }}
-							</div>
-							<p v-if="descriptionTooLong" class="text-danger small" role="alert">
-								{{ t("Description exceeds 1,000 UTF-8 bytes.") }}
-							</p>
-						</div>
-						<div class="d-flex flex-wrap gap-2">
-							<button
-								class="btn btn-primary btn-sm"
+						<div v-if="canWrite" class="flex shrink-0 flex-wrap items-center gap-1">
+							<Button
+								type="button"
+								variant="outline"
+								size="xs"
 								:disabled="
 									busy ||
 									loading ||
@@ -406,26 +319,145 @@ onBeforeUnmount(() => {
 									recipientPending ||
 									recipientUncertain ||
 									needsReload ||
-									needsReview ||
-									!draft.name.trim() ||
-									nameTooLong ||
-									descriptionTooLong
+									(!!mode && !needsReview)
 								"
+								:aria-label="t('Edit {name}', { name: stream.name })"
+								@click="startEdit(stream)"
 							>
-								{{ t("Save stream") }}
-							</button>
-							<button
+								{{ t("Edit") }}
+							</Button>
+							<Button
+								v-if="stream.id !== 'outbound'"
 								type="button"
-								class="btn btn-outline-secondary btn-sm"
-								:disabled="busy || scopePending"
-								@click="cancelEdit"
+								variant="ghost"
+								size="xs"
+								:disabled="
+									busy ||
+									loading ||
+									scopePending ||
+									recipientPending ||
+									recipientUncertain ||
+									needsReload ||
+									!!mode
+								"
+								:aria-label="
+									stream.archived
+										? t('Restore {name}', { name: stream.name })
+										: t('Archive {name}', { name: stream.name })
+								"
+								@click="save({ ...stream, archived: !stream.archived })"
 							>
-								{{ t("Cancel") }}
-							</button>
+								{{ stream.archived ? t("Restore") : t("Archive") }}
+							</Button>
 						</div>
-					</form>
-				</template>
-			</div>
+					</li>
+				</ul>
+				<form
+					v-if="canWrite && mode"
+					class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4"
+					@submit.prevent="save()"
+				>
+					<div class="grid gap-1">
+						<h3 class="text-sm font-semibold tracking-tight">
+							{{ mode === "create" ? t("Create stream") : t("Edit stream") }}
+						</h3>
+						<p class="text-sm text-muted-foreground">
+							{{
+								t(
+									"Names and descriptions are measured in UTF-8 bytes; Arabic letters can use more than one byte.",
+								)
+							}}
+						</p>
+					</div>
+					<div class="grid gap-4 sm:grid-cols-2">
+						<div class="grid gap-1.5">
+							<Label for="email-stream-id">{{ t("Stream ID") }}</Label>
+							<Input
+								id="email-stream-id"
+								v-model="draft.id"
+								dir="ltr"
+								maxlength="30"
+								pattern="[A-Za-z][A-Za-z0-9_.\-]{0,29}"
+								:disabled="mode === 'edit' || busy || scopePending"
+								aria-describedby="email-stream-id-help"
+								required
+							/>
+							<p id="email-stream-id-help" class="text-xs text-muted-foreground">
+								{{
+									t(
+										"Start with an English letter. Use up to 30 English letters, numbers, periods, hyphens or underscores. The ID cannot be changed later.",
+									)
+								}}
+							</p>
+						</div>
+						<div class="grid gap-1.5">
+							<Label for="email-stream-name">{{ t("Stream name") }}</Label>
+							<Input
+								id="email-stream-name"
+								v-model="draft.name"
+								maxlength="200"
+								:disabled="busy || scopePending"
+								:aria-invalid="nameTooLong"
+								aria-describedby="email-stream-name-help"
+								required
+							/>
+							<p id="email-stream-name-help" class="text-xs text-muted-foreground">
+								{{ t("{count} / 200 UTF-8 bytes", { count: nameBytes }) }}
+							</p>
+							<p v-if="nameTooLong" class="text-xs text-destructive" role="alert">
+								{{ t("Stream name exceeds 200 UTF-8 bytes.") }}
+							</p>
+						</div>
+					</div>
+					<div class="grid gap-1.5">
+						<Label for="email-stream-description">{{ t("Description (optional)") }}</Label>
+						<Textarea
+							id="email-stream-description"
+							v-model="draft.description"
+							rows="2"
+							maxlength="1000"
+							:disabled="busy || scopePending"
+							:aria-invalid="descriptionTooLong"
+							aria-describedby="email-stream-description-help"
+						/>
+						<p id="email-stream-description-help" class="text-xs text-muted-foreground">
+							{{ t("{count} / 1,000 UTF-8 bytes", { count: descriptionBytes }) }}
+						</p>
+						<p v-if="descriptionTooLong" class="text-xs text-destructive" role="alert">
+							{{ t("Description exceeds 1,000 UTF-8 bytes.") }}
+						</p>
+					</div>
+					<div class="flex flex-wrap gap-2">
+						<Button
+							type="submit"
+							size="sm"
+							:disabled="
+								busy ||
+								loading ||
+								scopePending ||
+								recipientPending ||
+								recipientUncertain ||
+								needsReload ||
+								needsReview ||
+								!draft.name.trim() ||
+								nameTooLong ||
+								descriptionTooLong
+							"
+						>
+							{{ t("Save stream") }}
+						</Button>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							:disabled="busy || scopePending"
+							@click="cancelEdit"
+						>
+							{{ t("Cancel") }}
+						</Button>
+					</div>
+				</form>
+			</template>
 		</section>
 	</details>
 	<EnvironmentSuppressions

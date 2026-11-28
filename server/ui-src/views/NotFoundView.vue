@@ -1,16 +1,18 @@
-<script setup></script>
+<script setup>
+import { Button } from "@/components/ui/button";
+import { t } from "../stores/locale";
+</script>
 
 <template>
-	<div class="h-100 bg-primary d-flex align-items-center justify-content-center my-2 text-white">
-		<div class="d-block text-center">
-			<RouterLink to="/" class="text-white">
-				<i class="bi bi-funnel-fill" style="font-size: 80px"></i>
-				<p class="h2 my-3">Page not found</p>
-
-				<p>Click here to continue</p>
+	<main class="devlab-not-found" aria-labelledby="not-found-title">
+		<div class="devlab-not-found-panel">
+			<RouterLink to="/projects" class="devlab-not-found-brand">
+				<i class="bi bi-funnel-fill" aria-hidden="true"></i>
+				<span>MIM DevLab</span>
 			</RouterLink>
+			<h1 id="not-found-title">{{ t("Page not found") }}</h1>
+			<p>{{ t("Click here to continue") }}</p>
+			<Button as="a" href="/projects" size="default">{{ t("Back to projects") }}</Button>
 		</div>
-
-		<div class="d-none"></div>
-	</div>
+	</main>
 </template>

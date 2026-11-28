@@ -398,7 +398,7 @@ func finishStandaloneEmail(ctx context.Context, prepared *preparedEmail, capture
 // List returns a subset of messages from the mailbox,
 // sorted latest to oldest
 func List(start int, beforeTS int64, limit int) ([]MessageSummary, error) {
-	return listMessages(context.Background(), "", start, beforeTS, limit, nil)
+	return listMessages(context.Background(), "", start, beforeTS, limit, nil, captureOrdering{})
 }
 
 // ListEnvironmentMessages returns messages belonging to one environment.
@@ -411,20 +411,20 @@ func ListEnvironmentMessagesContext(ctx context.Context, environmentID string, s
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return listMessages(ctx, environmentID, start, beforeTS, limit, nil)
+	return listMessages(ctx, environmentID, start, beforeTS, limit, nil, captureOrdering{})
 }
 
-func listMessages(ctx context.Context, environmentID string, start int, beforeTS int64, limit int, after *capturePosition) ([]MessageSummary, error) {
+func listMessages(ctx context.Context, environmentID string, start int, beforeTS int64, limit int, after *capturePosition, ordering captureOrdering) ([]MessageSummary, error) {
 	results := []MessageSummary{}
 	tsStart := time.Now()
 
 	q := sqlf.From(tenant("mailbox") + " m").
 		Select(`m.Created, m.ID, m.MessageID, m.Subject, m.Metadata, m.Size, m.Attachments, m.Read, m.Snippet`).
-		OrderBy(captureOrder(environmentID))
+		OrderBy(ordering.orderBy(environmentID != ""))
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "email", LegacyEnvironmentID, environmentID)
 	}
-	applyCapturePosition(q, after)
+	ordering.applyPosition(q, after)
 
 	if limit > 0 {
 		q = q.Limit(limit).Offset(start)
@@ -955,6 +955,26 @@ func MarkUnread(ids []string) error {
 
 // DeleteMessages deletes one or more messages in bulk
 func DeleteMessages(ids []string) error {
+	return deleteMessagesWithLease(ids, "")
+}
+
+// DeleteMessagesForMaildropLease deletes marked POP3 messages while the session lease remains current.
+// Uses maildropLeaseMutationBound so a hung/blocked store fail-closes instead of
+// blocking QUIT UPDATE indefinitely.
+func DeleteMessagesForMaildropLease(ids []string, leaseToken string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), maildropLeaseMutationBound)
+	defer cancel()
+	if err := invokeMaildropLeaseOpHook(ctx, "delete"); err != nil {
+		return err
+	}
+	return deleteMessagesWithLeaseContext(ctx, ids, leaseToken)
+}
+
+func deleteMessagesWithLease(ids []string, leaseToken string) error {
+	return deleteMessagesWithLeaseContext(context.Background(), ids, leaseToken)
+}
+
+func deleteMessagesWithLeaseContext(ctx context.Context, ids []string, leaseToken string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -964,9 +984,9 @@ func DeleteMessages(ids []string) error {
 	var totalSize uint64
 	var err error
 	if sqlDriver == "rqlite" {
-		toDelete, totalSize, err = deleteRqliteMessages(context.Background(), ids)
+		toDelete, totalSize, err = deleteRqliteMessages(ctx, ids, leaseToken)
 	} else {
-		toDelete, totalSize, err = deleteSQLiteMessages(ids)
+		toDelete, totalSize, err = deleteSQLiteMessagesInEnvironmentWithPolicyContext(ctx, ids, "", pinFail, leaseToken)
 	}
 	if err != nil {
 		return err
@@ -1008,6 +1028,14 @@ func deleteSQLiteMessages(ids []string) ([]string, uint64, error) {
 }
 
 func deleteSQLiteMessagesInEnvironment(ids []string, environmentID string) ([]string, uint64, error) {
+	return deleteSQLiteMessagesInEnvironmentWithPolicy(ids, environmentID, pinFail, "")
+}
+
+func deleteSQLiteMessagesInEnvironmentWithPolicy(ids []string, environmentID string, policy pinConflictPolicy, leaseToken string) ([]string, uint64, error) {
+	return deleteSQLiteMessagesInEnvironmentWithPolicyContext(context.Background(), ids, environmentID, policy, leaseToken)
+}
+
+func deleteSQLiteMessagesInEnvironmentWithPolicyContext(ctx context.Context, ids []string, environmentID string, policy pinConflictPolicy, leaseToken string) ([]string, uint64, error) {
 	if len(ids) == 0 {
 		return nil, 0, nil
 	}
@@ -1021,25 +1049,36 @@ func deleteSQLiteMessagesInEnvironment(ids []string, environmentID string) ([]st
 		condition += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "email", LegacyEnvironmentID, environmentID)
 	}
-	return deleteSQLiteMessagesMatching(condition, args)
+	return deleteSQLiteMessagesMatchingWithPolicyContext(ctx, condition, args, policy, leaseToken)
 }
 
 func deleteSQLiteMessagesMatching(condition string, args []any) ([]string, uint64, error) {
-	tx, err := db.BeginTx(context.Background(), nil)
+	return deleteSQLiteMessagesMatchingWithPolicy(condition, args, pinFail, "")
+}
+
+func deleteSQLiteMessagesMatchingWithPolicy(condition string, args []any, policy pinConflictPolicy, leaseToken string) ([]string, uint64, error) {
+	return deleteSQLiteMessagesMatchingWithPolicyContext(context.Background(), condition, args, policy, leaseToken)
+}
+
+func deleteSQLiteMessagesMatchingWithPolicyContext(ctx context.Context, condition string, args []any, policy pinConflictPolicy, leaseToken string) ([]string, uint64, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	sql := fmt.Sprintf(`SELECT m.ID, m.Size FROM %s m WHERE %s`, tenant("mailbox"), condition) // #nosec
-	rows, err := tx.Query(sql, args...)
+	rows, err := tx.QueryContext(ctx, sql, args...)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer func() { _ = rows.Close() }()
 
-	toDelete := []string{}
-	var totalSize uint64
+	selected := []string{}
+	sizes := map[string]uint64{}
 
 	for rows.Next() {
 		var id string
@@ -1049,8 +1088,8 @@ func deleteSQLiteMessagesMatching(condition string, args []any) ([]string, uint6
 			return nil, 0, err
 		}
 
-		toDelete = append(toDelete, id)
-		totalSize = totalSize + uint64(size)
+		selected = append(selected, id)
+		sizes[id] = uint64(size)
 	}
 
 	if err = rows.Err(); err != nil {
@@ -1060,23 +1099,41 @@ func deleteSQLiteMessagesMatching(condition string, args []any) ([]string, uint6
 		return nil, 0, err
 	}
 
+	now := time.Now().UnixMilli()
+	toDelete, err := applyPinPolicy(ctx, tx, selected, policy, leaseToken, now)
+	if err != nil {
+		return nil, 0, err
+	}
 	if len(toDelete) == 0 {
 		return nil, 0, nil // nothing to delete
 	}
+	if err := invokeMaildropLeaseMutationHook("delete-after-guard"); err != nil {
+		return nil, 0, err
+	}
 
+	var totalSize uint64
 	args = make([]any, len(toDelete))
 	for i, id := range toDelete {
 		args[i] = id
+		totalSize += sizes[id]
 	}
 
 	tables := []string{"mailbox", "mailbox_data", "message_tags"}
 
-	for _, t := range tables {
+	for i, t := range tables {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
 		sql = fmt.Sprintf(`DELETE FROM %s WHERE ID IN (?%s)`, tenant(t), strings.Repeat(",?", len(toDelete)-1))
 
-		_, err = tx.Exec(sql, args...) // #nosec
+		_, err = tx.ExecContext(ctx, sql, args...) // #nosec
 		if err != nil {
 			return nil, 0, err
+		}
+		if i == 0 {
+			if err := invokeMaildropLeaseMutationHook("delete-mid"); err != nil {
+				return nil, 0, err
+			}
 		}
 	}
 	if err := pruneUnusedTagsWith(tx); err != nil {
@@ -1123,11 +1180,15 @@ func DeleteAllMessages() error {
 }
 
 func deleteAllSQLiteMessages() (int, error) {
-	tx, err := db.BeginTx(context.Background(), nil)
+	ctx := context.Background()
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := assertNoActiveMaildropLease(ctx, tx, time.Now().UnixMilli()); err != nil {
+		return 0, err
+	}
 	var total int
 	if err := sqlf.From(tenant("mailbox")).
 		Select("COUNT(*)").To(&total).

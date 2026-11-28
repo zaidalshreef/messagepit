@@ -132,6 +132,7 @@ onUnmounted(() => {
 		active-tab="email"
 		offcanvas-id="offcanvas"
 		offcanvas-title="MIM DevLab"
+		:secondary-route="!standalone"
 		:loading="loading"
 		@brand-click="reloadMailbox"
 	>

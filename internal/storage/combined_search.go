@@ -27,15 +27,15 @@ func SearchEnvironmentCapturesContext(ctx context.Context, environmentID, query,
 	var result EnvironmentSearchResult
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		result.Email, result.EmailTotal, err = searchMessagesWithReader(ctx, reader, environmentID, query, timezone, 0, 0, limit, nil, "")
+		result.Email, result.EmailTotal, err = searchMessagesWithReader(ctx, reader, environmentID, query, timezone, 0, 0, limit, nil, "", captureOrdering{})
 		if err != nil {
 			return err
 		}
-		result.SMS, result.SMSTotal, err = searchSMSWithReader(ctx, reader, environmentID, query, 0, limit, nil)
+		result.SMS, result.SMSTotal, err = searchSMSWithReader(ctx, reader, environmentID, query, timezone, 0, limit, nil, captureOrdering{})
 		if err != nil {
 			return err
 		}
-		result.Webhooks, result.WebhookTotal, err = searchWebhooksWithReader(ctx, reader, environmentID, query, 0, limit, nil)
+		result.Webhooks, result.WebhookTotal, err = searchWebhooksWithReader(ctx, reader, environmentID, query, timezone, 0, limit, nil, captureOrdering{})
 		return err
 	})
 	if err != nil {

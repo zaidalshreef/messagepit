@@ -14,6 +14,7 @@ import axios from "axios";
 const route = useRoute();
 const router = useRouter();
 const eventBus = inject("eventBus");
+const sharedAuth = document.getElementById("app")?.dataset.sharedAuth === "true";
 
 const { loading, resolve, formatNumber, get, put, del, getPaginationParams, handleError } = useCommon();
 
@@ -58,7 +59,7 @@ const normalizedMessages = computed(() =>
 			Address: msg.From || t(msg.MessagingServiceSID ? "Sender not selected" : "Sender not supplied"),
 		},
 		To: [{ Address: msg.To, Name: "" }],
-		Subject: msg.Body || (msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "[ no message ]"),
+		Subject: msg.Body || (msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : t("[ no message ]")),
 		Snippet: msg.Body && msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "",
 		Tags: [],
 		Attachments: 0,
@@ -183,29 +184,36 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<AppLayout active-tab="sms" offcanvas-id="smsOffcanvas" offcanvas-title="SMS" :loading="loading">
+	<AppLayout
+		active-tab="sms"
+		offcanvas-id="smsOffcanvas"
+		:offcanvas-title="t('SMS')"
+		:secondary-route="sharedAuth"
+		:loading="loading"
+	>
 		<template #search>
-			<form class="flex-fill" @submit="submitSearch">
+			<form class="flex-fill" data-legacy-body="body-localized" @submit="submitSearch">
 				<div class="input-group flex-nowrap">
 					<div class="ms-md-2 d-flex border bg-body rounded-start flex-fill position-relative">
 						<input
 							v-model.trim="search"
 							type="text"
 							class="form-control border-0"
-							aria-label="Search SMS"
-							placeholder="Search messages"
+							:aria-label="t('Search SMS')"
+							:placeholder="t('Search messages')"
+							dir="auto"
 						/>
 						<button
 							v-if="search"
 							type="button"
 							class="btn btn-link position-absolute end-0 text-muted"
-							aria-label="Clear search"
+							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
 							<i class="bi bi-x-circle" aria-hidden="true"></i>
 						</button>
 					</div>
-					<button class="btn btn-outline-secondary" type="submit" aria-label="Search SMS">
+					<button class="btn btn-outline-secondary" type="submit" :aria-label="t('Search SMS')">
 						<i class="bi bi-search" aria-hidden="true"></i>
 					</button>
 				</div>
@@ -213,10 +221,10 @@ onUnmounted(() => {
 		</template>
 
 		<template #sidebar>
-			<div class="list-group my-2">
+			<div class="list-group my-2" data-legacy-body="body-localized">
 				<button class="list-group-item list-group-item-action active" disabled>
 					<i class="bi bi-chat-fill me-1"></i>
-					SMS
+					{{ t("SMS") }}
 					<span v-if="smsStore.unread" class="badge rounded-pill ms-1 float-end text-bg-secondary">
 						{{ formatNumber(smsStore.unread) }}
 					</span>
@@ -227,20 +235,20 @@ onUnmounted(() => {
 					@click="markAllRead"
 				>
 					<i class="bi bi-eye-fill me-1"></i>
-					Mark all read
+					{{ t("Mark all read") }}
 				</button>
 				<button class="list-group-item list-group-item-action" :disabled="!smsStore.total" @click="deleteAll">
 					<i class="bi bi-trash-fill me-1 text-danger"></i>
-					Delete all
+					{{ t("Delete all") }}
 				</button>
 			</div>
-			<div v-if="smsStore.total" class="small text-muted mt-2 px-1">
+			<div v-if="smsStore.total" class="small text-muted mt-2 px-1" data-legacy-body="body-localized">
 				<div class="d-flex justify-content-between border-top pt-2 pb-1">
-					<span>Total SMS</span>
+					<span>{{ t("Total SMS") }}</span>
 					<strong class="text-body">{{ formatNumber(smsStore.total) }}</strong>
 				</div>
 				<div class="d-flex justify-content-between pb-1">
-					<span>Unread</span>
+					<span>{{ t("Unread") }}</span>
 					<strong class="text-body">{{ formatNumber(smsStore.unread) }}</strong>
 				</div>
 			</div>

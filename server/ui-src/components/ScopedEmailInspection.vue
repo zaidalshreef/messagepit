@@ -4,6 +4,9 @@ import DOMPurify from "dompurify";
 import EmailImageAlternatives from "./EmailImageAlternatives.vue";
 import { locale, t } from "../stores/locale";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 const props = defineProps({
 	type: { type: String, required: true },
 	result: { type: Object, required: true },
@@ -72,23 +75,25 @@ function support(value) {
 </script>
 
 <template>
-	<section v-if="type === 'headers'" class="devlab-inspection mt-3" role="region" :aria-label="t('Email headers')">
-		<h4 class="h6">{{ t("Email headers") }}</h4>
-		<label class="visually-hidden" for="email-header-filter">{{ t("Filter headers") }}</label>
-		<input
-			id="email-header-filter"
-			v-model="filter"
-			type="search"
-			class="form-control form-control-sm mb-3"
-			:placeholder="t('Filter headers')"
-		/>
-		<dl v-if="headers.length" class="devlab-inspection-list mb-0">
+	<section
+		v-if="type === 'headers'"
+		class="devlab-inspection mt-3 grid gap-3"
+		data-inbox-headers
+		role="region"
+		:aria-label="t('Email headers')"
+	>
+		<h4 class="text-sm font-semibold tracking-tight">{{ t("Email headers") }}</h4>
+		<div class="grid gap-1.5">
+			<Label class="sr-only" for="email-header-filter">{{ t("Filter headers") }}</Label>
+			<Input id="email-header-filter" v-model="filter" type="search" :placeholder="t('Filter headers')" />
+		</div>
+		<dl v-if="headers.length" class="devlab-inspection-list m-0 text-sm">
 			<div v-for="[name, values] in headers" :key="name">
-				<dt>
+				<dt class="font-mono text-xs">
 					<bdi dir="ltr">{{ name }}</bdi>
 				</dt>
 				<dd>
-					<ul class="list-unstyled mb-0">
+					<ul class="m-0 list-none p-0">
 						<li v-for="(value, index) in values" :key="index">
 							<bdi dir="auto">{{ value }}</bdi>
 						</li>
@@ -96,16 +101,21 @@ function support(value) {
 				</dd>
 			</div>
 		</dl>
-		<p v-else class="small text-muted mb-0">{{ t("No matching headers.") }}</p>
+		<p v-else class="text-xs text-muted-foreground">{{ t("No matching headers.") }}</p>
 	</section>
-	<section v-else-if="type === 'links'" class="devlab-inspection mt-3" role="region" :aria-label="t('Web addresses')">
-		<h4 class="h6">{{ t("Web addresses") }}</h4>
-		<p class="small text-muted">
+	<section
+		v-else-if="type === 'links'"
+		class="devlab-inspection mt-3 grid gap-3"
+		role="region"
+		:aria-label="t('Web addresses')"
+	>
+		<h4 class="text-sm font-semibold tracking-tight">{{ t("Web addresses") }}</h4>
+		<p class="text-xs text-muted-foreground">
 			{{
 				t("HTTP and HTTPS addresses from text, links, images and stylesheets. Destinations are not contacted.")
 			}}
 		</p>
-		<p v-if="result.truncated" class="small text-muted" role="status">
+		<p v-if="result.truncated" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
 			{{
 				t(
 					"Some sources were skipped or the address limit was reached. Download the raw email for the complete content.",
@@ -113,32 +123,28 @@ function support(value) {
 			}}
 		</p>
 		<template v-if="addresses">
-			<label class="visually-hidden" for="email-address-filter">{{ t("Filter addresses") }}</label>
-			<input
-				id="email-address-filter"
-				v-model="filter"
-				type="search"
-				class="form-control form-control-sm mb-3"
-				:placeholder="t('Filter addresses')"
-			/>
-			<ul v-if="addresses.length" class="list-unstyled devlab-email-addresses mb-0">
+			<div class="grid gap-1.5">
+				<Label class="sr-only" for="email-address-filter">{{ t("Filter addresses") }}</Label>
+				<Input id="email-address-filter" v-model="filter" type="search" :placeholder="t('Filter addresses')" />
+			</div>
+			<ul v-if="addresses.length" class="devlab-email-addresses m-0 list-none p-0 text-sm">
 				<li v-for="address in addresses" :key="address">
-					<code dir="ltr">{{ address }}</code>
+					<code class="font-mono text-xs" dir="ltr" translate="no">{{ address }}</code>
 				</li>
 			</ul>
-			<p v-else class="small text-muted mb-0">
+			<p v-else class="text-xs text-muted-foreground">
 				{{ t(filter.trim() ? "No matching addresses." : "No web addresses found in the scanned content.") }}
 			</p>
 		</template>
-		<p v-else class="small text-muted mb-0">{{ t("Unable to display web addresses.") }}</p>
+		<p v-else class="text-xs text-muted-foreground">{{ t("Unable to display web addresses.") }}</p>
 	</section>
 	<EmailImageAlternatives v-else-if="type === 'image-alternatives'" :result="result" />
-	<section v-else class="devlab-inspection mt-3" role="region" :aria-label="t('HTML compatibility')">
-		<h4 class="h6">{{ t("HTML compatibility") }}</h4>
-		<p class="small text-muted">
+	<section v-else class="devlab-inspection mt-3 grid gap-3" role="region" :aria-label="t('HTML compatibility')">
+		<h4 class="text-sm font-semibold tracking-tight">{{ t("HTML compatibility") }}</h4>
+		<p class="text-xs text-muted-foreground">
 			{{ t("Estimated from bundled compatibility data; email clients may render differently.") }}
 		</p>
-		<dl v-if="result.Total" class="devlab-inspection-metrics">
+		<dl v-if="result.Total" class="devlab-inspection-metrics m-0">
 			<div>
 				<dt>{{ t("Checks") }}</dt>
 				<dd>{{ result.Total.Tests }}</dd>
@@ -169,27 +175,33 @@ function support(value) {
 			</template>
 		</dl>
 		<template v-if="findings">
-			<h5 class="h6">{{ t("Findings: {count}", { count: findings.length }) }}</h5>
-			<p v-if="!findings.length" class="small text-muted">{{ t("No compatibility findings were returned.") }}</p>
+			<h5 class="text-sm font-semibold tracking-tight">
+				{{ t("Findings: {count}", { count: findings.length }) }}
+			</h5>
+			<p v-if="!findings.length" class="text-xs text-muted-foreground">
+				{{ t("No compatibility findings were returned.") }}
+			</p>
 			<details
 				v-for="(finding, index) in findings"
 				:key="index"
-				class="devlab-inspection-finding"
+				class="devlab-inspection-finding text-sm"
 				@toggle="toggleFinding(index, $event.target.open)"
 			>
 				<summary>
 					<bdi lang="en" dir="auto">{{ finding.Title }}</bdi>
-					<span class="small text-muted"
+					<span class="text-xs text-muted-foreground"
 						>(<bdi lang="en" dir="ltr">{{ finding.Category }}</bdi
 						>)</span
 					>
 				</summary>
-				<div v-if="expanded.has(index)" class="small mt-2">
+				<div v-if="expanded.has(index)" class="mt-2 grid gap-2 text-sm">
 					<p v-if="finding.Description" lang="en" dir="auto">{{ plainText(finding.Description) }}</p>
 					<p v-if="finding.Score">{{ t("Occurrences: {count}", { count: finding.Score.Found }) }}</p>
 					<template v-if="Array.isArray(finding.Results) && finding.Results.length">
-						<h6>{{ t("Client results") }}</h6>
-						<p class="text-muted">
+						<h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+							{{ t("Client results") }}
+						</h6>
+						<p class="text-xs text-muted-foreground">
 							{{
 								t(
 									includeSupported.has(index)
@@ -198,7 +210,10 @@ function support(value) {
 								)
 							}}
 						</p>
-						<ul v-if="visibleClients(finding, index).length" class="list-unstyled devlab-client-results">
+						<ul
+							v-if="visibleClients(finding, index).length"
+							class="devlab-client-results m-0 list-none p-0"
+						>
 							<li v-for="(client, clientIndex) in visibleClients(finding, index)" :key="clientIndex">
 								<bdi lang="en" dir="auto">{{ client.Name }}</bdi>
 								<span
@@ -209,29 +224,33 @@ function support(value) {
 								>
 							</li>
 						</ul>
-						<p v-else class="text-muted">
+						<p v-else class="text-xs text-muted-foreground">
 							{{ t("No clients with partial, no, or unknown support were returned.") }}
 						</p>
-						<button
-							v-if="supportedCount(finding)"
-							type="button"
-							class="btn btn-sm btn-outline-secondary mb-3"
-							:aria-pressed="includeSupported.has(index)"
-							@click="toggleSupported(index)"
-						>
-							{{
-								t(
-									includeSupported.has(index)
-										? "Hide supported clients ({count})"
-										: "Show supported clients ({count})",
-									{ count: supportedCount(finding) },
-								)
-							}}
-						</button>
+						<div v-if="supportedCount(finding)">
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								:aria-pressed="includeSupported.has(index)"
+								@click="toggleSupported(index)"
+							>
+								{{
+									t(
+										includeSupported.has(index)
+											? "Hide supported clients ({count})"
+											: "Show supported clients ({count})",
+										{ count: supportedCount(finding) },
+									)
+								}}
+							</Button>
+						</div>
 					</template>
 					<template v-if="finding.NotesByNumber && Object.keys(finding.NotesByNumber).length">
-						<h6>{{ t("Notes") }}</h6>
-						<ul class="list-unstyled">
+						<h6 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+							{{ t("Notes") }}
+						</h6>
+						<ul class="m-0 list-none p-0">
 							<li v-for="(note, number) in finding.NotesByNumber" :key="number">
 								{{ t("Note {number}", { number }) }}:
 								<span lang="en" dir="auto">{{ plainText(note) }}</span>
@@ -241,12 +260,27 @@ function support(value) {
 				</div>
 			</details>
 		</template>
-		<p v-else class="small text-muted">
+		<p v-else class="text-xs text-muted-foreground">
 			{{ t("Compatibility findings are unavailable. View the raw response for details.") }}
 		</p>
-		<details class="mt-3" @toggle="rawOpen = $event.target.open">
-			<summary>{{ t("View raw response") }}</summary>
-			<pre v-if="rawOpen" class="text-wrap text-break mt-2" dir="ltr">{{ JSON.stringify(result, null, 2) }}</pre>
+		<details class="group rounded-lg border border-border bg-card" @toggle="rawOpen = $event.target.open">
+			<summary
+				class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+			>
+				{{ t("View raw response") }}
+				<i
+					class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+					aria-hidden="true"
+				></i>
+			</summary>
+			<div class="grid gap-3 border-t border-border px-4 py-3">
+				<pre
+					v-if="rawOpen"
+					class="m-0 rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+					dir="ltr"
+					>{{ JSON.stringify(result, null, 2) }}</pre
+				>
+			</div>
 		</details>
 	</section>
 </template>

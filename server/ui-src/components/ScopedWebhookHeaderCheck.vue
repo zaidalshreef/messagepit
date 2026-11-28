@@ -3,7 +3,10 @@ import { onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { t } from "../stores/locale";
 
-const props = defineProps({ url: { type: String, required: true } });
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+const props = defineProps({ embedded: { type: Boolean, default: false }, url: { type: String, required: true } });
 const name = ref("");
 const compareValue = ref(false);
 const value = ref("");
@@ -77,69 +80,91 @@ async function check() {
 </script>
 
 <template>
-	<details class="devlab-webhook-section devlab-webhook-json-check">
-		<summary>{{ t("Check a header") }}</summary>
-		<p id="webhook-header-check-help" class="small text-muted mt-2 mb-3">
-			{{ t("Header names ignore case. A value matches if any captured value matches exactly.") }}
-			{{ t("Host checks use the recorded request authority when available; older captures may not have it.") }}
-			{{ t("These headers cannot be checked:") }} <bdi dir="ltr">Authorization</bdi>, <bdi dir="ltr">Cookie</bdi>,
-			<bdi dir="ltr">Proxy-Authorization</bdi>.
-		</p>
-		<form @submit.prevent="check">
-			<label class="form-label small" for="webhook-header-name">{{ t("Header name") }}</label>
-			<input
-				id="webhook-header-name"
-				v-model="name"
-				class="form-control form-control-sm"
-				maxlength="256"
-				placeholder="X-Trace-Id"
-				autocomplete="off"
-				dir="ltr"
-				aria-describedby="webhook-header-check-help"
-				required
-			/>
-			<div class="d-flex align-items-center gap-2 mt-3 mb-2">
-				<input
-					id="webhook-header-compare"
-					v-model="compareValue"
-					class="form-check-input m-0 flex-shrink-0"
-					type="checkbox"
-				/>
-				<label class="form-check-label small" for="webhook-header-compare">{{
-					t("Compare an exact value")
-				}}</label>
-			</div>
-			<template v-if="compareValue">
-				<label class="form-label small" for="webhook-header-value">{{ t("Expected header value") }}</label>
-				<input
-					id="webhook-header-value"
-					v-model="value"
-					class="form-control form-control-sm mb-2"
-					maxlength="2048"
-					autocomplete="off"
-					dir="auto"
-				/>
-			</template>
-			<button type="submit" class="btn btn-sm btn-outline-primary" :disabled="pending || !name.trim()">
-				{{ t(pending ? "Checking…" : "Check header") }}
-			</button>
-		</form>
-		<p
-			v-if="result"
-			class="small mt-2 mb-0"
-			:class="result === 'match' ? 'text-success-emphasis' : 'text-danger-emphasis'"
-			role="status"
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="['devlab-webhook-section', embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card']"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
 		>
-			{{
-				t(
-					result === "match"
-						? "Header matches."
-						: result === "missing"
-							? "Header is missing."
-							: "Header value does not match.",
-				)
-			}}
-		</p>
-		<p v-if="error" class="small text-danger-emphasis mt-2 mb-0" role="status">{{ t(error) }}</p>
-	</details>
+			{{ t("Check a header") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Check a header") }}</h4>
+				<p id="webhook-header-check-help" class="text-xs text-muted-foreground">
+					{{ t("Header names ignore case. A value matches if any captured value matches exactly.") }}
+					{{
+						t(
+							"Host checks use the recorded request authority when available; older captures may not have it.",
+						)
+					}}
+					{{ t("These headers cannot be checked:") }} <bdi dir="ltr">Authorization</bdi>,
+					<bdi dir="ltr">Cookie</bdi>, <bdi dir="ltr">Proxy-Authorization</bdi>.
+				</p>
+			</component>
+			<form class="grid gap-3" @submit.prevent="check">
+				<div class="grid gap-1.5">
+					<Label for="webhook-header-name">{{ t("Header name") }}</Label>
+					<Input
+						id="webhook-header-name"
+						v-model="name"
+						class="font-mono text-xs"
+						maxlength="256"
+						placeholder="X-Trace-Id"
+						autocomplete="off"
+						dir="ltr"
+						aria-describedby="webhook-header-check-help"
+						required
+					/>
+				</div>
+				<div class="flex items-center gap-2">
+					<input
+						id="webhook-header-compare"
+						v-model="compareValue"
+						class="size-4 shrink-0 rounded-sm border border-input accent-primary"
+						type="checkbox"
+					/>
+					<Label for="webhook-header-compare">{{ t("Compare an exact value") }}</Label>
+				</div>
+				<div v-if="compareValue" class="grid gap-1.5">
+					<Label for="webhook-header-value">{{ t("Expected header value") }}</Label>
+					<Input id="webhook-header-value" v-model="value" maxlength="2048" autocomplete="off" dir="auto" />
+				</div>
+				<div>
+					<Button type="submit" size="sm" :disabled="pending || !name.trim()">
+						{{ t(pending ? "Checking…" : "Check header") }}
+					</Button>
+				</div>
+			</form>
+			<p
+				v-if="result"
+				class="rounded-md border px-3 py-2 text-sm"
+				:class="result === 'match' ? 'border-border bg-muted/50' : 'border-destructive/40 bg-destructive/10'"
+				role="status"
+			>
+				{{
+					t(
+						result === "match"
+							? "Header matches."
+							: result === "missing"
+								? "Header is missing."
+								: "Header value does not match.",
+					)
+				}}
+			</p>
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="status"
+			>
+				{{ t(error) }}
+			</p>
+		</div>
+	</component>
 </template>

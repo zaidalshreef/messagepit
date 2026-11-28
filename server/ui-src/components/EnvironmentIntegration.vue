@@ -2,6 +2,8 @@
 import { computed, ref, watch } from "vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import ReceiverSettings from "./ReceiverSettings.vue";
 
 const props = defineProps({
@@ -62,8 +64,10 @@ async function copy(value, label) {
 </script>
 
 <template>
-	<div class="devlab-connection-guide small mt-3">
-		<p>{{ t("Email and SMS are captured for testing; they are not delivered.") }}</p>
+	<div class="devlab-connection-guide mt-3 text-sm" data-connection-guide="body">
+		<p data-connection-guide="framing">
+			{{ t("Email and SMS are captured for testing; they are not delivered.") }}
+		</p>
 		<p v-if="openWorkspace">{{ t("This workspace accepts captures and API requests without credentials.") }}</p>
 		<p v-else>
 			{{
@@ -72,24 +76,25 @@ async function copy(value, label) {
 				)
 			}}
 		</p>
-		<button
+		<Button
 			v-if="!openWorkspace && canManage"
 			type="button"
-			class="btn btn-sm btn-outline-primary"
+			variant="outline"
+			size="sm"
 			@click="$emit('manage-credentials')"
 		>
 			{{ t("Manage service credentials") }}
-		</button>
+		</Button>
 		<p v-else-if="!openWorkspace">{{ t("Ask a project administrator to issue a service credential.") }}</p>
 
-		<h3 class="h6 mt-4">{{ t("Connection details") }}</h3>
+		<h3 class="mt-4 text-sm font-semibold tracking-tight">{{ t("Connection details") }}</h3>
 		<div v-for="field in connectionFields" :key="field.label" class="devlab-connection-row">
 			<label>
 				<span>{{ t(field.label) }}</span>
-				<input
-					:value="field.value"
+				<Input
+					:model-value="field.value"
 					:aria-label="t(field.label)"
-					class="form-control form-control-sm"
+					class="font-mono text-xs"
 					dir="ltr"
 					readonly
 					spellcheck="false"
@@ -97,18 +102,19 @@ async function copy(value, label) {
 					@click="$event.target.select()"
 				/>
 			</label>
-			<button
+			<Button
 				v-if="canCopy"
 				type="button"
-				class="btn btn-sm btn-outline-secondary"
+				variant="outline"
+				size="sm"
 				:aria-label="t(field.copyLabel)"
 				@click="copy(field.value, field.label)"
 			>
 				{{ t("Copy") }}
-			</button>
+			</Button>
 		</div>
-		<span class="devlab-copy-feedback text-muted" role="status">{{ copyFeedbackText }}</span>
-		<p v-if="!canCopy" class="text-muted">
+		<span class="devlab-copy-feedback text-muted-foreground" role="status">{{ copyFeedbackText }}</span>
+		<p v-if="!canCopy" class="text-muted-foreground">
 			{{ t("Copy controls require HTTPS or localhost. Select the value to copy it manually.") }}
 		</p>
 		<p>

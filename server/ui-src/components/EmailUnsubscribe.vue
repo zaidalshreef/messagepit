@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { t } from "../stores/locale";
 
-const props = defineProps({ message: { type: Object, required: true } });
+const props = defineProps({ embedded: { type: Boolean, default: false }, message: { type: Object, required: true } });
 const limit = 2048;
 const info = computed(() => props.message.ListUnsubscribe);
 const header = computed(() => (typeof info.value?.Header === "string" ? info.value.Header : ""));
@@ -30,42 +30,65 @@ function clipped(value) {
 </script>
 
 <template>
-	<details v-if="header" :key="message.ID" class="mt-3 mb-3 border-top pt-3">
-		<summary class="fw-semibold">{{ t("Unsubscribe information") }}</summary>
-		<p class="small text-muted mt-2 mb-2">
-			{{
-				t("Only the first unsubscribe header is summarized. Addresses are text; DevLab does not contact them.")
-			}}
-		</p>
-		<p v-if="incomplete" class="small text-muted mb-2" role="status">
-			{{ t("The header could not be fully interpreted. Results are incomplete; check the original headers.") }}
-		</p>
-		<dl class="devlab-email-metadata mb-0">
-			<div>
-				<dt class="text-break">List-Unsubscribe</dt>
-				<dd>
-					<bdi dir="ltr">{{ clipped(header) }}</bdi>
-				</dd>
-			</div>
-			<div v-if="links.length">
-				<dt class="text-break">{{ t("Recognized addresses") }}</dt>
-				<dd>
-					<ul class="list-unstyled mb-0">
-						<li v-for="(link, index) in links" :key="index">
-							<bdi dir="ltr">{{ clipped(link) }}</bdi>
-						</li>
-					</ul>
-				</dd>
-			</div>
-			<div v-if="post">
-				<dt class="text-break">List-Unsubscribe-Post</dt>
-				<dd>
-					<bdi dir="ltr">{{ clipped(post) }}</bdi>
-				</dd>
-			</div>
-		</dl>
-		<p v-if="shortened" class="small text-muted mt-2 mb-0" role="status">
-			{{ t("Some values are shortened. View the email headers for the full content.") }}
-		</p>
-	</details>
+	<component
+		:is="embedded ? 'section' : 'details'"
+		v-if="header"
+		:key="message.ID"
+		:class="embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card'"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Unsubscribe information") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Unsubscribe information") }}</h4>
+				<p class="text-xs text-muted-foreground">
+					{{
+						t(
+							"Only the first unsubscribe header is summarized. Addresses are text; DevLab does not contact them.",
+						)
+					}}
+				</p>
+			</component>
+			<p v-if="incomplete" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{
+					t("The header could not be fully interpreted. Results are incomplete; check the original headers.")
+				}}
+			</p>
+			<dl class="devlab-email-metadata m-0">
+				<div>
+					<dt class="break-words">List-Unsubscribe</dt>
+					<dd>
+						<bdi dir="ltr">{{ clipped(header) }}</bdi>
+					</dd>
+				</div>
+				<div v-if="links.length">
+					<dt class="break-words">{{ t("Recognized addresses") }}</dt>
+					<dd>
+						<ul class="m-0 list-none p-0">
+							<li v-for="(link, index) in links" :key="index">
+								<bdi dir="ltr">{{ clipped(link) }}</bdi>
+							</li>
+						</ul>
+					</dd>
+				</div>
+				<div v-if="post">
+					<dt class="break-words">List-Unsubscribe-Post</dt>
+					<dd>
+						<bdi dir="ltr">{{ clipped(post) }}</bdi>
+					</dd>
+				</div>
+			</dl>
+			<p v-if="shortened" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t("Some values are shortened. View the email headers for the full content.") }}
+			</p>
+		</div>
+	</component>
 </template>

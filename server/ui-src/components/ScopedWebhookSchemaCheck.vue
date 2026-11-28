@@ -3,7 +3,10 @@ import { onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { t } from "../stores/locale";
 
-const props = defineProps({ url: { type: String, required: true } });
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+const props = defineProps({ embedded: { type: Boolean, default: false }, url: { type: String, required: true } });
 const schema = ref("");
 const pending = ref(false);
 const result = ref("");
@@ -70,44 +73,73 @@ async function check() {
 </script>
 
 <template>
-	<details class="devlab-webhook-section devlab-webhook-json-check">
-		<summary>{{ t("Check a JSON schema") }}</summary>
-		<p id="webhook-schema-help" class="small text-muted mt-2 mb-3">
-			{{
-				t("Check the captured body against supported JSON Schema 2020-12 keywords. References are not fetched.")
-			}}
-			{{
-				t(
-					"Supports types, properties, required fields, items, scalar choices, and size and number limits. Patterns, formats, and combinations are unavailable.",
-				)
-			}}
-			{{ t("Captured bodies must be at most 64 KiB.") }}
-		</p>
-		<form @submit.prevent="check">
-			<label class="form-label small" for="webhook-schema">{{ t("JSON schema") }}</label>
-			<textarea
-				id="webhook-schema"
-				v-model="schema"
-				class="form-control form-control-sm"
-				rows="5"
-				maxlength="8192"
-				placeholder='{"type":"object","required":["event"]}'
-				dir="ltr"
-				aria-describedby="webhook-schema-help"
-				required
-			></textarea>
-			<button type="submit" class="btn btn-sm btn-outline-primary mt-2" :disabled="pending || !schema.trim()">
-				{{ t(pending ? "Checking…" : "Check schema") }}
-			</button>
-		</form>
-		<p
-			v-if="result"
-			class="small mt-2 mb-0"
-			:class="result === 'match' ? 'text-success-emphasis' : 'text-danger-emphasis'"
-			role="status"
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="['devlab-webhook-section', embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card']"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
 		>
-			{{ t(result === "match" ? "Body matches the schema." : "Body does not match the schema.") }}
-		</p>
-		<p v-if="error" class="small text-danger-emphasis mt-2 mb-0" role="status">{{ t(error) }}</p>
-	</details>
+			{{ t("Check a JSON schema") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Check a JSON schema") }}</h4>
+				<p id="webhook-schema-help" class="text-xs text-muted-foreground">
+					{{
+						t(
+							"Check the captured body against supported JSON Schema 2020-12 keywords. References are not fetched.",
+						)
+					}}
+					{{
+						t(
+							"Supports types, properties, required fields, items, scalar choices, and size and number limits. Patterns, formats, and combinations are unavailable.",
+						)
+					}}
+					{{ t("Captured bodies must be at most 64 KiB.") }}
+				</p>
+			</component>
+			<form class="grid gap-3" @submit.prevent="check">
+				<div class="grid gap-1.5">
+					<Label for="webhook-schema">{{ t("JSON schema") }}</Label>
+					<Textarea
+						id="webhook-schema"
+						v-model="schema"
+						class="font-mono text-xs"
+						rows="5"
+						maxlength="8192"
+						placeholder='{"type":"object","required":["event"]}'
+						dir="ltr"
+						aria-describedby="webhook-schema-help"
+						required
+					/>
+				</div>
+				<div>
+					<Button type="submit" size="sm" :disabled="pending || !schema.trim()">
+						{{ t(pending ? "Checking…" : "Check schema") }}
+					</Button>
+				</div>
+			</form>
+			<p
+				v-if="result"
+				class="rounded-md border px-3 py-2 text-sm"
+				:class="result === 'match' ? 'border-border bg-muted/50' : 'border-destructive/40 bg-destructive/10'"
+				role="status"
+			>
+				{{ t(result === "match" ? "Body matches the schema." : "Body does not match the schema.") }}
+			</p>
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="status"
+			>
+				{{ t(error) }}
+			</p>
+		</div>
+	</component>
 </template>

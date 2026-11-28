@@ -29,8 +29,8 @@ const due = computed(() => {
 </script>
 
 <template>
-	<span v-if="label" class="d-block small text-muted">
-		<strong>{{ t(label) }}</strong>
+	<span v-if="label" class="block text-xs text-muted-foreground">
+		<strong class="font-medium text-foreground">{{ t(label) }}</strong>
 		<template v-if="due">
 			· {{ t("Scheduled time") }}: <time :datetime="schedule.due">{{ due }}</time></template
 		>

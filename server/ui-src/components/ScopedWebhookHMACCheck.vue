@@ -3,7 +3,10 @@ import { onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { t } from "../stores/locale";
 
-const props = defineProps({ url: { type: String, required: true } });
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+const props = defineProps({ embedded: { type: Boolean, default: false }, url: { type: String, required: true } });
 const header = ref("");
 const prefix = ref("");
 const secret = ref("");
@@ -92,77 +95,109 @@ async function check() {
 </script>
 
 <template>
-	<details class="devlab-webhook-section devlab-webhook-json-check">
-		<summary>{{ t("Check a signature") }}</summary>
-		<p id="webhook-hmac-help" class="small text-muted mt-2 mb-3">
-			{{ t("Check one HMAC-SHA256 signature against the captured body.") }}
-			{{ t("The test secret is sent to this workspace, then cleared from this form.") }}
-		</p>
-		<form @submit.prevent="check">
-			<label class="form-label small" for="webhook-hmac-header">{{ t("Signature header") }}</label>
-			<input
-				id="webhook-hmac-header"
-				v-model="header"
-				class="form-control form-control-sm mb-2"
-				maxlength="256"
-				placeholder="X-Signature"
-				autocomplete="off"
-				dir="ltr"
-				aria-describedby="webhook-hmac-help"
-				required
-			/>
-			<label class="form-label small" for="webhook-hmac-encoding">{{ t("Signature encoding") }}</label>
-			<select id="webhook-hmac-encoding" v-model="encoding" class="form-select form-select-sm mb-2">
-				<option value="hex">{{ t("Hexadecimal") }}</option>
-				<option value="base64">{{ t("Base64 (standard, padded)") }}</option>
-			</select>
-			<label class="form-label small" for="webhook-hmac-prefix">{{ t("Signature prefix (optional)") }}</label>
-			<input
-				id="webhook-hmac-prefix"
-				v-model="prefix"
-				class="form-control form-control-sm mb-2"
-				maxlength="128"
-				placeholder="sha256="
-				autocomplete="off"
-				dir="ltr"
-			/>
-			<label class="form-label small" for="webhook-hmac-secret">{{ t("Test secret") }}</label>
-			<input
-				id="webhook-hmac-secret"
-				v-model="secret"
-				class="form-control form-control-sm mb-2"
-				type="password"
-				maxlength="1024"
-				autocomplete="off"
-				spellcheck="false"
-				dir="auto"
-				required
-				@input="clear"
-			/>
-			<button
-				type="submit"
-				class="btn btn-sm btn-outline-primary"
-				:disabled="pending || !header.trim() || !secret"
-			>
-				{{ t(pending ? "Checking…" : "Check signature") }}
-			</button>
-		</form>
-		<p
-			v-if="result"
-			class="small mt-2 mb-0"
-			:class="result === 'match' ? 'text-success-emphasis' : 'text-danger-emphasis'"
-			role="status"
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="['devlab-webhook-section', embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card']"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
 		>
-			{{
-				t(
-					result === "match"
-						? "Signature matches."
-						: result === "missing"
-							? "Signature header is missing."
-							: "Signature does not match.",
-				)
-			}}
-		</p>
-		<p v-if="error" class="small text-danger-emphasis mt-2 mb-0" role="status">{{ t(error) }}</p>
-	</details>
+			{{ t("Check a signature") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Check a signature") }}</h4>
+				<p id="webhook-hmac-help" class="text-xs text-muted-foreground">
+					{{ t("Check one HMAC-SHA256 signature against the captured body.") }}
+					{{ t("The test secret is sent to this workspace, then cleared from this form.") }}
+				</p>
+			</component>
+			<form class="grid gap-3" @submit.prevent="check">
+				<div class="grid gap-1.5">
+					<Label for="webhook-hmac-header">{{ t("Signature header") }}</Label>
+					<Input
+						id="webhook-hmac-header"
+						v-model="header"
+						class="font-mono text-xs"
+						maxlength="256"
+						placeholder="X-Signature"
+						autocomplete="off"
+						dir="ltr"
+						aria-describedby="webhook-hmac-help"
+						required
+					/>
+				</div>
+				<div class="grid gap-1.5">
+					<Label for="webhook-hmac-encoding">{{ t("Signature encoding") }}</Label>
+					<select
+						id="webhook-hmac-encoding"
+						v-model="encoding"
+						class="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						<option value="hex">{{ t("Hexadecimal") }}</option>
+						<option value="base64">{{ t("Base64 (standard, padded)") }}</option>
+					</select>
+				</div>
+				<div class="grid gap-1.5">
+					<Label for="webhook-hmac-prefix">{{ t("Signature prefix (optional)") }}</Label>
+					<Input
+						id="webhook-hmac-prefix"
+						v-model="prefix"
+						class="font-mono text-xs"
+						maxlength="128"
+						placeholder="sha256="
+						autocomplete="off"
+						dir="ltr"
+					/>
+				</div>
+				<div class="grid gap-1.5">
+					<Label for="webhook-hmac-secret">{{ t("Test secret") }}</Label>
+					<Input
+						id="webhook-hmac-secret"
+						v-model="secret"
+						type="password"
+						maxlength="1024"
+						autocomplete="off"
+						spellcheck="false"
+						dir="auto"
+						required
+						@input="clear"
+					/>
+				</div>
+				<div>
+					<Button type="submit" size="sm" :disabled="pending || !header.trim() || !secret">
+						{{ t(pending ? "Checking…" : "Check signature") }}
+					</Button>
+				</div>
+			</form>
+			<p
+				v-if="result"
+				class="rounded-md border px-3 py-2 text-sm"
+				:class="result === 'match' ? 'border-border bg-muted/50' : 'border-destructive/40 bg-destructive/10'"
+				role="status"
+			>
+				{{
+					t(
+						result === "match"
+							? "Signature matches."
+							: result === "missing"
+								? "Signature header is missing."
+								: "Signature does not match.",
+					)
+				}}
+			</p>
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="status"
+			>
+				{{ t(error) }}
+			</p>
+		</div>
+	</component>
 </template>

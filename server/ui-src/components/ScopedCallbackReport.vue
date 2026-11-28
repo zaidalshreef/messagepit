@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import axios from "axios";
 import { locale, t } from "../stores/locale";
 
+import { Button } from "@/components/ui/button";
 const props = defineProps({
 	url: { type: String, required: true },
 	kind: { type: String, default: "sms" },
@@ -151,14 +152,14 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-	<section class="mt-3 border-top pt-3" aria-labelledby="callback-title">
-		<div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-			<h4 id="callback-title" class="h6 mb-0">{{ t("Callback activity") }}</h4>
-			<button type="button" class="btn btn-sm btn-outline-secondary" :disabled="loading" @click="load">
+	<section class="grid gap-3 border-t border-border pt-4" aria-labelledby="callback-title">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<h4 id="callback-title" class="text-sm font-semibold tracking-tight">{{ t("Callback activity") }}</h4>
+			<Button type="button" variant="outline" size="sm" :disabled="loading" @click="load">
 				{{ t(report ? "Refresh callback activity" : "View callback activity") }}
-			</button>
+			</Button>
 		</div>
-		<p class="small text-muted mt-2 mb-0">
+		<p class="text-xs text-muted-foreground">
 			{{
 				t(
 					kind === "email"
@@ -167,22 +168,38 @@ onBeforeUnmount(() => controller?.abort());
 				)
 			}}
 		</p>
-		<p v-if="loading" class="small text-muted mt-2 mb-0" role="status">{{ t("Loading callback activity…") }}</p>
-		<p v-if="error" class="small text-danger mt-2 mb-0" role="status">{{ t(error) }}</p>
-		<div v-if="report" class="small mt-2" role="status">
+		<p v-if="loading" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+			{{ t("Loading callback activity…") }}
+		</p>
+		<p
+			v-if="error"
+			class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+			role="status"
+		>
+			{{ t(error) }}
+		</p>
+		<div
+			v-if="report"
+			class="grid gap-3 rounded-lg border border-border bg-card p-4 text-sm shadow-xs"
+			role="status"
+		>
 			<template v-if="kind === 'email'">
-				<p v-if="report.total === 0" class="mb-1">{{ t("No email callback activity was recorded.") }}</p>
+				<p v-if="report.total === 0">{{ t("No email callback activity was recorded.") }}</p>
 				<template v-else>
-					<p class="text-muted mb-2">{{ t("Each sequence represents one recipient and destination.") }}</p>
-					<dl class="d-flex flex-wrap gap-3 mb-2">
+					<p class="text-xs text-muted-foreground">
+						{{ t("Each sequence represents one recipient and destination.") }}
+					</p>
+					<dl class="m-0 flex flex-wrap gap-x-6 gap-y-2">
 						<div v-for="count in emailCounts" :key="count.label">
-							<dt class="fw-normal text-muted">{{ t(count.label) }}</dt>
-							<dd class="fw-semibold mb-0">{{ count.value }}</dd>
+							<dt class="text-xs font-medium text-muted-foreground">{{ t(count.label) }}</dt>
+							<dd class="m-0 font-semibold tabular-nums">{{ count.value }}</dd>
 						</div>
 					</dl>
 					<template v-if="report.recent.length">
-						<p class="text-muted mb-1">{{ t("Recent attempts across the latest updated sequences:") }}</p>
-						<ol class="mb-2 ps-3">
+						<p class="text-xs text-muted-foreground">
+							{{ t("Recent attempts across the latest updated sequences:") }}
+						</p>
+						<ol class="m-0 list-decimal ps-5">
 							<li v-for="(attempt, index) in report.recent" :key="index">
 								{{ t(label(statusNames, attempt.event, "Unknown event")) }} ·
 								{{ t("Attempt {number}", { number: attempt.attempt }) }} ·
@@ -196,11 +213,11 @@ onBeforeUnmount(() => controller?.abort());
 					</template>
 				</template>
 			</template>
-			<p v-else class="mb-1">{{ t(description) }}</p>
-			<p v-if="updated" class="text-muted mb-2">
+			<p v-else>{{ t(description) }}</p>
+			<p v-if="updated" class="text-xs text-muted-foreground">
 				{{ t("Updated:") }} <bdi dir="auto">{{ updated }}</bdi>
 			</p>
-			<ol v-if="kind === 'sms' && report.attempts?.length" class="mb-0 ps-3">
+			<ol v-if="kind === 'sms' && report.attempts?.length" class="m-0 list-decimal ps-5">
 				<li v-for="(attempt, index) in report.attempts" :key="index">
 					{{ t(label(statusNames, attempt.status, "Unknown event")) }} ·
 					{{ t("Attempt {number}", { number: attempt.attempt }) }} ·
@@ -211,38 +228,51 @@ onBeforeUnmount(() => controller?.abort());
 					>
 				</li>
 			</ol>
-			<details v-if="kind === 'sms' && report.previous?.length" class="mt-3">
-				<summary>{{ t("Previous callback sequences") }}</summary>
-				<p class="text-muted mt-2 mb-2">
-					{{ t("The latest 20 previous sequences are retained with this capture.") }}
-				</p>
-				<section v-for="(previous, index) in report.previous" :key="index" class="mb-3">
-					<p class="mb-1">
-						<strong>{{
-							t(
-								label(
-									{ completed: "Completed", failed: "Failed", stopped: "Stopped" },
-									previous.state,
-									"Unknown callback status.",
-								),
-							)
-						}}</strong>
-						<span v-if="historyDate(previous.updated_at)">
-							· <bdi>{{ historyDate(previous.updated_at) }}</bdi></span
-						>
+			<details
+				v-if="kind === 'sms' && report.previous?.length"
+				class="group rounded-lg border border-border bg-card"
+			>
+				<summary
+					class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+				>
+					{{ t("Previous callback sequences") }}
+					<i
+						class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+						aria-hidden="true"
+					></i>
+				</summary>
+				<div class="grid gap-3 border-t border-border px-4 py-3">
+					<p class="text-xs text-muted-foreground">
+						{{ t("The latest 20 previous sequences are retained with this capture.") }}
 					</p>
-					<ol class="mb-0 ps-3">
-						<li v-for="(attempt, attemptIndex) in previous.attempts" :key="attemptIndex">
-							{{ t(label(statusNames, attempt.status, "Unknown event")) }} ·
-							{{ t("Attempt {number}", { number: attempt.attempt }) }} ·
-							{{ t(label(outcomeNames, attempt.outcome, "Unknown outcome")) }}
-							<span v-if="attempt.http_status"
-								>(<bdi dir="ltr">HTTP {{ attempt.http_status }}</bdi
-								>)</span
+					<section v-for="(previous, index) in report.previous" :key="index" class="grid gap-1">
+						<p>
+							<strong>{{
+								t(
+									label(
+										{ completed: "Completed", failed: "Failed", stopped: "Stopped" },
+										previous.state,
+										"Unknown callback status.",
+									),
+								)
+							}}</strong>
+							<span v-if="historyDate(previous.updated_at)">
+								· <bdi>{{ historyDate(previous.updated_at) }}</bdi></span
 							>
-						</li>
-					</ol>
-				</section>
+						</p>
+						<ol class="m-0 list-decimal ps-5">
+							<li v-for="(attempt, attemptIndex) in previous.attempts" :key="attemptIndex">
+								{{ t(label(statusNames, attempt.status, "Unknown event")) }} ·
+								{{ t("Attempt {number}", { number: attempt.attempt }) }} ·
+								{{ t(label(outcomeNames, attempt.outcome, "Unknown outcome")) }}
+								<span v-if="attempt.http_status"
+									>(<bdi dir="ltr">HTTP {{ attempt.http_status }}</bdi
+									>)</span
+								>
+							</li>
+						</ol>
+					</section>
+				</div>
 			</details>
 		</div>
 	</section>

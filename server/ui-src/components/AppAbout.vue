@@ -1,6 +1,7 @@
 <script setup>
 import AjaxLoader from "./AjaxLoader.vue";
 import Settings from "./AppSettings.vue";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { computed } from "vue";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
@@ -12,6 +13,7 @@ import { allowSignOutUnload, resetSignOutUnload, signedOut, signOutPending, sign
 const { loading, get, resolve, getFileSize, secondsToRelative, modal } = useCommon();
 const localAuthEnabled = document.getElementById("app")?.dataset.localAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
+const assetRevision = document.getElementById("app")?.dataset.assetRevision || "dev";
 const themeOptions = computed(() => [
 	{ value: "light", label: t("Light"), icon: "bi-sun" },
 	{ value: "dark", label: t("Dark"), icon: "bi-moon-stars" },
@@ -120,20 +122,24 @@ function requestNotifications() {
 
 <template>
 	<template v-if="navbar">
-		<button
+		<Button
 			type="button"
-			class="btn btn-sm devlab-language-trigger"
+			variant="ghost"
+			size="sm"
+			class="devlab-language-trigger"
 			:lang="locale === 'ar' ? 'en' : 'ar'"
 			:aria-label="locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'"
 			:title="locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'"
 			@click="setLocale(locale === 'ar' ? 'en' : 'ar')"
 		>
 			{{ locale === "ar" ? "English" : "العربية" }}
-		</button>
+		</Button>
 		<div class="dropdown devlab-appearance">
-			<button
+			<Button
 				type="button"
-				class="btn btn-sm devlab-appearance-trigger"
+				variant="ghost"
+				size="sm"
+				class="devlab-appearance-trigger"
 				data-bs-toggle="dropdown"
 				aria-haspopup="true"
 				aria-expanded="false"
@@ -142,7 +148,7 @@ function requestNotifications() {
 			>
 				<i class="bi" :class="resolvedTheme === 'dark' ? 'bi-moon-stars' : 'bi-sun'" aria-hidden="true"></i>
 				<span class="d-none d-md-inline">{{ t("Appearance") }}</span>
-			</button>
+			</Button>
 			<ul class="dropdown-menu dropdown-menu-end devlab-appearance-menu" :aria-label="t('Appearance')">
 				<li>
 					<span class="dropdown-header">{{ t("Appearance") }}</span>
@@ -166,72 +172,75 @@ function requestNotifications() {
 				</li>
 			</ul>
 		</div>
-		<button
+		<Button
 			v-if="localAuthEnabled"
-			class="btn btn-sm text-white px-2"
+			type="button"
+			variant="ghost"
+			size="sm"
 			:title="t('Sign out')"
 			:disabled="signOutPending || signedOut || signOutUnknown"
 			@click="signOut()"
 		>
 			{{ t("Sign out") }}
-		</button>
-		<span v-if="signedOut" class="small text-white" role="status">{{
+		</Button>
+		<span v-if="signedOut" class="text-muted-foreground text-xs" role="status">{{
 			t("Signed out. Reload to sign in again.")
 		}}</span>
-		<span v-if="signOutUnknown" class="small text-white" role="status">{{
+		<span v-if="signOutUnknown" class="text-muted-foreground text-xs" role="status">{{
 			t("Could not confirm sign-out. Sign in again to continue.")
 		}}</span>
-		<button v-if="signedOut || signOutUnknown" class="btn btn-sm btn-outline-light" @click="signInAgain">
+		<Button v-if="signedOut || signOutUnknown" type="button" variant="outline" size="sm" @click="signInAgain">
 			{{ t("Sign in again") }}
-		</button>
-		<button
+		</Button>
+		<Button
 			v-if="mailboxAccess"
-			class="btn btn-sm text-white opacity-75 px-2"
+			type="button"
+			variant="ghost"
+			size="icon-sm"
+			data-shell-about="mim-devlab"
 			:title="t('About MIM DevLab')"
 			:aria-label="t('About MIM DevLab')"
 			@click="loadInfo()"
 		>
-			<i class="bi bi-info-circle-fill"></i>
-		</button>
-		<a
+			<i class="bi bi-info-circle" aria-hidden="true"></i>
+		</Button>
+		<Button
+			as="a"
 			:href="resolve('/api/v1/')"
 			target="_blank"
-			class="btn btn-sm text-white opacity-75 px-2 no-icon"
+			variant="ghost"
+			size="icon-sm"
+			class="no-icon"
+			data-shell-docs="local"
 			:title="t('API documentation')"
 			:aria-label="t('API documentation')"
 			rel="noopener noreferrer"
 		>
-			<i class="bi bi-book"></i>
-		</a>
-		<button
+			<i class="bi bi-book" aria-hidden="true"></i>
+		</Button>
+		<Button
 			v-if="mailboxAccess && mailbox.connected && mailbox.notificationsSupported && !mailbox.notificationsEnabled"
-			class="btn btn-sm text-white opacity-75 px-2"
+			type="button"
+			variant="ghost"
+			size="icon-sm"
 			data-bs-toggle="modal"
 			data-bs-target="#EnableNotificationsModal"
 			:title="t('Enable browser notifications')"
 			:aria-label="t('Enable browser notifications')"
 		>
-			<i class="bi bi-bell"></i>
-		</button>
-		<button
+			<i class="bi bi-bell" aria-hidden="true"></i>
+		</Button>
+		<Button
 			v-if="mailboxAccess && mailbox.notificationsEnabled"
-			class="btn btn-sm text-white opacity-75 px-2"
+			type="button"
+			variant="ghost"
+			size="icon-sm"
 			:title="t('Disable mailbox notifications')"
 			:aria-label="t('Disable mailbox notifications')"
 			@click="mailbox.notificationsEnabled = false"
 		>
-			<i class="bi bi-bell-slash"></i>
-		</button>
-		<button
-			v-if="mailboxAccess"
-			class="btn btn-sm text-white opacity-75 px-2"
-			data-bs-toggle="modal"
-			data-bs-target="#SettingsModal"
-			:title="t('MIM DevLab UI settings')"
-			:aria-label="t('MIM DevLab UI settings')"
-		>
-			<i class="bi bi-gear-fill"></i>
-		</button>
+			<i class="bi bi-bell-slash" aria-hidden="true"></i>
+		</Button>
 	</template>
 
 	<template v-else-if="modals">
@@ -242,71 +251,90 @@ function requestNotifications() {
 			tabindex="-1"
 			aria-labelledby="AppInfoModalLabel"
 			aria-hidden="true"
+			data-about-brand="mim-devlab"
 		>
 			<div class="modal-dialog">
 				<div v-if="mailbox.appInfo.RuntimeStats" class="modal-content">
 					<div class="modal-header">
-						<h5 id="AppInfoModalLabel" class="modal-title">
-							MIM DevLab
-							<code>({{ mailbox.appInfo.Version }})</code>
-						</h5>
+						<div class="devlab-about-brand">
+							<img
+								:src="resolve('/favicon.svg?' + assetRevision)"
+								alt=""
+								width="40"
+								height="40"
+								data-brand-mark="mim-devlab"
+							/>
+							<h5 id="AppInfoModalLabel" class="modal-title mb-0">
+								<bdi dir="ltr">MIM DevLab</bdi>
+								<code>({{ mailbox.appInfo.Version }})</code>
+							</h5>
+						</div>
 						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 					</div>
 					<div class="modal-body">
-						<div class="row g-3">
-							<div class="col-12">
-								<a
-									:href="resolve('/api/v1/')"
-									class="btn btn-primary w-100"
-									target="_blank"
-									rel="noopener noreferrer"
-								>
-									<i class="bi bi-braces" aria-hidden="true"></i>
-									{{ t("API documentation") }}
-								</a>
-							</div>
-							<div class="col-4">
-								<div class="card border-secondary text-center h-100">
-									<div class="card-header small">{{ t("Database size") }}</div>
-									<div class="card-body text-muted d-flex align-items-center justify-content-center">
-										<h5 class="card-title mb-0">
-											{{ getFileSize(mailbox.appInfo.DatabaseSize) }}
-										</h5>
-									</div>
+						<div class="flex flex-col gap-3">
+							<a
+								:href="resolve('/api/v1/')"
+								:class="buttonVariants({ variant: 'default', size: 'default' }) + ' w-full'"
+								data-about-docs="local"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								<i class="bi bi-braces" aria-hidden="true"></i>
+								{{ t("API documentation") }}
+							</a>
+							<dl
+								class="devlab-about-metrics m-0 grid grid-cols-3 divide-x divide-border overflow-hidden rounded-md border border-border"
+							>
+								<div class="px-3 py-3 text-center">
+									<dt class="text-muted-foreground mb-1 text-xs font-medium">
+										{{ t("Database size") }}
+									</dt>
+									<dd class="mb-0 text-sm font-semibold tabular-nums">
+										{{ getFileSize(mailbox.appInfo.DatabaseSize) }}
+									</dd>
 								</div>
-							</div>
-							<div class="col-4">
-								<div class="card border-secondary text-center h-100">
-									<div class="card-header small">{{ t("RAM usage") }}</div>
-									<div class="card-body text-muted d-flex align-items-center justify-content-center">
-										<h5 class="card-title mb-0">
-											{{ getFileSize(mailbox.appInfo.RuntimeStats.Memory) }}
-										</h5>
-									</div>
+								<div class="px-3 py-3 text-center">
+									<dt class="text-muted-foreground mb-1 text-xs font-medium">
+										{{ t("RAM usage") }}
+									</dt>
+									<dd class="mb-0 text-sm font-semibold tabular-nums">
+										{{ getFileSize(mailbox.appInfo.RuntimeStats.Memory) }}
+									</dd>
 								</div>
-							</div>
-							<div class="col-4">
-								<div class="card border-secondary text-center h-100">
-									<div class="card-header small">{{ t("Up since") }}</div>
-									<div class="card-body text-muted d-flex align-items-center justify-content-center">
-										<h5 class="card-title mb-0">
-											{{ secondsToRelative(mailbox.appInfo.RuntimeStats.Uptime) }}
-										</h5>
-									</div>
+								<div class="px-3 py-3 text-center">
+									<dt class="text-muted-foreground mb-1 text-xs font-medium">
+										{{ t("Up since") }}
+									</dt>
+									<dd class="mb-0 text-sm font-semibold tabular-nums">
+										{{ secondsToRelative(mailbox.appInfo.RuntimeStats.Uptime) }}
+									</dd>
 								</div>
-							</div>
+							</dl>
 						</div>
 					</div>
-					<div class="modal-footer d-flex align-items-center">
-						<p class="text-muted small mb-0 me-auto">
+					<div class="modal-footer flex items-center gap-2">
+						<p class="text-muted-foreground me-auto mb-0 text-xs" data-about-attribution="oss">
 							Based on the work of
-							<a href="https://github.com/axllent/mailpit" target="_blank" class="text-muted"
+							<a
+								href="https://github.com/axllent/mailpit"
+								target="_blank"
+								rel="noopener noreferrer"
+								class="text-muted-foreground underline-offset-2 hover:underline"
 								>the original open-source project</a
 							>
 							by
-							<a href="https://github.com/axllent" target="_blank" class="text-muted">Ralph Slooten</a>.
+							<a
+								href="https://github.com/axllent"
+								target="_blank"
+								rel="noopener noreferrer"
+								class="text-muted-foreground underline-offset-2 hover:underline"
+								>Ralph Slooten</a
+							>.
 						</p>
-						<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+						<Button type="button" variant="outline" size="sm" data-bs-dismiss="modal">{{
+							t("Close")
+						}}</Button>
 					</div>
 				</div>
 			</div>
@@ -333,11 +361,13 @@ function requestNotifications() {
 							to be able to receive the notifications.
 						</p>
 					</div>
-					<div class="modal-footer">
-						<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-						<button type="button" class="btn btn-success" @click="requestNotifications">
-							Enable notifications
-						</button>
+					<div class="modal-footer flex gap-2">
+						<Button type="button" variant="outline" size="sm" data-bs-dismiss="modal">{{
+							t("Cancel")
+						}}</Button>
+						<Button type="button" variant="default" size="sm" @click="requestNotifications">
+							{{ t("Enable notifications") }}
+						</Button>
 					</div>
 				</div>
 			</div>

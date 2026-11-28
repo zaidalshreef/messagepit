@@ -4,7 +4,13 @@ import { onBeforeRouteLeave } from "vue-router";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { signedOut, signOutPending, signOutUnknown, suppressSignOutUnload } from "../stores/session";
+import EmailTemplateSourcePicker from "./EmailTemplateSourcePicker.vue";
 import ScopedEmailBody from "./ScopedEmailBody.vue";
 
 const props = defineProps({
@@ -12,6 +18,10 @@ const props = defineProps({
 	canWrite: { type: Boolean, default: false },
 });
 const { resolve } = useCommon();
+const selectClass =
+	"flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
+const inputClass =
+	"flex h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs transition-[color,box-shadow,border-color] duration-150 ease-out outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
 const endpoint = resolve(`/api/v1/environments/${encodeURIComponent(props.environment.id)}/email-templates`);
 const controller = new AbortController();
 const items = ref([]);
@@ -34,6 +44,8 @@ const rendered = ref(null);
 const previewView = ref("preview");
 const editorHeading = ref(null);
 const nameInput = ref(null);
+const sourcePickerOpen = ref(false);
+const chooseLayoutValue = "__choose_destination_layout__";
 const variableExample = ["{{", "name", "}}"].join("");
 const loopExample = ["{{#each items}}", "{{this.name}}", "{{else}}", "{{empty_message}}", "{{/each}}"].join("");
 const objectExample = ["{{#with user}}", "{{this.name}}", "{{else}}", "{{empty_message}}", "{{/with}}"].join("");
@@ -49,8 +61,13 @@ const templateData = () => ({
 });
 const dirty = computed(() => editing.value && JSON.stringify(templateData()) !== baseline.value);
 const layouts = computed(() => items.value.filter((item) => item.kind === "Layout"));
+const layoutChoicePending = computed(() => form.kind === "Standard" && form.layout_id === chooseLayoutValue);
 const missingLayout = computed(
-	() => form.kind === "Standard" && !!form.layout_id && !layouts.value.some((item) => item.id === form.layout_id),
+	() =>
+		form.kind === "Standard" &&
+		!!form.layout_id &&
+		!layoutChoicePending.value &&
+		!layouts.value.some((item) => item.id === form.layout_id),
 );
 const filteredItems = computed(() => {
 	const search = query.value.trim().toLocaleLowerCase();
@@ -121,8 +138,61 @@ function duplicateDraft() {
 	nextTick(() => nameInput.value?.focus());
 }
 
+async function copyFromEnvironment(source) {
+	if (
+		!props.canWrite ||
+		busy.value ||
+		source.environment === props.environment.id ||
+		(dirty.value && !window.confirm(t("Discard unsaved template changes?")))
+	)
+		return;
+	busy.value = true;
+	error.value = "";
+	notice.value = "";
+	try {
+		const response = await axios.get(
+			resolve(
+				`/api/v1/environments/${encodeURIComponent(source.environment)}/email-templates/${encodeURIComponent(source.template)}`,
+			),
+			{ signal: controller.signal, timeout: 10000 },
+		);
+		const item = response.data?.template;
+		if (
+			!item ||
+			item.id !== source.template ||
+			!["Standard", "Layout"].includes(item.kind) ||
+			![item.name, item.reference, item.layout_id, item.subject, item.text, item.html].every(
+				(value) => typeof value === "string",
+			)
+		)
+			throw new Error("Invalid template");
+		if (controller.signal.aborted || !props.canWrite) return;
+		busy.value = false;
+		choose(null, true, item.kind);
+		Object.assign(form, {
+			name: item.name,
+			reference: item.reference,
+			kind: item.kind,
+			layout_id: item.kind === "Standard" && item.layout_id ? chooseLayoutValue : "",
+			subject: item.subject,
+			text: item.text,
+			html: item.html,
+		});
+		sourcePickerOpen.value = false;
+		notice.value = layoutChoicePending.value
+			? "Draft copied. Choose a destination layout or no layout before saving."
+			: "Draft copied from another environment. Review it before saving.";
+		nextTick(() => nameInput.value?.focus());
+	} catch {
+		if (!controller.signal.aborted)
+			error.value = "Unable to copy the source. It may have changed or your access may have ended.";
+	} finally {
+		if (!controller.signal.aborted) busy.value = false;
+	}
+}
+
 async function save() {
-	if (!props.canWrite || busy.value || missingLayout.value) return;
+	if (!props.canWrite || busy.value || missingLayout.value || layoutChoicePending.value) return;
 	busy.value = true;
 	error.value = "";
 	notice.value = "";
@@ -287,7 +357,7 @@ async function remove() {
 }
 
 async function preview() {
-	if (busy.value) return;
+	if (busy.value || layoutChoicePending.value) return;
 	error.value = "";
 	notice.value = "";
 	let data;
@@ -355,175 +425,220 @@ load();
 
 <template>
 	<section
-		class="card devlab-inbox mt-3"
+		class="mt-3 rounded-lg border border-border bg-card shadow-xs"
 		aria-labelledby="email-templates-title"
 		:inert="signOutPending || signedOut || signOutUnknown"
 	>
-		<div class="card-body">
-			<div class="devlab-inbox-toolbar">
-				<div>
-					<h2 id="email-templates-title" class="h5 mb-1">{{ t("Email templates") }}</h2>
-					<p class="small text-muted mb-0">
+		<div class="grid gap-4 p-4">
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div class="grid min-w-0 flex-1 gap-1">
+					<h2 id="email-templates-title" class="text-sm font-semibold tracking-tight">
+						{{ t("Email templates") }}
+					</h2>
+					<p class="text-sm text-muted-foreground">
 						{{ t("Create reusable messages and test them in this environment.") }}
 					</p>
 				</div>
-				<div v-if="canWrite" class="d-flex flex-wrap gap-2">
-					<button
+				<div v-if="canWrite" class="flex flex-wrap gap-2">
+					<Button type="button" size="sm" :disabled="loading || busy" @click="choose(null)">
+						<i class="bi bi-plus-lg" aria-hidden="true"></i>{{ t("New template") }}
+					</Button>
+					<Button
 						type="button"
-						class="btn btn-primary btn-sm"
-						:disabled="loading || busy"
-						@click="choose(null)"
-					>
-						<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("New template") }}
-					</button>
-					<button
-						type="button"
-						class="btn btn-outline-primary btn-sm"
+						variant="outline"
+						size="sm"
 						:disabled="loading || busy"
 						@click="choose(null, false, 'Layout')"
 					>
-						<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("New layout") }}
-					</button>
+						<i class="bi bi-plus-lg" aria-hidden="true"></i>{{ t("New layout") }}
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						:disabled="loading || busy"
+						:aria-expanded="sourcePickerOpen"
+						aria-controls="email-template-source-picker"
+						@click="sourcePickerOpen = !sourcePickerOpen"
+					>
+						{{ t("Copy from another environment") }}
+					</Button>
 				</div>
 			</div>
-			<div v-if="error" class="alert alert-danger" role="alert">
+			<EmailTemplateSourcePicker
+				v-if="canWrite && sourcePickerOpen"
+				:target-environment="environment.id"
+				:disabled="busy"
+				@choose="copyFromEnvironment"
+			/>
+			<div
+				v-if="error"
+				class="flex flex-wrap items-center gap-x-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+			>
 				{{ t(error) }}
-				<button v-if="loading === false && !editing" type="button" class="btn btn-link btn-sm" @click="load">
+				<Button v-if="loading === false && !editing" type="button" variant="link" size="xs" @click="load">
 					{{ t("Retry") }}
-				</button>
-				<button
+				</Button>
+				<Button
 					v-if="selectedID && error === 'This template changed elsewhere. Reload it before saving.'"
 					type="button"
-					class="btn btn-link btn-sm"
+					variant="link"
+					size="xs"
 					@click="reloadSelected"
 				>
 					{{ t("Reload saved version") }}
-				</button>
-				<button
+				</Button>
+				<Button
 					v-if="
 						error === 'The save could not be confirmed. Reload templates before retrying.' ||
 						error === 'The deletion could not be confirmed. Reload templates before retrying.'
 					"
 					type="button"
-					class="btn btn-link btn-sm"
+					variant="link"
+					size="xs"
 					@click="load"
 				>
 					{{ t("Reload templates") }}
-				</button>
+				</Button>
 			</div>
-			<p v-if="notice" class="small text-success-emphasis" role="status">{{ t(notice) }}</p>
-			<p v-if="loading" class="text-muted" role="status">{{ t("Loading templates…") }}</p>
-			<div v-else class="row g-4">
-				<div class="col-lg-4">
-					<h3 class="h6">{{ t("Saved templates and layouts") }}</h3>
-					<div v-if="items.length > 6" class="mb-2">
-						<label for="template-search" class="form-label small">{{ t("Find a template") }}</label>
-						<input
-							id="template-search"
-							v-model="query"
-							type="search"
-							class="form-control form-control-sm"
-						/>
+			<p v-if="notice" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(notice) }}
+			</p>
+			<p v-if="loading" class="text-sm text-muted-foreground" role="status">{{ t("Loading templates…") }}</p>
+			<div v-else class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+				<div class="grid content-start gap-3">
+					<h3 class="text-sm font-semibold tracking-tight">{{ t("Saved templates and layouts") }}</h3>
+					<div v-if="items.length > 6" class="grid gap-1.5">
+						<Label for="template-search">{{ t("Find a template") }}</Label>
+						<Input id="template-search" v-model="query" type="search" />
 					</div>
-					<p v-if="!items.length" class="small text-muted">
-						{{
-							t(
-								canWrite
-									? "No templates yet. Create one to test a reusable message."
-									: "No templates are available in this environment.",
-							)
-						}}
-					</p>
-					<p v-else-if="!filteredItems.length" class="small text-muted">
+					<div
+						v-if="!items.length"
+						class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
+					>
+						<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
+							<i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+						</span>
+						<p class="text-sm text-muted-foreground">
+							{{
+								t(
+									canWrite
+										? "No templates yet. Create one to test a reusable message."
+										: "No templates are available in this environment.",
+								)
+							}}
+						</p>
+					</div>
+					<p v-else-if="!filteredItems.length" class="text-sm text-muted-foreground">
 						{{ t("No templates match your search.") }}
 					</p>
-					<div v-else class="list-group">
+					<div v-else class="divide-y divide-border overflow-hidden rounded-lg border border-border">
 						<button
 							v-for="item in filteredItems"
 							:key="item.id"
 							type="button"
-							class="list-group-item list-group-item-action text-start"
-							:class="{ active: selectedID === item.id }"
+							class="flex w-full items-center gap-3 px-3 py-2.5 text-start text-sm transition-colors hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
+							:class="{ 'bg-primary/10': selectedID === item.id }"
 							:aria-pressed="selectedID === item.id"
 							:disabled="busy"
 							@click="choose(item)"
 						>
-							<span class="fw-semibold text-break" dir="auto">{{ item.name }}</span>
-							<span class="badge text-bg-secondary ms-2">{{
+							<span class="grid min-w-0 flex-1">
+								<span class="break-words font-medium" dir="auto">{{ item.name }}</span>
+								<span
+									v-if="item.reference"
+									class="truncate font-mono text-xs text-muted-foreground"
+									dir="ltr"
+									translate="no"
+									:title="item.reference"
+								>
+									{{ t("Reference") }}: {{ item.reference }}
+								</span>
+								<span
+									class="truncate font-mono text-xs text-muted-foreground"
+									dir="ltr"
+									translate="no"
+									:title="item.id"
+									>{{ item.id }}</span
+								>
+							</span>
+							<Badge variant="secondary">{{
 								t(item.kind === "Layout" ? "Layout" : "Message template")
-							}}</span>
-							<small
-								v-if="item.reference"
-								class="d-block text-truncate"
-								dir="ltr"
-								:title="item.reference"
-							>
-								{{ t("Reference") }}: {{ item.reference }}
-							</small>
-							<small class="d-block text-truncate" dir="ltr" :title="item.id">{{ item.id }}</small>
+							}}</Badge>
 						</button>
 					</div>
 				</div>
-				<div class="col-lg-8">
-					<p v-if="!editing" class="text-muted">
+				<div class="grid min-w-0 content-start gap-4">
+					<p v-if="!editing" class="text-sm text-muted-foreground">
 						{{ t("Select a template or layout to inspect and preview it.") }}
 					</p>
 					<template v-else>
-						<h3 ref="editorHeading" class="h6" tabindex="-1">
-							{{
-								t(
-									form.kind === "Layout"
-										? selectedID
-											? "Edit layout"
-											: "New layout"
-										: selectedID
-											? "Edit template"
-											: "New template",
-								)
-							}}
-						</h3>
-						<p v-if="selectedID" class="small text-muted text-break">
-							{{ t("Template ID") }}: <code dir="ltr">{{ selectedID }}</code>
-						</p>
-						<div v-if="selectedID" class="mb-3">
-							<button
-								type="button"
-								class="btn btn-outline-secondary btn-sm"
-								:disabled="busy"
-								:aria-expanded="historyOpen"
-								aria-controls="template-history"
-								@click="toggleHistory"
+						<div class="grid gap-1.5">
+							<h3 ref="editorHeading" class="text-sm font-semibold tracking-tight" tabindex="-1">
+								{{
+									t(
+										form.kind === "Layout"
+											? selectedID
+												? "Edit layout"
+												: "New layout"
+											: selectedID
+												? "Edit template"
+												: "New template",
+									)
+								}}
+							</h3>
+							<p v-if="selectedID" class="break-words text-sm text-muted-foreground">
+								{{ t("Template ID") }}:
+								<code class="font-mono text-xs" dir="ltr" translate="no">{{ selectedID }}</code>
+							</p>
+						</div>
+						<div v-if="selectedID" class="grid gap-3">
+							<div>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									:disabled="busy"
+									:aria-expanded="historyOpen"
+									aria-controls="template-history"
+									@click="toggleHistory"
+								>
+									{{ t("Version history") }}
+								</Button>
+							</div>
+							<div
+								v-if="historyOpen"
+								id="template-history"
+								class="grid gap-3 rounded-lg border border-border bg-muted/30 p-4"
 							>
-								{{ t("Version history") }}
-							</button>
-							<div v-if="historyOpen" id="template-history" class="border rounded p-3 mt-2">
-								<p class="small text-muted">
+								<p class="text-sm text-muted-foreground">
 									{{
 										t(
 											"The 20 most recent saved versions are kept. Earlier versions of existing templates may not be available.",
 										)
 									}}
 								</p>
-								<ul class="list-unstyled mb-0">
+								<ul class="divide-y divide-border rounded-lg border border-border bg-card">
 									<li
 										v-for="item in history"
 										:key="item.revision"
-										class="d-flex flex-wrap align-items-center gap-2 mb-2"
+										class="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-muted/50"
 									>
 										<span>{{ t("Version") }} {{ item.revision }}</span>
-										<small class="text-muted"
+										<span class="text-xs text-muted-foreground"
 											><time :datetime="item.updated_at">{{
 												new Date(item.updated_at).toLocaleString()
-											}}</time></small
+											}}</time></span
 										>
-										<span
-											v-if="item.revision === history[0].revision"
-											class="badge text-bg-secondary"
-											>{{ t("Latest saved") }}</span
-										>
-										<button
+										<Badge v-if="item.revision === history[0].revision" variant="secondary">{{
+											t("Latest saved")
+										}}</Badge>
+										<Button
 											type="button"
-											class="btn btn-outline-primary btn-sm"
+											variant="outline"
+											size="xs"
+											class="ms-auto"
 											:disabled="busy"
 											:aria-label="
 												t(canWrite ? 'Load version {version}' : 'View version {version}', {
@@ -533,95 +648,101 @@ load();
 											@click="loadVersion(item.revision)"
 										>
 											{{ t(canWrite ? "Load version" : "View version") }}
-										</button>
+										</Button>
 									</li>
 								</ul>
 							</div>
-							<p v-if="viewingRevision" class="small text-muted mt-2">
+							<p v-if="viewingRevision" class="text-sm text-muted-foreground">
 								{{ t("Loaded version") }}: {{ viewingRevision }}
 							</p>
 						</div>
-						<p class="small text-muted">
-							{{ t("Use variables such as") }} <code>{{ variableExample }}</code
-							>.
-							{{ t("Test data is used only for this preview.") }}
-						</p>
-						<p class="small text-muted">
-							{{ t("For a list, repeat content with:") }}
-							<code class="text-break" dir="ltr">{{ loopExample }}</code>
-						</p>
-						<p class="small text-muted">
-							{{ t("For a nested object, use:") }}
-							<code class="text-break" dir="ltr">{{ objectExample }}</code>
-						</p>
-						<form @submit.prevent="save">
-							<div class="mb-3">
-								<label for="template-kind" class="form-label">{{ t("Template type") }}</label>
+						<div class="grid gap-1.5 text-sm text-muted-foreground">
+							<p>
+								{{ t("Use variables such as") }} <code>{{ variableExample }}</code
+								>.
+								{{ t("Test data is used only for this preview.") }}
+							</p>
+							<p>
+								{{ t("For a list, repeat content with:") }}
+								<code class="break-words" dir="ltr">{{ loopExample }}</code>
+							</p>
+							<p>
+								{{ t("For a nested object, use:") }}
+								<code class="break-words" dir="ltr">{{ objectExample }}</code>
+							</p>
+						</div>
+						<form class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4" @submit.prevent="save">
+							<div class="grid gap-1.5">
+								<Label for="template-kind">{{ t("Template type") }}</Label>
 								<select
 									id="template-kind"
 									v-model="form.kind"
-									class="form-select"
+									:class="selectClass"
 									:disabled="!canWrite || busy || !!selectedID"
 									aria-describedby="template-kind-help"
 								>
 									<option value="Standard">{{ t("Message template") }}</option>
 									<option value="Layout">{{ t("Layout") }}</option>
 								</select>
-								<p id="template-kind-help" class="form-text">
+								<p id="template-kind-help" class="text-xs text-muted-foreground">
 									{{ t("The type cannot be changed after creation.") }}
 								</p>
 							</div>
-							<div class="mb-3">
-								<label for="template-name" class="form-label">{{
-									t(form.kind === "Layout" ? "Layout name" : "Template name")
-								}}</label
-								><input
-									id="template-name"
-									ref="nameInput"
-									v-model="form.name"
-									class="form-control"
-									maxlength="256"
-									required
-									:disabled="!canWrite || busy"
-								/>
-							</div>
-							<div class="mb-3">
-								<label for="template-reference" class="form-label">{{
-									t(
-										form.kind === "Layout"
-											? "Layout reference (required)"
-											: "Application reference (optional)",
-									)
-								}}</label>
-								<input
-									id="template-reference"
-									v-model="form.reference"
-									class="form-control"
-									maxlength="128"
-									dir="ltr"
-									aria-describedby="template-reference-help"
-									:required="form.kind === 'Layout'"
-									:disabled="!canWrite || busy"
-								/>
-								<p id="template-reference-help" class="form-text">
-									{{
+							<div class="grid gap-4 sm:grid-cols-2">
+								<div class="grid content-start gap-1.5">
+									<Label for="template-name">{{
+										t(form.kind === "Layout" ? "Layout name" : "Template name")
+									}}</Label>
+									<input
+										id="template-name"
+										ref="nameInput"
+										v-model="form.name"
+										:class="inputClass"
+										maxlength="256"
+										required
+										:disabled="!canWrite || busy"
+									/>
+								</div>
+								<div class="grid content-start gap-1.5">
+									<Label for="template-reference">{{
 										t(
 											form.kind === "Layout"
-												? "Layout references start with an English letter and can include digits, dots, hyphens and underscores."
-												: "Use your application's template key or positive numeric ID. Keys start with an English letter and can include digits, dots, hyphens and underscores. IDs cannot start with zero.",
+												? "Layout reference (required)"
+												: "Application reference (optional)",
 										)
-									}}
-								</p>
+									}}</Label>
+									<Input
+										id="template-reference"
+										v-model="form.reference"
+										maxlength="128"
+										dir="ltr"
+										aria-describedby="template-reference-help"
+										:required="form.kind === 'Layout'"
+										:disabled="!canWrite || busy"
+									/>
+									<p id="template-reference-help" class="text-xs text-muted-foreground">
+										{{
+											t(
+												form.kind === "Layout"
+													? "Layout references start with an English letter and can include digits, dots, hyphens and underscores."
+													: "Use your application's template key or positive numeric ID. Keys start with an English letter and can include digits, dots, hyphens and underscores. IDs cannot start with zero.",
+											)
+										}}
+									</p>
+								</div>
 							</div>
-							<div v-if="form.kind === 'Standard'" class="mb-3">
-								<label for="template-layout" class="form-label">{{ t("Layout") }}</label>
+							<div v-if="form.kind === 'Standard'" class="grid gap-1.5">
+								<Label for="template-layout">{{ t("Layout") }}</Label>
 								<select
 									id="template-layout"
 									v-model="form.layout_id"
-									class="form-select"
+									:class="selectClass"
 									:disabled="!canWrite || busy"
 									aria-describedby="template-layout-help"
 								>
+									<option v-if="layoutChoicePending" :value="chooseLayoutValue" disabled>
+										{{ t("Choose a destination layout") }}
+									</option>
 									<option value="">{{ t("No layout") }}</option>
 									<option v-if="missingLayout" :value="form.layout_id" disabled>
 										{{ t("Layout unavailable in the loaded list") }}
@@ -630,148 +751,174 @@ load();
 										{{ layout.name }} ({{ layout.reference }})
 									</option>
 								</select>
-								<p id="template-layout-help" class="form-text">
+								<p id="template-layout-help" class="text-xs text-muted-foreground">
 									{{
 										t("A layout wraps matching text or HTML bodies; other bodies remain unchanged.")
 									}}
 								</p>
-								<p v-if="missingLayout" class="alert alert-warning small mt-2" role="alert">
+								<p
+									v-if="layoutChoicePending"
+									class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+									role="alert"
+								>
+									{{
+										t(
+											"The source uses a layout. Choose a layout in this environment or select no layout.",
+										)
+									}}
+								</p>
+								<p
+									v-if="missingLayout"
+									class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+									role="alert"
+								>
 									{{
 										t(
 											"The selected layout is unavailable in the loaded list. Reload templates or choose an available layout before saving.",
 										)
 									}}
 								</p>
-								<button
-									v-if="missingLayout"
-									type="button"
-									class="btn btn-outline-secondary btn-sm"
-									:disabled="busy"
-									@click="load"
-								>
-									{{ t("Reload templates") }}
-								</button>
+								<div v-if="missingLayout">
+									<Button type="button" variant="outline" size="sm" :disabled="busy" @click="load">
+										{{ t("Reload templates") }}
+									</Button>
+								</div>
 							</div>
-							<div v-if="form.kind === 'Layout'" class="alert alert-info small" role="note">
+							<div
+								v-if="form.kind === 'Layout'"
+								class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+								role="note"
+							>
 								{{ t("Include this placeholder exactly once in each body you provide:") }}
 								<code dir="ltr">{{ contentExample }}</code
 								>.
 								{{ t("The message body replaces it when a template uses this layout.") }}
 							</div>
-							<div v-if="form.kind === 'Standard'" class="mb-3">
-								<label for="template-subject" class="form-label">{{ t("Email subject") }}</label
-								><input
+							<div v-if="form.kind === 'Standard'" class="grid gap-1.5">
+								<Label for="template-subject">{{ t("Email subject") }}</Label>
+								<Input
 									id="template-subject"
 									v-model="form.subject"
-									class="form-control"
 									maxlength="4096"
 									required
 									:disabled="!canWrite || busy"
 								/>
 							</div>
-							<div class="mb-3">
-								<label for="template-text" class="form-label">{{ t("Plain text body") }}</label
-								><textarea
+							<div class="grid gap-1.5">
+								<Label for="template-text">{{ t("Plain text body") }}</Label>
+								<Textarea
 									id="template-text"
 									v-model="form.text"
-									class="form-control"
 									rows="4"
 									dir="auto"
 									:disabled="!canWrite || busy"
-								></textarea>
+								/>
 							</div>
-							<div class="mb-3">
-								<label for="template-html" class="form-label">{{ t("HTML body") }}</label
-								><textarea
+							<div class="grid gap-1.5">
+								<Label for="template-html">{{ t("HTML body") }}</Label>
+								<Textarea
 									id="template-html"
 									v-model="form.html"
-									class="form-control font-monospace"
+									class="font-mono text-xs"
 									rows="5"
 									dir="ltr"
 									spellcheck="false"
 									:disabled="!canWrite || busy"
-								></textarea>
-								<p class="form-text">{{ t("Provide at least a plain text or HTML body.") }}</p>
+								/>
+								<p class="text-xs text-muted-foreground">
+									{{ t("Provide at least a plain text or HTML body.") }}
+								</p>
 							</div>
-							<div v-if="canWrite" class="d-flex flex-wrap gap-2 mb-4">
-								<button
+							<div v-if="canWrite" class="flex flex-wrap gap-2">
+								<Button
 									type="submit"
-									class="btn btn-primary btn-sm"
-									:disabled="busy || !dirty || missingLayout"
+									size="sm"
+									:disabled="busy || !dirty || missingLayout || layoutChoicePending"
 								>
 									{{ t(form.kind === "Layout" ? "Save layout" : "Save template") }}
-								</button>
-								<button
+								</Button>
+								<Button
 									v-if="selectedID"
 									type="button"
-									class="btn btn-outline-secondary btn-sm"
+									variant="outline"
+									size="sm"
 									:disabled="busy"
 									@click="duplicateDraft"
 								>
 									{{ t("Duplicate as draft") }}
-								</button>
-								<button
+								</Button>
+								<Button
 									v-if="selectedID"
 									type="button"
-									class="btn btn-outline-danger btn-sm"
+									variant="ghost"
+									size="sm"
+									class="text-destructive hover:text-destructive"
 									:disabled="busy"
 									@click="remove"
 								>
 									{{ t(form.kind === "Layout" ? "Delete layout" : "Delete template") }}
-								</button>
+								</Button>
 							</div>
 						</form>
-						<div class="border-top pt-3">
-							<h4 class="h6">{{ t("Test a preview") }}</h4>
-							<p v-if="form.kind === 'Layout'" class="small text-muted">
+						<div class="grid gap-3 border-t border-border pt-4">
+							<h4 class="text-sm font-semibold tracking-tight">{{ t("Test a preview") }}</h4>
+							<p v-if="form.kind === 'Layout'" class="text-sm text-muted-foreground">
 								{{ t("The preview shows a sample placeholder where the message body will appear.") }}
 							</p>
-							<label for="template-data" class="form-label">{{ t("Test data (JSON)") }}</label>
-							<textarea
-								id="template-data"
-								v-model="sample"
-								class="form-control font-monospace"
-								rows="4"
-								dir="ltr"
-								spellcheck="false"
-								:disabled="busy"
-							></textarea>
-							<button
-								type="button"
-								class="btn btn-outline-primary btn-sm mt-2"
-								:disabled="
-									busy || !form.name.trim() || (form.kind === 'Standard' && !form.subject.trim())
-								"
-								@click="preview"
-							>
-								{{ t(busy ? "Working…" : "Render preview") }}
-							</button>
-							<div v-if="rendered" class="mt-3">
-								<p v-if="form.kind === 'Standard'">
+							<div class="grid gap-1.5">
+								<Label for="template-data">{{ t("Test data (JSON)") }}</Label>
+								<Textarea
+									id="template-data"
+									v-model="sample"
+									class="font-mono text-xs"
+									rows="4"
+									dir="ltr"
+									spellcheck="false"
+									:disabled="busy"
+								/>
+							</div>
+							<div>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									:disabled="
+										busy ||
+										layoutChoicePending ||
+										!form.name.trim() ||
+										(form.kind === 'Standard' && !form.subject.trim())
+									"
+									@click="preview"
+								>
+									{{ t(busy ? "Working…" : "Render preview") }}
+								</Button>
+							</div>
+							<div v-if="rendered" class="grid gap-3">
+								<p v-if="form.kind === 'Standard'" class="text-sm">
 									<strong class="me-1">{{ t("Email subject") }}:</strong>
 									<span dir="auto">{{ rendered.subject }}</span>
 								</p>
-								<div class="d-flex gap-2 mb-2" role="group" :aria-label="t('Preview format')">
-									<button
+								<div class="flex gap-2" role="group" :aria-label="t('Preview format')">
+									<Button
 										v-if="rendered.html"
 										type="button"
-										class="btn btn-outline-secondary btn-sm"
-										:class="{ active: previewView === 'preview' }"
+										:variant="previewView === 'preview' ? 'secondary' : 'outline'"
+										size="sm"
 										:aria-pressed="previewView === 'preview'"
 										@click="previewView = 'preview'"
 									>
 										{{ t("HTML preview") }}
-									</button>
-									<button
+									</Button>
+									<Button
 										v-if="rendered.text"
 										type="button"
-										class="btn btn-outline-secondary btn-sm"
-										:class="{ active: previewView === 'text' }"
+										:variant="previewView === 'text' ? 'secondary' : 'outline'"
+										size="sm"
 										:aria-pressed="previewView === 'text'"
 										@click="previewView = 'text'"
 									>
 										{{ t("Plain text") }}
-									</button>
+									</Button>
 								</div>
 								<ScopedEmailBody :view="previewView" :html="rendered.html" :text="rendered.text" />
 							</div>

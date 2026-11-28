@@ -4,7 +4,11 @@ import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 const props = defineProps({
+	embedded: { type: Boolean, default: false },
 	environment: { type: String, required: true },
 	messageId: { type: String, required: true },
 	initialRecipient: { type: String, default: "" },
@@ -59,57 +63,76 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-	<details class="mt-3 mb-3 border-top pt-3">
-		<summary class="fw-semibold">{{ t("Simulate incoming email") }}</summary>
-		<p id="incoming-email-disclosure" class="small text-muted mt-2 mb-3">
-			{{
-				t(
-					"Send this email's headers, body and attachments to an approved application receiver. No email is sent.",
-				)
-			}}
-		</p>
-		<form class="row g-3" aria-describedby="incoming-email-disclosure" @submit.prevent="submit">
-			<div class="col-md-6">
-				<label class="form-label" for="incoming-email-recipient">{{ t("Original recipient") }}</label>
-				<input
-					id="incoming-email-recipient"
-					v-model="recipient"
-					class="form-control"
-					dir="ltr"
-					inputmode="email"
-					maxlength="320"
-					autocomplete="off"
-					required
-					:disabled="pending"
-				/>
-			</div>
-			<div class="col-md-6">
-				<label class="form-label" for="incoming-email-url">{{ t("Approved receiver URL") }}</label>
-				<input
-					id="incoming-email-url"
-					v-model="destination"
-					class="form-control"
-					dir="ltr"
-					type="url"
-					maxlength="2048"
-					autocomplete="off"
-					required
-					:disabled="pending"
-				/>
-			</div>
-			<div class="col-12">
-				<button class="btn btn-primary btn-sm" :disabled="pending">
-					{{ t(pending ? "Queuing…" : "Queue simulation") }}
-				</button>
-				<p
-					v-if="message"
-					class="small mt-2 mb-0"
-					:class="messageError ? 'text-danger' : 'text-muted'"
-					role="status"
-				>
-					{{ t(message) }}
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card'"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Simulate incoming email") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Simulate incoming email") }}</h4>
+				<p id="incoming-email-disclosure" class="text-xs text-muted-foreground">
+					{{
+						t(
+							"Send this email's headers, body and attachments to an approved application receiver. No email is sent.",
+						)
+					}}
 				</p>
-			</div>
-		</form>
-	</details>
+			</component>
+			<form class="grid gap-3" aria-describedby="incoming-email-disclosure" @submit.prevent="submit">
+				<div class="grid gap-3 sm:grid-cols-2">
+					<div class="grid gap-1.5">
+						<Label for="incoming-email-recipient">{{ t("Original recipient") }}</Label>
+						<Input
+							id="incoming-email-recipient"
+							v-model="recipient"
+							dir="ltr"
+							inputmode="email"
+							maxlength="320"
+							autocomplete="off"
+							required
+							:disabled="pending"
+						/>
+					</div>
+					<div class="grid gap-1.5">
+						<Label for="incoming-email-url">{{ t("Approved receiver URL") }}</Label>
+						<Input
+							id="incoming-email-url"
+							v-model="destination"
+							dir="ltr"
+							type="url"
+							maxlength="2048"
+							autocomplete="off"
+							required
+							:disabled="pending"
+						/>
+					</div>
+				</div>
+				<div class="grid gap-2">
+					<div>
+						<Button type="submit" size="sm" :disabled="pending">
+							{{ t(pending ? "Queuing…" : "Queue simulation") }}
+						</Button>
+					</div>
+					<p
+						v-if="message"
+						class="rounded-md border px-3 py-2 text-sm"
+						:class="messageError ? 'border-destructive/40 bg-destructive/10' : 'border-border bg-muted/50'"
+						role="status"
+					>
+						{{ t(message) }}
+					</p>
+				</div>
+			</form>
+		</div>
+	</component>
 </template>

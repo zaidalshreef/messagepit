@@ -18,9 +18,13 @@ import (
 
 	"github.com/coreydaley/messagepit/config"
 	"github.com/coreydaley/messagepit/internal/auth"
+	"github.com/coreydaley/messagepit/internal/deewan"
 	"github.com/coreydaley/messagepit/internal/emailcallback"
+	"github.com/coreydaley/messagepit/internal/fourjawaly"
 	"github.com/coreydaley/messagepit/internal/logger"
 	"github.com/coreydaley/messagepit/internal/mailgun"
+	"github.com/coreydaley/messagepit/internal/mobilybusiness"
+	"github.com/coreydaley/messagepit/internal/msegat"
 	"github.com/coreydaley/messagepit/internal/oursms"
 	"github.com/coreydaley/messagepit/internal/pop3"
 	"github.com/coreydaley/messagepit/internal/postmark"
@@ -29,11 +33,15 @@ import (
 	"github.com/coreydaley/messagepit/internal/serviceauth"
 	"github.com/coreydaley/messagepit/internal/snakeoil"
 	"github.com/coreydaley/messagepit/internal/stats"
+	"github.com/coreydaley/messagepit/internal/stcbusiness"
 	"github.com/coreydaley/messagepit/internal/storage"
+	"github.com/coreydaley/messagepit/internal/taqnyat"
 	"github.com/coreydaley/messagepit/internal/tools"
 	"github.com/coreydaley/messagepit/internal/twilio"
+	"github.com/coreydaley/messagepit/internal/unifonic"
 	"github.com/coreydaley/messagepit/internal/webhookd"
 	"github.com/coreydaley/messagepit/internal/websession"
+	"github.com/coreydaley/messagepit/internal/workloadidentity"
 	"github.com/coreydaley/messagepit/server/apiv1"
 	"github.com/coreydaley/messagepit/server/handlers"
 	"github.com/coreydaley/messagepit/server/webhook"
@@ -77,6 +85,46 @@ func InitSharedAuth(ctx context.Context) error {
 	manager.SetAuditHook(func(principal websession.Principal, action string) {
 		writeAuditEvent(storage.AuditEvent{Issuer: principal.Issuer, Subject: principal.Subject, Action: action, Status: http.StatusOK})
 	})
+	mode, err := websession.ParseAuthMode(config.AuthMode)
+	if err != nil {
+		return err
+	}
+	manager.SetAuthMode(mode)
+	manager.SetIdentityStore(identityStoreAdapter{})
+	manager.SetAllowJITSSO(config.OIDCAllowJIT)
+	if mode.AllowsSSO() {
+		providers, err := websession.BuildOIDCProviders(config.OIDCProvidersJSON, websession.OIDCConfig{
+			Issuer:       config.OIDCIssuer,
+			ClientID:     config.OIDCClientID,
+			ClientSecret: config.OIDCClientSecret,
+			RedirectURL:  config.OIDCRedirectURL,
+			AuthURL:      config.OIDCAuthURL,
+			TokenURL:     config.OIDCTokenURL,
+			UserURL:      config.OIDCUserURL,
+			ProviderID:   "gitlab",
+		})
+		if err != nil {
+			return fmt.Errorf("SSO setup: %w", err)
+		}
+		if len(providers) == 0 {
+			return fmt.Errorf("SSO setup: no OIDC providers configured")
+		}
+		for i := range providers {
+			if providers[i].Config.RedirectURL == "" {
+				redirect, err := websession.DefaultOIDCRedirectURL(config.LocalPublicURL, config.Webroot, providers[i].ID)
+				if err != nil {
+					return fmt.Errorf("SSO setup: %w", err)
+				}
+				providers[i].Config.RedirectURL = redirect
+			}
+		}
+		reg, err := websession.NewOIDCRegistry(providers)
+		if err != nil {
+			return fmt.Errorf("SSO setup: %w", err)
+		}
+		reg.InitDiscovery(ctx)
+		manager.SetOIDCRegistry(reg)
+	}
 	sessionManager = manager
 	return nil
 }
@@ -314,6 +362,75 @@ func ListenOurSMS() {
 	}
 }
 
+func listenWorkspaceSMS(name, addr string, register func(*mux.Router)) {
+	if addr == "" || !config.WorkspaceEnabled() {
+		return
+	}
+	r := mux.NewRouter()
+	register(r)
+	server := &http.Server{
+		Addr:         addr,
+		ReadTimeout:  30 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		Handler:      r,
+	}
+	logger.Log().Infof("[%s] starting on %s", name, addr)
+	if err := listenCapture(server); err != nil {
+		storage.Close()
+		logger.Log().Fatal(err)
+	}
+}
+
+// ListenUnifonic starts the Unifonic SMS send stub in a project workspace.
+func ListenUnifonic() {
+	listenWorkspaceSMS("unifonic", config.UnifonicListen, func(r *mux.Router) {
+		r.HandleFunc("/rest/SMS/messages", unifonic.CreateMessage).Methods("POST")
+		r.HandleFunc("/rest/Messages/SendBulk", unifonic.SendBulk).Methods("POST")
+	})
+}
+
+// ListenTaqnyat starts the Taqnyat SMS send stub in a project workspace.
+func ListenTaqnyat() {
+	listenWorkspaceSMS("taqnyat", config.TaqnyatListen, func(r *mux.Router) {
+		r.HandleFunc("/v1/messages", taqnyat.CreateMessage).Methods("POST")
+	})
+}
+
+// ListenMsegat starts the Msegat SMS send stub in a project workspace.
+func ListenMsegat() {
+	listenWorkspaceSMS("msegat", config.MsegatListen, func(r *mux.Router) {
+		r.HandleFunc("/gw/sendsms.php", msegat.CreateMessage).Methods("POST")
+	})
+}
+
+// ListenFourJawaly starts the 4Jawaly SMS send stub in a project workspace.
+func ListenFourJawaly() {
+	listenWorkspaceSMS("4jawaly", config.FourJawalyListen, func(r *mux.Router) {
+		r.HandleFunc("/api/v1/account/area/sms/send", fourjawaly.CreateMessage).Methods("POST")
+	})
+}
+
+// ListenDeewan starts the Deewan SMS send stub in a project workspace.
+func ListenDeewan() {
+	listenWorkspaceSMS("deewan", config.DeewanListen, func(r *mux.Router) {
+		r.HandleFunc("/sms/v1/messages", deewan.CreateMessage).Methods("POST")
+	})
+}
+
+// ListenSTCBusiness starts the STC Business local SMS subset in a project workspace.
+func ListenSTCBusiness() {
+	listenWorkspaceSMS("stcbusiness", config.STCBusinessListen, func(r *mux.Router) {
+		r.HandleFunc("/sms/v1/messages", stcbusiness.CreateMessage).Methods("POST")
+	})
+}
+
+// ListenMobilyBusiness starts the Mobily Business local SMS subset in a project workspace.
+func ListenMobilyBusiness() {
+	listenWorkspaceSMS("mobilybusiness", config.MobilyBusinessListen, func(r *mux.Router) {
+		r.HandleFunc("/sms/v1/messages", mobilybusiness.CreateMessage).Methods("POST")
+	})
+}
+
 func emailCaptureRoutes() *mux.Router {
 	r := mux.NewRouter()
 	r.HandleFunc("/v3/mail/send", sendgrid.CreateMessage).Methods("POST")
@@ -405,11 +522,33 @@ func ListenWebhookCapture() {
 	}
 }
 
+func workloadExchangeHandler() http.Handler {
+	cfg, err := workloadidentity.FromSettings(
+		config.WorkloadOIDCIssuer,
+		config.WorkloadOIDCAudience,
+		config.WorkloadOIDCBindingsJSON,
+		config.WorkloadOIDCPublicKeyPEM,
+		config.WorkloadOIDCJWKSURL,
+		config.WorkloadOIDCMaxTTL,
+	)
+	if err != nil || !cfg.Enabled() {
+		return workloadidentity.Handler{AllowInsecureHTTP: config.AllowInsecureHTTP}
+	}
+	return workloadidentity.Handler{
+		AllowInsecureHTTP: config.AllowInsecureHTTP,
+		Exchanger: &workloadidentity.Exchanger{
+			Config: cfg,
+			Replay: workloadidentity.NewMemoryReplay(),
+		},
+	}
+}
+
 func apiRoutes() *mux.Router {
 	r := mux.NewRouter()
 
 	// API V1
 	r.HandleFunc(config.Webroot+"api/v1/me", middleWareFunc(apiv1.CurrentUser)).Methods("GET")
+	r.Handle(config.Webroot+"api/v1/auth/workload-exchange", middleWareFunc(workloadExchangeHandler().ServeHTTP)).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/ai/providers", middleWareFunc(auditMutation("ai.providers", apiv1.AIProviderSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/local-users", middleWareFunc(auditMutation("local_users", apiv1.LocalUsers))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/local-users/{username}", middleWareFunc(auditMutation("local_user", apiv1.DisableLocalUser))).Methods("DELETE")
@@ -420,6 +559,153 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/groups/{id}/members", middleWareFunc(auditMutation("group.members", apiv1.GroupMembers))).Methods("GET", "POST", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/groups/{id}/projects", middleWareFunc(auditMutation("group.projects", apiv1.GroupProjects))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/projects/{id}", middleWareFunc(apiv1.ProjectDetails)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/projects/{id}/studio-context", middleWareFunc(auditMutation("project.studio_context", apiv1.ProjectStudioContext))).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/context/consume", middleWareFunc(apiv1.ConsumeStudioContext)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/collection-templates", middleWareFunc(apiv1.StudioCollectionTemplates)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/studio/presence", middleWareFunc(apiv1.StudioPresence)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/comments", middleWareFunc(auditMutation("studio.comments", apiv1.StudioComments))).Methods("GET", "POST", "PATCH")
+	r.HandleFunc(config.Webroot+"api/v1/studio/recycle", middleWareFunc(auditMutation("studio.recycle", apiv1.StudioRecycle))).Methods("GET", "POST", "PATCH")
+	r.HandleFunc(config.Webroot+"api/v1/studio/deeplink", middleWareFunc(apiv1.StudioDeepLink)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/studio/import-formats", middleWareFunc(apiv1.StudioImportFormats)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/studio/sprint-workflow", middleWareFunc(apiv1.StudioSprintWorkflow)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/studio/variable-scopes", middleWareFunc(apiv1.StudioVariableScopes)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/run-report", middleWareFunc(apiv1.StudioRunReport)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/extract-variable", middleWareFunc(apiv1.StudioExtractVariable)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/visual-assert", middleWareFunc(apiv1.StudioVisualAssert)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/request-auth", middleWareFunc(apiv1.StudioRequestAuth)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/spec-history", middleWareFunc(auditMutation("studio.spec_history", apiv1.StudioSpecHistory))).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/db-schema-import", middleWareFunc(auditMutation("studio.db_schema", apiv1.StudioDBSchemaImport))).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/spec-hub", middleWareFunc(apiv1.StudioSpecHubPut)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/studio/spec-hub", middleWareFunc(auditMutation("studio.spec_hub", apiv1.StudioSpecHubPut))).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/validate-response", middleWareFunc(apiv1.StudioValidateResponse)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/smart-mock", middleWareFunc(apiv1.StudioSmartMock)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/mock-map", middleWareFunc(apiv1.StudioMockMap)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/studio/http-mock-draft", middleWareFunc(apiv1.StudioHTTPMockDraft)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/perf-run", middleWareFunc(apiv1.StudioPerfRun)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/flow-run", middleWareFunc(apiv1.StudioFlowRun)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/shared-test-data", middleWareFunc(apiv1.StudioSharedTestData)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/request-history", middleWareFunc(apiv1.StudioRequestHistory)).Methods("GET", "POST", "DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/studio/schema-from-json", middleWareFunc(apiv1.StudioSchemaFromJSON)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/json-diff", middleWareFunc(apiv1.StudioJSONDiff)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/env-export", middleWareFunc(apiv1.StudioEnvExport)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/actual-request", middleWareFunc(apiv1.StudioActualRequest)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/cookie-jar", middleWareFunc(apiv1.StudioCookieJar)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/bulk-edit", middleWareFunc(apiv1.StudioBulkEdit)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/uri-encode", middleWareFunc(apiv1.StudioURIEncode)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/request-settings", middleWareFunc(apiv1.StudioRequestSettings)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/request-name", middleWareFunc(apiv1.StudioRequestName)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/proxy-config", middleWareFunc(apiv1.StudioProxyConfig)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/certificates", middleWareFunc(apiv1.StudioCertificates)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/http-version", middleWareFunc(apiv1.StudioHTTPVersion)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/interceptor", middleWareFunc(apiv1.StudioInterceptor)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/realtime", middleWareFunc(apiv1.StudioRealtime)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/graphql-op", middleWareFunc(apiv1.StudioGraphQLOp)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/digest-auth", middleWareFunc(apiv1.StudioDigestAuth)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/network-phases", middleWareFunc(apiv1.StudioNetworkPhases)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pkce", middleWareFunc(apiv1.StudioPKCE)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hawk-auth", middleWareFunc(apiv1.StudioHawkAuth)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/aws-sigv4", middleWareFunc(apiv1.StudioAWSSigV4)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/jwt-sign", middleWareFunc(apiv1.StudioJWTSign)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/edgegrid", middleWareFunc(apiv1.StudioEdgeGrid)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/collection-export", middleWareFunc(apiv1.StudioCollectionExport)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/oauth1", middleWareFunc(apiv1.StudioOAuth1)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/http-auth", middleWareFunc(apiv1.StudioHTTPAuth)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/request-inspect", middleWareFunc(apiv1.StudioRequestInspect)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/asap", middleWareFunc(apiv1.StudioASAP)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/ntlm", middleWareFunc(apiv1.StudioNTLM)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/oauth2", middleWareFunc(apiv1.StudioOAuth2Req)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/collection-scripts", middleWareFunc(apiv1.StudioCollectionScripts)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/visualizer", middleWareFunc(apiv1.StudioVisualizer)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/har-export", middleWareFunc(apiv1.StudioHARExport)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/response-detect", middleWareFunc(apiv1.StudioResponseDetect)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/data-schema", middleWareFunc(apiv1.StudioDataSchema)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hmac-sign", middleWareFunc(apiv1.StudioHMACSign)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/response-meta", middleWareFunc(apiv1.StudioResponseMeta)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/body-view", middleWareFunc(apiv1.StudioBodyView)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/collection-search", middleWareFunc(apiv1.StudioCollectionSearch)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/collection-ops", middleWareFunc(apiv1.StudioCollectionOps)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/collection-tree", middleWareFunc(apiv1.StudioCollectionTree)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/endpoint-status", middleWareFunc(apiv1.StudioEndpointStatus)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/apidog-ext", middleWareFunc(apiv1.StudioApidogExt)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/markdown-note", middleWareFunc(apiv1.StudioMarkdownNote)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/response-filter", middleWareFunc(apiv1.StudioResponseFilter)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/response-examples", middleWareFunc(apiv1.StudioResponseExamples)).Methods("GET", "POST", "DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/studio/header-presets", middleWareFunc(apiv1.StudioHeaderPresets)).Methods("GET", "POST", "DELETE")
+	r.HandleFunc(config.Webroot+"api/v1/studio/url-params", middleWareFunc(apiv1.StudioURLParams)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/request-body", middleWareFunc(apiv1.StudioRequestBody)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/soap", middleWareFunc(apiv1.StudioSOAP)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/status-match", middleWareFunc(apiv1.StudioStatusMatch)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/value-match", middleWareFunc(apiv1.StudioValueMatch)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/chai-match", middleWareFunc(apiv1.StudioChaiMatch)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/grpc-spec", middleWareFunc(apiv1.StudioGRPCSpec)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/kafka", middleWareFunc(apiv1.StudioKafkaDraft)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/asyncapi-kafka", middleWareFunc(apiv1.StudioAsync2Kafka)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/mcp", middleWareFunc(apiv1.StudioMCPDraft)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/uds", middleWareFunc(apiv1.StudioUDSPath)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/kafka-schema", middleWareFunc(apiv1.StudioKafkaSchema)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/data-request", middleWareFunc(apiv1.StudioDataRequest)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/import-options", middleWareFunc(apiv1.StudioImportOpt)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/webhook-route", middleWareFunc(apiv1.StudioWebhookRoute)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/webhook-verify", middleWareFunc(apiv1.StudioWebhookVerify)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/run-settings", middleWareFunc(apiv1.StudioRunSettings)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/workspace-roles", middleWareFunc(apiv1.StudioWorkspaceRoles)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/ai-request", middleWareFunc(apiv1.StudioAIRequest)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/graphql-intro", middleWareFunc(apiv1.StudioGraphQLIntro)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/custom-protocol", middleWareFunc(apiv1.StudioCustomProtocol)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/sched-import", middleWareFunc(apiv1.StudioSchedImport)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/run-order", middleWareFunc(apiv1.StudioRunOrder)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/mock-expect", middleWareFunc(apiv1.StudioMockExpect)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-mock", middleWareFunc(apiv1.StudioHoppMock)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/mock-script", middleWareFunc(apiv1.StudioMockScript)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/data-file", middleWareFunc(apiv1.StudioDataFile)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/judge-rule", middleWareFunc(apiv1.StudioJudgeRule)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/run-request", middleWareFunc(apiv1.StudioRunRequest)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/script-lib", middleWareFunc(apiv1.StudioScriptLib)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/ctx-action", middleWareFunc(apiv1.StudioCtxAction)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-info", middleWareFunc(apiv1.StudioPmInfo)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/ext-prog", middleWareFunc(apiv1.StudioExtProg)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/js-lib", middleWareFunc(apiv1.StudioJSLib)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/send-request", middleWareFunc(apiv1.StudioSendRequest)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/scen-proc", middleWareFunc(apiv1.StudioScenProc)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/exec-loc", middleWareFunc(apiv1.StudioExecLoc)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-vault", middleWareFunc(apiv1.StudioPMVault)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/proc-level", middleWareFunc(apiv1.StudioProcLevel)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-resp", middleWareFunc(apiv1.StudioPMResp)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-req", middleWareFunc(apiv1.StudioPMReq)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/wait-proc", middleWareFunc(apiv1.StudioWaitProc)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-cli", middleWareFunc(apiv1.StudioHoppCLI)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/glob-param", middleWareFunc(apiv1.StudioGlobParam)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-vars", middleWareFunc(apiv1.StudioPMVars)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-iter", middleWareFunc(apiv1.StudioPMIter)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-test", middleWareFunc(apiv1.StudioPMTest)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-env", middleWareFunc(apiv1.StudioHoppEnv)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-scope", middleWareFunc(apiv1.StudioPMScope)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pw-test", middleWareFunc(apiv1.StudioPWTest)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-env-ops", middleWareFunc(apiv1.StudioHoppEnvOps)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-cookies", middleWareFunc(apiv1.StudioPMCookies)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-req", middleWareFunc(apiv1.StudioHoppReq)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-resp", middleWareFunc(apiv1.StudioHoppResp)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-cookies", middleWareFunc(apiv1.StudioHoppCookies)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/loop-ref", middleWareFunc(apiv1.StudioLoopRef)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-resp-assert", middleWareFunc(apiv1.StudioPMRespAssert)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/hopp-expect", middleWareFunc(apiv1.StudioHoppExpect)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/pm-cli", middleWareFunc(apiv1.StudioPMCLI)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/apidog-cli", middleWareFunc(apiv1.StudioApidogCLI)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/mqtt", middleWareFunc(apiv1.StudioMQTTDraft)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/socketio", middleWareFunc(apiv1.StudioSocketIODraft)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/ws-message", middleWareFunc(apiv1.StudioWSMessage)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/db-op", middleWareFunc(apiv1.StudioDBOp)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/response-download", middleWareFunc(apiv1.StudioRespDownload)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/codegen", middleWareFunc(apiv1.StudioCodegen)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/dynamic-values", middleWareFunc(apiv1.StudioDynamicValues)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/collection-headers", middleWareFunc(apiv1.StudioCollectionHeaders)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/widgets", middleWareFunc(apiv1.StudioWidgets)).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/render-docs", middleWareFunc(apiv1.StudioRenderDocs)).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/ai-status", middleWareFunc(apiv1.StudioAIStatus)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/studio/ai-agent", middleWareFunc(auditMutation("studio.ai_agent", apiv1.StudioAIAgent))).Methods("POST")
+	r.HandleFunc(config.Webroot+"api/v1/studio/integration", middleWareFunc(apiv1.StudioIntegrationStatus)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/projects/{id}/api-collections", middleWareFunc(auditMutation("project.api_collections", apiv1.ProjectAPICollections))).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/projects/{id}/api-collections/{collection}", middleWareFunc(auditMutation("project.api_collection", apiv1.ProjectAPICollection))).Methods("GET", "PUT", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/projects/{id}/environments", middleWareFunc(auditMutation("project.environments", apiv1.ProjectEnvironments))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/projects/{id}/members", middleWareFunc(auditMutation("project.members", apiv1.ProjectMembers))).Methods("GET", "POST", "DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/sms/incoming", middleWareFunc(auditMutation("environment.sms_incoming", apiv1.EnvironmentSimulatedInboundSMS))).Methods("POST")
@@ -431,6 +717,8 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/sms-status-receiver-settings", middleWareFunc(auditMutation("environment.sms_status_receiver_settings", apiv1.SMSStatusReceiverSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/sms-queue-settings", middleWareFunc(auditMutation("environment.sms_queue_settings", apiv1.SMSQueueSettings))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-event-receiver-settings", middleWareFunc(auditMutation("environment.email_event_receiver_settings", apiv1.EmailEventReceiverSettings))).Methods("GET", "PUT")
+	// Registered before {record} so "facets" is never read as a capture ID.
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/facets", middleWareFunc(apiv1.EnvironmentCaptureFacets)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}", middleWareFunc(apiv1.EnvironmentMessages)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}", middleWareFunc(apiv1.EnvironmentMessage)).Methods("GET")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/{kind:messages|sms|webhooks}/{record}", middleWareFunc(auditMutation("environment.record", apiv1.DeleteEnvironmentMessage))).Methods("DELETE")
@@ -454,6 +742,9 @@ func apiRoutes() *mux.Router {
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/retention", middleWareFunc(auditMutation("environment.retention", apiv1.EnvironmentRetention))).Methods("GET", "PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules", middleWareFunc(auditMutation("environment.mock_rules", apiv1.EnvironmentHTTPMocks))).Methods("GET", "POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/fixture", middleWareFunc(auditMutation("environment.mock_fixture", apiv1.EnvironmentHTTPMockFixture))).Methods("GET", "POST")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/{rule}/history", middleWareFunc(apiv1.EnvironmentHTTPMockHistory)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/{rule}/history/{history}", middleWareFunc(apiv1.EnvironmentHTTPMockHistory)).Methods("GET")
+	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/{rule}/history/{history}/restore", middleWareFunc(auditMutation("environment.mock_rule_restore", apiv1.RestoreEnvironmentHTTPMockHistory))).Methods("POST")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/{rule}", middleWareFunc(auditMutation("environment.mock_rule", apiv1.UpdateEnvironmentHTTPMock))).Methods("PUT")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/mock-rules/{rule}", middleWareFunc(auditMutation("environment.mock_rule", apiv1.DeleteEnvironmentHTTPMock))).Methods("DELETE")
 	r.HandleFunc(config.Webroot+"api/v1/environments/{env}/email-suppressions", middleWareFunc(auditMutation("environment.email_suppressions", apiv1.EnvironmentEmailSuppressions))).Methods("GET", "POST", "DELETE")
@@ -720,7 +1011,9 @@ func index(w http.ResponseWriter, r *http.Request) {
 	<meta name="viewport" content="width=device-width,initial-scale=1.0">
 	<meta name="referrer" content="no-referrer">
 	<meta name="robots" content="noindex, nofollow, noarchive">
-	<meta name="theme-color" content="#f5f7f6">
+	<meta name="theme-color" content="#f9fafb">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-title" content="MIM DevLab">
 	<link rel="shortcut icon" href="{{ .Webroot }}favicon.ico?{{ .AssetRevision }}">
 	<link rel="icon" href="{{ .Webroot }}favicon.svg?{{ .AssetRevision }}" type="image/svg+xml">
 	<link rel="manifest" href="{{ .Webroot }}manifest.webmanifest">

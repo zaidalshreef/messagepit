@@ -8,6 +8,10 @@ import axios from "axios";
 import { onBeforeRouteLeave } from "vue-router";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { signedOut, signOutPending, signOutUnknown, suppressSignOutUnload } from "../stores/session";
 
 const props = defineProps({
@@ -242,89 +246,111 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<section ref="panel" class="card shadow-sm mt-4" aria-labelledby="sms-queue-settings-title">
-		<div class="card-body">
-			<h2 id="sms-queue-settings-title" class="h5">{{ t("Simulated SMS queue") }}</h2>
-			<p class="small text-muted">
-				{{
-					t(
-						"These test settings apply only to new SMS messages. A hold longer than the validity period can simulate queue expiry. No SMS is sent.",
-					)
-				}}
-			</p>
-			<p v-if="!canManage" class="small text-muted mb-0">
-				{{ t("Ask a workspace administrator to manage SMS queue settings.") }}
-			</p>
-			<template v-else>
-				<p v-if="loading" class="small text-muted" role="status">{{ t("Loading SMS queue settings…") }}</p>
-				<form class="row g-2 align-items-end" @submit.prevent="save">
-					<div class="col-md-5">
-						<label for="sms-queue-hold" class="form-label">{{
-							t("Simulated SMS queue hold (seconds)")
-						}}</label>
-						<input
-							id="sms-queue-hold"
-							v-model="hold"
-							class="form-control"
-							type="number"
-							min="0"
-							max="36000"
-							step="1"
-							required
-							:disabled="disabled"
-							aria-describedby="sms-queue-hold-help"
-						/>
-						<div id="sms-queue-hold-help" class="form-text">
-							{{ t("Use 0 for no hold. The hold applies to new messages with a validity period.") }}
-						</div>
-					</div>
-					<div class="col-md-5">
-						<label for="sms-queue-validity" class="form-label">{{
-							t("Default validity period (seconds)")
-						}}</label>
-						<input
-							id="sms-queue-validity"
-							v-model="validity"
-							class="form-control"
-							type="number"
-							min="0"
-							max="36000"
-							step="1"
-							required
-							:disabled="disabled"
-							aria-describedby="sms-queue-validity-help"
-						/>
-						<div id="sms-queue-validity-help" class="form-text">
-							{{
-								t(
-									"Use 0 to leave messages without a validity period unchanged. An explicit period takes precedence.",
-								)
-							}}
-						</div>
-					</div>
-					<div class="col-md-2">
-						<button class="btn btn-outline-primary" :disabled="disabled || !dirty">
-							{{ t(saving ? "Saving…" : "Save queue settings") }}
-						</button>
-					</div>
-				</form>
-				<p v-if="notice" class="alert alert-secondary small mt-2 mb-0" role="status">{{ t(notice) }}</p>
-				<div v-if="error" class="alert alert-danger small mt-2 mb-0" role="alert">
-					{{ t(error) }}
-					<button
-						v-if="reloadRequired || !loaded"
-						type="button"
-						class="btn btn-sm btn-outline-secondary ms-2"
-						:disabled="loading || saving || scopePending || signOutPending || signedOut || signOutUnknown"
-						@click="load(true)"
-					>
-						{{ t("Reload saved settings") }}
-					</button>
-					<span v-if="reloadRequired && dirty" class="d-block mt-2">{{
-						t("Reloading discards your unsaved changes.")
-					}}</span>
+	<section ref="panel" class="mt-4" aria-labelledby="sms-queue-settings-title">
+		<Card>
+			<CardHeader class="flex-row items-start justify-between gap-4">
+				<div class="grid gap-1.5">
+					<h2 id="sms-queue-settings-title" class="text-sm font-semibold tracking-tight">
+						{{ t("Simulated SMS queue") }}
+					</h2>
+					<p class="text-sm text-muted-foreground">
+						{{
+							t(
+								"These test settings apply only to new SMS messages. A hold longer than the validity period can simulate queue expiry. No SMS is sent.",
+							)
+						}}
+					</p>
 				</div>
-			</template>
-		</div>
+			</CardHeader>
+			<CardContent class="grid gap-4">
+				<p v-if="!canManage" class="text-sm text-muted-foreground">
+					{{ t("Ask a workspace administrator to manage SMS queue settings.") }}
+				</p>
+				<template v-else>
+					<p v-if="loading" class="text-sm text-muted-foreground" role="status">
+						{{ t("Loading SMS queue settings…") }}
+					</p>
+					<form
+						class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2"
+						@submit.prevent="save"
+					>
+						<div class="grid gap-1.5">
+							<Label for="sms-queue-hold">{{ t("Simulated SMS queue hold (seconds)") }}</Label>
+							<Input
+								id="sms-queue-hold"
+								v-model="hold"
+								type="number"
+								min="0"
+								max="36000"
+								step="1"
+								required
+								:disabled="disabled"
+								aria-describedby="sms-queue-hold-help"
+							/>
+							<p id="sms-queue-hold-help" class="text-xs text-muted-foreground">
+								{{ t("Use 0 for no hold. The hold applies to new messages with a validity period.") }}
+							</p>
+						</div>
+						<div class="grid gap-1.5">
+							<Label for="sms-queue-validity">{{ t("Default validity period (seconds)") }}</Label>
+							<Input
+								id="sms-queue-validity"
+								v-model="validity"
+								type="number"
+								min="0"
+								max="36000"
+								step="1"
+								required
+								:disabled="disabled"
+								aria-describedby="sms-queue-validity-help"
+							/>
+							<p id="sms-queue-validity-help" class="text-xs text-muted-foreground">
+								{{
+									t(
+										"Use 0 to leave messages without a validity period unchanged. An explicit period takes precedence.",
+									)
+								}}
+							</p>
+						</div>
+						<div class="flex justify-end sm:col-span-2">
+							<Button type="submit" size="sm" variant="outline" :disabled="disabled || !dirty">
+								{{ t(saving ? "Saving…" : "Save queue settings") }}
+							</Button>
+						</div>
+					</form>
+					<p
+						v-if="notice"
+						class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+						role="status"
+					>
+						{{ t(notice) }}
+					</p>
+					<div
+						v-if="error"
+						class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+						role="alert"
+					>
+						<div class="flex flex-wrap items-center gap-2">
+							<span>{{ t(error) }}</span>
+							<Button
+								v-if="reloadRequired || !loaded"
+								type="button"
+								size="sm"
+								variant="outline"
+								:disabled="
+									loading || saving || scopePending || signOutPending || signedOut || signOutUnknown
+								"
+								@click="load(true)"
+							>
+								{{ t("Reload saved settings") }}
+							</Button>
+						</div>
+						<span v-if="reloadRequired && dirty" class="mt-2 block text-xs">{{
+							t("Reloading discards your unsaved changes.")
+						}}</span>
+					</div>
+				</template>
+			</CardContent>
+		</Card>
 	</section>
 </template>

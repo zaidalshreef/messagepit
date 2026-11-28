@@ -130,69 +130,105 @@ const preview = computed(() => {
 </script>
 
 <template>
-	<div class="devlab-email-body">
+	<div class="devlab-email-body grid gap-3" data-inbox-email-body :data-email-view="view">
 		<template v-if="view === 'preview' && html">
-			<p class="small text-muted">
-				{{ t("External images, links and forms are disabled in this preview.") }}
+			<p data-inbox-preview-boundary class="flex items-center gap-1.5 text-xs text-muted-foreground">
+				<i class="bi bi-shield-lock" aria-hidden="true"></i
+				>{{ t("External images, links and forms are disabled in this preview.") }}
 			</p>
-			<p v-if="imagesLoading" class="small text-muted" role="status">{{ t("Loading embedded images…") }}</p>
-			<p v-else-if="imagesUnavailable" class="small text-muted" role="status">
+			<p v-if="imagesLoading" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t("Loading embedded images…") }}
+			</p>
+			<p
+				v-else-if="imagesUnavailable"
+				class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+				role="status"
+			>
 				{{ t("Some embedded images could not be displayed.") }}
 			</p>
-			<p v-if="preview.error" class="alert alert-warning" role="status">{{ t(preview.error) }}</p>
+			<p v-if="preview.error" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(preview.error) }}
+			</p>
 			<template v-else-if="preview.document">
-				<div class="devlab-preview-controls mb-2">
-					<span class="small text-muted">{{ t("Preview width") }}</span>
-					<div class="d-flex flex-wrap gap-1" role="group" :aria-label="t('Preview width')">
+				<div class="devlab-preview-controls">
+					<span class="text-xs font-medium text-muted-foreground">{{ t("Preview width") }}</span>
+					<div
+						class="inline-flex items-center gap-0.5 rounded-md bg-muted p-0.5"
+						role="group"
+						:aria-label="t('Preview width')"
+					>
 						<button
 							v-for="option in [
 								{ id: 'fit', label: 'Fit', width: '' },
+								{ id: 'desktop', label: 'Desktop', width: '1200 px' },
 								{ id: 'tablet', label: 'Tablet', width: '768 px' },
 								{ id: 'phone', label: 'Phone', width: '375 px' },
 							]"
 							:key="option.id"
 							type="button"
-							class="btn btn-sm btn-outline-secondary"
-							:class="{ active: previewWidth === option.id }"
+							class="h-7 rounded-sm px-2.5 text-xs font-medium text-muted-foreground transition-[color,background-color,box-shadow] duration-150 ease-out outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 motion-reduce:transition-none aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs"
 							:aria-pressed="previewWidth === option.id"
+							:data-inbox-preview-width="option.id"
 							@click="previewWidth = option.id"
 						>
 							{{ t(option.label) }} <span v-if="option.width" dir="ltr">{{ option.width }}</span>
 						</button>
 					</div>
 				</div>
-				<p class="small text-muted">
-					{{
-						t(
-							"Browser-width preview only; email clients may render differently. Scroll horizontally if needed.",
-						)
-					}}
-				</p>
-				<div class="devlab-preview-stage" role="region" tabindex="0" :aria-label="t('Email preview area')">
+				<div
+					class="devlab-preview-stage rounded-xl border border-border bg-muted/40 p-3 sm:p-4"
+					data-inbox-html-preview
+					role="region"
+					tabindex="0"
+					:aria-label="t('Email preview area')"
+				>
 					<iframe
 						:key="imagesLoading ? 'loading' : 'ready'"
-						class="devlab-email-preview"
+						class="devlab-email-preview rounded-lg bg-white shadow-[0_1px_2px_rgba(17,24,39,0.08),0_12px_32px_-12px_rgba(17,24,39,0.35)]"
 						:class="`devlab-email-preview--${previewWidth}`"
 						:title="t('Email preview')"
 						:srcdoc="preview.document"
 						sandbox=""
 						referrerpolicy="no-referrer"
+						data-inbox-preview-sandbox="opaque"
 					></iframe>
 				</div>
+				<p class="text-xs text-muted-foreground">
+					{{
+						t(
+							"Browser-width preview only; email clients may render differently. Scroll horizontally if needed. Open the .eml in Outlook or another client for real fidelity.",
+						)
+					}}
+				</p>
 			</template>
 		</template>
 		<template v-else-if="view === 'amp-source'">
-			<p class="small text-muted">{{ t("AMP is shown as decoded source. It is not rendered or validated.") }}</p>
-			<p v-if="ampUnavailable" class="alert alert-warning" role="status">
+			<p class="text-xs text-muted-foreground">
+				{{ t("AMP is shown as decoded source. It is not rendered or validated.") }}
+			</p>
+			<p
+				v-if="ampUnavailable"
+				class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+				role="status"
+			>
 				{{ t("AMP source is unavailable. Download the raw email to inspect it.") }}
 			</p>
-			<pre v-else class="text-wrap text-break" dir="auto">{{ ampSource || t("(No body)") }}</pre>
+			<pre
+				v-else
+				class="m-0 rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+				dir="auto"
+				>{{ ampSource || t("(No body)") }}</pre
+			>
 		</template>
 		<template v-else-if="view === 'text' || view === 'source'">
-			<p v-if="view === 'text' && textGenerated" class="small text-muted">
+			<p v-if="view === 'text' && textGenerated" class="text-xs text-muted-foreground">
 				{{ t("This text was generated from HTML because no non-empty text version was available.") }}
 			</p>
-			<pre class="text-wrap text-break" dir="auto">{{ (view === "source" ? html : text) || t("(No body)") }}</pre>
+			<pre
+				class="m-0 rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+				dir="auto"
+				>{{ (view === "source" ? html : text) || t("(No body)") }}</pre
+			>
 		</template>
 	</div>
 </template>

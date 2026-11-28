@@ -264,18 +264,33 @@ onUnmounted(() => {
 
 <template>
 	<!-- tick drives relative time updates -->
-	<div class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none" :data-tick="tick">
+	<div
+		class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none"
+		data-legacy-body="body-localized"
+		data-legacy-detail="body-localized"
+		:data-tick="tick"
+	>
 		<div class="col-12 col-xl-3 devlab-detail-brand pe-0">
 			<DevLabBrand to="/webhooks" />
 		</div>
 		<div v-if="!errorMessage" class="col col-xl-5">
-			<RouterLink to="/webhooks" class="btn btn-outline-light me-3 d-xl-none" title="Return to Webhooks">
-				<i class="bi bi-arrow-return-left"></i>
-				<span class="ms-2 d-none d-lg-inline">Back</span>
+			<RouterLink
+				to="/webhooks"
+				class="btn btn-outline-light me-3 d-xl-none"
+				:title="t('Return to Webhooks')"
+				:aria-label="t('Return to Webhooks')"
+			>
+				<i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+				<span class="ms-2 d-none d-lg-inline">{{ t("Back") }}</span>
 			</RouterLink>
-			<button class="btn btn-outline-light me-1 me-sm-2" title="Delete" @click="deleteMessage()">
-				<i class="bi bi-trash-fill me-md-2"></i>
-				<span class="d-none d-md-inline">Delete</span>
+			<button
+				class="btn btn-outline-light me-1 me-sm-2"
+				:title="t('Delete')"
+				:aria-label="t('Delete')"
+				@click="deleteMessage()"
+			>
+				<i class="bi bi-trash-fill me-md-2" aria-hidden="true"></i>
+				<span class="d-none d-md-inline">{{ t("Delete") }}</span>
 			</button>
 		</div>
 		<div
@@ -286,32 +301,43 @@ onUnmounted(() => {
 				:to="previousID ? '/webhooks/view/' + previousID : '/webhooks'"
 				class="btn btn-outline-light ms-1 ms-sm-2 me-1"
 				:class="previousID ? '' : 'disabled'"
-				title="View previous"
+				:title="t('View previous message')"
+				:aria-label="t('View previous message')"
+				:aria-disabled="!previousID"
+				:tabindex="previousID ? undefined : -1"
 			>
-				<i class="bi bi-caret-left-fill"></i>
+				<i class="bi bi-caret-left-fill" aria-hidden="true"></i>
 			</RouterLink>
 			<RouterLink
 				:to="nextID ? '/webhooks/view/' + nextID : '/webhooks'"
 				class="btn btn-outline-light"
 				:class="nextID ? '' : 'disabled'"
-				title="View next"
+				:title="t('View next message')"
+				:aria-label="t('View next message')"
+				:aria-disabled="!nextID"
+				:tabindex="nextID ? undefined : -1"
 			>
-				<i class="bi bi-caret-right-fill"></i>
+				<i class="bi bi-caret-right-fill" aria-hidden="true"></i>
 			</RouterLink>
 			<About navbar />
 		</div>
 	</div>
 
-	<div class="row flex-fill" style="min-height: 0">
+	<div
+		class="row flex-fill"
+		style="min-height: 0"
+		data-legacy-body="body-localized"
+		data-legacy-detail="body-localized"
+	>
 		<div class="d-none d-xl-flex col-xl-3 h-100 flex-column">
 			<div class="list-group my-2">
 				<RouterLink to="/webhooks" class="list-group-item list-group-item-action">
-					<i class="bi bi-arrow-return-left me-1"></i>
-					<span class="ms-1">Return to Webhooks</span>
+					<i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>
+					<span class="ms-1">{{ t("Return to Webhooks") }}</span>
 					<span
 						v-if="webhooksStore.unread && !errorMessage"
 						class="badge rounded-pill ms-1 float-end text-bg-secondary"
-						title="Unread requests"
+						:title="t('Unread requests')"
 					>
 						{{ formatNumber(webhooksStore.unread) }}
 					</span>
@@ -350,7 +376,9 @@ onUnmounted(() => {
 		<div class="col-xl-9 mh-100 ps-0 ps-md-2 pe-0">
 			<div class="mh-100" style="overflow-y: auto">
 				<template v-if="errorMessage">
-					<h3 class="text-center my-3">{{ errorMessage }}</h3>
+					<h3 class="text-center my-3">
+						{{ typeof errorMessage === "string" ? t(errorMessage) : errorMessage }}
+					</h3>
 				</template>
 				<template v-else-if="message">
 					<div class="p-3 p-md-4">
@@ -364,11 +392,11 @@ onUnmounted(() => {
 						<table class="table table-sm table-borderless small mb-3">
 							<tbody>
 								<tr>
-									<th class="text-muted fw-normal" style="width: 6rem">Received</th>
+									<th class="text-muted fw-normal" style="width: 6rem">{{ t("Received") }}</th>
 									<td>{{ getAbsoluteCreated(message) }}</td>
 								</tr>
 								<tr>
-									<th class="text-muted fw-normal">Source IP</th>
+									<th class="text-muted fw-normal">{{ t("Source IP") }}</th>
 									<td class="font-monospace">{{ message.SourceIP }}</td>
 								</tr>
 								<tr v-if="message.Authority">
@@ -384,18 +412,18 @@ onUnmounted(() => {
 									</td>
 								</tr>
 								<tr v-if="message.ContentType">
-									<th class="text-muted fw-normal">Content-Type</th>
+									<th class="text-muted fw-normal">{{ t("Content type") }}</th>
 									<td class="font-monospace">{{ message.ContentType }}</td>
 								</tr>
 								<tr v-if="message.BodySize > 0">
-									<th class="text-muted fw-normal">Body size</th>
-									<td>{{ message.BodySize }} bytes</td>
+									<th class="text-muted fw-normal">{{ t("Body size") }}</th>
+									<td>{{ t("{count} bytes", { count: message.BodySize }) }}</td>
 								</tr>
 							</tbody>
 						</table>
 
 						<template v-if="queryParams.length">
-							<h6 class="text-muted mb-2">Query Parameters</h6>
+							<h6 class="text-muted mb-2">{{ t("Query Parameters") }}</h6>
 							<table class="table table-sm table-borderless small mb-3">
 								<tbody>
 									<tr v-for="p in queryParams" :key="p.name">
@@ -411,7 +439,7 @@ onUnmounted(() => {
 							</table>
 						</template>
 
-						<h6 class="text-muted mb-2">Headers</h6>
+						<h6 class="text-muted mb-2">{{ t("Headers") }}</h6>
 						<div class="card mb-3">
 							<div class="card-body p-0">
 								<table class="table table-sm small mb-0">
@@ -459,7 +487,7 @@ onUnmounted(() => {
 						</template>
 						<p v-else class="small text-muted">{{ t("No request body.") }}</p>
 
-						<h6 class="text-muted mb-2">Replay</h6>
+						<h6 class="text-muted mb-2">{{ t("Replay") }}</h6>
 						<div class="card mb-3">
 							<div class="card-body">
 								<div class="input-group">
@@ -467,16 +495,17 @@ onUnmounted(() => {
 										v-model="replayURL"
 										type="url"
 										class="form-control form-control-sm font-monospace"
-										placeholder="https://your-service/webhook"
+										:placeholder="t('https://your-service/webhook')"
+										dir="ltr"
 									/>
 									<button
 										class="btn btn-sm btn-outline-secondary"
 										:disabled="!replayURL || replayPending || replayBodyUnsupported"
 										@click="replayWebhook"
 									>
-										<i class="bi bi-send me-1"></i>
-										<span v-if="replayPending">Sending…</span>
-										<span v-else>Replay</span>
+										<i class="bi bi-send me-1" aria-hidden="true"></i>
+										<span v-if="replayPending">{{ t("Sending…") }}</span>
+										<span v-else>{{ t("Replay") }}</span>
 									</button>
 								</div>
 								<p v-if="replayBodyUnsupported" class="small text-muted mt-2 mb-0">
@@ -488,8 +517,15 @@ onUnmounted(() => {
 											class="bi"
 											:class="replayStatus.ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"
 										></i>
-										<span v-if="replayStatus.code">{{ replayStatus.code }} </span
-										>{{ t(replayStatus.text) }}
+										<span v-if="replayStatus.code" lang="en" dir="ltr"
+											>{{ replayStatus.code }}
+										</span>
+										<span
+											:lang="replayStatus.code ? 'en' : undefined"
+											:dir="replayStatus.code ? 'ltr' : undefined"
+											:data-settings-locale="replayStatus.code ? 'en-pending' : undefined"
+											>{{ t(replayStatus.text) }}</span
+										>
 									</span>
 								</div>
 							</div>

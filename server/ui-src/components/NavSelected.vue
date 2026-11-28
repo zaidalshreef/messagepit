@@ -2,6 +2,7 @@
 import AjaxLoader from "./AjaxLoader.vue";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
+import { t } from "../stores/locale";
 
 const emit = defineEmits(["loadMessages"]);
 
@@ -80,7 +81,7 @@ function selectedHasRead() {
 			@click="markSelectedRead"
 		>
 			<i class="bi bi-eye-fill me-1"></i>
-			Mark read
+			{{ t("Mark read") }}
 		</button>
 		<button
 			class="list-group-item list-group-item-action"
@@ -88,15 +89,15 @@ function selectedHasRead() {
 			@click="markSelectedUnread"
 		>
 			<i class="bi bi-eye-slash me-1"></i>
-			Mark unread
+			{{ t("Mark unread") }}
 		</button>
 		<button class="list-group-item list-group-item-action" @click="deleteMessages()">
 			<i class="bi bi-trash-fill me-1 text-danger"></i>
-			Delete selected
+			{{ t("Delete selected") }}
 		</button>
 		<button class="list-group-item list-group-item-action" @click="mailbox.selected = []">
 			<i class="bi bi-x-circle me-1"></i>
-			Cancel selection
+			{{ t("Cancel selection") }}
 		</button>
 	</template>
 

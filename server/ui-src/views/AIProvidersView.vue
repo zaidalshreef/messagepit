@@ -5,6 +5,13 @@ import axios from "axios";
 import AppLayout from "../components/AppLayout.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const selectClass =
+	"flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
 
 const { resolve } = useCommon();
 const mode = ref("");
@@ -136,61 +143,106 @@ onBeforeRouteLeave(() => {
 
 <template>
 	<AppLayout active-tab="settings" offcanvas-id="aiProvidersOffcanvas" :show-sidebar="false">
-		<main class="container-fluid devlab-workspace overflow-y-auto">
+		<main class="container-fluid devlab-workspace overflow-y-auto" data-settings-panel="ai">
 			<div class="devlab-ai-settings">
 				<RouterLink to="/settings" class="devlab-back-link"
 					><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
 				>
-				<div class="devlab-page-heading">
+				<div class="devlab-page-heading" data-settings-locale="body-localized">
 					<h1>{{ t("AI providers") }}</h1>
 					<p>{{ t("Choose the providers and models available for explicit AI requests.") }}</p>
+					<p class="mb-0 text-xs text-muted-foreground" data-settings-locale="body-localized">
+						{{
+							t(
+								"Advanced tool bodies are localized. Audit action or status codes and analysis finding text may remain English.",
+							)
+						}}
+					</p>
+					<p class="mb-0 mt-1 text-xs text-muted-foreground" data-settings-locale="en-pending">
+						{{
+							t(
+								"Residual English: audit action or status codes, and spam or HTML-check finding text from analysis services.",
+							)
+						}}
+					</p>
 				</div>
-				<p v-if="loading" class="text-muted" role="status">{{ t("Loading AI provider settings…") }}</p>
-				<template v-else>
-					<div v-if="error" class="alert alert-danger" role="alert">
-						{{ t(error) }}
-						<button
-							v-if="conflict || !mode"
-							type="button"
-							class="btn btn-sm btn-outline-secondary ms-2"
-							@click="load"
-						>
-							{{ t(conflict ? "Reload saved settings" : "Try again") }}
-						</button>
-						<span v-if="conflict" class="d-block small mt-2">{{
+				<p v-if="loading" class="text-sm text-muted-foreground" role="status">
+					{{ t("Loading AI provider settings…") }}
+				</p>
+				<div v-else class="grid gap-4">
+					<div
+						v-if="error"
+						class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+						role="alert"
+					>
+						<div class="flex flex-wrap items-center gap-2">
+							<span>{{ t(error) }}</span>
+							<Button v-if="conflict || !mode" type="button" size="sm" variant="outline" @click="load">
+								{{ t(conflict ? "Reload saved settings" : "Try again") }}
+							</Button>
+						</div>
+						<span v-if="conflict" class="mt-2 block text-xs">{{
 							t("Reloading discards your unsaved changes.")
 						}}</span>
 					</div>
-					<p v-if="notice" class="text-success" role="status">{{ t(notice) }}</p>
+					<p
+						v-if="notice"
+						class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+						role="status"
+					>
+						{{ t(notice) }}
+					</p>
 					<template v-if="mode === 'external'">
-						<div class="alert alert-info" role="status">
+						<div class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
 							{{
 								t(
 									"These providers are managed by the server operator. Update the server configuration to change them.",
 								)
 							}}
 						</div>
-						<section v-for="item in externalProviders" :key="item.id" class="card mb-3">
-							<div class="card-body">
-								<h2 class="h5" dir="auto">{{ item.name }}</h2>
-								<p class="small text-muted mb-2">
-									<bdi dir="ltr">{{ item.destination }}</bdi>
-								</p>
-								<ul class="mb-0">
-									<li v-for="entry in item.models" :key="entry.id" dir="auto">{{ entry.name }}</li>
-								</ul>
-							</div>
+						<section v-for="item in externalProviders" :key="item.id">
+							<Card>
+								<CardHeader>
+									<h2 class="text-sm font-semibold tracking-tight" dir="auto">{{ item.name }}</h2>
+									<p class="text-sm text-muted-foreground">
+										<bdi class="font-mono text-xs" dir="ltr" translate="no">{{
+											item.destination
+										}}</bdi>
+									</p>
+								</CardHeader>
+								<CardContent>
+									<ul class="divide-y divide-border rounded-lg border border-border">
+										<li
+											v-for="entry in item.models"
+											:key="entry.id"
+											class="flex items-center gap-3 px-3 py-2.5 text-sm hover:bg-muted/50"
+											dir="auto"
+										>
+											{{ entry.name }}
+										</li>
+									</ul>
+								</CardContent>
+							</Card>
 						</section>
 					</template>
-					<form v-else-if="mode === 'managed'" @submit.prevent="save">
-						<p class="small text-muted">
+					<form v-else-if="mode === 'managed'" class="grid gap-4" @submit.prevent="save">
+						<p class="text-sm text-muted-foreground">
 							{{ t("Saving approves these choices; it does not contact or test a provider.") }}
 						</p>
-						<div v-if="!providers.length" class="devlab-ai-empty">
-							<i class="bi bi-stars" aria-hidden="true"></i>
-							<div>
-								<h2 class="h6 mb-1">{{ t("No approved providers yet") }}</h2>
-								<p class="small text-muted mb-0">
+						<div
+							v-if="!providers.length"
+							class="flex items-start gap-3 rounded-lg border border-dashed border-border bg-card p-4"
+						>
+							<span
+								class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
+							>
+								<i class="bi bi-stars" aria-hidden="true"></i>
+							</span>
+							<div class="grid gap-1">
+								<h2 class="text-sm font-semibold tracking-tight">
+									{{ t("No approved providers yet") }}
+								</h2>
+								<p class="text-sm text-muted-foreground">
 									{{ t("Add a local or API provider to make its models available in the inbox.") }}
 								</p>
 							</div>
@@ -198,220 +250,218 @@ onBeforeRouteLeave(() => {
 						<section
 							v-for="(item, index) in providers"
 							:key="item.key"
-							class="card mb-3"
 							:aria-label="t('Provider {number}', { number: index + 1 })"
 						>
-							<div class="card-body">
-								<div class="devlab-ai-provider-heading">
-									<h2 class="h5 mb-0" dir="auto">{{ item.name || t("New provider") }}</h2>
-									<button
+							<Card>
+								<CardHeader class="flex-row items-center justify-between gap-4">
+									<h2 class="min-w-0 break-words text-sm font-semibold tracking-tight" dir="auto">
+										{{ item.name || t("New provider") }}
+									</h2>
+									<Button
 										type="button"
-										class="btn btn-sm btn-outline-danger"
+										variant="ghost"
+										size="sm"
+										class="shrink-0 text-destructive hover:text-destructive"
 										:aria-label="t('Remove provider {number}', { number: index + 1 })"
 										:disabled="saving"
 										@click="providers.splice(index, 1)"
 									>
 										{{ t("Remove") }}
-									</button>
-								</div>
-								<div class="row g-3">
-									<div class="col-md-6">
-										<label class="form-label" :for="`provider-name-${item.key}`">{{
-											t("Provider name")
-										}}</label>
-										<input
-											:id="`provider-name-${item.key}`"
-											v-model.trim="item.name"
-											class="form-control"
-											maxlength="100"
-											required
-											dir="auto"
-											:disabled="saving"
-											@blur="suggestID(item)"
-										/>
-									</div>
-									<div class="col-md-6">
-										<label class="form-label" :for="`provider-id-${item.key}`">{{
-											t("Provider ID")
-										}}</label>
-										<input
-											:id="`provider-id-${item.key}`"
-											v-model.trim="item.id"
-											class="form-control"
-											pattern="[a-z][a-z0-9_-]{0,63}"
-											maxlength="64"
-											required
-											dir="ltr"
-											:disabled="saving"
-										/>
-										<div class="form-text">
-											{{
-												t(
-													"Start with a lowercase letter; use lowercase letters, numbers, hyphens or underscores.",
-												)
-											}}
-										</div>
-									</div>
-									<div class="col-md-4">
-										<label class="form-label" :for="`provider-type-${item.key}`">{{
-											t("Provider type")
-										}}</label>
-										<select
-											:id="`provider-type-${item.key}`"
-											v-model="item.type"
-											class="form-select"
-											:disabled="saving"
-										>
-											<option value="local">{{ t("Local") }}</option>
-											<option value="api">{{ t("API") }}</option>
-										</select>
-									</div>
-									<div class="col-md-8">
-										<label class="form-label" :for="`provider-url-${item.key}`">{{
-											t("Base URL")
-										}}</label>
-										<input
-											:id="`provider-url-${item.key}`"
-											v-model.trim="item.baseURL"
-											class="form-control"
-											type="url"
-											maxlength="2048"
-											required
-											dir="ltr"
-											:disabled="saving"
-										/>
-									</div>
-									<div class="col-12">
-										<label class="form-label" :for="`provider-key-${item.key}`">{{
-											t("Credential environment variable (optional)")
-										}}</label>
-										<input
-											:id="`provider-key-${item.key}`"
-											v-model.trim="item.keyEnv"
-											class="form-control"
-											pattern="MP_AI_KEY_[A-Z0-9_]{1,64}"
-											maxlength="74"
-											placeholder="MP_AI_KEY_EXAMPLE"
-											autocomplete="off"
-											dir="ltr"
-											:disabled="saving"
-										/>
-										<div class="form-text">
-											{{
-												t(
-													"Set the variable on the server before saving. Do not paste an API key here.",
-												)
-											}}
-										</div>
-									</div>
-									<div class="col-12">
-										<div class="form-check">
-											<input
-												:id="`provider-http-${item.key}`"
-												v-model="item.allowInsecure"
-												class="form-check-input"
-												type="checkbox"
-												:disabled="saving"
-											/><label class="form-check-label" :for="`provider-http-${item.key}`">{{
-												t("Allow HTTP to a non-local host")
-											}}</label>
-										</div>
-										<div class="form-text">
-											{{
-												t("HTTP sends selected content and any credential without encryption.")
-											}}
-										</div>
-									</div>
-								</div>
-								<div class="devlab-ai-models">
-									<h3 class="h6">{{ t("Approved models") }}</h3>
+									</Button>
+								</CardHeader>
+								<CardContent class="grid gap-4">
 									<div
-										v-for="(entry, modelIndex) in item.models"
-										:key="entry.key"
-										class="devlab-ai-model"
-										role="group"
-										:aria-label="t('Model {number}', { number: modelIndex + 1 })"
+										class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2"
 									>
-										<div class="row g-2 align-items-end">
-											<div class="col-md-5">
-												<label class="form-label" :for="`model-id-${entry.key}`">{{
-													t("Model ID")
-												}}</label
-												><input
-													:id="`model-id-${entry.key}`"
-													v-model.trim="entry.id"
-													class="form-control"
-													maxlength="200"
-													required
-													dir="ltr"
+										<div class="grid gap-1.5">
+											<Label :for="`provider-name-${item.key}`">{{ t("Provider name") }}</Label>
+											<Input
+												:id="`provider-name-${item.key}`"
+												v-model.trim="item.name"
+												maxlength="100"
+												required
+												dir="auto"
+												:disabled="saving"
+												@blur="suggestID(item)"
+											/>
+										</div>
+										<div class="grid gap-1.5">
+											<Label :for="`provider-id-${item.key}`">{{ t("Provider ID") }}</Label>
+											<Input
+												:id="`provider-id-${item.key}`"
+												v-model.trim="item.id"
+												pattern="[a-z][a-z0-9_-]{0,63}"
+												maxlength="64"
+												required
+												dir="ltr"
+												:disabled="saving"
+											/>
+											<p class="text-xs text-muted-foreground">
+												{{
+													t(
+														"Start with a lowercase letter; use lowercase letters, numbers, hyphens or underscores.",
+													)
+												}}
+											</p>
+										</div>
+										<div class="grid gap-1.5">
+											<Label :for="`provider-type-${item.key}`">{{ t("Provider type") }}</Label>
+											<select
+												:id="`provider-type-${item.key}`"
+												v-model="item.type"
+												:class="selectClass"
+												:disabled="saving"
+											>
+												<option value="local">{{ t("Local") }}</option>
+												<option value="api">{{ t("API") }}</option>
+											</select>
+										</div>
+										<div class="grid gap-1.5">
+											<Label :for="`provider-url-${item.key}`">{{ t("Base URL") }}</Label>
+											<Input
+												:id="`provider-url-${item.key}`"
+												v-model.trim="item.baseURL"
+												type="url"
+												maxlength="2048"
+												required
+												dir="ltr"
+												:disabled="saving"
+											/>
+										</div>
+										<div class="grid gap-1.5 sm:col-span-2">
+											<Label :for="`provider-key-${item.key}`">{{
+												t("Credential environment variable (optional)")
+											}}</Label>
+											<Input
+												:id="`provider-key-${item.key}`"
+												v-model.trim="item.keyEnv"
+												pattern="MP_AI_KEY_[A-Z0-9_]{1,64}"
+												maxlength="74"
+												placeholder="MP_AI_KEY_EXAMPLE"
+												autocomplete="off"
+												dir="ltr"
+												:disabled="saving"
+											/>
+											<p class="text-xs text-muted-foreground">
+												{{
+													t(
+														"Set the variable on the server before saving. Do not paste an API key here.",
+													)
+												}}
+											</p>
+										</div>
+										<div class="grid gap-1.5 sm:col-span-2">
+											<label
+												class="flex items-center gap-2 text-sm"
+												:for="`provider-http-${item.key}`"
+											>
+												<input
+													:id="`provider-http-${item.key}`"
+													v-model="item.allowInsecure"
+													class="size-4 rounded border-input accent-[var(--primary)]"
+													type="checkbox"
 													:disabled="saving"
-												/>
-											</div>
-											<div class="col-md-5">
-												<label class="form-label" :for="`model-name-${entry.key}`">{{
-													t("Model name (optional)")
-												}}</label
-												><input
-													:id="`model-name-${entry.key}`"
-													v-model.trim="entry.name"
-													class="form-control"
-													maxlength="100"
-													dir="auto"
-													:disabled="saving"
-												/>
-											</div>
-											<div class="col-md-2">
-												<button
+												/>{{ t("Allow HTTP to a non-local host") }}
+											</label>
+											<p class="text-xs text-muted-foreground">
+												{{
+													t(
+														"HTTP sends selected content and any credential without encryption.",
+													)
+												}}
+											</p>
+										</div>
+									</div>
+									<div class="grid gap-3">
+										<h3 class="text-sm font-semibold tracking-tight">{{ t("Approved models") }}</h3>
+										<div
+											v-for="(entry, modelIndex) in item.models"
+											:key="entry.key"
+											class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4"
+											role="group"
+											:aria-label="t('Model {number}', { number: modelIndex + 1 })"
+										>
+											<div
+												class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+											>
+												<div class="grid gap-1.5">
+													<Label :for="`model-id-${entry.key}`">{{ t("Model ID") }}</Label>
+													<Input
+														:id="`model-id-${entry.key}`"
+														v-model.trim="entry.id"
+														maxlength="200"
+														required
+														dir="ltr"
+														:disabled="saving"
+													/>
+												</div>
+												<div class="grid gap-1.5">
+													<Label :for="`model-name-${entry.key}`">{{
+														t("Model name (optional)")
+													}}</Label>
+													<Input
+														:id="`model-name-${entry.key}`"
+														v-model.trim="entry.name"
+														maxlength="100"
+														dir="auto"
+														:disabled="saving"
+													/>
+												</div>
+												<Button
 													type="button"
-													class="btn btn-outline-secondary w-100"
+													variant="outline"
+													size="sm"
 													:aria-label="t('Remove model {number}', { number: modelIndex + 1 })"
 													:disabled="saving || item.models.length === 1"
 													@click="item.models.splice(modelIndex, 1)"
 												>
 													{{ t("Remove") }}
-												</button>
+												</Button>
 											</div>
-										</div>
-										<div class="form-check mt-2">
-											<input
-												:id="`model-thinking-${entry.key}`"
-												v-model="entry.disableThinking"
-												class="form-check-input"
-												type="checkbox"
-												:disabled="saving"
-											/><label
-												class="form-check-label small"
+											<label
+												class="flex items-center gap-2 text-sm"
 												:for="`model-thinking-${entry.key}`"
-												>{{ t("Disable thinking for compatible vLLM models") }}</label
 											>
+												<input
+													:id="`model-thinking-${entry.key}`"
+													v-model="entry.disableThinking"
+													class="size-4 rounded border-input accent-[var(--primary)]"
+													type="checkbox"
+													:disabled="saving"
+												/>{{ t("Disable thinking for compatible vLLM models") }}
+											</label>
+										</div>
+										<div>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												:disabled="saving || item.models.length >= 32"
+												@click="item.models.push(model())"
+											>
+												{{ t("Add model") }}
+											</Button>
 										</div>
 									</div>
-									<button
-										type="button"
-										class="btn btn-sm btn-outline-secondary mt-2"
-										:disabled="saving || item.models.length >= 32"
-										@click="item.models.push(model())"
-									>
-										{{ t("Add model") }}
-									</button>
-								</div>
-							</div>
+								</CardContent>
+							</Card>
 						</section>
-						<div class="d-flex flex-wrap gap-2 mt-3">
-							<button
+						<div class="flex flex-wrap items-center gap-2">
+							<Button
 								type="button"
-								class="btn btn-outline-primary"
+								variant="outline"
+								size="sm"
 								:disabled="saving || providers.length >= 16"
 								@click="addProvider"
 							>
 								{{ t("Add provider") }}
-							</button>
-							<button type="submit" class="btn btn-primary" :disabled="saving || !dirty">
+							</Button>
+							<Button type="submit" size="sm" :disabled="saving || !dirty">
 								{{ t(saving ? "Saving…" : "Save provider settings") }}
-							</button>
+							</Button>
 						</div>
 					</form>
-				</template>
+				</div>
 			</div>
 		</main>
 	</AppLayout>

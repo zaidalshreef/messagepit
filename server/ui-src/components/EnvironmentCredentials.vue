@@ -4,6 +4,10 @@ import axios from "axios";
 import { onBeforeRouteLeave } from "vue-router";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { signedOut, signOutPending, signOutUnknown, suppressSignOutUnload } from "../stores/session";
 
 const props = defineProps({ environment: { type: Object, required: true }, scopePending: Boolean });
@@ -277,109 +281,136 @@ watch(
 </script>
 
 <template>
-	<section ref="credentialSection" class="card shadow-sm mt-4" aria-labelledby="credentials-title">
-		<div class="card-body">
-			<h2 id="credentials-title" class="h5">{{ t("Service credentials") }}</h2>
-			<p class="text-muted small">
-				{{ t("Credentials are limited to this environment and can last up to one year.") }}
-			</p>
-			<div v-if="error" class="alert alert-danger" role="alert">{{ t(error) }}</div>
-			<div v-if="notice" class="alert alert-success" role="status">{{ t(notice) }}</div>
-			<button
-				v-if="!loaded && !loading"
-				class="btn btn-outline-secondary mb-3"
-				:disabled="busy || loading"
-				@click="refreshCredentials"
+	<section
+		ref="credentialSection"
+		class="mt-4 rounded-lg border border-border bg-card shadow-xs"
+		data-settings-panel="credentials"
+		aria-labelledby="credentials-title"
+	>
+		<div class="grid gap-4 p-4">
+			<div class="grid gap-1">
+				<h2 id="credentials-title" class="text-sm font-semibold tracking-tight">
+					{{ t("Service credentials") }}
+				</h2>
+				<p class="text-sm text-muted-foreground">
+					{{ t("Credentials are limited to this environment and can last up to one year.") }}
+				</p>
+			</div>
+			<div
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
 			>
-				{{ t("Reload credentials") }}
-			</button>
-			<form class="row g-2 align-items-end mb-3" @submit.prevent="issue">
-				<div class="col-md-4">
-					<label for="token-name" class="form-label">{{ t("Credential name") }}</label
-					><input
-						id="token-name"
-						v-model="name"
-						class="form-control"
-						maxlength="100"
-						dir="auto"
-						autocomplete="off"
-						required
-					/>
+				{{ t(error) }}
+			</div>
+			<div v-if="notice" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(notice) }}
+			</div>
+			<div v-if="!loaded && !loading">
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					:disabled="busy || loading"
+					@click="refreshCredentials"
+				>
+					{{ t("Reload credentials") }}
+				</Button>
+			</div>
+			<form
+				class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2"
+				@submit.prevent="issue"
+			>
+				<div class="grid gap-1.5 sm:col-span-2">
+					<Label for="token-name">{{ t("Credential name") }}</Label>
+					<Input id="token-name" v-model="name" maxlength="100" dir="auto" autocomplete="off" required />
 				</div>
-				<div class="col-md-3">
-					<label for="token-role" class="form-label">{{ t("Role") }}</label
-					><select id="token-role" v-model="role" class="form-select">
+				<div class="grid gap-1.5">
+					<Label for="token-role">{{ t("Role") }}</Label>
+					<select
+						id="token-role"
+						v-model="role"
+						class="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
+					>
 						<option value="developer">{{ t("Developer") }}</option>
 						<option value="viewer">{{ t("Viewer") }}</option>
 					</select>
 				</div>
-				<div class="col-md-3">
-					<label for="token-minutes" class="form-label">{{ t("Lifetime (minutes)") }}</label
-					><input
-						id="token-minutes"
-						v-model="minutes"
-						class="form-control"
-						type="number"
-						min="1"
-						max="525600"
-						required
-					/>
+				<div class="grid gap-1.5">
+					<Label for="token-minutes">{{ t("Lifetime (minutes)") }}</Label>
+					<Input id="token-minutes" v-model="minutes" type="number" min="1" max="525600" required />
 				</div>
-				<div class="col-md-2">
-					<button class="btn btn-primary w-100" :disabled="locked">{{ t("Issue credential") }}</button>
+				<div class="sm:col-span-2">
+					<Button type="submit" size="sm" :disabled="locked">{{ t("Issue credential") }}</Button>
 				</div>
 			</form>
-			<div v-if="secret" class="alert alert-warning" role="status">
-				<strong>{{ t("Copy this credential now.") }}</strong> {{ t("It will not be shown again.") }}
-				<span v-if="earlierSecret">{{ t("The credential below was issued earlier.") }}</span>
+			<div
+				v-if="secret"
+				class="grid gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+				role="status"
+			>
+				<p>
+					<strong>{{ t("Copy this credential now.") }}</strong> {{ t("It will not be shown again.") }}
+					<span v-if="earlierSecret">{{ t("The credential below was issued earlier.") }}</span>
+				</p>
 				<label for="token-secret" class="visually-hidden">{{ t("New service credential") }}</label>
-				<textarea
+				<Textarea
 					id="token-secret"
-					:value="secret"
-					class="form-control font-monospace mt-2"
+					:model-value="secret"
+					class="font-mono text-xs"
 					rows="2"
 					dir="ltr"
+					translate="no"
 					spellcheck="false"
 					readonly
 					@focus="$event.target.select()"
-				></textarea>
-				<p class="small mt-2 mb-0">
+				/>
+				<p class="text-xs text-muted-foreground">
 					{{ t("SMTP username:") }}
-					<code
-						><bdi dir="ltr">mpt_{{ issuedID }}</bdi></code
+					<code class="font-mono"
+						><bdi dir="ltr" translate="no">mpt_{{ issuedID }}</bdi></code
 					>.
 					{{ t("Use this credential as the password.") }}
 					{{ t("If your client requires the same value for both fields, use the full credential for each.") }}
 				</p>
 			</div>
-			<p v-if="loaded && !tokens.length" class="text-muted mb-0">
-				{{ t("No credentials for this environment.") }}
-			</p>
-			<ul v-else class="list-group list-group-flush">
+			<div
+				v-if="loaded && !tokens.length"
+				class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
+			>
+				<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
+					<i class="bi bi-key" aria-hidden="true"></i>
+				</span>
+				<p class="text-sm text-muted-foreground">{{ t("No credentials for this environment.") }}</p>
+			</div>
+			<ul v-else-if="tokens.length" class="divide-y divide-border rounded-lg border border-border">
 				<li
 					v-for="token in tokens"
 					:key="token.id"
-					class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2 px-0"
+					class="flex items-center gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-muted/50"
 				>
-					<span class="text-break">
+					<span class="min-w-0 flex-1 break-words">
 						<strong
 							><bdi dir="auto">{{ token.name }}</bdi></strong
 						>
-						<span class="small text-muted">
+						<span class="text-sm text-muted-foreground">
 							· {{ t({ viewer: "Viewer", developer: "Developer" }[token.role] || token.role) }} ·
 							{{ t("Expires") }} <bdi dir="auto">{{ expiry(token.expires_at) }}</bdi>
 							<template v-if="token.revoked"> · {{ t("Revoked") }}</template>
 						</span>
 					</span>
-					<button
+					<Button
 						v-if="!token.revoked"
-						class="btn btn-sm btn-outline-danger"
+						type="button"
+						variant="ghost"
+						size="xs"
+						class="text-destructive hover:text-destructive"
 						:disabled="locked"
 						:aria-label="t('Revoke credential {name}', { name: token.name })"
 						@click="revoke(token)"
 					>
 						{{ t("Revoke") }}
-					</button>
+					</Button>
 				</li>
 			</ul>
 		</div>

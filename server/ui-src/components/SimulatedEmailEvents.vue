@@ -4,7 +4,11 @@ import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 const props = defineProps({
+	embedded: { type: Boolean, default: false },
 	environment: { type: String, required: true },
 	messageId: { type: String, required: true },
 	initialRecipient: { type: String, default: "" },
@@ -111,124 +115,142 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-	<details class="mt-3 mb-3 border-top pt-3">
-		<summary class="fw-semibold">{{ t("Simulate email events") }}</summary>
-		<p id="email-events-disclosure" class="small text-muted mt-2 mb-3">
-			{{
-				t(
-					"Send simulated events to an approved receiver. The chosen recipient is included; application event metadata may be included. The email body and attachments are not sent automatically.",
-				)
-			}}
-			{{
-				t(
-					"Device and location details are simulated. This does not change the suppression list or confirm delivery.",
-				)
-			}}
-		</p>
-		<form class="row g-3" aria-describedby="email-events-disclosure" @submit.prevent="submit">
-			<div class="col-md-6">
-				<label class="form-label" for="email-events-recipient">{{ t("Recipient for this simulation") }}</label>
-				<input
-					id="email-events-recipient"
-					v-model="recipient"
-					class="form-control"
-					dir="ltr"
-					inputmode="email"
-					maxlength="320"
-					autocomplete="off"
-					required
-					:disabled="pending"
-				/>
-			</div>
-			<div class="col-md-6">
-				<label class="form-label" for="email-events-format">{{ t("Event format") }}</label>
-				<select
-					id="email-events-format"
-					v-model="eventFormat"
-					class="form-select"
-					:disabled="pending"
-					@change="changeFormat"
-				>
-					<option value="array">{{ t("Event array") }}</option>
-					<option value="object">{{ t("Single event object") }}</option>
-				</select>
-			</div>
-			<div class="col-md-6">
-				<label class="form-label" for="email-events-scenario">{{ t("Delivery scenario") }}</label>
-				<select
-					id="email-events-scenario"
-					v-model="scenario"
-					class="form-select"
-					:aria-describedby="eventFormat === 'object' ? 'email-events-object-disclosure' : undefined"
-					:disabled="pending"
-					@change="message = ''"
-				>
-					<option v-for="[value, label] in availableScenarios" :key="value" :value="value">
-						{{ t(label) }}
-					</option>
-				</select>
-			</div>
-			<div
-				v-if="eventFormat === 'object'"
-				id="email-events-object-disclosure"
-				class="col-12 small text-muted"
-				role="status"
-			>
-				{{
-					t(
-						"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata.",
-					)
-				}}
-			</div>
-			<div v-if="scenario === 'click'" class="col-12">
-				<label class="form-label" for="email-events-link">{{ t("Test link (optional)") }}</label>
-				<input
-					id="email-events-link"
-					v-model.trim="testLink"
-					class="form-control"
-					dir="ltr"
-					type="url"
-					maxlength="2048"
-					placeholder="https://example.com/"
-					autocomplete="off"
-					aria-describedby="email-events-link-help"
-					:disabled="pending"
-				/>
-				<p id="email-events-link-help" class="form-text mb-0">
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card'"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Simulate email events") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Simulate email events") }}</h4>
+				<p id="email-events-disclosure" class="text-xs text-muted-foreground">
 					{{
 						t(
-							"Use an HTTP or HTTPS link, or leave blank for a sample. The approved receiver gets the link; DevLab does not open it.",
+							"Send simulated events to an approved receiver. The chosen recipient is included; application event metadata may be included. The email body and attachments are not sent automatically.",
+						)
+					}}
+					{{
+						t(
+							"Device and location details are simulated. This does not change the suppression list or confirm delivery.",
 						)
 					}}
 				</p>
-			</div>
-			<div class="col-12">
-				<label class="form-label" for="email-events-url">{{ t("Approved receiver URL") }}</label>
-				<input
-					id="email-events-url"
-					v-model="destination"
-					class="form-control"
-					dir="ltr"
-					type="url"
-					maxlength="2048"
-					autocomplete="off"
-					required
-					:disabled="pending"
-				/>
-			</div>
-			<div class="col-12">
-				<button class="btn btn-primary btn-sm" :disabled="pending">
-					{{ t(pending ? "Queuing…" : "Queue simulation") }}
-				</button>
-				<p
-					v-if="message"
-					class="small mt-2 mb-0"
-					:class="messageError ? 'text-danger' : 'text-muted'"
+			</component>
+			<form class="grid gap-3" aria-describedby="email-events-disclosure" @submit.prevent="submit">
+				<div class="grid gap-3 sm:grid-cols-2">
+					<div class="grid gap-1.5">
+						<Label for="email-events-recipient">{{ t("Recipient for this simulation") }}</Label>
+						<Input
+							id="email-events-recipient"
+							v-model="recipient"
+							dir="ltr"
+							inputmode="email"
+							maxlength="320"
+							autocomplete="off"
+							required
+							:disabled="pending"
+						/>
+					</div>
+					<div class="grid gap-1.5">
+						<Label for="email-events-format">{{ t("Event format") }}</Label>
+						<select
+							id="email-events-format"
+							v-model="eventFormat"
+							class="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
+							:disabled="pending"
+							@change="changeFormat"
+						>
+							<option value="array">{{ t("Event array") }}</option>
+							<option value="object">{{ t("Single event object") }}</option>
+						</select>
+					</div>
+					<div class="grid gap-1.5">
+						<Label for="email-events-scenario">{{ t("Delivery scenario") }}</Label>
+						<select
+							id="email-events-scenario"
+							v-model="scenario"
+							class="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
+							:aria-describedby="eventFormat === 'object' ? 'email-events-object-disclosure' : undefined"
+							:disabled="pending"
+							@change="message = ''"
+						>
+							<option v-for="[value, label] in availableScenarios" :key="value" :value="value">
+								{{ t(label) }}
+							</option>
+						</select>
+					</div>
+				</div>
+				<div
+					v-if="eventFormat === 'object'"
+					id="email-events-object-disclosure"
+					class="rounded-md border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
 					role="status"
 				>
-					{{ t(message) }}
-				</p>
-			</div>
-		</form>
-	</details>
+					{{
+						t(
+							"The single-object event is unsigned. It may include the captured sender, subject, one tag and application metadata.",
+						)
+					}}
+				</div>
+				<div v-if="scenario === 'click'" class="grid gap-1.5">
+					<Label for="email-events-link">{{ t("Test link (optional)") }}</Label>
+					<Input
+						id="email-events-link"
+						v-model.trim="testLink"
+						dir="ltr"
+						type="url"
+						maxlength="2048"
+						placeholder="https://example.com/"
+						autocomplete="off"
+						aria-describedby="email-events-link-help"
+						:disabled="pending"
+					/>
+					<p id="email-events-link-help" class="text-xs text-muted-foreground">
+						{{
+							t(
+								"Use an HTTP or HTTPS link, or leave blank for a sample. The approved receiver gets the link; DevLab does not open it.",
+							)
+						}}
+					</p>
+				</div>
+				<div class="grid gap-1.5">
+					<Label for="email-events-url">{{ t("Approved receiver URL") }}</Label>
+					<Input
+						id="email-events-url"
+						v-model="destination"
+						dir="ltr"
+						type="url"
+						maxlength="2048"
+						autocomplete="off"
+						required
+						:disabled="pending"
+					/>
+				</div>
+				<div class="grid gap-2">
+					<div>
+						<Button type="submit" size="sm" :disabled="pending">
+							{{ t(pending ? "Queuing…" : "Queue simulation") }}
+						</Button>
+					</div>
+					<p
+						v-if="message"
+						class="rounded-md border px-3 py-2 text-sm"
+						:class="messageError ? 'border-destructive/40 bg-destructive/10' : 'border-border bg-muted/50'"
+						role="status"
+					>
+						{{ t(message) }}
+					</p>
+				</div>
+			</form>
+		</div>
+	</component>
 </template>

@@ -9,9 +9,16 @@ import EnvironmentRetention from "../components/EnvironmentRetention.vue";
 import EnvironmentSMSQueueSettings from "../components/EnvironmentSMSQueueSettings.vue";
 import EnvironmentEmailStreams from "../components/EnvironmentEmailStreams.vue";
 import EnvironmentWorkspace from "../components/EnvironmentWorkspace.vue";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
 import { workspaceSelection } from "../stores/workspace";
+
+const selectClass =
+	"flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
 
 const props = defineProps({ manage: { type: Boolean, default: false } });
 const { resolve } = useCommon();
@@ -33,6 +40,12 @@ const memberSubject = ref("");
 const memberRole = ref("viewer");
 const busy = ref(false);
 const error = ref("");
+const studioIntegration = ref({ enabled: false, mode: "off" });
+const studioIntegrationEnabled = computed(() => !!studioIntegration.value?.enabled);
+const studioEmbedMode = computed(() => studioIntegration.value?.mode === "embed");
+const studioEmbedUrl = ref("");
+const studioEmbedPass = ref("");
+const studioEmbedFrame = ref(null);
 const environmentSettings = ref(null);
 const integrationSettings = ref(null);
 const environmentWorkspace = ref(null);
@@ -40,12 +53,32 @@ const emailStreams = ref(null);
 const environmentCredentials = ref(null);
 const smsQueueSettings = ref(null);
 const scopeReady = ref(false);
-const scopeExpanded = ref(false);
-const workspaceView = ref("captures");
+const workspaceViews = new Set(["captures", "scheduled", "mocks", "api-collections", "templates", "address-check"]);
+function readWorkspaceView(value) {
+	return typeof value === "string" && workspaceViews.has(value) ? value : "captures";
+}
+const workspaceView = ref(readWorkspaceView(route.query.view));
+const captureChannels = new Set(["email", "sms", "webhooks", "runs"]);
+function readCaptureChannel(value) {
+	return typeof value === "string" && captureChannels.has(value) ? value : "email";
+}
+const captureChannel = ref(readCaptureChannel(route.query.channel));
+const captureActiveTab = computed(() => (props.manage ? "settings" : captureChannel.value));
+const captureHeading = computed(() => {
+	if (props.manage) return "Projects and environments";
+	return (
+		{
+			email: "Email",
+			sms: "SMS",
+			webhooks: "Webhooks",
+			runs: "Test run",
+		}[captureChannel.value] || "Email"
+	);
+});
 const integrationFocusPending = ref(route.hash === "#integration");
+const environmentSettingsFocusPending = ref(route.hash === "#environment-settings");
 
 const environment = computed(() => environments.value.find((item) => item.id === environmentID.value));
-const activeGroup = computed(() => groups.value.find((item) => item.id === groupID.value));
 const integrationRoute = computed(() => ({
 	path: "/settings/projects",
 	query: { group: groupID.value, project: project.value.id, environment: environmentID.value },
@@ -71,6 +104,61 @@ function openEnvironmentSettings() {
 	environmentSettings.value.open = true;
 	environmentSettings.value.querySelector("summary")?.focus();
 	environmentSettings.value.scrollIntoView({ block: "start" });
+}
+
+function closeStudioEmbed() {
+	studioEmbedUrl.value = "";
+	studioEmbedPass.value = "";
+	window.removeEventListener("message", onStudioEmbedMessage);
+}
+
+function onStudioEmbedMessage(event) {
+	const data = event.data || {};
+	if (data.type !== "mim-api-studio:ready") return;
+	const frame = studioEmbedFrame.value;
+	if (!frame?.contentWindow) return;
+	try {
+		const studioOrigin = new URL(studioEmbedUrl.value).origin;
+		if (event.origin !== studioOrigin) return;
+		if (event.source !== frame.contentWindow) return;
+		frame.contentWindow.postMessage(
+			{ type: "mim-devlab-embed-auth", context_pass: studioEmbedPass.value },
+			studioOrigin,
+		);
+	} catch {
+		/* ignore bad embed URL */
+	}
+}
+
+async function openInStudio() {
+	if (!project.value || !studioIntegrationEnabled.value) return;
+	busy.value = true;
+	error.value = "";
+	try {
+		const response = await axios.post(
+			resolve(`/api/v1/projects/${encodeURIComponent(project.value.id)}/studio-context`),
+			{ environment_id: environmentID.value || undefined },
+		);
+		const launch = response.data?.launch_url;
+		const embedSrc = response.data?.embed_url || launch;
+		const pass = response.data?.context_pass;
+		if (typeof launch !== "string" || !launch) {
+			error.value = t("Unable to open MIM API Studio.");
+			return;
+		}
+		if (studioEmbedMode.value) {
+			studioEmbedPass.value = typeof pass === "string" ? pass : "";
+			studioEmbedUrl.value = typeof embedSrc === "string" ? embedSrc : launch;
+			window.removeEventListener("message", onStudioEmbedMessage);
+			window.addEventListener("message", onStudioEmbedMessage);
+			return;
+		}
+		window.open(launch, "_blank", "noopener,noreferrer");
+	} catch (err) {
+		showError(err);
+	} finally {
+		busy.value = false;
+	}
 }
 
 function confirmScopeChange() {
@@ -151,21 +239,6 @@ async function changeGroup(event) {
 	if (projects.value.length === 1) await selectProject(projects.value[0]);
 }
 
-function changeProject(event) {
-	if (event.target.value === (project.value?.id || "")) return;
-	if (!confirmScopeChange()) {
-		event.target.value = project.value?.id || "";
-		return;
-	}
-	const selected = projects.value.find((entry) => entry.id === event.target.value);
-	if (selected) selectProject(selected);
-	else {
-		project.value = null;
-		environments.value = [];
-		environmentID.value = "";
-	}
-}
-
 function selectProjectFromList(item) {
 	if (project.value?.id === item.id || !confirmScopeChange()) return;
 	selectProject(item);
@@ -196,13 +269,90 @@ function updateScopeURL() {
 	if (groupID.value) query.group = groupID.value;
 	if (project.value?.id) query.project = project.value.id;
 	if (environmentID.value) query.environment = environmentID.value;
+	if (!props.manage) {
+		query.channel = captureChannel.value;
+		if (workspaceView.value && workspaceView.value !== "captures") {
+			query.view = workspaceView.value;
+		}
+	}
 	router.replace({ path: route.path, query, hash: route.hash });
 }
+
+// The topbar context switcher changes group/project/environment through the URL while this
+// view stays mounted, so URL scope changes must drive the same loading path as the sidebar.
+let scopeSync = Promise.resolve();
+async function applyScopeFromRoute() {
+	const read = (value) => (typeof value === "string" ? value : "");
+	const wantedGroup = read(route.query.group);
+	const wantedProject = read(route.query.project);
+	const wantedEnvironment = read(route.query.environment);
+	if (
+		(!wantedGroup || wantedGroup === groupID.value) &&
+		(!wantedProject || wantedProject === project.value?.id) &&
+		(!wantedEnvironment || wantedEnvironment === environmentID.value)
+	)
+		return;
+	if (!confirmScopeChange()) {
+		updateScopeURL();
+		return;
+	}
+	error.value = "";
+	if (wantedGroup && wantedGroup !== groupID.value) {
+		if (!groups.value.some((group) => group.id === wantedGroup)) {
+			error.value = "This project is unavailable or you no longer have access.";
+			return;
+		}
+		groupID.value = wantedGroup;
+		await selectGroup();
+	}
+	if (wantedProject && wantedProject !== project.value?.id) {
+		const selected = projects.value.find((entry) => entry.id === wantedProject);
+		if (!selected) {
+			error.value = "This project is unavailable or you no longer have access.";
+			return;
+		}
+		await selectProject(selected, wantedEnvironment, Boolean(wantedEnvironment));
+		return;
+	}
+	if (wantedEnvironment && wantedEnvironment !== environmentID.value) {
+		if (environments.value.some((entry) => entry.id === wantedEnvironment)) environmentID.value = wantedEnvironment;
+		else error.value = "This environment is unavailable or you no longer have access.";
+	}
+}
+
+watch(
+	() => [route.query.group, route.query.project, route.query.environment],
+	() => {
+		if (!scopeReady.value) return;
+		scopeSync = scopeSync.then(applyScopeFromRoute).catch(showError);
+	},
+);
+
+watch(workspaceView, () => {
+	if (!props.manage && scopeReady.value) updateScopeURL();
+});
+
+watch(
+	() => route.query.channel,
+	(value) => {
+		if (props.manage) return;
+		const next = readCaptureChannel(value);
+		if (next !== captureChannel.value) {
+			captureChannel.value = next;
+			workspaceView.value = "captures";
+		}
+	},
+);
+
+watch(captureChannel, () => {
+	if (!props.manage && scopeReady.value) updateScopeURL();
+});
 
 watch(
 	() => route.hash,
 	(hash) => {
 		integrationFocusPending.value = hash === "#integration";
+		environmentSettingsFocusPending.value = hash === "#environment-settings";
 	},
 	{ flush: "sync" },
 );
@@ -216,6 +366,17 @@ watch(
 		integrationSettings.value.open = true;
 		integrationSettings.value.querySelector("summary")?.focus();
 		integrationSettings.value.scrollIntoView({ block: "start" });
+	},
+	{ flush: "post" },
+);
+watch(
+	[scopeReady, () => environment.value?.id, environmentSettingsFocusPending, canManage],
+	async ([ready, selectedEnvironment, pending, manageAccess]) => {
+		if (!props.manage || !ready || !selectedEnvironment || !pending || !manageAccess) return;
+		await nextTick();
+		if (!environmentSettings.value || !environmentSettingsFocusPending.value) return;
+		environmentSettingsFocusPending.value = false;
+		openEnvironmentSettings();
 	},
 	{ flush: "post" },
 );
@@ -296,14 +457,25 @@ onMounted(async () => {
 	const wantedGroup = linkGroup || workspaceSelection.groupID;
 	const wantedProject = linkProject || workspaceSelection.projectID;
 	const wantedEnvironment = linkEnvironment || workspaceSelection.environmentID;
+	if (!props.manage) {
+		captureChannel.value = readCaptureChannel(route.query.channel);
+		workspaceView.value = readWorkspaceView(route.query.view);
+	}
 	busy.value = true;
 	try {
-		const [identity, groupResult] = await Promise.all([
+		const [identity, groupResult, integrationResult] = await Promise.all([
 			axios.get(resolve("/api/v1/me")),
 			axios.get(resolve("/api/v1/groups")),
+			axios.get(resolve("/api/v1/studio/integration")).catch(() => null),
 		]);
 		user.value = identity.data;
 		groups.value = groupResult.data.groups;
+		if (integrationResult?.data) {
+			studioIntegration.value = {
+				enabled: !!integrationResult.data.enabled,
+				mode: integrationResult.data.mode || "off",
+			};
+		}
 		const groupExists = groups.value.some((group) => group.id === wantedGroup);
 		groupID.value = groupExists ? wantedGroup : groups.value[0]?.id || "";
 		await selectGroup();
@@ -321,9 +493,8 @@ onMounted(async () => {
 		busy.value = false;
 		scopeReady.value = true;
 		if (!error.value) updateScopeURL();
-		if (route.hash === "#environment-settings" && canManage.value) {
-			await nextTick();
-			openEnvironmentSettings();
+		if (route.hash === "#environment-settings") {
+			environmentSettingsFocusPending.value = true;
 		}
 	}
 });
@@ -331,120 +502,44 @@ onMounted(async () => {
 
 <template>
 	<AppLayout
-		:active-tab="manage ? 'settings' : 'projects'"
+		:active-tab="captureActiveTab"
 		offcanvas-id="projectsOffcanvas"
 		:show-sidebar="false"
 		:loading="busy ? 1 : 0"
 	>
-		<main class="container-fluid devlab-workspace overflow-y-auto" :class="{ 'devlab-inbox-workspace': !manage }">
+		<main
+			class="container-fluid devlab-workspace"
+			:class="manage ? 'overflow-y-auto' : 'devlab-inbox-workspace overflow-hidden'"
+		>
 			<RouterLink v-if="manage" to="/settings" class="devlab-back-link"
 				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
 			>
-			<div class="devlab-page-heading">
+			<div v-if="manage" class="devlab-page-heading">
 				<div>
-					<h1>{{ t(manage ? "Projects and environments" : "Inbox") }}</h1>
-					<p>
-						{{
-							t(
-								manage
-									? "Manage project access, environments and connections."
-									: "Inspect captured activity in your selected environment.",
-							)
-						}}
-					</p>
+					<h1>{{ t(captureHeading) }}</h1>
+					<p>{{ t("Manage project access, environments and connections.") }}</p>
 					<p v-if="locale === 'ar'" class="mt-1">
 						{{ t("Some settings, errors and legacy pages are available in English only.") }}
 					</p>
 				</div>
 			</div>
-			<div v-if="error" class="alert alert-danger" role="alert" dir="auto">{{ t(error) }}</div>
+			<div
+				v-if="error"
+				class="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+				dir="auto"
+			>
+				{{ t(error) }}
+			</div>
 			<template v-if="!manage">
-				<div class="devlab-scope-bar" :class="{ 'is-expanded': scopeExpanded || !environment }">
-					<div class="devlab-scope-summary">
-						<div class="devlab-scope-current">
-							<span>{{ t("Current context") }}</span>
-							<strong v-if="environment"
-								><template v-if="activeGroup"
-									><span class="visually-hidden">{{ t("Group") }}: </span
-									><bdi dir="auto">{{ activeGroup.name }}</bdi>
-									<span class="devlab-scope-divider" aria-hidden="true">/</span> </template
-								><span class="visually-hidden">{{ t("Project") }}: </span
-								><bdi dir="auto">{{ project.name }}</bdi>
-								<span class="devlab-scope-divider" aria-hidden="true">/</span>
-								<span class="visually-hidden">{{ t("Environment") }}: </span>
-								<bdi dir="auto">{{ environment.name }}</bdi></strong
-							>
-							<strong v-else>{{ t(project ? "Select an environment" : "Select a project") }}</strong>
-						</div>
-						<button
-							v-if="environment"
-							type="button"
-							class="btn btn-sm btn-outline-primary"
-							:aria-expanded="scopeExpanded"
-							aria-controls="inbox-scope-fields"
-							@click="scopeExpanded = !scopeExpanded"
-						>
-							{{ t(scopeExpanded ? "Done" : "Change") }}
-						</button>
-					</div>
-					<div id="inbox-scope-fields" class="devlab-scope-fields">
-						<div>
-							<label for="inbox-group">{{ t("Group") }}</label
-							><select
-								id="inbox-group"
-								:value="groupID"
-								class="form-select"
-								:disabled="busy || !groups.length"
-								@change="changeGroup"
-							>
-								<option v-if="!groups.length" value="">{{ t("No groups available") }}</option>
-								<option v-for="group in groups" :key="group.id" :value="group.id" dir="auto">
-									{{ group.name }}
-								</option>
-							</select>
-						</div>
-						<div>
-							<label for="inbox-project">{{ t("Project") }}</label
-							><select
-								id="inbox-project"
-								class="form-select"
-								:value="project?.id || ''"
-								:disabled="busy || !projects.length"
-								@change="changeProject"
-							>
-								<option value="">{{ t("Select a project") }}</option>
-								<option v-for="item in projects" :key="item.id" :value="item.id" dir="auto">
-									{{ item.name }}
-								</option>
-							</select>
-						</div>
-						<div>
-							<label for="inbox-environment">{{ t("Environment") }}</label
-							><select
-								id="inbox-environment"
-								:value="environmentID"
-								class="form-select"
-								:disabled="busy || !environments.length"
-								@change="changeEnvironment"
-							>
-								<option v-if="!environments.length" value="">
-									{{ t("No environments available") }}
-								</option>
-								<option v-else-if="!environmentID" value="">{{ t("Select an environment") }}</option>
-								<option v-for="item in environments" :key="item.id" :value="item.id" dir="auto">
-									{{ item.name }}
-								</option>
-							</select>
-						</div>
-						<RouterLink
-							:to="{
-								path: '/settings/projects',
-								query: { group: groupID, project: project?.id, environment: environmentID },
-							}"
-							class="devlab-scope-settings"
-							>{{ t("Project settings") }} <i class="bi bi-arrow-right" aria-hidden="true"></i
-						></RouterLink>
-					</div>
+				<div
+					v-if="project && studioIntegrationEnabled"
+					class="devlab-inbox-studio-actions mb-3"
+					data-context-chrome="inbox-studio"
+				>
+					<Button type="button" size="sm" :disabled="busy" @click="openInStudio">
+						{{ t(studioEmbedMode ? "Open MIM API Studio (embedded)" : "Open in MIM API Studio") }}
+					</Button>
 				</div>
 				<EnvironmentWorkspace
 					v-if="environment"
@@ -454,25 +549,32 @@ onMounted(async () => {
 					:can-delete="canWrite"
 					:can-manage-ai="!!user?.admin || openWorkspace"
 					:integration-route="integrationRoute"
+					:channel="captureChannel"
 				/>
-				<div v-else-if="!busy" class="devlab-workspace-empty">
+				<div v-else-if="!busy" v-tilt class="devlab-workspace-empty mp-card mp-enter">
 					<i class="bi bi-inbox" aria-hidden="true"></i>
 					<h2>{{ t(project ? "Select an environment" : "Select a project") }}</h2>
 					<p>{{ t("Choose a project and environment to inspect captured activity.") }}</p>
-					<RouterLink to="/settings/projects" class="btn btn-outline-primary">{{
+					<RouterLink to="/settings/projects" :class="buttonVariants({ variant: 'outline' })">{{
 						t("Manage projects")
 					}}</RouterLink>
 				</div>
 			</template>
-			<div v-else class="row g-3 g-xl-4 devlab-project-layout">
-				<div class="col-lg-3">
-					<section class="card devlab-project-sidebar" aria-labelledby="project-list-title">
-						<div class="card-body">
-							<label for="project-group" class="form-label fw-semibold">{{ t("Group") }}</label>
+			<div
+				v-else
+				class="devlab-project-layout grid gap-3 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,3fr)] xl:gap-4"
+			>
+				<div class="min-w-0">
+					<section
+						class="devlab-project-sidebar mp-card text-card-foreground"
+						aria-labelledby="project-list-title"
+					>
+						<div class="p-3">
+							<label for="project-group" class="mb-1 block text-xs font-semibold">{{ t("Group") }}</label>
 							<select
 								id="project-group"
 								:value="groupID"
-								class="form-select mb-3"
+								:class="[selectClass, 'mb-3']"
 								:disabled="busy || !groups.length"
 								@change="changeGroup"
 							>
@@ -481,71 +583,103 @@ onMounted(async () => {
 									{{ group.name }}
 								</option>
 							</select>
-							<div class="d-flex justify-content-between align-items-center mb-2">
-								<h2 id="project-list-title" class="h6 mb-0">{{ t("Projects") }}</h2>
-								<span class="devlab-project-count">{{ projects.length }}</span>
+							<div class="mb-2 flex items-center justify-between">
+								<h2 id="project-list-title" class="mb-0 text-sm font-semibold">{{ t("Projects") }}</h2>
+								<Badge variant="secondary" class="font-normal tabular-nums">{{
+									projects.length
+								}}</Badge>
 							</div>
-							<p v-if="!projects.length" class="text-muted small">
+							<p v-if="!projects.length" class="text-muted-foreground text-xs">
 								{{ t("No projects have been shared with you in this group.") }}
 							</p>
-							<div v-else class="list-group devlab-project-list mb-3">
+							<div v-else class="devlab-project-list mp-stagger mb-3 flex flex-col gap-1">
 								<button
-									v-for="item in projects"
+									v-for="(item, index) in projects"
 									:key="item.id"
-									class="list-group-item list-group-item-action text-start"
-									:class="{ active: project?.id === item.id }"
+									type="button"
+									class="flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 py-2 text-start text-sm transition-[background-color,color] duration-75"
+									:class="
+										project?.id === item.id
+											? 'bg-primary/15 font-semibold text-foreground shadow-[inset_2px_0_0_var(--primary)]'
+											: 'hover:bg-accent'
+									"
+									:style="{ '--mp-i': index }"
 									:aria-pressed="project?.id === item.id"
 									:disabled="busy"
 									@click="selectProjectFromList(item)"
 								>
-									<i class="bi bi-folder2" aria-hidden="true"></i
-									><bdi dir="auto">{{ item.name }}</bdi>
+									<i class="bi bi-folder2 text-muted-foreground" aria-hidden="true"></i
+									><bdi class="min-w-0 flex-1 truncate" dir="auto">{{ item.name }}</bdi>
 									<i
 										v-if="project?.id === item.id"
-										class="bi bi-chevron-right devlab-selection-icon"
+										class="bi bi-chevron-right text-muted-foreground"
 										aria-hidden="true"
 									></i>
 								</button>
 							</div>
-							<form v-if="user?.admin && groupID" class="d-flex gap-2" @submit.prevent="createProject">
-								<label class="visually-hidden" for="new-project">{{ t("New project") }}</label
-								><input
+							<form v-if="user?.admin && groupID" class="flex gap-2" @submit.prevent="createProject">
+								<label class="visually-hidden" for="new-project">{{ t("New project") }}</label>
+								<Input
 									id="new-project"
 									v-model="projectName"
-									class="form-control"
-									maxlength="100"
+									class="min-w-0 flex-1"
+									:maxlength="100"
 									:placeholder="t('Project name')"
 									dir="auto"
 									required
-								/><button class="btn btn-outline-primary text-nowrap" :disabled="busy">
+									autocomplete="off"
+									name="new-project"
+								/>
+								<Button type="submit" variant="outline" class="shrink-0" :disabled="busy">
 									{{ t("Create") }}
-								</button>
+								</Button>
 							</form>
 						</div>
 					</section>
 				</div>
-				<div class="col-lg-9">
+				<div class="min-w-0">
 					<template v-if="project">
-						<section class="card devlab-project-overview">
-							<div class="card-body">
+						<section
+							:key="project.id"
+							class="devlab-project-overview mp-card mp-enter text-card-foreground"
+						>
+							<div class="p-4">
 								<div class="devlab-project-heading">
 									<div>
-										<h2>
+										<h2 class="text-balance tracking-tight">
 											<bdi dir="auto">{{ project.name }}</bdi>
 										</h2>
-										<p>{{ t("Captured data and test settings for this project.") }}</p>
-										<p v-if="roleLabel" class="mt-1">
+										<p class="text-muted-foreground">
+											{{ t("Captured data and test settings for this project.") }}
+										</p>
+										<p v-if="roleLabel" class="mt-1 text-sm">
 											{{ t("Your role: {role}", { role: roleLabel }) }}
 										</p>
+										<Button
+											v-if="studioIntegrationEnabled"
+											type="button"
+											size="sm"
+											class="mt-2"
+											:disabled="busy"
+											@click="openInStudio"
+										>
+											{{
+												t(
+													studioEmbedMode
+														? "Open MIM API Studio (embedded)"
+														: "Open in MIM API Studio",
+												)
+											}}
+										</Button>
 									</div>
 									<div class="devlab-environment-picker">
-										<label for="project-environment" class="form-label">{{
+										<label for="project-environment" class="mb-1 block text-xs font-medium">{{
 											t("Environment")
 										}}</label>
 										<select
 											id="project-environment"
 											:value="environmentID"
-											class="form-select"
+											:class="selectClass"
 											@change="changeEnvironment"
 										>
 											<option
@@ -563,38 +697,40 @@ onMounted(async () => {
 									<summary>
 										{{ t(openWorkspace ? "Environments" : "Project access and environments") }}
 									</summary>
-									<form
-										v-if="canManage"
-										class="d-flex gap-2 mt-3"
-										@submit.prevent="createEnvironment"
-									>
+									<form v-if="canManage" class="mt-3 flex gap-2" @submit.prevent="createEnvironment">
 										<label class="visually-hidden" for="new-environment">{{
 											t("New environment")
-										}}</label
-										><input
+										}}</label>
+										<Input
 											id="new-environment"
 											v-model="environmentName"
-											class="form-control"
-											maxlength="100"
+											class="min-w-0 flex-1"
+											:maxlength="100"
 											:placeholder="t('Environment name')"
 											dir="auto"
 											required
-										/><button class="btn btn-outline-primary text-nowrap" :disabled="busy">
+											autocomplete="off"
+											name="new-environment"
+										/>
+										<Button type="submit" variant="outline" class="shrink-0" :disabled="busy">
 											{{ t("Add environment") }}
-										</button>
+										</Button>
 									</form>
 									<p v-if="!openWorkspace" class="small text-muted mt-2">
 										{{ t("Group members need a separate project role.") }}
 									</p>
-									<ul v-if="!openWorkspace" class="list-group list-group-flush">
+									<ul
+										v-if="!openWorkspace"
+										class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border"
+									>
 										<li
 											v-for="member in projectMembers"
 											:key="member.issuer + member.subject"
-											class="list-group-item d-flex justify-content-between align-items-center gap-2 px-0"
+											class="flex items-center justify-between gap-2 px-3 py-2"
 										>
-											<span class="text-break"
+											<span class="min-w-0 break-words text-sm"
 												><bdi dir="auto">{{ member.subject }}</bdi>
-												<span class="text-muted small"
+												<span class="text-muted-foreground text-xs"
 													>·
 													{{
 														t(
@@ -606,29 +742,31 @@ onMounted(async () => {
 														)
 													}}</span
 												></span
-											><button
+											>
+											<Button
 												v-if="canManage"
-												class="btn btn-sm btn-outline-danger"
+												variant="destructive"
+												size="sm"
 												:disabled="busy"
 												@click="revoke(member)"
 											>
 												{{ t("Remove") }}
-											</button>
+											</Button>
 										</li>
 									</ul>
 									<form
 										v-if="canManage && !openWorkspace"
-										class="row g-2 mt-1"
+										class="mt-2 grid gap-2 md:grid-cols-12"
 										@submit.prevent="grant"
 									>
-										<div class="col-md-6">
+										<div class="md:col-span-6">
 											<label for="project-member" class="visually-hidden">{{
 												t("Group member")
 											}}</label
 											><select
 												id="project-member"
 												v-model="memberSubject"
-												class="form-select"
+												:class="selectClass"
 												required
 											>
 												<option value="">{{ t("Select a group member") }}</option>
@@ -642,20 +780,20 @@ onMounted(async () => {
 												</option>
 											</select>
 										</div>
-										<div class="col-md-4">
+										<div class="md:col-span-4">
 											<label for="project-role" class="visually-hidden">{{
 												t("Project role")
 											}}</label
-											><select id="project-role" v-model="memberRole" class="form-select">
+											><select id="project-role" v-model="memberRole" :class="selectClass">
 												<option value="viewer">{{ t("Viewer") }}</option>
 												<option value="developer">{{ t("Developer") }}</option>
 												<option value="admin">{{ t("Administrator") }}</option>
 											</select>
 										</div>
-										<div class="col-md-2">
-											<button class="btn btn-outline-primary w-100" :disabled="busy">
+										<div class="md:col-span-2">
+											<Button type="submit" variant="outline" class="w-full" :disabled="busy">
 												{{ t("Grant") }}
-											</button>
+											</Button>
 										</div>
 									</form>
 								</details>
@@ -664,11 +802,16 @@ onMounted(async () => {
 									id="integration"
 									ref="integrationSettings"
 									class="devlab-project-access"
+									data-settings-panel="connection"
 								>
 									<summary>
-										{{ t("Integration") }}
+										{{ t("Connection guide") }}
 									</summary>
-									<p v-if="environment" class="small text-muted mt-3 mb-0">
+									<p
+										v-if="environment"
+										class="small text-muted mt-3 mb-0"
+										data-connection-guide="intro"
+									>
 										{{ t("Connect an application or CI") }} · {{ t("Connection instructions for") }}
 										<bdi dir="auto">{{ environment.name }}</bdi>
 									</p>
@@ -696,6 +839,7 @@ onMounted(async () => {
 							id="environment-settings"
 							ref="environmentSettings"
 							class="devlab-environment-settings mt-3"
+							data-settings-section="environment"
 						>
 							<summary>{{ t("Environment settings") }}</summary>
 							<EnvironmentCredentials
@@ -713,15 +857,81 @@ onMounted(async () => {
 							/>
 						</details>
 					</template>
-					<div v-else class="card devlab-empty-project">
-						<div class="card-body">
-							<i class="bi bi-folder2-open" aria-hidden="true"></i>
-							<h2>{{ t("Select a project") }}</h2>
-							<p>{{ t("Choose a project from the list to open its environments and captured data.") }}</p>
-						</div>
+					<div
+						v-else
+						class="devlab-empty-project rounded-lg border border-dashed border-border bg-card/50 p-8 text-center"
+					>
+						<i class="bi bi-folder2-open" aria-hidden="true"></i>
+						<h2>{{ t("Select a project") }}</h2>
+						<p class="text-muted-foreground">
+							{{ t("Choose a project from the list to open its environments and captured data.") }}
+						</p>
 					</div>
 				</div>
 			</div>
 		</main>
+		<div
+			v-if="studioEmbedUrl"
+			class="devlab-studio-embed"
+			role="dialog"
+			aria-modal="true"
+			:aria-label="t('MIM API Studio')"
+		>
+			<header class="devlab-studio-embed-bar">
+				<strong>{{ t("MIM API Studio") }}</strong>
+				<span class="text-muted small">{{
+					t("Separate product — postMessage token handoff (no iframe cookie SSO)")
+				}}</span>
+				<div class="flex gap-2">
+					<a
+						:class="buttonVariants({ variant: 'outline', size: 'sm' })"
+						:href="
+							studioEmbedPass
+								? `${studioEmbedUrl.split('?')[0]}?devlab_context_pass=${encodeURIComponent(studioEmbedPass)}`
+								: studioEmbedUrl
+						"
+						target="_blank"
+						rel="noopener noreferrer"
+						>{{ t("Open in new tab") }}</a
+					>
+					<Button type="button" variant="secondary" size="sm" @click="closeStudioEmbed">
+						{{ t("Close") }}
+					</Button>
+				</div>
+			</header>
+			<iframe
+				ref="studioEmbedFrame"
+				class="devlab-studio-embed-frame"
+				:src="studioEmbedUrl"
+				title="MIM API Studio"
+				referrerpolicy="no-referrer"
+				sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"
+			></iframe>
+		</div>
 	</AppLayout>
 </template>
+
+<style scoped>
+.devlab-studio-embed {
+	position: fixed;
+	inset: 0;
+	z-index: 1080;
+	display: flex;
+	flex-direction: column;
+	background: var(--bs-body-bg, #fff);
+}
+.devlab-studio-embed-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	padding: 0.65rem 1rem;
+	border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+}
+.devlab-studio-embed-frame {
+	flex: 1;
+	width: 100%;
+	border: 0;
+}
+</style>

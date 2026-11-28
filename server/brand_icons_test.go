@@ -30,7 +30,8 @@ func TestProductBrandIcons(t *testing.T) {
 			t.Fatalf("invalid %s dimensions: %v", name, err)
 		}
 		background := color.RGBAModel.Convert(image.At(0, 0)).(color.RGBA)
-		if background != (color.RGBA{R: 26, G: 26, B: 26, A: 255}) {
+		// MIM Darkest Gray #111827 (official MIM brand identity).
+		if background != (color.RGBA{R: 17, G: 24, B: 39, A: 255}) {
 			t.Fatalf("%s has an unexpected background", name)
 		}
 		colored := 0

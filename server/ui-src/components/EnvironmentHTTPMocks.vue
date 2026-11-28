@@ -3,6 +3,23 @@ import { nextTick, onBeforeUnmount, ref } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+
+const selectClass =
+	"flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
+const fileClass =
+	"flex h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out file:me-2 file:border-0 file:bg-transparent file:p-0 file:text-xs file:font-medium focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
+const monoArea = "font-mono text-xs";
+const helpClass = "mt-1 text-xs text-muted-foreground";
+const legendClass = "float-none mb-1 w-full p-0 text-sm font-semibold";
+const rowGrid = "grid grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]";
+const fieldGrid = "grid grid-cols-1 gap-3 sm:grid-cols-12";
+const bodyPre =
+	"mb-0 mt-1 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-2 font-mono text-xs";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
@@ -26,6 +43,18 @@ const editorHeading = ref(null);
 const createButton = ref(null);
 const error = ref("");
 const notice = ref("");
+const historyOpen = ref(false);
+const history = ref([]);
+const historyBusy = ref(false);
+const historyRuleID = ref("");
+const restoringID = ref("");
+const newStep = () => ({
+	status: 500,
+	content_type: "text/plain",
+	body: "later",
+	headers: [],
+	delay_ms: 0,
+});
 const newForm = () => ({
 	method: "GET",
 	path: "/api/example",
@@ -33,10 +62,35 @@ const newForm = () => ({
 	content_type: "application/json",
 	body: '{"message":"Hello from MIM DevLab"}',
 	headers: [],
+	delay_ms: 0,
+	matchers: { query: [], header: [] },
+	scenarios: [],
 });
 const form = ref(newForm());
 
-function ruleFields(rule) {
+function focusCreate() {
+	const el = createButton.value;
+	(el?.$el || el)?.focus?.();
+}
+
+function stepFields(step) {
+	return {
+		status: step.status,
+		content_type: step.content_type,
+		body: step.body,
+		headers: (step.headers || []).map(({ name, value }) => ({ name, value })),
+		delay_ms: step.delay_ms ?? 0,
+	};
+}
+
+function matcherFields(matchers) {
+	return {
+		query: (matchers?.query || []).map(({ name, value }) => ({ name, value })),
+		header: (matchers?.header || []).map(({ name, value }) => ({ name, value })),
+	};
+}
+
+function apiRuleFields(rule) {
 	return {
 		method: rule.method,
 		path: rule.path,
@@ -44,31 +98,107 @@ function ruleFields(rule) {
 		content_type: rule.content_type,
 		body: rule.body,
 		headers: (rule.headers || []).map(({ name, value }) => ({ name, value })),
+		delay_ms: rule.delay_ms ?? 0,
+		matchers: matcherFields(rule.matchers),
+		scenarios: Array.isArray(rule.scenarios) ? rule.scenarios.map(stepFields) : [],
 	};
 }
 
+function editorFields(rule) {
+	const fields = apiRuleFields(rule);
+	const steps = fields.scenarios;
+	return {
+		...fields,
+		scenarios: steps.length >= 2 ? steps.slice(1) : [],
+	};
+}
+
+function clearHistory() {
+	historyOpen.value = false;
+	history.value = [];
+	historyRuleID.value = "";
+	restoringID.value = "";
+}
+
 async function openForm(rule = null) {
-	if (saving.value || deleting.value || editing.value || fixtureBusy.value) return;
+	if (saving.value || deleting.value || editing.value || fixtureBusy.value || historyBusy.value) return;
 	editingID.value = rule?.id || "";
-	expected.value = rule ? ruleFields(rule) : null;
-	form.value = rule ? ruleFields(rule) : newForm();
+	expected.value = rule ? apiRuleFields(rule) : null;
+	form.value = rule ? editorFields(rule) : newForm();
 	editing.value = true;
 	error.value = "";
 	notice.value = "";
+	clearHistory();
 	await nextTick();
 	editorHeading.value?.focus();
 }
 
 async function cancelForm() {
-	if (saving.value) return;
+	if (saving.value || historyBusy.value || restoringID.value) return;
 	const reload = !!editingID.value;
 	editing.value = false;
 	editingID.value = "";
 	expected.value = null;
 	error.value = "";
+	clearHistory();
 	if (reload) await load();
 	await nextTick();
-	createButton.value?.focus();
+	focusCreate();
+}
+
+async function toggleHistory(rule) {
+	if (historyBusy.value || saving.value || !!deleting.value || fixtureBusy.value) return;
+	if (historyOpen.value && historyRuleID.value === rule.id) {
+		clearHistory();
+		return;
+	}
+	historyBusy.value = true;
+	error.value = "";
+	try {
+		const response = await axios.get(`${endpoint}/${encodeURIComponent(rule.id)}/history`, {
+			signal: controller.signal,
+		});
+		history.value = response.data.history || [];
+		historyRuleID.value = rule.id;
+		historyOpen.value = true;
+	} catch {
+		if (!controller.signal.aborted) error.value = "Unable to load mock history. Try again.";
+	} finally {
+		if (!controller.signal.aborted) historyBusy.value = false;
+	}
+}
+
+async function restoreHistory(entry) {
+	if (!props.canWrite || !historyRuleID.value || historyBusy.value || saving.value || restoringID.value) return;
+	const rule = rules.value.find((item) => item.id === historyRuleID.value);
+	if (!rule) {
+		error.value = "This mock is no longer available or your access has changed. Cancel to refresh.";
+		return;
+	}
+	restoringID.value = entry.id;
+	error.value = "";
+	notice.value = "";
+	try {
+		const response = await axios.post(
+			`${endpoint}/${encodeURIComponent(historyRuleID.value)}/history/${encodeURIComponent(String(entry.id))}/restore`,
+			{ expected: apiRuleFields(rule) },
+			{ signal: controller.signal },
+		);
+		rules.value = rules.value.map((item) => (item.id === historyRuleID.value ? response.data.rule : item));
+		if (editing.value && editingID.value === historyRuleID.value) {
+			expected.value = apiRuleFields(response.data.rule);
+			form.value = editorFields(response.data.rule);
+		}
+		notice.value = "Prior mock configuration restored.";
+		const listed = await axios.get(`${endpoint}/${encodeURIComponent(historyRuleID.value)}/history`, {
+			signal: controller.signal,
+		});
+		history.value = listed.data.history || [];
+	} catch (failure) {
+		if (!controller.signal.aborted) error.value = messageFor(failure, true);
+	} finally {
+		if (!controller.signal.aborted) restoringID.value = "";
+	}
 }
 
 function messageFor(error, isEdit = false) {
@@ -79,7 +209,7 @@ function messageFor(error, isEdit = false) {
 	if (error?.response?.status === 409)
 		return "A mock already uses this method and path, or this environment has reached its limit of 100 rules.";
 	if (error?.response?.status === 400)
-		return "Check the method, path, response status, content type and headers, then try again.";
+		return "Check the method, path, matchers, response status, content type, delay, headers and scenarios, then try again.";
 	if (error?.response?.status === 404)
 		return isEdit
 			? "This mock is no longer available or your access has changed. Cancel to refresh."
@@ -170,14 +300,71 @@ async function save() {
 		error.value = "The response body must be 4,096 bytes or less.";
 		return;
 	}
+	const delayMS = Number(form.value.delay_ms);
+	if (!Number.isInteger(delayMS) || delayMS < 0 || delayMS > 10000) {
+		error.value = "Response delay must be a whole number from 0 to 10,000 milliseconds.";
+		return;
+	}
 	if ([204, 205, 304].includes(Number(form.value.status)) && form.value.body) {
 		error.value = "This response status requires an empty body.";
 		return;
 	}
+	const matchers = form.value.matchers || { query: [], header: [] };
+	if ((matchers.query || []).length > 8 || (matchers.header || []).length > 8) {
+		error.value = "A mock can have at most 8 query matchers and 8 header matchers.";
+		return;
+	}
+	const extraSteps = form.value.scenarios || [];
+	if (extraSteps.length > 15) {
+		error.value = "A mock can have at most 16 sequential response steps.";
+		return;
+	}
+	for (const step of extraSteps) {
+		const stepDelay = Number(step.delay_ms);
+		if (!Number.isInteger(stepDelay) || stepDelay < 0 || stepDelay > 10000) {
+			error.value = "Each scenario delay must be a whole number from 0 to 10,000 milliseconds.";
+			return;
+		}
+		if (new TextEncoder().encode(step.body || "").length > 4096) {
+			error.value = "Each scenario body must be 4,096 bytes or less.";
+			return;
+		}
+		if ([204, 205, 304].includes(Number(step.status)) && step.body) {
+			error.value = "This response status requires an empty body.";
+			return;
+		}
+	}
 	saving.value = true;
 	const isEdit = !!editingID.value;
 	try {
-		const input = { ...form.value, status: Number(form.value.status) };
+		const primary = {
+			status: Number(form.value.status),
+			content_type: form.value.content_type,
+			body: form.value.body,
+			headers: form.value.headers,
+			delay_ms: delayMS,
+		};
+		const scenarios =
+			extraSteps.length === 0
+				? []
+				: [
+						primary,
+						...extraSteps.map((step) => ({
+							...step,
+							status: Number(step.status),
+							delay_ms: Number(step.delay_ms),
+						})),
+					];
+		const input = {
+			method: form.value.method,
+			path: form.value.path,
+			...primary,
+			matchers: {
+				query: (matchers.query || []).filter((item) => item.name || item.value),
+				header: (matchers.header || []).filter((item) => item.name || item.value),
+			},
+			scenarios,
+		};
 		const response = isEdit
 			? await axios.put(
 					`${endpoint}/${encodeURIComponent(editingID.value)}`,
@@ -193,9 +380,9 @@ async function save() {
 		expected.value = null;
 		notice.value = isEdit
 			? "Mock updated. Matching requests will use the new response."
-			: "Mock created. Requests matching its method and path will receive this response.";
+			: "Mock created. Requests matching its method, path and matchers will receive this response.";
 		await nextTick();
-		createButton.value?.focus();
+		focusCreate();
 	} catch (failure) {
 		if (!controller.signal.aborted) error.value = messageFor(failure, isEdit);
 	} finally {
@@ -204,7 +391,7 @@ async function save() {
 }
 
 async function remove(rule) {
-	if (saving.value || deleting.value || editing.value || fixtureBusy.value) return;
+	if (saving.value || deleting.value || editing.value || fixtureBusy.value || historyBusy.value) return;
 	error.value = "";
 	notice.value = "";
 	deleting.value = rule.id;
@@ -224,180 +411,216 @@ load();
 </script>
 
 <template>
-	<section class="card devlab-inbox mt-3" aria-labelledby="mocks-title">
-		<div class="card-body">
-			<div class="devlab-inbox-toolbar">
-				<div>
-					<h2 id="mocks-title" class="h5 mb-1">{{ t("API mocks") }}</h2>
-					<p class="small text-muted mb-0">
-						{{ t("Return a response for a request while keeping its capture in this environment.") }}
-					</p>
-				</div>
-				<button
-					v-if="canWrite && !editing"
-					ref="createButton"
-					type="button"
-					class="btn btn-primary btn-sm"
-					:disabled="loading || !!deleting || fixtureBusy"
-					@click="openForm()"
-				>
-					<i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ t("Create mock") }}
-				</button>
-			</div>
-			<p class="small text-muted">
-				{{
-					t(
-						"Rules match the exact method and path; query parameters are ignored. Other requests receive the default response.",
-					)
-				}}
-				<RouterLink :to="integrationRoute" class="btn btn-link btn-sm p-0 align-baseline">
-					{{ t("Connection details") }}
-				</RouterLink>
-			</p>
-			<div class="border-top pt-3 mb-3">
-				<h3 class="h6">{{ t("Reuse mocks") }}</h3>
-				<p id="mock-fixture-help" class="small text-muted mb-2">
+	<section
+		class="devlab-inbox mt-3 rounded-md border border-border bg-card p-4 text-card-foreground"
+		data-settings-panel="http-mocks"
+		data-settings-locale="body-localized"
+		aria-labelledby="mocks-title"
+	>
+		<div class="devlab-inbox-toolbar">
+			<div class="min-w-0">
+				<h2 id="mocks-title" class="mb-1 text-base font-semibold">{{ t("API mocks") }}</h2>
+				<p class="mb-0 text-xs text-muted-foreground">
+					{{ t("Return a response for a request while keeping its capture in this environment.") }}
+				</p>
+				<p class="mb-0 mt-1 text-xs text-muted-foreground" data-settings-locale="body-localized">
 					{{
 						t(
-							"Fixtures include response bodies and headers. Use synthetic data before sharing. Import adds all rules or none; existing matches are never replaced.",
+							"Advanced tool bodies are localized. Audit action or status codes and analysis finding text may remain English.",
 						)
 					}}
 				</p>
-				<button
-					type="button"
-					class="btn btn-outline-secondary btn-sm mb-2"
-					:disabled="loading || fixtureBusy || editing || saving || !!deleting"
-					@click="exportFixture"
+				<p class="mb-0 mt-1 text-xs text-muted-foreground" data-settings-locale="en-pending">
+					{{
+						t(
+							"Residual English: audit action or status codes, and spam or HTML-check finding text from analysis services.",
+						)
+					}}
+				</p>
+			</div>
+			<Button
+				v-if="canWrite && !editing"
+				ref="createButton"
+				type="button"
+				size="sm"
+				:disabled="loading || !!deleting || fixtureBusy || historyBusy"
+				@click="openForm()"
+			>
+				<i class="bi bi-plus-lg" aria-hidden="true"></i>{{ t("Create mock") }}
+			</Button>
+		</div>
+		<p class="mb-3 text-xs text-muted-foreground">
+			{{
+				t(
+					"Rules match the exact method and path; query parameters are ignored. Other requests receive the default response.",
+				)
+			}}
+			<RouterLink
+				:to="integrationRoute"
+				class="align-baseline text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+			>
+				{{ t("Connection details") }}
+			</RouterLink>
+		</p>
+		<div class="mb-3 border-t border-border pt-3">
+			<h3 class="mb-1 text-sm font-semibold">{{ t("Reuse mocks") }}</h3>
+			<p id="mock-fixture-help" class="mb-2 text-xs text-muted-foreground">
+				{{
+					t(
+						"Fixtures include response bodies and headers. Use synthetic data before sharing. Import adds all rules or none; existing matches are never replaced.",
+					)
+				}}
+			</p>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				class="mb-2"
+				:disabled="loading || fixtureBusy || editing || saving || !!deleting"
+				@click="exportFixture"
+			>
+				{{ t("Export fixture") }}
+			</Button>
+			<form v-if="canWrite" class="flex flex-wrap items-end gap-2" @submit.prevent="importFixture">
+				<div class="min-w-0 flex-1 basis-60 md:max-w-md">
+					<Label for="mock-fixture-file" class="mb-1 block text-xs">{{ t("Fixture file") }}</Label>
+					<input
+						id="mock-fixture-file"
+						ref="fixtureInput"
+						type="file"
+						accept=".json,application/json"
+						:class="fileClass"
+						aria-describedby="mock-fixture-help"
+						:disabled="loading || fixtureBusy || editing || saving || !!deleting"
+						@change="fixtureFile = $event.target.files?.[0] || null"
+					/>
+				</div>
+				<Button
+					type="submit"
+					variant="outline"
+					size="sm"
+					:disabled="!fixtureFile || loading || fixtureBusy || editing || saving || !!deleting"
 				>
-					{{ t("Export fixture") }}
-				</button>
-				<form v-if="canWrite" class="row g-2 align-items-end" @submit.prevent="importFixture">
-					<div class="col-12 col-md-7 col-lg-6">
-						<label for="mock-fixture-file" class="form-label small">{{ t("Fixture file") }}</label>
-						<input
-							id="mock-fixture-file"
-							ref="fixtureInput"
-							type="file"
-							accept=".json,application/json"
-							class="form-control form-control-sm"
-							aria-describedby="mock-fixture-help"
-							:disabled="loading || fixtureBusy || editing || saving || !!deleting"
-							@change="fixtureFile = $event.target.files?.[0] || null"
-						/>
-					</div>
-					<div class="col-auto">
-						<button
-							type="submit"
-							class="btn btn-outline-secondary btn-sm"
-							:disabled="!fixtureFile || loading || fixtureBusy || editing || saving || !!deleting"
+					{{ t(fixtureBusy ? "Processing…" : "Import fixture") }}
+				</Button>
+			</form>
+		</div>
+		<div
+			v-if="error"
+			class="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+			role="alert"
+		>
+			<span class="min-w-0 flex-1">{{ t(error) }}</span>
+			<Button v-if="!editing && !fixtureBusy" type="button" variant="outline" size="sm" @click="load">
+				{{ t("Retry") }}
+			</Button>
+		</div>
+		<p v-if="notice" class="mb-3 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+			{{ t(notice) }}
+		</p>
+		<form
+			v-if="editing && canWrite"
+			class="mb-4 rounded-md border border-border bg-background p-3"
+			@submit.prevent="save"
+		>
+			<h3 ref="editorHeading" class="mb-3 text-sm font-semibold outline-none" tabindex="-1">
+				{{ t(editingID ? "Edit mock response" : "New mock response") }}
+			</h3>
+			<div :class="fieldGrid">
+				<div class="sm:col-span-4 lg:col-span-3">
+					<Label for="mock-method" class="mb-1 block text-xs">{{ t("Method") }}</Label>
+					<select id="mock-method" v-model="form.method" :class="selectClass" dir="ltr">
+						<option
+							v-for="method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']"
+							:key="method"
+							:value="method"
 						>
-							{{ t(fixtureBusy ? "Processing…" : "Import fixture") }}
-						</button>
+							{{ method }}
+						</option>
+					</select>
+				</div>
+				<div class="sm:col-span-8 lg:col-span-9">
+					<Label for="mock-path" class="mb-1 block text-xs">{{ t("Request path") }}</Label>
+					<Input
+						id="mock-path"
+						v-model="form.path"
+						dir="ltr"
+						type="text"
+						maxlength="2048"
+						required
+						spellcheck="false"
+						placeholder="/api/example"
+					/>
+				</div>
+				<div class="sm:col-span-4 lg:col-span-3">
+					<Label for="mock-status" class="mb-1 block text-xs">{{ t("Response status") }}</Label>
+					<Input
+						id="mock-status"
+						v-model="form.status"
+						dir="ltr"
+						type="number"
+						min="200"
+						max="599"
+						required
+					/>
+				</div>
+				<div class="sm:col-span-8 lg:col-span-9">
+					<Label for="mock-content-type" class="mb-1 block text-xs">{{ t("Content type") }}</Label>
+					<Input
+						id="mock-content-type"
+						v-model="form.content_type"
+						dir="ltr"
+						type="text"
+						maxlength="256"
+						required
+						spellcheck="false"
+					/>
+				</div>
+				<div class="sm:col-span-4 lg:col-span-3">
+					<Label for="mock-delay" class="mb-1 block text-xs">{{ t("Response delay (ms)") }}</Label>
+					<Input
+						id="mock-delay"
+						v-model="form.delay_ms"
+						dir="ltr"
+						type="number"
+						min="0"
+						max="10000"
+						step="1"
+						required
+						aria-describedby="mock-delay-help"
+					/>
+					<div id="mock-delay-help" :class="helpClass">
+						{{
+							t("Wait before returning the response. Use 0 for an immediate response; maximum 10,000 ms.")
+						}}
 					</div>
-				</form>
-			</div>
-			<div v-if="error" class="alert alert-danger" role="alert">
-				{{ t(error) }}
-				<button v-if="!editing && !fixtureBusy" type="button" class="btn btn-link btn-sm" @click="load">
-					{{ t("Retry") }}
-				</button>
-			</div>
-			<p v-if="notice" class="small text-success" role="status">{{ t(notice) }}</p>
-			<form v-if="editing && canWrite" class="devlab-mock-form mb-4" @submit.prevent="save">
-				<h3 ref="editorHeading" class="h6" tabindex="-1">
-					{{ t(editingID ? "Edit mock response" : "New mock response") }}
-				</h3>
-				<div class="row g-3">
-					<div class="col-sm-4 col-lg-3">
-						<label for="mock-method" class="form-label">{{ t("Method") }}</label>
-						<select id="mock-method" v-model="form.method" class="form-select" dir="ltr">
-							<option
-								v-for="method in ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']"
-								:key="method"
-								:value="method"
-							>
-								{{ method }}
-							</option>
-						</select>
-					</div>
-					<div class="col-sm-8 col-lg-9">
-						<label for="mock-path" class="form-label">{{ t("Request path") }}</label>
-						<input
-							id="mock-path"
-							v-model="form.path"
-							class="form-control"
-							dir="ltr"
-							type="text"
-							maxlength="2048"
-							required
-							spellcheck="false"
-							placeholder="/api/example"
-						/>
-					</div>
-					<div class="col-sm-4 col-lg-3">
-						<label for="mock-status" class="form-label">{{ t("Response status") }}</label>
-						<input
-							id="mock-status"
-							v-model="form.status"
-							class="form-control"
-							dir="ltr"
-							type="number"
-							min="200"
-							max="599"
-							required
-						/>
-					</div>
-					<div class="col-sm-8 col-lg-9">
-						<label for="mock-content-type" class="form-label">{{ t("Content type") }}</label>
-						<input
-							id="mock-content-type"
-							v-model="form.content_type"
-							class="form-control"
-							dir="ltr"
-							type="text"
-							maxlength="256"
-							required
-							spellcheck="false"
-						/>
-					</div>
-					<div class="col-12">
-						<label for="mock-body" class="form-label">{{ t("Response body") }}</label>
-						<textarea
-							id="mock-body"
-							v-model="form.body"
-							class="form-control font-monospace"
-							dir="ltr"
-							rows="4"
-							spellcheck="false"
-							aria-describedby="mock-body-help"
-						></textarea>
-						<div id="mock-body-help" class="form-text">
-							{{ t("Text up to 4,096 bytes. Leave empty for status 204, 205 or 304.") }}
-						</div>
-					</div>
-					<div class="col-12">
-						<fieldset aria-describedby="mock-headers-help">
-							<legend class="h6">{{ t("Response headers") }}</legend>
-							<p id="mock-headers-help" class="form-text mt-0">
-								{{
-									t(
-										"Up to 32 headers and 8,192 bytes in total. Cookie, transport, CORS and DevLab headers are reserved; set content type above.",
-									)
-								}}
-							</p>
+				</div>
+				<div class="sm:col-span-12">
+					<fieldset class="min-w-0 rounded-md border border-border p-3" aria-describedby="mock-matchers-help">
+						<legend :class="legendClass">{{ t("Request matchers") }}</legend>
+						<p id="mock-matchers-help" class="mb-2 text-xs text-muted-foreground">
+							{{
+								t(
+									"Optional equals checks on query parameters and ordinary request headers. Leave empty to match any request for the method and path. Cookie, Host and Authorization cannot be matched. At most 8 of each.",
+								)
+							}}
+						</p>
+						<div class="mb-3">
+							<h4 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+								{{ t("Query matchers") }}
+							</h4>
 							<div
-								v-for="(header, index) in form.headers"
-								:key="index"
-								class="row g-2 align-items-end mb-2"
+								v-for="(matcher, index) in form.matchers.query"
+								:key="`query-${index}`"
+								:class="[rowGrid, 'mb-2']"
 							>
-								<div class="col-sm-4">
-									<label :for="`mock-header-name-${index}`" class="form-label">{{
-										t("Header name {number}", { number: index + 1 })
-									}}</label>
-									<input
-										:id="`mock-header-name-${index}`"
-										v-model="header.name"
-										class="form-control"
+								<div>
+									<Label :for="`mock-query-name-${index}`" class="mb-1 block text-xs">{{
+										t("Query name {number}", { number: index + 1 })
+									}}</Label>
+									<Input
+										:id="`mock-query-name-${index}`"
+										v-model="matcher.name"
 										dir="ltr"
 										type="text"
 										maxlength="128"
@@ -405,122 +628,446 @@ load();
 										spellcheck="false"
 									/>
 								</div>
-								<div class="col-sm">
-									<label :for="`mock-header-value-${index}`" class="form-label">{{
-										t("Header value {number}", { number: index + 1 })
-									}}</label>
-									<input
-										:id="`mock-header-value-${index}`"
-										v-model="header.value"
-										class="form-control"
+								<div>
+									<Label :for="`mock-query-value-${index}`" class="mb-1 block text-xs">{{
+										t("Query value {number}", { number: index + 1 })
+									}}</Label>
+									<Input
+										:id="`mock-query-value-${index}`"
+										v-model="matcher.value"
 										dir="ltr"
 										type="text"
-										maxlength="4096"
+										maxlength="1024"
 										spellcheck="false"
 									/>
 								</div>
-								<div class="col-sm-auto">
-									<button
-										type="button"
-										class="btn btn-outline-secondary btn-sm"
-										:aria-label="t('Remove header {number}', { number: index + 1 })"
-										@click="form.headers.splice(index, 1)"
-									>
-										{{ t("Remove") }}
-									</button>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									:aria-label="t('Remove query matcher {number}', { number: index + 1 })"
+									@click="form.matchers.query.splice(index, 1)"
+								>
+									{{ t("Remove") }}
+								</Button>
+							</div>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								:disabled="form.matchers.query.length >= 8"
+								@click="form.matchers.query.push({ name: '', value: '' })"
+							>
+								{{ t("Add query matcher") }}
+							</Button>
+						</div>
+						<div>
+							<h4 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+								{{ t("Header matchers") }}
+							</h4>
+							<div
+								v-for="(matcher, index) in form.matchers.header"
+								:key="`header-${index}`"
+								:class="[rowGrid, 'mb-2']"
+							>
+								<div>
+									<Label :for="`mock-matcher-header-name-${index}`" class="mb-1 block text-xs">{{
+										t("Matcher header name {number}", { number: index + 1 })
+									}}</Label>
+									<Input
+										:id="`mock-matcher-header-name-${index}`"
+										v-model="matcher.name"
+										dir="ltr"
+										type="text"
+										maxlength="128"
+										required
+										spellcheck="false"
+									/>
+								</div>
+								<div>
+									<Label :for="`mock-matcher-header-value-${index}`" class="mb-1 block text-xs">{{
+										t("Matcher header value {number}", { number: index + 1 })
+									}}</Label>
+									<Input
+										:id="`mock-matcher-header-value-${index}`"
+										v-model="matcher.value"
+										dir="ltr"
+										type="text"
+										maxlength="1024"
+										spellcheck="false"
+									/>
+								</div>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									:aria-label="t('Remove header matcher {number}', { number: index + 1 })"
+									@click="form.matchers.header.splice(index, 1)"
+								>
+									{{ t("Remove") }}
+								</Button>
+							</div>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								:disabled="form.matchers.header.length >= 8"
+								@click="form.matchers.header.push({ name: '', value: '' })"
+							>
+								{{ t("Add header matcher") }}
+							</Button>
+						</div>
+					</fieldset>
+				</div>
+				<div class="sm:col-span-12">
+					<Label for="mock-body" class="mb-1 block text-xs">{{ t("Response body") }}</Label>
+					<Textarea
+						id="mock-body"
+						v-model="form.body"
+						:class="monoArea"
+						dir="ltr"
+						rows="4"
+						spellcheck="false"
+						aria-describedby="mock-body-help"
+					/>
+					<div id="mock-body-help" :class="helpClass">
+						{{
+							t(
+								"Text up to 4,096 bytes. Leave empty for status 204, 205 or 304. Optional placeholders request.method, request.path, request.query, request.query.NAME and request.header.NAME (each inside double curly braces) echo the matched request; the expanded body must stay within 4,096 bytes.",
+							)
+						}}
+					</div>
+				</div>
+				<div class="sm:col-span-12">
+					<fieldset
+						class="min-w-0 rounded-md border border-border p-3"
+						aria-describedby="mock-scenarios-help"
+					>
+						<legend :class="legendClass">{{ t("Later responses") }}</legend>
+						<p id="mock-scenarios-help" class="mb-2 text-xs text-muted-foreground">
+							{{
+								t(
+									"Optional later responses for the same method and path. The first match uses the fields above; later matches walk these steps and then repeat the last one. At most 16 steps including the first. Saving resets the match counter.",
+								)
+							}}
+						</p>
+						<div
+							v-for="(step, index) in form.scenarios"
+							:key="index"
+							class="mb-3 rounded-md border border-border bg-muted/30 p-3"
+						>
+							<div class="mb-2 flex items-center justify-between gap-2">
+								<h4 class="mb-0 text-sm font-semibold">
+									{{ t("Step {number}", { number: index + 2 }) }}
+								</h4>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									:aria-label="t('Remove step {number}', { number: index + 2 })"
+									@click="form.scenarios.splice(index, 1)"
+								>
+									{{ t("Remove") }}
+								</Button>
+							</div>
+							<div :class="fieldGrid">
+								<div class="sm:col-span-4 lg:col-span-3">
+									<Label :for="`mock-step-status-${index}`" class="mb-1 block text-xs">{{
+										t("Response status")
+									}}</Label>
+									<Input
+										:id="`mock-step-status-${index}`"
+										v-model="step.status"
+										dir="ltr"
+										type="number"
+										min="200"
+										max="599"
+										required
+									/>
+								</div>
+								<div class="sm:col-span-8 lg:col-span-9">
+									<Label :for="`mock-step-content-type-${index}`" class="mb-1 block text-xs">{{
+										t("Content type")
+									}}</Label>
+									<Input
+										:id="`mock-step-content-type-${index}`"
+										v-model="step.content_type"
+										dir="ltr"
+										type="text"
+										maxlength="256"
+										required
+										spellcheck="false"
+									/>
+								</div>
+								<div class="sm:col-span-4 lg:col-span-3">
+									<Label :for="`mock-step-delay-${index}`" class="mb-1 block text-xs">{{
+										t("Response delay (ms)")
+									}}</Label>
+									<Input
+										:id="`mock-step-delay-${index}`"
+										v-model="step.delay_ms"
+										dir="ltr"
+										type="number"
+										min="0"
+										max="10000"
+										step="1"
+										required
+									/>
+								</div>
+								<div class="sm:col-span-12">
+									<Label :for="`mock-step-body-${index}`" class="mb-1 block text-xs">{{
+										t("Response body")
+									}}</Label>
+									<Textarea
+										:id="`mock-step-body-${index}`"
+										v-model="step.body"
+										:class="monoArea"
+										dir="ltr"
+										rows="3"
+										spellcheck="false"
+									/>
 								</div>
 							</div>
-							<button
-								type="button"
-								class="btn btn-outline-secondary btn-sm"
-								:disabled="form.headers.length >= 32"
-								@click="form.headers.push({ name: '', value: '' })"
-							>
-								{{ t("Add header") }}
-							</button>
-						</fieldset>
-					</div>
-				</div>
-				<div class="d-flex gap-2 mt-3">
-					<button type="submit" class="btn btn-primary btn-sm" :disabled="saving">
-						{{ t(saving ? "Saving…" : editingID ? "Save changes" : "Save mock") }}
-					</button>
-					<button
-						type="button"
-						class="btn btn-outline-secondary btn-sm"
-						:disabled="saving"
-						@click="cancelForm"
-					>
-						{{ t("Cancel") }}
-					</button>
-				</div>
-			</form>
-			<p v-if="loading" class="small text-muted" role="status">{{ t("Loading…") }}</p>
-			<div v-else-if="rules.length" class="devlab-mock-list">
-				<article v-for="rule in rules" :key="rule.id" class="devlab-mock-row">
-					<div class="devlab-mock-heading">
-						<div class="devlab-mock-match" dir="ltr">
-							<span class="devlab-mock-method">{{ rule.method }}</span>
-							<code>{{ rule.path }}</code>
 						</div>
-						<div class="devlab-mock-actions">
-							<span class="small text-muted"
-								>{{ t("Status") }} <bdi dir="ltr">{{ rule.status }}</bdi></span
-							>
-							<button
-								v-if="canWrite"
-								type="button"
-								class="btn btn-sm btn-outline-secondary"
-								:disabled="!!deleting || saving || editing || fixtureBusy"
-								:aria-label="t('Edit mock {method} {path}', { method: rule.method, path: rule.path })"
-								@click="openForm(rule)"
-							>
-								{{ t("Edit") }}
-							</button>
-							<button
-								v-if="canWrite"
-								type="button"
-								class="btn btn-sm btn-outline-secondary"
-								:disabled="!!deleting || saving || editing || fixtureBusy"
-								:aria-label="t('Delete mock {method} {path}', { method: rule.method, path: rule.path })"
-								@click="remove(rule)"
-							>
-								{{ t("Delete") }}
-							</button>
-						</div>
-					</div>
-					<details class="small mt-2">
-						<summary>{{ t("View response") }}</summary>
-						<p class="text-muted mt-2 mb-1">
-							{{ t("Content type") }}: <bdi dir="ltr">{{ rule.content_type }}</bdi>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							:disabled="form.scenarios.length >= 15"
+							@click="form.scenarios.push(newStep())"
+						>
+							{{ t("Add later response") }}
+						</Button>
+					</fieldset>
+				</div>
+				<div class="sm:col-span-12">
+					<fieldset class="min-w-0 rounded-md border border-border p-3" aria-describedby="mock-headers-help">
+						<legend :class="legendClass">{{ t("Response headers") }}</legend>
+						<p id="mock-headers-help" class="mb-2 text-xs text-muted-foreground">
+							{{
+								t(
+									"Up to 32 headers and 8,192 bytes in total. Ordinary values may use the same request placeholders as the body. Set-Cookie is allowed as a host-only cookie (no Domain), must not use placeholders or messagepit_session, and needs an isolated test hostname. Transport, CORS and DevLab headers remain reserved; set content type above.",
+								)
+							}}
 						</p>
-						<div v-if="rule.headers?.length" class="mb-2">
-							<span class="text-muted">{{ t("Response headers") }}</span>
-							<ul class="list-unstyled mb-0" dir="ltr">
-								<li v-for="(header, index) in rule.headers" :key="index" class="text-break">
-									<code>{{ header.name }}</code
-									>: {{ header.value }}
-								</li>
-							</ul>
+						<div v-for="(header, index) in form.headers" :key="index" :class="[rowGrid, 'mb-2']">
+							<div>
+								<Label :for="`mock-header-name-${index}`" class="mb-1 block text-xs">{{
+									t("Header name {number}", { number: index + 1 })
+								}}</Label>
+								<Input
+									:id="`mock-header-name-${index}`"
+									v-model="header.name"
+									dir="ltr"
+									type="text"
+									maxlength="128"
+									required
+									spellcheck="false"
+								/>
+							</div>
+							<div>
+								<Label :for="`mock-header-value-${index}`" class="mb-1 block text-xs">{{
+									t("Header value {number}", { number: index + 1 })
+								}}</Label>
+								<Input
+									:id="`mock-header-value-${index}`"
+									v-model="header.value"
+									dir="ltr"
+									type="text"
+									maxlength="4096"
+									spellcheck="false"
+								/>
+							</div>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								:aria-label="t('Remove header {number}', { number: index + 1 })"
+								@click="form.headers.splice(index, 1)"
+							>
+								{{ t("Remove") }}
+							</Button>
 						</div>
-						<pre class="devlab-mock-body mb-0" dir="ltr">{{ rule.body || t("Empty response body") }}</pre>
-					</details>
-				</article>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							:disabled="form.headers.length >= 32"
+							@click="form.headers.push({ name: '', value: '' })"
+						>
+							{{ t("Add header") }}
+						</Button>
+					</fieldset>
+				</div>
 			</div>
-			<div v-else-if="!error" class="devlab-record-empty">
-				<i class="bi bi-braces" aria-hidden="true"></i>
-				<h3 class="h6">{{ t("No API mocks yet") }}</h3>
-				<p>
-					{{
-						t(
-							"Create a mock to test how your application handles a response without calling another service.",
-						)
-					}}
-				</p>
+			<div class="mt-3 flex gap-2 border-t border-border pt-3">
+				<Button type="submit" size="sm" :disabled="saving">
+					{{ t(saving ? "Saving…" : editingID ? "Save changes" : "Save mock") }}
+				</Button>
+				<Button type="button" variant="outline" size="sm" :disabled="saving" @click="cancelForm">
+					{{ t("Cancel") }}
+				</Button>
 			</div>
-			<p v-if="!canWrite" class="small text-muted mt-3 mb-0">
-				{{ t("Ask a project developer to manage mocks.") }}
+		</form>
+		<p v-if="loading" class="text-xs text-muted-foreground" role="status">{{ t("Loading…") }}</p>
+		<div v-else-if="rules.length" class="divide-y divide-border rounded-md border border-border">
+			<article v-for="rule in rules" :key="rule.id" class="min-w-0 px-3 py-1">
+				<div class="flex min-h-8 flex-wrap items-center justify-between gap-2">
+					<div class="flex min-w-0 items-center gap-2" dir="ltr">
+						<Badge variant="secondary" class="shrink-0 font-mono">{{ rule.method }}</Badge>
+						<code class="min-w-0 break-all text-sm">{{ rule.path }}</code>
+					</div>
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="text-xs text-muted-foreground"
+							>{{ t("Status") }} <bdi dir="ltr">{{ rule.status }}</bdi></span
+						>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							:disabled="!!deleting || saving || editing || fixtureBusy || historyBusy"
+							:aria-expanded="historyOpen && historyRuleID === rule.id"
+							:aria-controls="`mock-history-${rule.id}`"
+							:aria-label="
+								t('Mock history for {method} {path}', { method: rule.method, path: rule.path })
+							"
+							@click="toggleHistory(rule)"
+						>
+							{{ t("History") }}
+						</Button>
+						<Button
+							v-if="canWrite"
+							type="button"
+							variant="outline"
+							size="sm"
+							:disabled="!!deleting || saving || editing || fixtureBusy || historyBusy"
+							:aria-label="t('Edit mock {method} {path}', { method: rule.method, path: rule.path })"
+							@click="openForm(rule)"
+						>
+							{{ t("Edit") }}
+						</Button>
+						<Button
+							v-if="canWrite"
+							type="button"
+							variant="outline"
+							size="sm"
+							:disabled="!!deleting || saving || editing || fixtureBusy || historyBusy"
+							:aria-label="t('Delete mock {method} {path}', { method: rule.method, path: rule.path })"
+							@click="remove(rule)"
+						>
+							{{ t("Delete") }}
+						</Button>
+					</div>
+				</div>
+				<div
+					v-if="historyOpen && historyRuleID === rule.id"
+					:id="`mock-history-${rule.id}`"
+					class="my-2 rounded-md border border-border bg-muted/30 p-3 text-xs"
+				>
+					<p class="mb-2 text-muted-foreground">
+						{{
+							t("Up to 20 prior configurations are kept after updates. Fixtures do not include history.")
+						}}
+					</p>
+					<p v-if="!history.length" class="mb-0 text-muted-foreground">
+						{{ t("No prior configurations yet.") }}
+					</p>
+					<ul v-else class="m-0 list-none divide-y divide-border p-0">
+						<li
+							v-for="entry in history"
+							:key="entry.id"
+							class="flex flex-wrap items-center justify-between gap-2 py-2"
+						>
+							<div class="min-w-0">
+								<Badge variant="secondary" class="me-1 font-mono">{{ entry.method }}</Badge>
+								<code dir="ltr" class="break-all">{{ entry.path }}</code>
+								<span class="ms-2 text-muted-foreground"
+									>{{ t("Status") }} <bdi dir="ltr">{{ entry.status }}</bdi></span
+								>
+								<span class="ms-2 text-muted-foreground" dir="ltr">{{
+									new Date(entry.created_at).toLocaleString()
+								}}</span>
+								<details class="mt-1">
+									<summary class="cursor-pointer">{{ t("View prior response") }}</summary>
+									<pre :class="bodyPre" dir="ltr">{{ entry.body || t("Empty response body") }}</pre>
+								</details>
+							</div>
+							<Button
+								v-if="canWrite"
+								type="button"
+								variant="outline"
+								size="sm"
+								:disabled="!!restoringID || historyBusy || saving || editing || fixtureBusy"
+								@click="restoreHistory(entry)"
+							>
+								{{ t(restoringID === entry.id ? "Restoring…" : "Restore") }}
+							</Button>
+						</li>
+					</ul>
+				</div>
+				<details class="pb-2 pt-1 text-xs">
+					<summary class="cursor-pointer text-muted-foreground">{{ t("View response") }}</summary>
+					<p class="mb-1 mt-2 text-muted-foreground">
+						{{ t("Content type") }}: <bdi dir="ltr">{{ rule.content_type }}</bdi>
+					</p>
+					<p v-if="rule.delay_ms" class="mb-2 text-muted-foreground">
+						{{ t("Response delay") }}: <bdi dir="ltr">{{ rule.delay_ms }} ms</bdi>
+					</p>
+					<div v-if="rule.matchers?.query?.length || rule.matchers?.header?.length" class="mb-2">
+						<span class="text-muted-foreground">{{ t("Request matchers") }}</span>
+						<ul class="m-0 list-none p-0" dir="ltr">
+							<li
+								v-for="(matcher, index) in rule.matchers?.query || []"
+								:key="`q-${index}`"
+								class="break-words"
+							>
+								{{ t("Query") }} <code>{{ matcher.name }}</code
+								>={{ matcher.value }}
+							</li>
+							<li
+								v-for="(matcher, index) in rule.matchers?.header || []"
+								:key="`h-${index}`"
+								class="break-words"
+							>
+								{{ t("Header") }} <code>{{ matcher.name }}</code
+								>: {{ matcher.value }}
+							</li>
+						</ul>
+					</div>
+					<p v-if="rule.scenarios?.length" class="mb-2 text-muted-foreground">
+						{{ t("Sequential steps") }}:
+						<bdi dir="ltr">{{ rule.scenarios.length }}</bdi>
+						<span v-if="rule.call_count" class="ms-2"
+							>{{ t("Matches so far") }}: <bdi dir="ltr">{{ rule.call_count }}</bdi></span
+						>
+					</p>
+					<div v-if="rule.headers?.length" class="mb-2">
+						<span class="text-muted-foreground">{{ t("Response headers") }}</span>
+						<ul class="m-0 list-none p-0" dir="ltr">
+							<li v-for="(header, index) in rule.headers" :key="index" class="break-words">
+								<code>{{ header.name }}</code
+								>: {{ header.value }}
+							</li>
+						</ul>
+					</div>
+					<pre :class="bodyPre" dir="ltr">{{ rule.body || t("Empty response body") }}</pre>
+				</details>
+			</article>
+		</div>
+		<div
+			v-else-if="!error"
+			class="flex flex-col items-center gap-1 rounded-md border border-dashed border-border px-4 py-8 text-center"
+		>
+			<i class="bi bi-braces text-lg text-primary" aria-hidden="true"></i>
+			<h3 class="mb-0 text-sm font-semibold">{{ t("No API mocks yet") }}</h3>
+			<p class="mb-0 max-w-md text-xs text-muted-foreground">
+				{{
+					t("Create a mock to test how your application handles a response without calling another service.")
+				}}
 			</p>
 		</div>
+		<p v-if="!canWrite" class="mb-0 mt-3 text-xs text-muted-foreground">
+			{{ t("Ask a project developer to manage mocks.") }}
+		</p>
 	</section>
 </template>

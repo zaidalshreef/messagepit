@@ -5,20 +5,34 @@ import { useCommon } from "../composables/useCommon";
 import { canDisplayWebhookText } from "../composables/webhookText";
 import { pagination } from "../stores/pagination";
 import { webhooksStore } from "../stores/webhooks";
-import { t } from "../stores/locale";
+import { locale, t } from "../stores/locale";
 import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+import "dayjs/locale/ar";
 import { inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+
+dayjs.extend(relativeTime);
 
 const route = useRoute();
 const router = useRouter();
 const eventBus = inject("eventBus");
+const sharedAuth = document.getElementById("app")?.dataset.sharedAuth === "true";
 
 const { loading, resolve, formatNumber, get, del, getPaginationParams } = useCommon();
 
 const search = ref("");
 const tick = ref(0);
 let tickTimer = null;
+
+watch(
+	locale,
+	(value) => {
+		dayjs.locale(value === "ar" ? "ar" : "en");
+		tick.value++;
+	},
+	{ immediate: true },
+);
 
 function getRelativeCreated(msg) {
 	return tick.value >= 0 ? dayjs(new Date(msg.Created)).fromNow() : "";
@@ -114,29 +128,36 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<AppLayout active-tab="webhooks" offcanvas-id="webhooksOffcanvas" offcanvas-title="Webhooks" :loading="loading">
+	<AppLayout
+		active-tab="webhooks"
+		offcanvas-id="webhooksOffcanvas"
+		:offcanvas-title="t('Webhooks')"
+		:secondary-route="sharedAuth"
+		:loading="loading"
+	>
 		<template #search>
-			<form class="flex-fill" @submit="submitSearch">
+			<form class="flex-fill" data-legacy-body="body-localized" @submit="submitSearch">
 				<div class="input-group flex-nowrap">
 					<div class="ms-md-2 d-flex border bg-body rounded-start flex-fill position-relative">
 						<input
 							v-model.trim="search"
 							type="text"
 							class="form-control border-0"
-							aria-label="Search webhooks"
-							placeholder="Search requests"
+							:aria-label="t('Search webhooks')"
+							:placeholder="t('Search requests')"
+							dir="auto"
 						/>
 						<button
 							v-if="search"
 							type="button"
 							class="btn btn-link position-absolute end-0 text-muted"
-							aria-label="Clear search"
+							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
 							<i class="bi bi-x-circle" aria-hidden="true"></i>
 						</button>
 					</div>
-					<button class="btn btn-outline-secondary" type="submit" aria-label="Search webhooks">
+					<button class="btn btn-outline-secondary" type="submit" :aria-label="t('Search webhooks')">
 						<i class="bi bi-search" aria-hidden="true"></i>
 					</button>
 				</div>
@@ -144,10 +165,10 @@ onUnmounted(() => {
 		</template>
 
 		<template #sidebar>
-			<div class="list-group my-2">
+			<div class="list-group my-2" data-legacy-body="body-localized">
 				<button class="list-group-item list-group-item-action active" disabled>
 					<i class="bi bi-arrow-left-right me-1"></i>
-					Webhooks
+					{{ t("Webhooks") }}
 					<span v-if="webhooksStore.unread" class="badge rounded-pill ms-1 float-end text-bg-secondary">
 						{{ formatNumber(webhooksStore.unread) }}
 					</span>
@@ -158,21 +179,21 @@ onUnmounted(() => {
 					@click="deleteAll"
 				>
 					<i class="bi bi-trash-fill me-1 text-danger"></i>
-					Delete all
+					{{ t("Delete all") }}
 				</button>
 			</div>
 		</template>
 
 		<div id="webhook-list" class="flex-grow-1 overflow-y-auto">
 			<template v-if="!webhooksStore.messages.length">
-				<div class="devlab-channel-empty" role="status">
+				<div class="devlab-channel-empty" role="status" data-legacy-body="body-localized">
 					<i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-					<p>No webhook requests captured</p>
-					<span>Captured requests will appear here.</span>
+					<p>{{ t("No webhook requests captured") }}</p>
+					<span>{{ t("Captured requests will appear here.") }}</span>
 				</div>
 			</template>
 			<template v-else>
-				<div class="list-group list-group-flush">
+				<div class="list-group list-group-flush" data-legacy-body="body-localized">
 					<RouterLink
 						v-for="msg in webhooksStore.messages"
 						:key="msg.ID"
@@ -196,7 +217,9 @@ onUnmounted(() => {
 								}}</template>
 								<template v-else-if="msg.Snippet">{{ msg.Snippet }}</template>
 								<template v-else-if="msg.ContentType">{{ msg.ContentType }}</template>
-								<template v-else><em>no body</em></template>
+								<template v-else
+									><em>{{ t("no body") }}</em></template
+								>
 							</span>
 							<span class="text-nowrap text-muted">{{ msg.SourceIP }}</span>
 						</div>

@@ -1,8 +1,11 @@
 <script setup>
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { pagination } from "../stores/pagination";
 import { mailboxHome } from "../composables/useCommon";
+import { t } from "../stores/locale";
 
 const emit = defineEmits(["loadMessages"]);
 
@@ -57,29 +60,36 @@ searchFromURL();
 </script>
 
 <template>
-	<form class="flex-fill" @submit="doSearch">
-		<div class="input-group flex-nowrap">
-			<div class="ms-md-2 d-flex border bg-body rounded-start flex-fill position-relative">
-				<input
+	<form class="min-w-0 flex-1" data-legacy-body="body-localized" @submit="doSearch">
+		<div class="flex gap-2">
+			<div class="relative min-w-0 flex-1">
+				<label class="visually-hidden" for="legacy-message-search">{{ t("Search") }}</label>
+				<Input
+					id="legacy-message-search"
 					v-model.trim="search"
-					type="text"
-					class="form-control border-0"
-					aria-label="Search"
-					placeholder="Search messages"
+					type="search"
+					class="pe-9"
+					:placeholder="t('Search messages…')"
+					dir="auto"
+					name="q"
+					autocomplete="off"
+					spellcheck="false"
 				/>
-				<button
+				<Button
 					v-if="search != ''"
 					type="button"
-					class="btn btn-link position-absolute end-0 text-muted"
-					aria-label="Clear search"
+					variant="ghost"
+					size="icon-sm"
+					class="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
+					:aria-label="t('Clear search')"
 					@click="resetSearch"
 				>
 					<i class="bi bi-x-circle" aria-hidden="true"></i>
-				</button>
+				</Button>
 			</div>
-			<button class="btn btn-outline-secondary" type="submit" aria-label="Search messages">
+			<Button type="submit" variant="outline" size="icon" :aria-label="t('Search messages')">
 				<i class="bi bi-search" aria-hidden="true"></i>
-			</button>
+			</Button>
 		</div>
 	</form>
 </template>

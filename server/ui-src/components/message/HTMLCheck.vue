@@ -4,6 +4,7 @@ import { VcDonut } from "vue-css-donut-chart";
 import axios from "axios";
 import { Tooltip } from "bootstrap";
 import { useCommon } from "../../composables/useCommon";
+import { t } from "../../stores/locale";
 import DOMPurify from "dompurify";
 
 const props = defineProps({
@@ -45,6 +46,35 @@ function round2dm(v) {
 
 function sanitizeHTML(html) {
 	return DOMPurify.sanitize(html);
+}
+
+/** DevLab-owned finding (not caniemail.com dataset text). */
+function isOwnedFinding(warning) {
+	return warning?.Slug === "html-script";
+}
+
+function categoryLabel(category) {
+	if (category === "html") {
+		return t("HTML");
+	}
+	if (category === "css") {
+		return t("CSS");
+	}
+	return category;
+}
+
+function findingTitle(warning) {
+	if (isOwnedFinding(warning)) {
+		return t("<script> element");
+	}
+	return warning.Title;
+}
+
+function findingDescription(warning) {
+	if (isOwnedFinding(warning)) {
+		return t("JavaScript is not supported in any email client.");
+	}
+	return warning.Description;
 }
 
 function families(k) {
@@ -169,17 +199,17 @@ const graphSections = computed(() => {
 	const u = 100 - s - p;
 	return [
 		{
-			label: round2dm(summary.value.Total.Supported) + "% supported",
+			label: t("{percent}% supported", { percent: round2dm(summary.value.Total.Supported) }),
 			value: s,
 			color: "#198754",
 		},
 		{
-			label: round2dm(summary.value.Total.Partial) + "% partially supported",
+			label: t("{percent}% partially supported", { percent: round2dm(summary.value.Total.Partial) }),
 			value: p,
 			color: "#ffc107",
 		},
 		{
-			label: round2dm(summary.value.Total.Unsupported) + "% not supported",
+			label: t("{percent}% not supported", { percent: round2dm(summary.value.Total.Unsupported) }),
 			value: u,
 			color: "#dc3545",
 		},
@@ -279,14 +309,14 @@ onMounted(() => {
 
 <template>
 	<template v-if="error">
-		<p>HTML check failed to load:</p>
-		<div class="alert alert-warning">
+		<p>{{ t("HTML check failed to load:") }}</p>
+		<div class="alert alert-warning" data-settings-locale="en-pending" lang="en" dir="ltr">
 			{{ error }}
 		</div>
 	</template>
 
 	<template v-if="summary">
-		<div class="mt-5 mb-3">
+		<div class="mt-5 mb-3" data-settings-locale="body-localized">
 			<div class="row w-100">
 				<div class="col-md-8">
 					<vc-donut
@@ -305,25 +335,39 @@ onMounted(() => {
 						<h2 class="m-0" :class="scoreColor" @click="scrollToWarnings">
 							{{ round2dm(summary.Total.Supported) }}%
 						</h2>
-						<div class="text-body">support</div>
+						<div class="text-body">{{ t("support") }}</div>
 						<template #legend>
 							<p class="my-3 small mb-1 text-center" @click="scrollToWarnings">
 								<span class="text-nowrap">
 									<i class="bi bi-circle-fill text-success"></i>
-									{{ round2dm(summary.Total.Supported) }}% supported
+									{{
+										t("{percent}% supported", {
+											percent: round2dm(summary.Total.Supported),
+										})
+									}}
 								</span>
 								&nbsp;
 								<span class="text-nowrap">
 									<i class="bi bi-circle-fill text-warning"></i>
-									{{ round2dm(summary.Total.Partial) }}% partially supported
+									{{
+										t("{percent}% partially supported", {
+											percent: round2dm(summary.Total.Partial),
+										})
+									}}
 								</span>
 								&nbsp;
 								<span class="text-nowrap">
 									<i class="bi bi-circle-fill text-danger"></i>
-									{{ round2dm(summary.Total.Unsupported) }}% not supported
+									{{
+										t("{percent}% not supported", {
+											percent: round2dm(summary.Total.Unsupported),
+										})
+									}}
 								</span>
 							</p>
-							<p class="small text-muted">calculated from {{ formatNumber(check.Total.Tests) }} tests</p>
+							<p class="small text-muted">
+								{{ t("calculated from {count} tests", { count: formatNumber(check.Total.Tests) }) }}
+							</p>
 						</template>
 					</vc-donut>
 
@@ -334,12 +378,12 @@ onMounted(() => {
 							data-bs-target="#AboutHTMLCheckResults"
 						>
 							<i class="bi bi-info-circle-fill"></i>
-							Help
+							{{ t("Help") }}
 						</button>
 					</div>
 				</div>
 				<div class="col-md">
-					<h2 class="h5 mb-3">Tested platforms:</h2>
+					<h2 class="h5 mb-3">{{ t("Tested platforms:") }}</h2>
 					<div v-for="(p, k) in allPlatforms" :key="'check_' + k" class="form-check form-switch">
 						<input
 							:id="'Check_' + k"
@@ -366,10 +410,15 @@ onMounted(() => {
 		</div>
 
 		<template v-if="summary.Warnings.length">
-			<h4 ref="warningsRef" class="h5 mt-4">
-				{{ summary.Warnings.length }} Warnings from {{ formatNumber(summary.Total.Nodes) }} HTML nodes:
+			<h4 ref="warningsRef" class="h5 mt-4" data-settings-locale="body-localized">
+				{{
+					t("{count} Warnings from {nodes} HTML nodes:", {
+						count: summary.Warnings.length,
+						nodes: formatNumber(summary.Total.Nodes),
+					})
+				}}
 			</h4>
-			<div id="warnings" class="accordion">
+			<div id="warnings" class="accordion" data-settings-locale="body-localized">
 				<div v-for="(warning, i) in summary.Warnings" :key="'warning_' + i" class="accordion-item">
 					<h2 class="accordion-header">
 						<button
@@ -382,13 +431,33 @@ onMounted(() => {
 						>
 							<div class="row w-100 w-lg-75">
 								<div class="col-sm">
-									{{ warning.Title }}
-									<span class="ms-2 small badge text-bg-secondary" title="Test category">
-										{{ warning.Category }}
+									<span
+										v-if="isOwnedFinding(warning)"
+										data-settings-locale="body-localized"
+										data-html-finding="owned-title"
+									>
+										{{ findingTitle(warning) }}
+									</span>
+									<bdi
+										v-else
+										lang="en"
+										dir="ltr"
+										data-settings-locale="en-pending"
+										data-html-finding="dataset-title"
+									>
+										{{ warning.Title }}
+									</bdi>
+									<span
+										class="ms-2 small badge text-bg-secondary"
+										:title="t('Test category')"
+										data-settings-locale="body-localized"
+										data-html-finding="category"
+									>
+										{{ categoryLabel(warning.Category) }}
 									</span>
 									<span
 										class="ms-2 small badge text-bg-light"
-										title="The number of times this was detected"
+										:title="t('The number of times this was detected')"
 									>
 										x {{ warning.Score.Found }}
 									</span>
@@ -398,12 +467,12 @@ onMounted(() => {
 										<div
 											class="progress"
 											role="progressbar"
-											aria-label="Supported"
+											:aria-label="t('Supported')"
 											:aria-valuenow="warning.Score.Supported"
 											aria-valuemin="0"
 											aria-valuemax="100"
 											:style="{ width: warning.Score.Supported + '%' }"
-											title="Supported"
+											:title="t('Supported')"
 										>
 											<div class="progress-bar bg-success">
 												{{ round(warning.Score.Supported) + "%" }}
@@ -412,12 +481,12 @@ onMounted(() => {
 										<div
 											class="progress"
 											role="progressbar"
-											aria-label="Partial"
+											:aria-label="t('Partial support')"
 											:aria-valuenow="warning.Score.Partial"
 											aria-valuemin="0"
 											aria-valuemax="100"
 											:style="{ width: warning.Score.Partial + '%' }"
-											title="Partial support"
+											:title="t('Partial support')"
 										>
 											<div class="progress-bar progress-bar-striped bg-warning text-dark">
 												{{ round(warning.Score.Partial) + "%" }}
@@ -426,12 +495,12 @@ onMounted(() => {
 										<div
 											class="progress"
 											role="progressbar"
-											aria-label="No"
+											:aria-label="t('Not supported')"
 											:aria-valuenow="warning.Score.Unsupported"
 											aria-valuemin="0"
 											aria-valuemax="100"
 											:style="{ width: warning.Score.Unsupported + '%' }"
-											title="Not supported"
+											:title="t('Not supported')"
 										>
 											<div class="progress-bar bg-danger">
 												{{ round(warning.Score.Unsupported) + "%" }}
@@ -443,26 +512,45 @@ onMounted(() => {
 						</button>
 					</h2>
 					<div :id="warning.Slug" class="accordion-collapse collapse" data-bs-parent="#warnings">
-						<div class="accordion-body">
-							<p v-if="warning.Description !== '' || warning.PseudoClassOrAtRule">
+						<div class="accordion-body" data-settings-locale="body-localized">
+							<p v-if="findingDescription(warning) !== '' || warning.PseudoClassOrAtRule">
 								<span v-if="warning.PseudoClassOrAtRule" class="d-block alert alert-warning mb-2">
 									<i class="bi bi-info-circle me-2"></i>
-									Detected {{ warning.Score.Found }} <code>{{ warning.Title }}</code>
-									<template v-if="warning.Score.Found === 1">property</template>
-									<template v-else>properties</template>
-									in the CSS styles, but unable to test if used or not.
+									{{
+										warning.Score.Found === 1
+											? t(
+													"Detected {count} {title} property in the CSS styles, but unable to test if used or not.",
+													{ count: warning.Score.Found, title: warning.Title },
+												)
+											: t(
+													"Detected {count} {title} properties in the CSS styles, but unable to test if used or not.",
+													{ count: warning.Score.Found, title: warning.Title },
+												)
+									}}
+								</span>
+								<span
+									v-if="isOwnedFinding(warning) && findingDescription(warning) !== ''"
+									class="me-2"
+									data-settings-locale="body-localized"
+									data-html-finding="owned-description"
+								>
+									{{ findingDescription(warning) }}
 								</span>
 								<!-- eslint-disable vue/no-v-html -->
 								<span
-									v-if="warning.Description !== ''"
+									v-else-if="warning.Description !== ''"
 									class="me-2"
+									lang="en"
+									dir="ltr"
+									data-settings-locale="en-pending"
+									data-html-finding="dataset-description"
 									v-html="sanitizeHTML(warning.Description)"
 								></span>
 								<!-- -eslint-disable vue/no-v-html -->
 							</p>
 
 							<template v-if="warning.Results.length">
-								<h3 class="h6">Clients with partial or no support:</h3>
+								<h3 class="h6">{{ t("Clients with partial or no support:") }}</h3>
 								<p>
 									<small
 										v-for="(warningRes, wi) in warning.Results"
@@ -473,14 +561,18 @@ onMounted(() => {
 											class="bi bi-circle-fill"
 											:class="warningRes.Support === 'no' ? 'text-danger' : 'text-warning'"
 											:title="
-												warningRes.Support === 'no' ? 'Not supported' : 'Partially supported'
+												warningRes.Support === 'no'
+													? t('Not supported')
+													: t('Partially supported')
 											"
 										></i>
-										{{ warningRes.Name }}
+										<bdi lang="en" dir="ltr" data-settings-locale="en-pending">{{
+											warningRes.Name
+										}}</bdi>
 										<span
 											v-if="warningRes.NoteNumber !== ''"
 											class="badge text-bg-secondary"
-											title="See notes"
+											:title="t('See notes')"
 										>
 											{{ warningRes.NoteNumber }}
 										</span>
@@ -489,7 +581,7 @@ onMounted(() => {
 							</template>
 
 							<div v-if="Object.keys(warning.NotesByNumber).length" class="mt-3">
-								<h3 class="h6">Notes:</h3>
+								<h3 class="h6">{{ t("Notes") }}:</h3>
 								<div
 									v-for="(n, ni) in warning.NotesByNumber"
 									:key="'warning_notes' + ni"
@@ -500,21 +592,34 @@ onMounted(() => {
 											{{ ni }}
 										</span>
 									</div>
-									<div class="col" v-html="sanitizeHTML(n)"></div>
+									<!-- eslint-disable vue/no-v-html -->
+									<div
+										class="col"
+										lang="en"
+										dir="ltr"
+										data-settings-locale="en-pending"
+										data-html-finding="dataset-note"
+										v-html="sanitizeHTML(n)"
+									></div>
+									<!-- -eslint-disable vue/no-v-html -->
 								</div>
 							</div>
 
 							<p v-if="warning.URL" class="small mt-3 mb-0">
-								<a :href="warning.URL" target="_blank">Online reference</a>
+								<a :href="warning.URL" target="_blank">{{ t("Online reference") }}</a>
 							</p>
 						</div>
 					</div>
 				</div>
 			</div>
 
-			<p class="text-center text-muted small mt-4">
-				Scores based on <b>{{ check.Total.Tests }}</b> tests of HTML and CSS properties using compatibility data
-				from <a href="https://www.caniemail.com/" target="_blank">caniemail.com</a>.
+			<p class="text-center text-muted small mt-4" data-settings-locale="body-localized">
+				{{
+					t(
+						"Scores based on {tests} tests of HTML and CSS properties using compatibility data from caniemail.com.",
+						{ tests: check.Total.Tests },
+					)
+				}}
 			</p>
 		</template>
 
@@ -527,9 +632,14 @@ onMounted(() => {
 		>
 			<div class="modal-dialog modal-lg modal-dialog-scrollable">
 				<div class="modal-content">
-					<div class="modal-header">
-						<h1 id="AboutHTMLCheckResultsLabel" class="modal-title fs-5">About HTML check</h1>
-						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+					<div class="modal-header" data-settings-locale="body-localized">
+						<h1 id="AboutHTMLCheckResultsLabel" class="modal-title fs-5">{{ t("About HTML check") }}</h1>
+						<button
+							type="button"
+							class="btn-close"
+							data-bs-dismiss="modal"
+							:aria-label="t('Close')"
+						></button>
 					</div>
 					<div class="modal-body">
 						<div id="HTMLCheckAboutAccordion" class="accordion">
@@ -543,7 +653,7 @@ onMounted(() => {
 										aria-expanded="false"
 										aria-controls="col1"
 									>
-										What is HTML check?
+										{{ t("What is HTML check?") }}
 									</button>
 								</h2>
 								<div
@@ -552,9 +662,11 @@ onMounted(() => {
 									data-bs-parent="#HTMLCheckAboutAccordion"
 								>
 									<div class="accordion-body">
-										The support for HTML/CSS messages varies greatly across email clients. HTML
-										check attempts to calculate the overall support for your email for all selected
-										platforms to give you some idea of the general compatibility of your HTML email.
+										{{
+											t(
+												"The support for HTML/CSS messages varies greatly across email clients. HTML check attempts to calculate the overall support for your email for all selected platforms to give you some idea of the general compatibility of your HTML email.",
+											)
+										}}
 									</div>
 								</div>
 							</div>
@@ -568,7 +680,7 @@ onMounted(() => {
 										aria-expanded="false"
 										aria-controls="col2"
 									>
-										How does it work?
+										{{ t("How does it work?") }}
 									</button>
 								</h2>
 								<div
@@ -576,38 +688,40 @@ onMounted(() => {
 									class="accordion-collapse collapse"
 									data-bs-parent="#HTMLCheckAboutAccordion"
 								>
-									<div class="accordion-body">
+									<div class="accordion-body" data-settings-locale="body-localized">
 										<p>
-											Internally the original HTML message is run against
-											<b>{{ check.Total.Tests }}</b> different HTML and CSS tests. All tests
-											(except for <code>&lt;script&gt;</code>) correspond to a test on
-											<a href="https://www.caniemail.com/" target="_blank">caniemail.com</a>, and
-											the final score is calculated using the available compatibility data.
+											{{
+												t(
+													"Internally the original HTML message is run against {tests} different HTML and CSS tests. All tests (except for script tags) correspond to a test on caniemail.com, and the final score is calculated using the available compatibility data.",
+													{ tests: check.Total.Tests },
+												)
+											}}
 										</p>
 										<p>
-											CSS support is very difficult to programmatically test, especially if a
-											message contains CSS style blocks or is linked to remote stylesheets. Remote
-											stylesheets are, unless blocked via
-											<code>--block-remote-css-and-fonts</code>, downloaded and injected into the
-											message as style blocks. The email is then
-											<a href="https://github.com/vanng822/go-premailer" target="_blank"
-												>inlined</a
+											<a href="https://www.caniemail.com/" target="_blank" rel="noopener"
+												>caniemail.com</a
 											>
-											to matching HTML elements. This gives MIM DevLab fairly accurate results.
 										</p>
 										<p>
-											CSS properties such as <code>@font-face</code>, <code>:visited</code>,
-											<code>:hover</code> etc cannot be inlined however, so these are searched for
-											within CSS blocks. This method is not accurate as MIM DevLab does not know
-											how many nodes it actually applies to, if any, so they are weighted lightly
-											(5%) as not to affect the score. An example of this would be any email
-											linking to the full bootstrap CSS which contains dozens of unused
-											attributes.
+											{{
+												t(
+													"CSS support is difficult to test programmatically, especially when a message contains style blocks or remote stylesheets. Unless remote CSS and fonts are blocked, remote stylesheets are downloaded and injected as style blocks, then inlined onto matching HTML elements. This gives MIM DevLab fairly accurate results.",
+												)
+											}}
 										</p>
 										<p>
-											All warnings are displayed with their respective support, including any
-											specific notes, and it is up to you to decide what you do with that
-											information and how badly it may impact your message.
+											{{
+												t(
+													"CSS properties such as @font-face, :visited, and :hover cannot be inlined, so they are searched for within CSS blocks. That method is not accurate because MIM DevLab does not know how many nodes they apply to, if any, so they are weighted lightly (5%) so they do not dominate the score. An email that links the full Bootstrap CSS is an example, because it contains many unused attributes.",
+												)
+											}}
+										</p>
+										<p>
+											{{
+												t(
+													"All warnings are displayed with their support and any specific notes. You decide what to do with that information and how much it may affect your message.",
+												)
+											}}
 										</p>
 									</div>
 								</div>
@@ -622,7 +736,7 @@ onMounted(() => {
 										aria-expanded="false"
 										aria-controls="col3"
 									>
-										Is the final score accurate?
+										{{ t("Is the final score accurate?") }}
 									</button>
 								</h2>
 								<div
@@ -630,42 +744,53 @@ onMounted(() => {
 									class="accordion-collapse collapse"
 									data-bs-parent="#HTMLCheckAboutAccordion"
 								>
-									<div class="accordion-body">
+									<div class="accordion-body" data-settings-locale="body-localized">
 										<p>
-											There are many ways to define "accurate", and how one should calculate the
-											compatibility score of an email. There is also no way to programmatically
-											determine the relevance of a single test to the entire email.
+											{{
+												t(
+													'There are many ways to define "accurate" and how to calculate an email compatibility score. There is also no way to programmatically determine how relevant a single test is to the entire email.',
+												)
+											}}
 										</p>
 										<p>
-											For each test, MIM DevLab calculates both the unsupported &
-											partially-supported percentages in relation to the number of matches against
-											the total number of nodes (elements) in the HTML. The maximum unsupported
-											and partially-supported weighted scores are then used for the final score
-											(ie: worst case scenario).
+											{{
+												t(
+													"For each test, MIM DevLab calculates unsupported and partially supported percentages from the number of matches against the total number of HTML nodes. The maximum unsupported and partially supported weighted scores are then used for the final score (worst case).",
+												)
+											}}
 										</p>
 										<p>
-											To try explain this logic in very simple terms: Assuming a
-											<code>&lt;script&gt;</code> node (element) has 100% failure (not supported
-											in any email client), and a <code>&lt;p&gt;</code> node has 100% pass
-											(supported).
+											{{
+												t(
+													"In simple terms: assume a script node has 100% failure (not supported in any email client) and a paragraph node has 100% pass (supported).",
+												)
+											}}
 										</p>
 										<ul>
 											<li>
-												An email containing just a single <code>&lt;script&gt;</code>: the final
-												score is 0% supported.
+												{{
+													t(
+														"An email with only a single script node: the final score is 0% supported.",
+													)
+												}}
 											</li>
 											<li>
-												An email containing just a <code>&lt;script&gt;</code> and a
-												<code>&lt;p&gt;</code>: the final score is 50% supported.
+												{{
+													t(
+														"An email with one script node and one paragraph node: the final score is 50% supported.",
+													)
+												}}
 											</li>
 											<li>
-												An email containing just a <code>&lt;script&gt;</code> and two
-												<code>&lt;p&gt;</code>: the final score is 66.67% supported.
+												{{
+													t(
+														"An email with one script node and two paragraph nodes: the final score is 66.67% supported.",
+													)
+												}}
 											</li>
 										</ul>
 										<p>
-											MIM DevLab will sort the warnings according to their weighted unsupported
-											scores.
+											{{ t("MIM DevLab sorts warnings by their weighted unsupported scores.") }}
 										</p>
 									</div>
 								</div>
@@ -681,7 +806,7 @@ onMounted(() => {
 										aria-expanded="false"
 										aria-controls="col4"
 									>
-										What about invalid HTML?
+										{{ t("What about invalid HTML?") }}
 									</button>
 								</h2>
 								<div
@@ -690,16 +815,20 @@ onMounted(() => {
 									data-bs-parent="#HTMLCheckAboutAccordion"
 								>
 									<div class="accordion-body">
-										HTML check does not detect if the original HTML is valid. In order to detect
-										applied styles to every node, the HTML email is run through a parser which is
-										very good at turning invalid input into valid output. It is what it is...
+										{{
+											t(
+												"HTML check does not detect if the original HTML is valid. In order to detect applied styles to every node, the HTML email is run through a parser which is very good at turning invalid input into valid output. It is what it is...",
+											)
+										}}
 									</div>
 								</div>
 							</div>
 						</div>
 					</div>
-					<div class="modal-footer">
-						<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+					<div class="modal-footer" data-settings-locale="body-localized">
+						<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+							{{ t("Close") }}
+						</button>
 					</div>
 				</div>
 			</div>

@@ -8,11 +8,25 @@
 @import "bootstrap/scss/maps";
 @import "bootstrap/scss/mixins";
 @import "bootstrap/scss/utilities";
+// Bootstrap's !important .border and .border-{color} share names with Tailwind utilities and would
+// force every bordered element to Bootstrap's colour. Keep only .border-0, which legacy components need
+// to beat their own unlayered borders.
+$utilities: map-merge(
+	$utilities,
+	(
+		"border": map-merge(map-get($utilities, "border"), (values: (0: 0))),
+		"border-color": null,
+	)
+);
 
 // Layout & components
 @import "bootstrap/scss/root";
-@import "bootstrap/scss/reboot";
-@import "bootstrap/scss/type";
+// Element defaults (h1–h6, p, ul, dd, pre…) sit in a low cascade layer so Tailwind utilities
+// on the same elements win; Bootstrap components and !important utilities stay unlayered.
+@layer bootstrap-base {
+	@import "bootstrap/scss/reboot";
+	@import "bootstrap/scss/type";
+}
 @import "bootstrap/scss/images";
 @import "bootstrap/scss/containers";
 @import "bootstrap/scss/grid";

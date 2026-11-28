@@ -21,6 +21,11 @@ const error = ref(false);
 const check = ref(false);
 const pending = ref(false);
 const destination = computed(() => mailbox.uiConfig.SpamAnalysisDestination || {});
+const destinationDisclosed = computed(
+	() =>
+		(destination.value.Kind === "network" && !!destination.value.Address) ||
+		(destination.value.Kind === "external" && !!destination.value.Endpoint),
+);
 let controller = null;
 let requestVersion = 0;
 
@@ -114,6 +119,25 @@ function doCheck() {
 
 watch(() => props.message.ID, clearCheck, { flush: "sync" });
 onBeforeUnmount(clearCheck);
+
+/** DevLab-owned spam rule presentation (not the full analysis-service catalog). */
+function isOwnedSpamRule(rule) {
+	return rule?.Name === "DEVLAB_RULE_ROW";
+}
+
+function spamRuleName(rule) {
+	if (isOwnedSpamRule(rule)) {
+		return t("DevLab rule row");
+	}
+	return rule.Name;
+}
+
+function spamRuleDescription(rule) {
+	if (isOwnedSpamRule(rule)) {
+		return t("DevLab verifies this spam rule row is localized.");
+	}
+	return rule.Description;
+}
 </script>
 
 <template>
@@ -143,12 +167,18 @@ onBeforeUnmount(clearCheck);
 			<div class="small">{{ t("The connection to this address is not encrypted by DevLab.") }}</div>
 		</dd>
 		<dd v-else-if="destination.Kind === 'socket'" class="mb-0">{{ t("Local socket; its path is hidden.") }}</dd>
+		<dd v-else-if="destination.Kind === 'external' && destination.Endpoint" class="mb-0 text-break">
+			<bdi dir="ltr">{{ destination.Endpoint }}</bdi>
+			<div class="small">
+				{{ t("The complete email, including attachments, will be sent over HTTPS to this endpoint.") }}
+			</div>
+		</dd>
 		<dd v-else-if="destination.Kind === 'external'" class="mb-0">
-			{{ t("External service; its address is hidden.") }}
+			{{ t("The configured external endpoint is unavailable.") }}
 		</dd>
 		<dd v-else class="mb-0">{{ t("Destination unavailable.") }}</dd>
 	</dl>
-	<p v-if="destination.Kind !== 'network' || !destination.Address">
+	<p v-if="!destinationDisclosed">
 		{{ t("Ask your administrator where analysis runs before continuing.") }}
 	</p>
 	<button type="button" class="btn btn-primary mb-3" :disabled="pending" @click="doCheck">
@@ -187,8 +217,8 @@ onBeforeUnmount(clearCheck);
 					</div>
 				</vc-donut>
 			</div>
-			<div class="col-xl-7">
-				<div class="row w-100 py-2 border-bottom">
+			<div class="col-xl-7" data-spam-rules data-settings-locale="body-localized">
+				<div class="row w-100 py-2 border-bottom" data-settings-locale="body-localized">
 					<div class="col-3 col-lg-1">
 						<strong>{{ t("Score") }}</strong>
 					</div>
@@ -203,15 +233,44 @@ onBeforeUnmount(clearCheck);
 					</div>
 				</div>
 
-				<div v-for="r in check.Rules" :key="'rule_' + r.Name" class="row w-100 py-2 border-bottom small">
+				<div
+					v-for="r in check.Rules"
+					:key="'rule_' + r.Name"
+					class="row w-100 py-2 border-bottom small"
+					data-spam-rule-row
+				>
 					<div class="col-3 col-lg-1">
-						{{ r.Score }}
+						<bdi dir="ltr" lang="en">{{ r.Score }}</bdi>
 					</div>
 					<div class="col-9 col-lg-5">
-						{{ r.Name }}
+						<span
+							v-if="isOwnedSpamRule(r)"
+							data-settings-locale="body-localized"
+							data-spam-rule="owned-name"
+						>
+							{{ spamRuleName(r) }}
+						</span>
+						<bdi v-else lang="en" dir="ltr" data-settings-locale="en-pending" data-spam-rule="service-name">
+							{{ r.Name }}
+						</bdi>
 					</div>
 					<div class="col-auto col-lg-6 mt-2 mt-lg-0 offset-3 offset-lg-0">
-						{{ r.Description }}
+						<span
+							v-if="isOwnedSpamRule(r)"
+							data-settings-locale="body-localized"
+							data-spam-rule="owned-description"
+						>
+							{{ spamRuleDescription(r) }}
+						</span>
+						<span
+							v-else
+							lang="en"
+							dir="ltr"
+							data-settings-locale="en-pending"
+							data-spam-rule="service-description"
+						>
+							{{ r.Description }}
+						</span>
 					</div>
 				</div>
 			</div>

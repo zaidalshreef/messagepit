@@ -5,6 +5,9 @@ import EmailTagWarning from "./EmailTagWarning.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 const props = defineProps({
 	environmentId: { type: String, required: true },
 	messageId: { type: String, required: true },
@@ -65,11 +68,11 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-	<section class="devlab-email-tags mb-3" :aria-label="t('Email tags')">
-		<h4 class="h6">{{ t("Tags") }}</h4>
+	<section class="devlab-email-tags grid gap-2" :aria-label="t('Email tags')">
+		<h4 class="text-sm font-semibold tracking-tight">{{ t("Tags") }}</h4>
 		<EmailTagWarning :unavailable="unavailable" />
-		<p v-if="!tags.length" class="small text-muted mb-2">{{ t("No tags on this email.") }}</p>
-		<ul v-else class="devlab-tag-list list-unstyled">
+		<p v-if="!tags.length" class="text-xs text-muted-foreground">{{ t("No tags on this email.") }}</p>
+		<ul v-else class="devlab-tag-list m-0 list-none p-0">
 			<li v-for="tag in tags" :key="tag" class="devlab-tag">
 				<button
 					type="button"
@@ -93,20 +96,25 @@ onBeforeUnmount(() => controller?.abort());
 				</button>
 			</li>
 		</ul>
-		<form v-if="canWrite" class="devlab-tag-form" @submit.prevent="change(name, true)">
-			<label class="visually-hidden" for="email-tag-name">{{ t("New email tag") }}</label>
-			<input
+		<form v-if="canWrite" class="devlab-tag-form items-center" @submit.prevent="change(name, true)">
+			<Label class="sr-only" for="email-tag-name">{{ t("New email tag") }}</Label>
+			<Input
 				id="email-tag-name"
 				v-model="name"
-				class="form-control form-control-sm"
 				:placeholder="t('New email tag')"
 				dir="auto"
 				:disabled="pending"
 			/>
-			<button class="btn btn-sm btn-outline-primary" :disabled="pending || !name.trim()">
+			<Button type="submit" variant="outline" size="sm" :disabled="pending || !name.trim()">
 				{{ t("Add tag") }}
-			</button>
+			</Button>
 		</form>
-		<p v-if="error" class="small text-danger mt-2 mb-0" role="alert">{{ t(error) }}</p>
+		<p
+			v-if="error"
+			class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+			role="alert"
+		>
+			{{ t(error) }}
+		</p>
 	</section>
 </template>

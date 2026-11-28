@@ -343,18 +343,33 @@ onUnmounted(() => {
 
 <template>
 	<!-- tick drives relative time updates -->
-	<div class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none" :data-tick="tick">
+	<div
+		class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none"
+		data-legacy-body="body-localized"
+		data-legacy-detail="body-localized"
+		:data-tick="tick"
+	>
 		<div class="col-12 col-xl-3 devlab-detail-brand pe-0">
 			<DevLabBrand to="/sms" />
 		</div>
 		<div v-if="!errorMessage" class="col col-xl-5">
-			<RouterLink to="/sms" class="btn btn-outline-light me-3 d-xl-none" title="Return to SMS">
-				<i class="bi bi-arrow-return-left"></i>
-				<span class="ms-2 d-none d-lg-inline">Back</span>
+			<RouterLink
+				to="/sms"
+				class="btn btn-outline-light me-3 d-xl-none"
+				:title="t('Return to SMS')"
+				:aria-label="t('Return to SMS')"
+			>
+				<i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+				<span class="ms-2 d-none d-lg-inline">{{ t("Back") }}</span>
 			</RouterLink>
-			<button class="btn btn-outline-light me-1 me-sm-2" title="Delete message" @click="deleteMessage()">
-				<i class="bi bi-trash-fill me-md-2"></i>
-				<span class="d-none d-md-inline">Delete</span>
+			<button
+				class="btn btn-outline-light me-1 me-sm-2"
+				:title="t('Delete message')"
+				:aria-label="t('Delete message')"
+				@click="deleteMessage()"
+			>
+				<i class="bi bi-trash-fill me-md-2" aria-hidden="true"></i>
+				<span class="d-none d-md-inline">{{ t("Delete") }}</span>
 			</button>
 		</div>
 		<div
@@ -365,32 +380,43 @@ onUnmounted(() => {
 				:to="previousID ? '/sms/view/' + previousID : '/sms'"
 				class="btn btn-outline-light ms-1 ms-sm-2 me-1"
 				:class="previousID ? '' : 'disabled'"
-				title="View previous message"
+				:title="t('View previous message')"
+				:aria-label="t('View previous message')"
+				:aria-disabled="!previousID"
+				:tabindex="previousID ? undefined : -1"
 			>
-				<i class="bi bi-caret-left-fill"></i>
+				<i class="bi bi-caret-left-fill" aria-hidden="true"></i>
 			</RouterLink>
 			<RouterLink
 				:to="nextID ? '/sms/view/' + nextID : '/sms'"
 				class="btn btn-outline-light"
 				:class="nextID ? '' : 'disabled'"
-				title="View next message"
+				:title="t('View next message')"
+				:aria-label="t('View next message')"
+				:aria-disabled="!nextID"
+				:tabindex="nextID ? undefined : -1"
 			>
-				<i class="bi bi-caret-right-fill"></i>
+				<i class="bi bi-caret-right-fill" aria-hidden="true"></i>
 			</RouterLink>
 			<About navbar />
 		</div>
 	</div>
 
-	<div class="row flex-fill" style="min-height: 0">
+	<div
+		class="row flex-fill"
+		style="min-height: 0"
+		data-legacy-body="body-localized"
+		data-legacy-detail="body-localized"
+	>
 		<div class="d-none d-xl-flex col-xl-3 h-100 flex-column">
 			<div class="list-group my-2">
 				<RouterLink to="/sms" class="list-group-item list-group-item-action">
-					<i class="bi bi-arrow-return-left me-1"></i>
-					<span class="ms-1">Return to SMS</span>
+					<i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>
+					<span class="ms-1">{{ t("Return to SMS") }}</span>
 					<span
 						v-if="smsStore.unread && !errorMessage"
 						class="badge rounded-pill ms-1 float-end text-bg-secondary"
-						title="Unread messages"
+						:title="t('Unread messages')"
 					>
 						{{ formatNumber(smsStore.unread) }}
 					</span>
@@ -420,11 +446,11 @@ onUnmounted(() => {
 								{{ getRelativeCreated(msg) }}
 							</div>
 							<div class="col-12 overflow-x-hidden">
-								<div class="text-truncate privacy small">To: {{ msg.To }}</div>
+								<div class="text-truncate privacy small">{{ t("To") }}: {{ msg.To }}</div>
 							</div>
 							<div class="col-12 overflow-x-hidden mt-1">
 								<div class="text-truncate small">
-									<b>{{ msg.Body || (msg.MediaCount ? t("Media links") : "[ no message ]") }}</b>
+									<b>{{ msg.Body || (msg.MediaCount ? t("Media links") : t("[ no message ]")) }}</b>
 								</div>
 								<SMSScheduleStatus :schedule="msg.Schedule || null" />
 								<SMSQueueStatus :queue="msg.Queue || null" />
@@ -438,7 +464,9 @@ onUnmounted(() => {
 		<div class="col-xl-9 mh-100 ps-0 ps-md-2 pe-0">
 			<div class="mh-100" style="overflow-y: auto">
 				<template v-if="errorMessage">
-					<h3 class="text-center my-3">{{ errorMessage }}</h3>
+					<h3 class="text-center my-3">
+						{{ typeof errorMessage === "string" ? t(errorMessage) : errorMessage }}
+					</h3>
 				</template>
 				<template v-else-if="message">
 					<div class="p-3 p-md-4">
@@ -451,7 +479,7 @@ onUnmounted(() => {
 									</td>
 								</tr>
 								<tr>
-									<th class="text-muted fw-normal" style="width: 4rem">From</th>
+									<th class="text-muted fw-normal" style="width: 4rem">{{ t("From") }}</th>
 									<td class="privacy">
 										<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>
 										<span v-else>{{
@@ -470,13 +498,13 @@ onUnmounted(() => {
 									</td>
 								</tr>
 								<tr>
-									<th class="text-muted fw-normal">To</th>
+									<th class="text-muted fw-normal">{{ t("To") }}</th>
 									<td class="privacy">
 										<bdi dir="ltr">{{ message.To }}</bdi>
 									</td>
 								</tr>
 								<tr>
-									<th class="text-muted fw-normal">Date</th>
+									<th class="text-muted fw-normal">{{ t("Date") }}</th>
 									<td>{{ getAbsoluteCreated(message) }}</td>
 								</tr>
 								<tr v-if="message.Schedule">
@@ -488,7 +516,7 @@ onUnmounted(() => {
 									<td><SMSQueueStatus :queue="message.Queue" detailed /></td>
 								</tr>
 								<tr v-if="message.AccountSID">
-									<th class="text-muted fw-normal">Account</th>
+									<th class="text-muted fw-normal">{{ t("Account") }}</th>
 									<td class="text-muted font-monospace small">{{ message.AccountSID }}</td>
 								</tr>
 							</tbody>

@@ -3,6 +3,9 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const props = defineProps({
 	environment: { type: Object, required: true },
@@ -124,109 +127,135 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<details class="devlab-environment-settings mt-3" @toggle="open">
-		<summary>{{ t("Suppressed recipients") }}</summary>
-		<section class="card shadow-sm mt-3" :aria-label="t('Suppressed recipients')">
-			<div class="card-body">
-				<div class="mb-3">
-					<label for="suppression-stream" class="form-label">{{ t("Email stream") }}</label>
-					<select
-						id="suppression-stream"
-						v-model="selectedStream"
-						class="form-select"
-						:disabled="busy || uncertain"
-					>
-						<option v-for="stream in streams" :key="stream.id" :value="stream.id">
-							{{ stream.name }} ({{ stream.id }}){{ stream.archived ? ` — ${t("Archived")}` : "" }}
-						</option>
-					</select>
-				</div>
-				<p class="small text-muted">
+	<details class="group mt-3 rounded-lg border border-border bg-card" @toggle="open">
+		<summary
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Suppressed recipients") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<section class="grid gap-4 border-t border-border p-4" :aria-label="t('Suppressed recipients')">
+			<div class="grid gap-1.5">
+				<Label for="suppression-stream">{{ t("Email stream") }}</Label>
+				<select
+					id="suppression-stream"
+					v-model="selectedStream"
+					class="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
+					:disabled="busy || uncertain"
+				>
+					<option v-for="stream in streams" :key="stream.id" :value="stream.id">
+						{{ stream.name }} ({{ stream.id }}){{ stream.archived ? ` — ${t("Archived")}` : "" }}
+					</option>
+				</select>
+			</div>
+			<div class="grid gap-1.5 text-sm text-muted-foreground">
+				<p>
 					{{
 						t(
 							"Each stream has its own recipient list. SMTP uses the default stream; supported email APIs can select a named stream. Sends to archived streams are rejected.",
 						)
 					}}
 				</p>
-				<p class="small text-muted">
+				<p>
 					{{
 						t(
 							"A listed recipient rejects the whole SMTP transaction after DATA; API responses vary by endpoint.",
 						)
 					}}
 				</p>
-				<p class="small text-muted">
+				<p>
 					{{
 						t(
 							"Scheduled sends are checked at submission. Queued messages, validation-only requests and standalone sends are unaffected. Supported clients can explicitly bypass the list. This local simulation may differ from real services.",
 						)
 					}}
 				</p>
-				<p v-if="loading" role="status">{{ t("Loading suppressed recipients…") }}</p>
-				<p v-else-if="busy" role="status">{{ t("Saving changes…") }}</p>
-				<p v-if="error" class="alert alert-danger small" role="alert">{{ t(error) }}</p>
-				<p v-if="notice" class="alert alert-success small" role="status">{{ t(notice) }}</p>
-				<button
-					v-if="!loaded && !loading"
-					type="button"
-					class="btn btn-outline-secondary btn-sm"
-					@click="load()"
-				>
+			</div>
+			<p v-if="loading" class="text-sm text-muted-foreground" role="status">
+				{{ t("Loading suppressed recipients…") }}
+			</p>
+			<p v-else-if="busy" class="text-sm text-muted-foreground" role="status">{{ t("Saving changes…") }}</p>
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+			>
+				{{ t(error) }}
+			</p>
+			<p v-if="notice" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(notice) }}
+			</p>
+			<div v-if="!loaded && !loading">
+				<Button type="button" variant="outline" size="sm" @click="load()">
 					{{ t("Reload list") }}
-				</button>
-				<template v-if="loaded">
-					<form v-if="canWrite" class="row g-2 align-items-end mb-3" @submit.prevent="update(email)">
-						<div class="col-12 col-md-8">
-							<label for="suppression-email" class="form-label">{{ t("Email address") }}</label>
-							<input
-								id="suppression-email"
-								v-model="email"
-								class="form-control"
-								type="text"
-								inputmode="email"
-								autocomplete="off"
-								dir="ltr"
-								:disabled="busy || loading"
-								required
-							/>
-						</div>
-						<div class="col-12 col-md-auto">
-							<button class="btn btn-primary" :disabled="busy || loading || !email.trim()">
-								{{ t("Add recipient") }}
-							</button>
-						</div>
-					</form>
-					<div class="mb-3">
-						<label for="suppression-search" class="form-label">{{ t("Search recipients") }}</label>
-						<input id="suppression-search" v-model="query" class="form-control" type="search" />
+				</Button>
+			</div>
+			<template v-if="loaded">
+				<form
+					v-if="canWrite"
+					class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+					@submit.prevent="update(email)"
+				>
+					<div class="grid gap-1.5">
+						<Label for="suppression-email">{{ t("Email address") }}</Label>
+						<Input
+							id="suppression-email"
+							v-model="email"
+							type="text"
+							inputmode="email"
+							autocomplete="off"
+							dir="ltr"
+							:disabled="busy || loading"
+							required
+						/>
 					</div>
-					<p v-if="!items.length" class="text-muted mb-0">
+					<Button type="submit" size="sm" :disabled="busy || loading || !email.trim()">
+						{{ t("Add recipient") }}
+					</Button>
+				</form>
+				<div class="grid gap-1.5">
+					<Label for="suppression-search">{{ t("Search recipients") }}</Label>
+					<Input id="suppression-search" v-model="query" type="search" />
+				</div>
+				<div
+					v-if="!items.length"
+					class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
+				>
+					<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
+						<i class="bi bi-slash-circle" aria-hidden="true"></i>
+					</span>
+					<p class="text-sm text-muted-foreground">
 						{{ t("No suppressed recipients in this stream.") }}
 					</p>
-					<p v-else-if="!filteredItems.length" class="text-muted mb-0">
-						{{ t("No recipients match your search.") }}
-					</p>
-					<ul v-else class="list-group list-group-flush">
-						<li
-							v-for="item in filteredItems"
-							:key="item.email"
-							class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2 px-0"
+				</div>
+				<p v-else-if="!filteredItems.length" class="text-sm text-muted-foreground">
+					{{ t("No recipients match your search.") }}
+				</p>
+				<ul v-else class="divide-y divide-border rounded-lg border border-border">
+					<li
+						v-for="item in filteredItems"
+						:key="item.email"
+						class="flex items-center gap-3 px-3 py-2.5 text-sm transition-colors hover:bg-muted/50"
+					>
+						<bdi dir="ltr" class="min-w-0 flex-1 break-words font-mono text-xs">{{ item.email }}</bdi>
+						<Button
+							v-if="canWrite"
+							type="button"
+							variant="ghost"
+							size="xs"
+							class="text-destructive hover:text-destructive"
+							:disabled="busy || loading"
+							:aria-label="t('Remove {email}', { email: item.email })"
+							@click="update(item.email, true)"
 						>
-							<bdi dir="ltr" class="text-break">{{ item.email }}</bdi>
-							<button
-								v-if="canWrite"
-								type="button"
-								class="btn btn-sm btn-outline-danger"
-								:disabled="busy || loading"
-								:aria-label="t('Remove {email}', { email: item.email })"
-								@click="update(item.email, true)"
-							>
-								{{ t("Remove") }}
-							</button>
-						</li>
-					</ul>
-				</template>
-			</div>
+							{{ t("Remove") }}
+						</Button>
+					</li>
+				</ul>
+			</template>
 		</section>
 	</details>
 </template>

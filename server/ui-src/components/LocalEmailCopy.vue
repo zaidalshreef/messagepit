@@ -4,7 +4,11 @@ import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 const props = defineProps({
+	embedded: { type: Boolean, default: false },
 	environment: { type: String, required: true },
 	messageId: { type: String, required: true },
 });
@@ -88,40 +92,73 @@ async function submit() {
 </script>
 
 <template>
-	<details class="mt-3 mb-3 border-top pt-3">
-		<summary class="fw-semibold">{{ t("Create local copy") }}</summary>
-		<p id="local-email-copy-disclosure" class="small text-muted mt-2 mb-3">
-			{{
-				t(
-					"This creates another capture in this environment. The original body, headers and Message-ID remain unchanged and may contain previous recipients or codes.",
-				)
-			}}
-			{{
-				t(
-					"No email, HTTP callback or Web Push notification is sent. A copy does not satisfy correlation assertions.",
-				)
-			}}
-		</p>
-		<form aria-describedby="local-email-copy-disclosure" :aria-busy="pending" @submit.prevent="submit">
-			<label class="form-label" for="local-email-copy-recipients">{{
-				t("New local envelope recipients, one per line")
-			}}</label>
-			<textarea
-				id="local-email-copy-recipients"
-				v-model="recipientText"
-				class="form-control"
-				dir="ltr"
-				inputmode="email"
-				rows="3"
-				maxlength="524288"
-				autocomplete="off"
-				required
-				:disabled="pending"
-			></textarea>
-			<button class="btn btn-primary btn-sm mt-2" :disabled="pending">
-				{{ t(pending ? "Creating copy…" : "Create copy") }}
-			</button>
-			<p v-if="status" class="small text-danger mt-2 mb-0" role="status">{{ t(status) }}</p>
-		</form>
-	</details>
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card'"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Create local copy") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Create local copy") }}</h4>
+				<p id="local-email-copy-disclosure" class="text-xs text-muted-foreground">
+					{{
+						t(
+							"This creates another capture in this environment. The original body, headers and Message-ID remain unchanged and may contain previous recipients or codes.",
+						)
+					}}
+					{{
+						t(
+							"No email, HTTP callback or Web Push notification is sent. A copy does not satisfy correlation assertions.",
+						)
+					}}
+				</p>
+			</component>
+			<form
+				class="grid gap-3"
+				aria-describedby="local-email-copy-disclosure"
+				:aria-busy="pending"
+				@submit.prevent="submit"
+			>
+				<div class="grid gap-1.5">
+					<Label for="local-email-copy-recipients">{{
+						t("New local envelope recipients, one per line")
+					}}</Label>
+					<Textarea
+						id="local-email-copy-recipients"
+						v-model="recipientText"
+						dir="ltr"
+						inputmode="email"
+						rows="3"
+						maxlength="524288"
+						autocomplete="off"
+						required
+						:disabled="pending"
+					/>
+				</div>
+				<div class="grid gap-2">
+					<div>
+						<Button type="submit" size="sm" :disabled="pending">
+							{{ t(pending ? "Creating copy…" : "Create copy") }}
+						</Button>
+					</div>
+					<p
+						v-if="status"
+						class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+						role="status"
+					>
+						{{ t(status) }}
+					</p>
+				</div>
+			</form>
+		</div>
+	</component>
 </template>

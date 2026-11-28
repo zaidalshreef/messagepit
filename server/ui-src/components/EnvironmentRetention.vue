@@ -3,6 +3,9 @@ import { ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const props = defineProps({ environment: { type: Object, required: true } });
 const { resolve } = useCommon();
@@ -133,23 +136,28 @@ watch(
 </script>
 
 <template>
-	<section class="card shadow-sm mt-4" aria-labelledby="retention-title">
-		<div class="card-body">
-			<h2 id="retention-title" class="h5">{{ t("Automatic cleanup") }}</h2>
-			<p class="small text-muted">
-				{{
-					t(
-						"Set 0 to disable cleanup, or choose an age from 1 hour to 365 days. Older email, SMS, and webhooks in this environment may be deleted within a minute.",
-					)
-				}}
-			</p>
-			<form class="d-flex flex-wrap align-items-end gap-2" @submit.prevent="save">
-				<div>
-					<label for="retention-hours" class="form-label">{{ t("Keep records for (hours)") }}</label
-					><input
+	<section
+		class="mt-4 rounded-lg border border-border bg-card shadow-xs"
+		data-settings-panel="retention"
+		aria-labelledby="retention-title"
+	>
+		<div class="grid gap-4 p-4">
+			<div class="grid gap-1">
+				<h2 id="retention-title" class="text-sm font-semibold tracking-tight">{{ t("Automatic cleanup") }}</h2>
+				<p class="text-sm text-muted-foreground">
+					{{
+						t(
+							"Set 0 to disable cleanup, or choose an age from 1 hour to 365 days. Older email, SMS, and webhooks in this environment may be deleted within a minute.",
+						)
+					}}
+				</p>
+			</div>
+			<form class="flex flex-wrap items-end gap-3" @submit.prevent="save">
+				<div class="grid gap-1.5">
+					<Label for="retention-hours">{{ t("Keep records for (hours)") }}</Label>
+					<Input
 						id="retention-hours"
 						v-model="hours"
-						class="form-control"
 						type="number"
 						min="0"
 						max="8760"
@@ -158,15 +166,25 @@ watch(
 						required
 					/>
 				</div>
-				<button class="btn btn-outline-primary" :disabled="busy || loading || !loaded">
+				<Button type="submit" variant="outline" size="sm" :disabled="busy || loading || !loaded">
 					{{ t("Save retention") }}
-				</button>
+				</Button>
 			</form>
-			<p v-if="message" class="alert alert-success small mt-2 mb-0" role="status">{{ t(message) }}</p>
-			<p v-if="error" class="alert alert-danger small mt-2 mb-0" role="alert">{{ t(error) }}</p>
-			<button v-if="!loaded && !loading" class="btn btn-outline-secondary mt-2" :disabled="busy" @click="load">
-				{{ t("Reload cleanup settings") }}
-			</button>
+			<p v-if="message" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(message) }}
+			</p>
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+			>
+				{{ t(error) }}
+			</p>
+			<div v-if="!loaded && !loading">
+				<Button variant="outline" size="sm" :disabled="busy" @click="load">
+					{{ t("Reload cleanup settings") }}
+				</Button>
+			</div>
 		</div>
 	</section>
 </template>

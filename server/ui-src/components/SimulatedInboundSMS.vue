@@ -4,7 +4,14 @@ import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
-const props = defineProps({ environment: { type: String, required: true } });
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+const props = defineProps({
+	embedded: { type: Boolean, default: false },
+	environment: { type: String, required: true },
+});
 const emit = defineEmits(["queued"]);
 const { resolve } = useCommon();
 const from = ref("");
@@ -70,161 +77,182 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-	<details class="border rounded p-3 mb-3">
-		<summary class="fw-semibold">{{ t("Simulate incoming SMS") }}</summary>
-		<p class="small text-muted mt-2 mb-3">
-			{{ t("Send a simulated incoming message to an approved application receiver. No SMS is sent.") }}
-		</p>
-		<form class="row g-3" @submit.prevent="submit">
-			<div class="col-md-6">
-				<label class="form-label" for="incoming-sms-from">{{ t("Sender") }}</label>
-				<input
-					id="incoming-sms-from"
-					v-model="from"
-					class="form-control"
-					dir="ltr"
-					maxlength="256"
-					required
-					:disabled="pending"
-				/>
-			</div>
-			<div class="col-md-6">
-				<label class="form-label" for="incoming-sms-to">{{ t("Recipient") }}</label>
-				<input
-					id="incoming-sms-to"
-					v-model="to"
-					class="form-control"
-					dir="ltr"
-					maxlength="256"
-					required
-					:disabled="pending"
-				/>
-			</div>
-			<div class="col-12">
-				<label class="form-label" for="incoming-sms-body">{{ t("Message") }}</label>
-				<textarea
-					id="incoming-sms-body"
-					v-model="body"
-					class="form-control"
-					dir="auto"
-					rows="3"
-					maxlength="3200"
-					:required="media.length === 0"
-					:disabled="pending"
-					aria-describedby="incoming-sms-length"
-				></textarea>
-				<p
-					id="incoming-sms-length"
-					class="small mt-1 mb-0"
-					:class="bodyLength > 1600 ? 'text-danger' : 'text-muted'"
-				>
-					{{ t("{count} of 1600 characters", { count: bodyLength }) }}
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card'"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Simulate incoming SMS") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Simulate incoming SMS") }}</h4>
+				<p class="text-xs text-muted-foreground">
+					{{ t("Send a simulated incoming message to an approved application receiver. No SMS is sent.") }}
 				</p>
-			</div>
-			<div class="col-12">
-				<p class="small text-muted mb-2">
-					{{ t("Media URLs are sent to the receiver. DevLab does not fetch or verify media.") }}
-				</p>
-				<fieldset v-for="(item, index) in media" :key="item.id" class="border rounded p-2 mb-2">
-					<legend class="fs-6 float-none w-auto px-1">
-						{{ t("Media {number}", { number: index + 1 }) }}
-					</legend>
-					<div class="row g-2 align-items-end">
-						<div class="col-md-7">
-							<label class="form-label" :for="`incoming-media-url-${item.id}`">{{
-								t("Media URL")
-							}}</label>
-							<input
-								:id="`incoming-media-url-${item.id}`"
-								v-model="item.url"
-								class="form-control"
-								type="url"
-								dir="ltr"
-								maxlength="8192"
-								required
-								:disabled="pending"
-								autocomplete="off"
-							/>
-						</div>
-						<div class="col-md-3">
-							<label class="form-label" :for="`incoming-media-type-${item.id}`">{{
-								t("Content type")
-							}}</label>
-							<input
-								:id="`incoming-media-type-${item.id}`"
-								v-model="item.contentType"
-								class="form-control"
-								dir="ltr"
-								maxlength="255"
-								placeholder="image/jpeg"
-								required
-								:disabled="pending"
-							/>
-						</div>
-						<div class="col-md-2">
-							<button
+			</component>
+			<form class="grid gap-3" @submit.prevent="submit">
+				<div class="grid gap-3 sm:grid-cols-2">
+					<div class="grid gap-1.5">
+						<Label for="incoming-sms-from">{{ t("Sender") }}</Label>
+						<Input
+							id="incoming-sms-from"
+							v-model="from"
+							dir="ltr"
+							maxlength="256"
+							required
+							:disabled="pending"
+						/>
+					</div>
+					<div class="grid gap-1.5">
+						<Label for="incoming-sms-to">{{ t("Recipient") }}</Label>
+						<Input
+							id="incoming-sms-to"
+							v-model="to"
+							dir="ltr"
+							maxlength="256"
+							required
+							:disabled="pending"
+						/>
+					</div>
+				</div>
+				<div class="grid gap-1.5">
+					<Label for="incoming-sms-body">{{ t("Message") }}</Label>
+					<Textarea
+						id="incoming-sms-body"
+						v-model="body"
+						dir="auto"
+						rows="3"
+						maxlength="3200"
+						:required="media.length === 0"
+						:disabled="pending"
+						aria-describedby="incoming-sms-length"
+					/>
+					<p
+						id="incoming-sms-length"
+						class="text-xs"
+						:class="bodyLength > 1600 ? 'text-destructive' : 'text-muted-foreground'"
+					>
+						{{ t("{count} of 1600 characters", { count: bodyLength }) }}
+					</p>
+				</div>
+				<div class="grid gap-3">
+					<p class="text-xs text-muted-foreground">
+						{{ t("Media URLs are sent to the receiver. DevLab does not fetch or verify media.") }}
+					</p>
+					<fieldset
+						v-for="(item, index) in media"
+						:key="item.id"
+						class="m-0 grid min-w-0 gap-3 rounded-md border border-border p-3"
+					>
+						<legend class="float-none w-auto px-1 text-xs font-medium">
+							{{ t("Media {number}", { number: index + 1 }) }}
+						</legend>
+						<div class="grid gap-3 sm:grid-cols-[minmax(0,7fr)_minmax(0,3fr)_auto] sm:items-end">
+							<div class="grid gap-1.5">
+								<Label :for="`incoming-media-url-${item.id}`">{{ t("Media URL") }}</Label>
+								<Input
+									:id="`incoming-media-url-${item.id}`"
+									v-model="item.url"
+									type="url"
+									dir="ltr"
+									maxlength="8192"
+									required
+									:disabled="pending"
+									autocomplete="off"
+								/>
+							</div>
+							<div class="grid gap-1.5">
+								<Label :for="`incoming-media-type-${item.id}`">{{ t("Content type") }}</Label>
+								<Input
+									:id="`incoming-media-type-${item.id}`"
+									v-model="item.contentType"
+									dir="ltr"
+									maxlength="255"
+									placeholder="image/jpeg"
+									required
+									:disabled="pending"
+								/>
+							</div>
+							<Button
 								type="button"
-								class="btn btn-outline-secondary btn-sm"
+								variant="outline"
+								size="sm"
 								:disabled="pending"
 								:aria-label="t('Remove media {number}', { number: index + 1 })"
 								@click="media.splice(index, 1)"
 							>
 								{{ t("Remove") }}
-							</button>
+							</Button>
 						</div>
+					</fieldset>
+					<div>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							:disabled="pending || media.length >= 10"
+							@click="addMedia"
+						>
+							{{ t("Add media URL") }}
+						</Button>
 					</div>
-				</fieldset>
-				<button
-					type="button"
-					class="btn btn-outline-secondary btn-sm"
-					:disabled="pending || media.length >= 10"
-					@click="addMedia"
-				>
-					{{ t("Add media URL") }}
-				</button>
-			</div>
-			<div class="col-md-6">
-				<label class="form-label" for="incoming-sms-account">{{ t("Account ID") }}</label>
-				<input
-					id="incoming-sms-account"
-					v-model="account"
-					class="form-control"
-					dir="ltr"
-					maxlength="256"
-					required
-					:disabled="pending"
-				/>
-			</div>
-			<div class="col-md-6">
-				<label class="form-label" for="incoming-sms-url">{{ t("Approved receiver URL") }}</label>
-				<input
-					id="incoming-sms-url"
-					v-model="destination"
-					class="form-control"
-					dir="ltr"
-					type="url"
-					maxlength="2048"
-					required
-					:disabled="pending"
-					autocomplete="off"
-				/>
-			</div>
-			<div class="col-12">
-				<button
-					class="btn btn-primary btn-sm"
-					:disabled="pending || bodyLength > 1600 || (!body.trim() && media.length === 0)"
-				>
-					{{ t(pending ? "Queuing…" : "Queue simulation") }}
-				</button>
-				<p
-					v-if="message"
-					class="small mt-2 mb-0"
-					:class="messageError ? 'text-danger' : 'text-muted'"
-					role="status"
-				>
-					{{ t(message) }}
-				</p>
-			</div>
-		</form>
-	</details>
+				</div>
+				<div class="grid gap-3 sm:grid-cols-2">
+					<div class="grid gap-1.5">
+						<Label for="incoming-sms-account">{{ t("Account ID") }}</Label>
+						<Input
+							id="incoming-sms-account"
+							v-model="account"
+							class="font-mono text-xs"
+							dir="ltr"
+							translate="no"
+							maxlength="256"
+							required
+							:disabled="pending"
+						/>
+					</div>
+					<div class="grid gap-1.5">
+						<Label for="incoming-sms-url">{{ t("Approved receiver URL") }}</Label>
+						<Input
+							id="incoming-sms-url"
+							v-model="destination"
+							dir="ltr"
+							type="url"
+							maxlength="2048"
+							required
+							:disabled="pending"
+							autocomplete="off"
+						/>
+					</div>
+				</div>
+				<div class="grid gap-2">
+					<div>
+						<Button
+							type="submit"
+							size="sm"
+							:disabled="pending || bodyLength > 1600 || (!body.trim() && media.length === 0)"
+						>
+							{{ t(pending ? "Queuing…" : "Queue simulation") }}
+						</Button>
+					</div>
+					<p
+						v-if="message"
+						class="rounded-md border px-3 py-2 text-sm"
+						:class="messageError ? 'border-destructive/40 bg-destructive/10' : 'border-border bg-muted/50'"
+						role="status"
+					>
+						{{ t(message) }}
+					</p>
+				</div>
+			</form>
+		</div>
+	</component>
 </template>

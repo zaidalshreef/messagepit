@@ -48,7 +48,7 @@ func pwaManifest(w http.ResponseWriter, r *http.Request) {
 		Icons           []icon `json:"icons"`
 	}{
 		Name: "MIM DevLab", ShortName: "MIM DevLab", ID: config.Webroot, Scope: config.Webroot,
-		StartURL: config.Webroot, Display: "standalone", BackgroundColor: "#f5f7f6", ThemeColor: "#f5f7f6",
+		StartURL: config.Webroot, Display: "standalone", BackgroundColor: "#f9fafb", ThemeColor: "#f9fafb",
 		Icons: []icon{
 			{Src: fmt.Sprintf("%spwa-icon-192.png?%s", config.Webroot, uiAssetRevision), Sizes: "192x192", Type: "image/png"},
 			{Src: fmt.Sprintf("%spwa-icon-512.png?%s", config.Webroot, uiAssetRevision), Sizes: "512x512", Type: "image/png"},

@@ -24,7 +24,7 @@ const bodySize = computed(() =>
 
 <template>
 	<div class="devlab-webhook-detail">
-		<h3 class="devlab-webhook-heading h6">
+		<h3 class="devlab-webhook-heading text-sm font-semibold tracking-tight">
 			<span class="devlab-webhook-method" dir="ltr">{{ message.Method }}</span>
 			<bdi dir="ltr">{{ message.Path }}</bdi>
 		</h3>
@@ -60,30 +60,33 @@ const bodySize = computed(() =>
 			</div>
 		</dl>
 		<section class="devlab-webhook-section">
-			<div class="d-flex align-items-baseline justify-content-between gap-2 flex-wrap mb-2">
-				<h4 class="mb-0">{{ t("Request body") }}</h4>
-				<a :href="bodyUrl" class="small">{{ t("Download body") }}</a>
+			<div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+				<h4 class="m-0">{{ t("Request body") }}</h4>
+				<a :href="bodyUrl" class="text-xs text-primary underline-offset-4 hover:underline">{{
+					t("Download body")
+				}}</a>
 			</div>
-			<p v-if="!bodyDisplayable" class="small text-muted mb-0">
+			<p v-if="!bodyDisplayable" class="text-xs text-muted-foreground">
 				{{ t("This body contains bytes that cannot be displayed as text.") }}
 			</p>
 			<pre
 				v-else-if="message.Body"
-				class="devlab-webhook-body"
+				class="devlab-webhook-body rounded-lg border border-border bg-muted/40 font-mono text-xs leading-relaxed"
 				role="region"
 				:aria-label="t('Request body')"
 				tabindex="0"
 				dir="auto"
 				>{{ message.Body }}</pre
 			>
-			<p v-else class="small text-muted mb-0">{{ t("No request body.") }}</p>
+			<p v-else class="text-xs text-muted-foreground">{{ t("No request body.") }}</p>
 		</section>
 		<ScopedWebhookJSONCheck :url="assertionUrl" />
 		<ScopedWebhookSchemaCheck :url="schemaAssertionUrl" />
 		<ScopedWebhookHMACCheck :url="hmacAssertionUrl" />
 		<section class="devlab-webhook-section">
 			<h4>
-				{{ t("Request headers") }} <span class="text-muted" aria-hidden="true">({{ headers.length }})</span>
+				{{ t("Request headers") }}
+				<span class="text-muted-foreground" aria-hidden="true">({{ headers.length }})</span>
 			</h4>
 			<dl v-if="headers.length" class="devlab-webhook-headers">
 				<div v-for="[name, values] in headers" :key="name">
@@ -97,7 +100,7 @@ const bodySize = computed(() =>
 					</dd>
 				</div>
 			</dl>
-			<p v-else class="small text-muted mb-0">{{ t("No request headers.") }}</p>
+			<p v-else class="text-xs text-muted-foreground">{{ t("No request headers.") }}</p>
 			<ScopedWebhookHeaderCheck :url="headerAssertionUrl" />
 		</section>
 	</div>

@@ -1,13 +1,15 @@
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import { useCommon } from "../composables/useCommon";
 import { tagSearchRoute } from "../composables/emailTagSearch";
+import { locale, t } from "../stores/locale";
 import SMSScheduleStatus from "./SMSScheduleStatus.vue";
 import SMSQueueStatus from "./SMSQueueStatus.vue";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
+import "dayjs/locale/ar";
 
 dayjs.extend(relativeTime);
 
@@ -38,6 +40,15 @@ setInterval(() => {
 	tick.value++;
 }, 30000);
 
+watch(
+	locale,
+	(value) => {
+		dayjs.locale(value === "ar" ? "ar" : "en");
+		tick.value++;
+	},
+	{ immediate: true },
+);
+
 const msgList = computed(() => {
 	return props.messages !== null ? props.messages : mailbox.messages;
 });
@@ -52,7 +63,7 @@ function getPrimaryEmailTo(message) {
 		return message.To[0].Address;
 	}
 
-	return "[ Undisclosed recipients ]";
+	return t("[ Undisclosed recipients ]");
 }
 
 function isSelected(id) {
@@ -110,7 +121,7 @@ function selectRange(e, id) {
 	<!-- tick drives relative time updates -->
 	<div :data-tick="tick" class="d-none"></div>
 	<template v-if="msgList && msgList.length">
-		<div class="list-group my-2">
+		<div class="list-group my-2" data-legacy-body="body-localized">
 			<RouterLink
 				v-for="message in msgList"
 				:id="message.ID"
@@ -129,21 +140,21 @@ function selectRange(e, id) {
 					</div>
 					<div v-if="message.From" class="overflow-x-hidden">
 						<div class="text-truncate privacy">
-							<b :title="'From: ' + message.From.Address">
+							<b :title="t('From') + ': ' + message.From.Address">
 								{{ message.From.Name ? message.From.Name : message.From.Address }}
 							</b>
 						</div>
 					</div>
 					<div class="overflow-x-hidden">
 						<div class="text-truncate text-muted small privacy">
-							To: {{ getPrimaryEmailTo(message) }}
+							{{ t("To") }}: <bdi dir="ltr">{{ getPrimaryEmailTo(message) }}</bdi>
 							<span v-if="message.To && message.To.length > 1"> [+{{ message.To.length - 1 }}] </span>
 						</div>
 					</div>
 				</div>
 				<div class="col-lg-6 col-xxl-7 mt-2 mt-lg-0">
 					<div class="subject text-truncate text-spaces-nowrap">
-						<b>{{ message.Subject !== "" ? message.Subject : "[ no subject ]" }}</b>
+						<b>{{ message.Subject !== "" ? message.Subject : t("[ no subject ]") }}</b>
 					</div>
 					<SMSScheduleStatus :schedule="message.Schedule || null" />
 					<SMSQueueStatus :queue="message.Queue || null" />
@@ -152,19 +163,19 @@ function selectRange(e, id) {
 					</div>
 					<div v-if="message.Tags.length">
 						<RouterLink
-							v-for="t in message.Tags"
-							:key="t"
+							v-for="tag in message.Tags"
+							:key="tag"
 							class="badge me-1 devlab-legacy-tag"
-							:to="tagSearchRoute(t, pagination.limit, pagination.defaultLimit)"
+							:to="tagSearchRoute(tag, pagination.limit, pagination.defaultLimit)"
 							:style="
 								mailbox.showTagColors
-									? { backgroundColor: colorHash(t) }
+									? { backgroundColor: colorHash(tag) }
 									: { backgroundColor: '#6c757d' }
 							"
-							:title="'Filter messages tagged with ' + t"
+							:title="t('Filter messages tagged with {tag}', { tag })"
 							@click="pagination.start = 0"
 						>
-							{{ t }}
+							{{ tag }}
 						</RouterLink>
 					</div>
 				</div>
@@ -179,15 +190,15 @@ function selectRange(e, id) {
 		</div>
 	</template>
 	<template v-else>
-		<div class="devlab-channel-empty" role="status">
+		<div class="devlab-channel-empty" role="status" data-legacy-body="body-localized">
 			<i class="bi bi-inbox" aria-hidden="true"></i>
-			<p v-if="loadingMessages > 0">Loading messages...</p>
+			<p v-if="loadingMessages > 0">{{ t("Loading messages...") }}</p>
 			<p v-else-if="getSearch()">
-				No results for <code>{{ getSearch() }}</code>
+				{{ t("No results for") }} <code dir="ltr">{{ getSearch() }}</code>
 			</p>
 			<template v-else>
-				<p>{{ emptyText }}</p>
-				<span>Captured messages will appear here.</span>
+				<p>{{ t(emptyText) }}</p>
+				<span>{{ t("Captured messages will appear here.") }}</span>
 			</template>
 		</div>
 	</template>

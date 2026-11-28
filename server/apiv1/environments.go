@@ -772,6 +772,43 @@ func recheckScopedRecord(w http.ResponseWriter, r *http.Request) bool {
 	return ok
 }
 
+// EnvironmentCaptureFacets summarizes the captures matching a scoped search on one
+// channel: counts plus the most frequent values, for building search filters.
+func EnvironmentCaptureFacets(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	environment, ok := environmentForRequest(w, r, access.ReadMessages)
+	if !ok {
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("query"))
+	if len(query) > 512 {
+		http.Error(w, "Search query is too long", http.StatusBadRequest)
+		return
+	}
+	timezone := r.URL.Query().Get("timezone")
+	var facets any
+	var err error
+	switch scopedKind(r) {
+	case "email":
+		facets, err = storage.EnvironmentEmailFacets(r.Context(), environment.ID, query, timezone)
+	case "sms":
+		facets, err = storage.EnvironmentSMSFacets(r.Context(), environment.ID, query, timezone)
+	case "webhook":
+		facets, err = storage.EnvironmentWebhookFacets(r.Context(), environment.ID, query, timezone)
+	default:
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		groupError(w, err)
+		return
+	}
+	if !recheckEnvironmentRead(w, r, environment.ID) {
+		return
+	}
+	groupJSON(w, http.StatusOK, facets)
+}
+
 // EnvironmentMessages lists records only from an authorized environment.
 func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -785,6 +822,12 @@ func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	params := r.URL.Query()
+	sorts := params["sort"]
+	sort := params.Get("sort")
+	if len(sorts) > 1 || !storage.ValidCaptureSort(scopedKind(r), sort) {
+		http.Error(w, "Invalid sort", http.StatusBadRequest)
+		return
+	}
 	if cursors, useCursor := params["cursor"]; useCursor {
 		limits, hasLimit := params["limit"]
 		if len(cursors) != 1 || params.Has("start") || params.Has("before") || hasLimit && len(limits) != 1 {
@@ -800,7 +843,7 @@ func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		page, err := storage.ListEnvironmentCapturePage(r.Context(), environment.ID, scopedKind(r), query, params.Get("timezone"), cursors[0], limit)
+		page, err := storage.ListEnvironmentCapturePageSorted(r.Context(), environment.ID, scopedKind(r), query, params.Get("timezone"), sort, cursors[0], limit)
 		if err != nil {
 			groupError(w, err)
 			return
@@ -809,6 +852,10 @@ func EnvironmentMessages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		groupJSON(w, http.StatusOK, page)
+		return
+	}
+	if sort != "" && sort != storage.CaptureSortNewest {
+		http.Error(w, "Sorting requires cursor pagination", http.StatusBadRequest)
 		return
 	}
 	start, before, limit := getStartLimit(r)

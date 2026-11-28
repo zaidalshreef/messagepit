@@ -1161,7 +1161,7 @@ paths:
       tags: [Scoped workspace]
       summary: List HTTP mock rules
       operationId: DevLabListHTTPMocks
-      description: Requires environment read access. Rules match an exact method and decoded path; query strings do not affect matching. Responses contain the configured test data.
+      description: Requires environment read access. Rules match an exact method and decoded path. Optional query and header equals matchers further restrict when a rule fires; method and path remain unique per environment. Responses contain the configured test data and may wait up to 10 seconds before returning.
       produces: [application/json, text/plain]
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
@@ -1186,7 +1186,7 @@ paths:
       tags: [Scoped workspace]
       summary: Create an HTTP mock rule
       operationId: DevLabCreateHTTPMock
-      description: Requires environment write access. A method and path can occur once per environment; at most 100 rules are allowed. Requests are captured before the mock response is returned. No request is forwarded to another service.
+      description: Requires environment write access. A method and path can occur once per environment; at most 100 rules are allowed. Optional matchers require query-parameter and ordinary-header equals checks before the rule fires. Requests are captured before the mock response is returned. The optional delay_ms field defaults to 0 and is limited to 10000. Optional scenarios (2–16 steps) return sequential responses for the same method and path, then repeat the last step; the primary fields must match scenarios[0]. No request is forwarded to another service.
       consumes: [application/json]
       produces: [application/json, text/plain]
       parameters:
@@ -1224,7 +1224,7 @@ paths:
       tags: [Scoped workspace]
       summary: Export HTTP mock rules
       operationId: DevLabExportHTTPMockFixture
-      description: Requires environment read access. The versioned fixture contains configured response bodies and headers, but no rule IDs, timestamps or environment IDs. Use synthetic data before sharing.
+      description: Requires environment read access. The versioned fixture contains configured response bodies, headers, delays, matchers and scenarios, but no rule IDs, timestamps, call counts or environment IDs. Empty matchers are omitted for version-1 compatibility. Use synthetic data before sharing.
       produces: [application/json, text/plain]
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
@@ -1289,7 +1289,7 @@ paths:
       tags: [Scoped workspace]
       summary: Update an HTTP mock rule
       operationId: DevLabUpdateHTTPMock
-      description: Requires write access to the rule's environment. Supply the new rule and all fields of the previously read rule as expected. A concurrent change or another rule using the new method and path returns 409 without modifying either rule. The rule ID and creation time are retained. If a response is lost, reload the rule before retrying.
+      description: Requires write access to the rule's environment. Supply the new rule and all fields of the previously read rule as expected. Include delay_ms, matchers and scenarios in both snapshots; older clients may omit them for rules that still have no delay, matchers or scenarios. A successful update resets the match counter and appends a bounded history snapshot of the previous configuration (status, content type, body, headers, delay, matchers and scenarios; not call_count). A concurrent change or another rule using the new method and path returns 409 without modifying either rule. The rule ID and creation time are retained. If a response is lost, reload the rule before retrying.
       consumes: [application/json]
       produces: [application/json, text/plain]
       parameters:
@@ -1331,7 +1331,7 @@ paths:
       tags: [Scoped workspace]
       summary: Delete an HTTP mock rule
       operationId: DevLabDeleteHTTPMock
-      description: Requires write access to the rule's environment. Later unmatched requests receive the normal capture response.
+      description: Requires write access to the rule's environment. Later unmatched requests receive the normal capture response. Prior history for the rule is removed with it.
       produces: [text/plain]
       parameters:
       - $ref: '#/parameters/DevLabEnvironmentID'
@@ -1347,6 +1347,123 @@ paths:
           $ref: '#/responses/DevLabUnauthorized'
         '404':
           $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/mock-rules/{rule}/history:
+    get:
+      tags: [Scoped workspace]
+      summary: List prior HTTP mock configurations
+      operationId: DevLabListHTTPMockHistory
+      description: Requires environment read access. Returns up to 20 prior configurations for one rule, newest first. History is recorded only after successful updates and is not included in fixtures.
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: rule
+        in: path
+        required: true
+        type: string
+        description: ID of a rule in this environment.
+      responses:
+        '200':
+          description: Prior configurations for the rule.
+          schema:
+            type: object
+            required: [history]
+            properties:
+              history:
+                type: array
+                items:
+                  $ref: '#/definitions/DevLabHTTPMockHistory'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/mock-rules/{rule}/history/{history}:
+    get:
+      tags: [Scoped workspace]
+      summary: Read a prior HTTP mock configuration
+      operationId: DevLabGetHTTPMockHistory
+      description: Requires environment read access. Restore with the restore endpoint or by submitting the usual update using these fields.
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: rule
+        in: path
+        required: true
+        type: string
+        description: ID of a rule in this environment.
+      - name: history
+        in: path
+        required: true
+        type: integer
+        format: int64
+        minimum: 1
+        description: ID of a prior configuration for this rule.
+      responses:
+        '200':
+          description: The requested prior configuration.
+          schema:
+            type: object
+            required: [history]
+            properties:
+              history:
+                $ref: '#/definitions/DevLabHTTPMockHistory'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+  /api/v1/environments/{env}/mock-rules/{rule}/history/{history}/restore:
+    post:
+      tags: [Scoped workspace]
+      summary: Restore a prior HTTP mock configuration
+      operationId: DevLabRestoreHTTPMockHistory
+      description: Requires write access to the rule's environment. Applies the selected history entry as a normal update using the expected current fields. Resets call_count and appends the previous configuration to history. Concurrent changes return 409.
+      consumes: [application/json]
+      produces: [application/json, text/plain]
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: rule
+        in: path
+        required: true
+        type: string
+        description: ID of a rule in this environment.
+      - name: history
+        in: path
+        required: true
+        type: integer
+        format: int64
+        minimum: 1
+        description: ID of a prior configuration for this rule.
+      - name: restore
+        in: body
+        required: true
+        schema:
+          $ref: '#/definitions/DevLabHTTPMockRestore'
+      responses:
+        '200':
+          description: The restored rule.
+          schema:
+            type: object
+            required: [rule]
+            properties:
+              rule:
+                $ref: '#/definitions/DevLabHTTPMock'
+        '400':
+          description: Invalid expected rule or request body.
+          schema:
+            type: string
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '409':
+          description: The expected rule changed or the restored method and path already exist.
+          schema:
+            type: string
         '500':
           $ref: '#/responses/DevLabStorageError'
   /api/v1/groups:
@@ -1463,6 +1580,111 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/DevLabNameInput'
+  /api/v1/projects/{id}/api-collections:
+    get:
+      tags: [Scoped workspace]
+      summary: List project API collections
+      operationId: DevLabListAPICollections
+      description: Requires project read access. Request values do not include persisted authorization headers or API secrets.
+      produces: [application/json, text/plain]
+      responses:
+        '200':
+          description: Project collections.
+          schema:
+            type: object
+            required: [collections]
+            properties:
+              collections:
+                type: array
+                maxItems: 50
+                items: {$ref: '#/definitions/DevLabAPICollection'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+      parameters:
+      - $ref: '#/parameters/DevLabGroupOrProjectID'
+    post:
+      tags: [Scoped workspace]
+      summary: Create a project API collection
+      operationId: DevLabCreateAPICollection
+      description: Requires project write access. Collection URLs are executed by the browser client, not proxied by the server. Credentials in saved headers or sensitive query parameter names are rejected.
+      consumes: [application/json]
+      produces: [application/json, text/plain]
+      responses:
+        '201':
+          description: Created collection.
+          schema:
+            type: object
+            required: [collection]
+            properties:
+              collection: {$ref: '#/definitions/DevLabAPICollection'}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+        '409': {$ref: '#/responses/DevLabConflict'}
+      parameters:
+      - $ref: '#/parameters/DevLabGroupOrProjectID'
+      - name: collection
+        in: body
+        required: true
+        schema: {$ref: '#/definitions/DevLabAPICollectionInput'}
+  /api/v1/projects/{id}/api-collections/{collection}:
+    get:
+      tags: [Scoped workspace]
+      summary: Get a project API collection
+      operationId: DevLabGetAPICollection
+      description: Requires project read access; collections in other projects are not visible.
+      produces: [application/json, text/plain]
+      responses:
+        '200':
+          description: Project collection.
+          schema:
+            type: object
+            required: [collection]
+            properties:
+              collection: {$ref: '#/definitions/DevLabAPICollection'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+      parameters:
+      - $ref: '#/parameters/DevLabGroupOrProjectID'
+      - $ref: '#/parameters/DevLabAPICollectionID'
+    put:
+      tags: [Scoped workspace]
+      summary: Replace a project API collection
+      operationId: DevLabUpdateAPICollection
+      description: Requires project write access. Replacing an owned collection never changes its project.
+      consumes: [application/json]
+      produces: [application/json, text/plain]
+      responses:
+        '200':
+          description: Updated collection.
+          schema:
+            type: object
+            required: [collection]
+            properties:
+              collection: {$ref: '#/definitions/DevLabAPICollection'}
+        '400': {$ref: '#/responses/DevLabInvalid'}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+      parameters:
+      - $ref: '#/parameters/DevLabGroupOrProjectID'
+      - $ref: '#/parameters/DevLabAPICollectionID'
+      - name: collection
+        in: body
+        required: true
+        schema: {$ref: '#/definitions/DevLabAPICollectionInput'}
+    delete:
+      tags: [Scoped workspace]
+      summary: Delete a project API collection
+      operationId: DevLabDeleteAPICollection
+      description: Requires project write access.
+      produces: [application/json, text/plain]
+      responses:
+        '204': {description: Collection deleted.}
+        '401': {$ref: '#/responses/DevLabUnauthorized'}
+        '404': {$ref: '#/responses/DevLabNotFound'}
+      parameters:
+      - $ref: '#/parameters/DevLabGroupOrProjectID'
+      - $ref: '#/parameters/DevLabAPICollectionID'
   /api/v1/projects/{id}/environments:
     get:
       tags:
@@ -1531,8 +1753,9 @@ paths:
       description: Requires read access to the selected environment. Returns email, SMS, or webhook summaries in `messages`.
         `total` is included when a query is supplied; items have channel-specific fields. Access is rechecked before results are returned.
         Set `cursor` to an empty string for the first continuation-based page and pass the returned `next_cursor` for later pages.
-        Keep the environment, channel, query and timezone unchanged. A cursor is a position, not an authorization credential or snapshot;
+        Keep the environment, channel, query, timezone and sort unchanged. A cursor is a position, not an authorization credential or snapshot;
         inserts older than the position, deletions and changes to matching data can still affect later results.
+        Cursor pages on every channel can be ordered with `sort`.
       produces:
       - application/json
       - text/plain
@@ -1556,7 +1779,7 @@ paths:
         in: query
         required: false
         type: string
-        description: Optional search expression, up to 512 bytes.
+        description: "Optional search expression, up to 512 bytes. Every channel accepts dates and times in the request time zone: `after:` and `before:` (YYYY-MM-DD or YYYY-MM-DDTHH:MM), `on:today`, `on:yesterday` or `on:YYYY-MM-DD`, `newer_than:` and `older_than:` with a number and a unit of m (minutes), h, d or w, `hour:9-17` (end exclusive, may wrap past midnight) and `day:fri,sat`. SMS also accepts `from:`, `to:`, `body:`, `service:`, `is:read`, `is:unread`, `is:inbound`, `is:outbound`, `is:scheduled`, `has:media`, `longer:` and `shorter:` (characters). Webhooks also accept `method:` (comma-separated), `path:`, `query:`, `type:`, `ip:`, `host:`, `header:`, `body:`, `is:read`, `is:unread`, `larger:` and `smaller:`. Prefix an operator with `-` to exclude matches."
       - name: start
         in: query
         required: false
@@ -1583,7 +1806,123 @@ paths:
         in: query
         required: false
         type: string
-        description: Optional time zone for email searches; at most 256 bytes in cursor mode.
+        description: Optional time zone for date and time operators; at most 256 bytes in cursor mode.
+      - name: sort
+        in: query
+        required: false
+        type: string
+        enum:
+        - newest
+        - oldest
+        - largest
+        - smallest
+        description: Order for cursor pages; orders other than `newest` require `cursor`. Size is the email size, the SMS body length in characters, or the webhook body size.
+  /api/v1/environments/{env}/messages/facets:
+    get:
+      tags:
+      - Scoped workspace
+      summary: Summarize scoped email search results
+      operationId: DevLabEmailFacets
+      description: Requires read access to the selected environment. Counts the email matching `query` and lists the most frequent
+        senders and recipients (up to 10 each, addresses lowercased) and tags (up to 20). Access is rechecked before results are returned.
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Search result facets.
+          schema:
+            $ref: '#/definitions/DevLabEmailFacets'
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: query
+        in: query
+        required: false
+        type: string
+        description: Optional email search expression, up to 512 bytes, using the same syntax as scoped capture lists.
+      - name: timezone
+        in: query
+        required: false
+        type: string
+        description: Optional time zone for date and time operators; at most 256 bytes.
+  /api/v1/environments/{env}/sms/facets:
+    get:
+      tags:
+      - Scoped workspace
+      summary: Summarize scoped SMS search results
+      operationId: DevLabSMSFacets
+      description: Requires read access to the selected environment. Counts the SMS matching `query` and lists the most frequent senders and recipients (up to 10 each). Access is rechecked before results are returned.
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Search result facets.
+          schema:
+            $ref: '#/definitions/DevLabSMSFacets'
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: query
+        in: query
+        required: false
+        type: string
+        description: Optional SMS search expression, up to 512 bytes, using the same syntax as scoped capture lists.
+      - name: timezone
+        in: query
+        required: false
+        type: string
+        description: Optional time zone for date and time operators; at most 256 bytes.
+  /api/v1/environments/{env}/webhooks/facets:
+    get:
+      tags:
+      - Scoped workspace
+      summary: Summarize scoped webhook search results
+      operationId: DevLabWebhookFacets
+      description: Requires read access to the selected environment. Counts the webhook requests matching `query` and lists the most frequent methods, paths and content types (up to 10 each; content types without parameters). Access is rechecked before results are returned.
+      produces:
+      - application/json
+      - text/plain
+      responses:
+        '200':
+          description: Search result facets.
+          schema:
+            $ref: '#/definitions/DevLabWebhookFacets'
+        '400':
+          $ref: '#/responses/DevLabInvalid'
+        '401':
+          $ref: '#/responses/DevLabUnauthorized'
+        '404':
+          $ref: '#/responses/DevLabNotFound'
+        '500':
+          $ref: '#/responses/DevLabStorageError'
+      parameters:
+      - $ref: '#/parameters/DevLabEnvironmentID'
+      - name: query
+        in: query
+        required: false
+        type: string
+        description: Optional webhook search expression, up to 512 bytes, using the same syntax as scoped capture lists.
+      - name: timezone
+        in: query
+        required: false
+        type: string
+        description: Optional time zone for date and time operators; at most 256 bytes.
   /api/v1/environments/{env}/{kind}/{record}:
     get:
       tags:
@@ -2578,6 +2917,12 @@ parameters:
     required: true
     type: string
     description: Opaque ID of a template in this environment.
+  DevLabAPICollectionID:
+    name: collection
+    in: path
+    required: true
+    type: string
+    description: Opaque collection ID in this project.
   DevLabEnvironmentID:
     name: env
     in: path
@@ -2936,11 +3281,89 @@ definitions:
       rule:
         $ref: '#/definitions/DevLabHTTPMockInput'
       expected:
-        description: All editable fields from the rule as last read, including an empty body and its headers. Omitted headers mean an empty list and conflict if stored headers are nonempty.
+        description: All editable fields from the rule as last read, including an empty body, headers, delay, matchers and scenarios. Omitted headers, matchers or scenarios mean empty; omitted delay means 0. A mismatch conflicts without updating.
         allOf:
         - $ref: '#/definitions/DevLabHTTPMockInput'
         - type: object
           required: [body]
+  DevLabHTTPMockRestore:
+    type: object
+    additionalProperties: false
+    required: [expected]
+    properties:
+      expected:
+        description: All editable fields from the rule as last read. A mismatch conflicts without restoring.
+        allOf:
+        - $ref: '#/definitions/DevLabHTTPMockInput'
+        - type: object
+          required: [body]
+  DevLabHTTPMockHistory:
+    type: object
+    additionalProperties: false
+    required: [id, method, path, status, content_type, body, headers, delay_ms, matchers, scenarios, created_at]
+    properties:
+      id:
+        type: integer
+        format: int64
+        minimum: 1
+      method:
+        type: string
+      path:
+        type: string
+      status:
+        type: integer
+        minimum: 200
+        maximum: 599
+      content_type:
+        type: string
+      body:
+        type: string
+        maxLength: 4096
+      headers:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabHTTPMockHeader'
+      delay_ms:
+        type: integer
+        minimum: 0
+        maximum: 10000
+      matchers:
+        $ref: '#/definitions/DevLabHTTPMockMatchers'
+      scenarios:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabHTTPMockScenario'
+      created_at:
+        type: string
+        format: date-time
+        description: When this prior configuration was recorded after an update.
+  DevLabHTTPMockMatcher:
+    type: object
+    additionalProperties: false
+    required: [name, value]
+    properties:
+      name:
+        type: string
+        description: Query key ([A-Za-z0-9_.-]{1,128}) or ordinary request header token (up to 128 bytes). Cookie, Host and Authorization are rejected for header matchers.
+      value:
+        type: string
+        description: Exact equals value, up to 1024 UTF-8 bytes.
+  DevLabHTTPMockMatchers:
+    type: object
+    additionalProperties: false
+    properties:
+      query:
+        type: array
+        maxItems: 8
+        description: Required query-parameter equals checks. Duplicate names are rejected. Extra request parameters are allowed.
+        items:
+          $ref: '#/definitions/DevLabHTTPMockMatcher'
+      header:
+        type: array
+        maxItems: 8
+        description: Required ordinary request-header equals checks (case-insensitive names). Cookie, Host, Authorization and Proxy-Authorization are rejected. Extra request headers are allowed.
+        items:
+          $ref: '#/definitions/DevLabHTTPMockMatcher'
   DevLabHTTPMockHeader:
     type: object
     additionalProperties: false
@@ -2948,10 +3371,35 @@ definitions:
     properties:
       name:
         type: string
-        description: HTTP field name, up to 128 bytes. Cookie, transport, CORS, DevLab and other reserved fields are not allowed.
+        description: HTTP field name, up to 128 bytes. Set-Cookie is allowed with host-only cookie rules; Set-Cookie2, transport, CORS, DevLab and other reserved fields are not allowed.
       value:
         type: string
-        description: UTF-8 HTTP field value, up to 4096 bytes, without control characters other than tab.
+        description: UTF-8 HTTP field value, up to 4096 bytes, without control characters other than tab. For Set-Cookie, a host-only cookie line without Domain; the DevLab session name is rejected.
+  DevLabHTTPMockScenario:
+    type: object
+    additionalProperties: false
+    required: [status, content_type, body]
+    properties:
+      status:
+        type: integer
+        minimum: 200
+        maximum: 599
+      content_type:
+        type: string
+        description: Valid media type, up to 256 bytes.
+      body:
+        type: string
+        description: UTF-8 text, up to 4096 bytes. Must be empty for status 204, 205 or 304. May use the same request placeholders as the primary body.
+      headers:
+        type: array
+        maxItems: 32
+        items:
+          $ref: '#/definitions/DevLabHTTPMockHeader'
+      delay_ms:
+        type: integer
+        minimum: 0
+        maximum: 10000
+        default: 0
   DevLabHTTPMockInput:
     type: object
     additionalProperties: false
@@ -2972,16 +3420,33 @@ definitions:
         description: Valid media type, up to 256 bytes.
       body:
         type: string
-        description: UTF-8 text, up to 4096 bytes. Must be empty for status 204, 205 or 304.
+        description: UTF-8 text, up to 4096 bytes. Must be empty for status 204, 205 or 304. May include placeholders {{request.method}}, {{request.path}}, {{request.query}}, {{request.query.NAME}} and {{request.header.NAME}}; the expanded body must stay within 4096 bytes.
       headers:
         type: array
         maxItems: 32
-        description: Optional response headers, up to 8192 bytes in combined names and values. Repeated names are allowed. Content-Type has a separate field.
+        description: Optional response headers, up to 8192 bytes in combined names and values. Repeated names are allowed, including multiple Set-Cookie fields. Ordinary values may use the same request placeholders as the body. Content-Type has a separate field. Set-Cookie values must be host-only (no Domain), cannot use messagepit_session or placeholders, and should target an isolated test hostname.
         items:
           $ref: '#/definitions/DevLabHTTPMockHeader'
+      delay_ms:
+        type: integer
+        minimum: 0
+        maximum: 10000
+        default: 0
+        description: Optional response delay in milliseconds, at most 10 seconds. The matched request is captured before waiting; client cancellation stops the wait.
+      matchers:
+        description: Optional request equals matchers. Omitted or empty means any request for the method and path matches. Method and path remain unique per environment.
+        allOf:
+        - $ref: '#/definitions/DevLabHTTPMockMatchers'
+      scenarios:
+        type: array
+        minItems: 2
+        maxItems: 16
+        description: Optional ordered response steps for the same method and path. When present, matched requests walk the list by call count and then repeat the last step. The primary status, content_type, body, headers and delay_ms must equal scenarios[0]. Omitted means a single static response.
+        items:
+          $ref: '#/definitions/DevLabHTTPMockScenario'
   DevLabHTTPMock:
     type: object
-    required: [id, method, path, status, content_type, body, headers, created_at]
+    required: [id, method, path, status, content_type, body, headers, delay_ms, matchers, scenarios, call_count, created_at]
     properties:
       id:
         type: string
@@ -2999,6 +3464,20 @@ definitions:
         type: array
         items:
           $ref: '#/definitions/DevLabHTTPMockHeader'
+      delay_ms:
+        type: integer
+        minimum: 0
+        maximum: 10000
+      matchers:
+        $ref: '#/definitions/DevLabHTTPMockMatchers'
+      scenarios:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabHTTPMockScenario'
+      call_count:
+        type: integer
+        minimum: 0
+        description: Durable match counter for scenario selection. Not accepted on create or update; updates reset it to 0.
       created_at:
         type: string
         format: date-time
@@ -3042,6 +3521,65 @@ definitions:
     - group_id
     - name
     - created_at
+  DevLabAPICollectionInput:
+    type: object
+    additionalProperties: false
+    required: [name, requests]
+    properties:
+      name:
+        type: string
+        minLength: 1
+        maxLength: 100
+      requests:
+        type: array
+        maxItems: 100
+        description: Persisted request definitions. Credential headers and sensitive query parameters are rejected.
+        items:
+          $ref: '#/definitions/DevLabAPICollectionRequest'
+  DevLabAPICollectionRequest:
+    type: object
+    additionalProperties: false
+    required: [name, method, url]
+    properties:
+      id:
+        type: string
+        description: Optional stable ID on update; IDs are regenerated on create/import.
+      name:
+        type: string
+        minLength: 1
+        maxLength: 100
+      method:
+        type: string
+        enum: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+      url:
+        type: string
+        maxLength: 2048
+        description: Absolute HTTP(S) URL or {{baseUrl}} followed by a path. Browser execution requires target CORS permission.
+      headers:
+        type: array
+        maxItems: 32
+        description: Headers to persist; authorization, cookies, tokens, secrets and API keys are rejected.
+        items:
+          type: object
+          additionalProperties: false
+          required: [name, value]
+          properties:
+            name: {type: string, maxLength: 256}
+            value: {type: string, maxLength: 4096}
+      body:
+        type: string
+        maxLength: 65536
+        description: GET and HEAD requests cannot include a body.
+  DevLabAPICollection:
+    allOf:
+    - $ref: '#/definitions/DevLabAPICollectionInput'
+    - type: object
+      required: [id, project_id, created_at, updated_at]
+      properties:
+        id: {type: string}
+        project_id: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
   DevLabEnvironment:
     type: object
     properties:
@@ -3059,6 +3597,135 @@ definitions:
     - project_id
     - name
     - created_at
+  DevLabEmailFacets:
+    type: object
+    required:
+    - total
+    - unread
+    - attachments
+    - tagged
+    - senders
+    - recipients
+    - tags
+    properties:
+      total:
+        type: integer
+        description: Matching email.
+      unread:
+        type: integer
+        description: Matching email not yet read.
+      attachments:
+        type: integer
+        description: Matching email with at least one attachment.
+      tagged:
+        type: integer
+        description: Matching email with at least one tag.
+      senders:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabAddressFacet'
+      recipients:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabAddressFacet'
+      tags:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabTagFacet'
+  DevLabAddressFacet:
+    type: object
+    required:
+    - address
+    - count
+    properties:
+      address:
+        type: string
+      name:
+        type: string
+        description: A display name seen for the sender; omitted for recipients.
+      count:
+        type: integer
+  DevLabTagFacet:
+    type: object
+    required:
+    - name
+    - count
+    properties:
+      name:
+        type: string
+      count:
+        type: integer
+  DevLabSMSFacets:
+    type: object
+    required:
+    - total
+    - unread
+    - inbound
+    - outbound
+    - media
+    - senders
+    - recipients
+    properties:
+      total:
+        type: integer
+        description: Matching SMS.
+      unread:
+        type: integer
+        description: Matching SMS not yet read.
+      inbound:
+        type: integer
+        description: Matching simulated incoming SMS.
+      outbound:
+        type: integer
+        description: Matching captured outgoing SMS.
+      media:
+        type: integer
+        description: Matching SMS with at least one media URL.
+      senders:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabAddressFacet'
+      recipients:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabAddressFacet'
+  DevLabWebhookFacets:
+    type: object
+    required:
+    - total
+    - unread
+    - methods
+    - paths
+    - content_types
+    properties:
+      total:
+        type: integer
+        description: Matching webhook requests.
+      unread:
+        type: integer
+        description: Matching webhook requests not yet read.
+      methods:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabValueFacet'
+      paths:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabValueFacet'
+      content_types:
+        type: array
+        items:
+          $ref: '#/definitions/DevLabValueFacet'
+  DevLabValueFacet:
+    type: object
+    required:
+    - value
+    - count
+    properties:
+      value:
+        type: string
+      count:
+        type: integer
   DevLabCaptureList:
     type: object
     properties:

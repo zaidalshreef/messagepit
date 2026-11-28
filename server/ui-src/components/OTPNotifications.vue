@@ -1,11 +1,15 @@
 <script setup>
 import axios from "axios";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { Button } from "@/components/ui/button";
 import { useCommon } from "../composables/useCommon";
 import { setOTPNotificationPreference, withOTPNotificationLock } from "../pwa";
 import { t } from "../stores/locale";
 
-const props = defineProps({ environment: { type: Object, required: true } });
+const props = defineProps({
+	environment: { type: Object, required: true },
+	placement: { type: String, default: "inbox" },
+});
 const { resolve } = useCommon();
 const configured = ref(false);
 const enabled = ref(false);
@@ -301,7 +305,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<details class="devlab-otp-notifications mb-3">
+	<details
+		class="devlab-otp-notifications mb-0"
+		:open="props.placement === 'settings' ? true : undefined"
+		:data-otp-placement="props.placement"
+	>
 		<summary>
 			{{ t("OTP notifications") }}
 			<span class="text-muted" role="status"
@@ -329,30 +337,35 @@ onBeforeUnmount(() => {
 			<p v-if="!loading && statusKnown && !configured && !enabled" class="small text-muted mb-2">
 				{{ t("Background notifications are not configured. Contact your administrator.") }}
 			</p>
-			<button
+			<Button
 				v-if="!loading && statusKnown && enabled"
-				class="btn btn-sm btn-outline-secondary"
+				type="button"
+				variant="outline"
+				size="sm"
 				:disabled="pending"
 				@click="disable"
 			>
 				{{ t("Disable OTP notifications") }}
-			</button>
-			<button
+			</Button>
+			<Button
 				v-else-if="!loading && statusKnown && configured && supported"
-				class="btn btn-sm btn-outline-primary"
+				type="button"
+				size="sm"
 				:disabled="pending"
 				@click="enable"
 			>
 				{{ t("Enable OTP notifications") }}
-			</button>
-			<button
+			</Button>
+			<Button
 				v-else-if="!loading && !statusKnown"
-				class="btn btn-sm btn-outline-secondary"
+				type="button"
+				variant="outline"
+				size="sm"
 				:disabled="pending"
 				@click="load"
 			>
 				{{ t("Try again") }}
-			</button>
+			</Button>
 			<template v-if="!loading && statusKnown && configured">
 				<p class="small text-muted mt-2 mb-0">
 					{{

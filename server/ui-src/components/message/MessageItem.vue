@@ -261,13 +261,19 @@ onMounted(() => {
 </script>
 
 <template>
-	<div v-if="message" id="message-view" class="px-2 px-md-0 mh-100">
+	<div
+		v-if="message"
+		id="message-view"
+		class="px-2 px-md-0 mh-100"
+		data-legacy-body="body-localized"
+		data-legacy-detail="body-localized"
+	>
 		<div class="row w-100">
 			<div class="col-md">
 				<table class="messageHeaders">
 					<tbody>
 						<tr>
-							<th class="small">From</th>
+							<th class="small">{{ translate("From") }}</th>
 							<td class="privacy">
 								<span v-if="message.From">
 									<span v-if="message.From.Name" class="text-spaces">
@@ -279,19 +285,19 @@ onMounted(() => {
 										>&gt;
 									</span>
 								</span>
-								<span v-else> [ Unknown ] </span>
+								<span v-else> {{ translate("[ Unknown ]") }} </span>
 
 								<span
 									v-if="message.ListUnsubscribe.Header != ''"
 									class="small ms-3 link"
 									:title="
 										showUnsubscribe
-											? 'Hide unsubscribe information'
-											: 'Show unsubscribe information'
+											? translate('Hide unsubscribe information')
+											: translate('Show unsubscribe information')
 									"
 									@click="showUnsubscribe = !showUnsubscribe"
 								>
-									Unsubscribe
+									{{ translate("Unsubscribe") }}
 									<i
 										class="bi bi bi-info-circle"
 										:class="{ 'text-danger': message.ListUnsubscribe.Errors != '' }"
@@ -300,48 +306,54 @@ onMounted(() => {
 							</td>
 						</tr>
 						<tr class="small">
-							<th>To</th>
+							<th>{{ translate("To") }}</th>
 							<td class="privacy">
 								<template v-if="message.To && message.To.length">
-									<span v-for="(t, i) in message.To" :key="'to_' + i">
+									<span v-for="(addr, i) in message.To" :key="'to_' + i">
 										<template v-if="i > 0">, </template>
 										<span>
-											<span class="text-spaces">{{ t.Name }}</span>
-											&lt;<a :href="searchURI(t.Address)" class="text-body"> {{ t.Address }} </a
+											<span class="text-spaces">{{ addr.Name }}</span>
+											&lt;<a :href="searchURI(addr.Address)" class="text-body">
+												{{ addr.Address }} </a
 											>&gt;
 										</span>
 									</span>
 								</template>
-								<span v-else class="text-body-secondary">[Undisclosed recipients]</span>
+								<span v-else class="text-body-secondary">{{
+									translate("[ Undisclosed recipients ]")
+								}}</span>
 							</td>
 						</tr>
 						<tr v-if="message.Cc && message.Cc.length" class="small">
-							<th>Cc</th>
+							<th>{{ translate("Cc") }}</th>
 							<td class="privacy">
-								<span v-for="(t, i) in message.Cc" :key="'cc_' + i">
+								<span v-for="(addr, i) in message.Cc" :key="'cc_' + i">
 									<template v-if="i > 0">,</template>
-									<span class="text-spaces">{{ t.Name }}</span>
-									&lt;<a :href="searchURI(t.Address)" class="text-body"> {{ t.Address }} </a>&gt;
+									<span class="text-spaces">{{ addr.Name }}</span>
+									&lt;<a :href="searchURI(addr.Address)" class="text-body"> {{ addr.Address }} </a
+									>&gt;
 								</span>
 							</td>
 						</tr>
 						<tr v-if="message.Bcc && message.Bcc.length" class="small">
-							<th>Bcc</th>
+							<th>{{ translate("Bcc") }}</th>
 							<td class="privacy">
-								<span v-for="(t, i) in message.Bcc" :key="'bcc_' + i">
+								<span v-for="(addr, i) in message.Bcc" :key="'bcc_' + i">
 									<template v-if="i > 0">,</template>
-									<span class="text-spaces">{{ t.Name }}</span>
-									&lt;<a :href="searchURI(t.Address)" class="text-body"> {{ t.Address }} </a>&gt;
+									<span class="text-spaces">{{ addr.Name }}</span>
+									&lt;<a :href="searchURI(addr.Address)" class="text-body"> {{ addr.Address }} </a
+									>&gt;
 								</span>
 							</td>
 						</tr>
 						<tr v-if="message.ReplyTo && message.ReplyTo.length" class="small">
-							<th class="text-nowrap">Reply-To</th>
+							<th class="text-nowrap">{{ translate("Reply-To") }}</th>
 							<td class="privacy text-body-secondary text-break">
-								<span v-for="(t, i) in message.ReplyTo" :key="'bcc_' + i">
+								<span v-for="(addr, i) in message.ReplyTo" :key="'reply_' + i">
 									<template v-if="i > 0">,</template>
-									<span class="text-spaces">{{ t.Name }}</span>
-									&lt;<a :href="searchURI(t.Address)" class="text-body-secondary"> {{ t.Address }} </a
+									<span class="text-spaces">{{ addr.Name }}</span>
+									&lt;<a :href="searchURI(addr.Address)" class="text-body-secondary">
+										{{ addr.Address }} </a
 									>&gt;
 								</span>
 							</td>
@@ -350,7 +362,7 @@ onMounted(() => {
 							v-if="message.ReturnPath && message.From && message.ReturnPath != message.From.Address"
 							class="small"
 						>
-							<th class="text-nowrap">Return-Path</th>
+							<th class="text-nowrap">{{ translate("Return-Path") }}</th>
 							<td class="privacy text-body-secondary text-break">
 								&lt;<a :href="searchURI(message.ReturnPath)" class="text-body-secondary">
 									{{ message.ReturnPath }} </a
@@ -358,14 +370,14 @@ onMounted(() => {
 							</td>
 						</tr>
 						<tr>
-							<th class="small">Subject</th>
+							<th class="small">{{ translate("Subject") }}</th>
 							<td>
 								<strong v-if="message.Subject != ''" class="text-spaces">{{ message.Subject }}</strong>
-								<small v-else class="text-body-secondary">[ no subject ]</small>
+								<small v-else class="text-body-secondary">{{ translate("[ no subject ]") }}</small>
 							</td>
 						</tr>
 						<tr class="small">
-							<th class="small">Date</th>
+							<th class="small">{{ translate("Date") }}</th>
 							<td>
 								{{ messageDate(message.Date) }}
 								<small class="ms-2">({{ getFileSize(message.Size) }})</small>
@@ -373,13 +385,15 @@ onMounted(() => {
 						</tr>
 						<tr v-if="message.Username" class="small">
 							<th class="small">
-								Username
+								{{ translate("Username") }}
 								<i
 									class="bi bi-exclamation-circle ms-1"
 									data-bs-toggle="tooltip"
 									data-bs-placement="top"
 									data-bs-custom-class="custom-tooltip"
-									data-bs-title="The SMTP or send API username the client authenticated with"
+									:data-bs-title="
+										translate('The SMTP or send API username the client authenticated with')
+									"
 								>
 								</i>
 							</th>
@@ -388,7 +402,7 @@ onMounted(() => {
 							</td>
 						</tr>
 						<tr class="small">
-							<th>Tags</th>
+							<th>{{ translate("Tags") }}</th>
 							<td>
 								<select
 									v-model="messageTags"
@@ -399,16 +413,18 @@ onMounted(() => {
 									data-allow-new="true"
 									data-clear-end="true"
 									data-allow-clear="true"
-									data-placeholder="Add tags..."
+									:data-placeholder="translate('Add tags...')"
 									data-badge-style="secondary"
 									data-regex="^([a-zA-Z0-9\-\ \_\.@]){1,100}$"
 									data-separator="|,|"
 								>
-									<option value="">Type a tag...</option>
+									<option value="">{{ translate("Type a tag...") }}</option>
 									<!-- you need at least one option with the placeholder -->
-									<option v-for="t in availableTags" :key="t" :value="t">{{ t }}</option>
+									<option v-for="tagName in availableTags" :key="tagName" :value="tagName">
+										{{ tagName }}
+									</option>
 								</select>
-								<div class="invalid-feedback">Invalid tag name</div>
+								<div class="invalid-feedback">{{ translate("Invalid tag name") }}</div>
 								<EmailTagWarning :unavailable="message.CaptureTagsUnavailable" />
 							</td>
 						</tr>
@@ -418,7 +434,7 @@ onMounted(() => {
 							class="small"
 							:class="showUnsubscribe ? '' : 'd-none'"
 						>
-							<th>Unsubscribe</th>
+							<th>{{ translate("Unsubscribe") }}</th>
 							<td>
 								<span v-if="message.ListUnsubscribe.Links.length" class="text-muted small me-2">
 									<template v-for="(u, i) in message.ListUnsubscribe.Links">
@@ -464,19 +480,28 @@ onMounted(() => {
 			>
 				<div class="mt-2 mt-md-0">
 					<template v-if="message.Attachments.length">
-						<span class="badge rounded-pill text-bg-secondary p-2 mb-2" title="Attachments in this message">
-							Attachment<span v-if="message.Attachments.length > 1">s</span> ({{
-								message.Attachments.length
-							}})
+						<span
+							class="badge rounded-pill text-bg-secondary p-2 mb-2"
+							:title="translate('Attachments in this message')"
+						>
+							{{
+								message.Attachments.length > 1
+									? translate("Attachments ({count})", { count: message.Attachments.length })
+									: translate("Attachment ({count})", { count: message.Attachments.length })
+							}}
 						</span>
 						<br />
 					</template>
 					<span
 						v-if="message.Inline.length"
 						class="badge rounded-pill text-bg-secondary p-2"
-						title="Inline images in this message"
+						:title="translate('Inline images in this message')"
 					>
-						Inline image<span v-if="message.Inline.length > 1">s</span> ({{ message.Inline.length }})
+						{{
+							message.Inline.length > 1
+								? translate("Inline images ({count})", { count: message.Inline.length })
+								: translate("Inline image ({count})", { count: message.Inline.length })
+						}}
 					</span>
 				</div>
 			</div>
@@ -497,7 +522,7 @@ onMounted(() => {
 						aria-selected="true"
 						@click="resizeIFrames()"
 					>
-						HTML
+						{{ translate("HTML") }}
 					</button>
 					<button
 						type="button"
@@ -506,7 +531,7 @@ onMounted(() => {
 						aria-expanded="false"
 						data-bs-reference="parent"
 					>
-						<span class="visually-hidden">Toggle Dropdown</span>
+						<span class="visually-hidden">{{ translate("Toggle Dropdown") }}</span>
 					</button>
 					<div class="dropdown-menu">
 						<button
@@ -518,7 +543,7 @@ onMounted(() => {
 							aria-controls="nav-html-source"
 							aria-selected="false"
 						>
-							HTML Source
+							{{ translate("HTML Source") }}
 						</button>
 					</div>
 				</div>
@@ -532,7 +557,7 @@ onMounted(() => {
 					aria-controls="nav-html-source"
 					aria-selected="false"
 				>
-					HTML <span class="d-sm-none">Src</span><span class="d-none d-sm-inline">Source</span>
+					{{ translate("HTML Source") }}
 				</button>
 			</template>
 
@@ -575,7 +600,7 @@ onMounted(() => {
 				aria-selected="false"
 				:class="message.HTML == '' ? 'show' : ''"
 			>
-				Text
+				{{ translate("Text") }}
 			</button>
 			<button
 				id="nav-headers-tab"
@@ -587,7 +612,7 @@ onMounted(() => {
 				aria-controls="nav-headers"
 				aria-selected="false"
 			>
-				<span class="d-sm-none">Hdrs</span><span class="d-none d-sm-inline">Headers</span>
+				{{ translate("Headers") }}
 			</button>
 			<button
 				id="nav-raw-tab"
@@ -599,7 +624,7 @@ onMounted(() => {
 				aria-controls="nav-raw"
 				aria-selected="false"
 			>
-				Raw
+				{{ translate("Raw") }}
 			</button>
 			<div v-show="hasAnyChecksEnabled" class="dropdown d-xl-none">
 				<button class="nav-link dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
@@ -617,7 +642,7 @@ onMounted(() => {
 							aria-controls="nav-html"
 							aria-selected="false"
 						>
-							HTML Check
+							{{ translate("HTML Check") }}
 							<span
 								v-if="htmlScore !== false"
 								class="badge rounded-pill p-1 float-end"
@@ -638,7 +663,7 @@ onMounted(() => {
 							aria-controls="nav-link-check"
 							aria-selected="false"
 						>
-							Link Check
+							{{ translate("Link Check") }}
 							<span v-if="linkCheckErrors === 0" class="badge rounded-pill bg-success float-end">
 								<small>0</small>
 							</span>
@@ -681,7 +706,7 @@ onMounted(() => {
 				aria-controls="nav-html"
 				aria-selected="false"
 			>
-				HTML Check
+				{{ translate("HTML Check") }}
 				<span v-if="htmlScore !== false" class="badge rounded-pill p-1" :class="htmlScoreColor">
 					<small>{{ Math.floor(htmlScore) }}%</small>
 				</span>
@@ -697,7 +722,7 @@ onMounted(() => {
 				aria-controls="nav-link-check"
 				aria-selected="false"
 			>
-				Link Check
+				{{ translate("Link Check") }}
 				<i v-if="linkCheckErrors === 0" class="bi bi-check-all text-success"></i>
 				<span v-else-if="linkCheckErrors > 0" class="badge rounded-pill bg-danger">
 					<small>{{ formatNumber(linkCheckErrors) }}</small>
@@ -725,7 +750,7 @@ onMounted(() => {
 					<button
 						class="btn"
 						:disabled="scaleHTMLPreview == key"
-						:title="'Switch to ' + key + ' view'"
+						:title="translate('Switch to {view} view', { view: key })"
 						@click="scaleHTMLPreview = key"
 					>
 						<i class="bi" :class="'bi-' + key"></i>

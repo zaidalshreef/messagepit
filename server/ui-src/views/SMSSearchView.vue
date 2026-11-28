@@ -10,6 +10,7 @@ import { useRoute, useRouter } from "vue-router";
 
 const route = useRoute();
 const router = useRouter();
+const sharedAuth = document.getElementById("app")?.dataset.sharedAuth === "true";
 const eventBus = inject("eventBus");
 
 const { loading, resolve, formatNumber, get, getSearch, getPaginationParams } = useCommon();
@@ -30,7 +31,7 @@ const normalizedMessages = computed(() =>
 			Address: msg.From || t(msg.MessagingServiceSID ? "Sender not selected" : "Sender not supplied"),
 		},
 		To: [{ Address: msg.To, Name: "" }],
-		Subject: msg.Body || (msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "[ no message ]"),
+		Subject: msg.Body || (msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : t("[ no message ]")),
 		Snippet: msg.Body && msg.MediaCount ? `${t("Media links")} · ${msg.MediaCount}` : "",
 		Tags: [],
 		Attachments: 0,
@@ -104,48 +105,63 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<AppLayout active-tab="sms" offcanvas-id="smsSearchOffcanvas" offcanvas-title="SMS Search" :loading="loading">
+	<AppLayout
+		active-tab="sms"
+		offcanvas-id="smsSearchOffcanvas"
+		:offcanvas-title="t('SMS Search')"
+		:secondary-route="sharedAuth"
+		:loading="loading"
+	>
 		<template #search>
-			<form class="flex-fill" @submit="submitSearch">
+			<form class="flex-fill" data-legacy-body="body-localized" @submit="submitSearch">
 				<div class="input-group flex-nowrap">
 					<div class="ms-md-2 d-flex border bg-body rounded-start flex-fill position-relative">
 						<input
 							v-model.trim="search"
 							type="text"
 							class="form-control border-0"
-							aria-label="Search SMS"
-							placeholder="Search messages"
+							:aria-label="t('Search SMS')"
+							:placeholder="t('Search messages')"
+							dir="auto"
 						/>
-						<span
+						<button
 							v-if="search"
+							type="button"
 							class="btn btn-link position-absolute end-0 text-muted"
+							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
-							<i class="bi bi-x-circle"></i>
-						</span>
+							<i class="bi bi-x-circle" aria-hidden="true"></i>
+						</button>
 					</div>
-					<button class="btn btn-outline-secondary" type="submit">
-						<i class="bi bi-search"></i>
+					<button class="btn btn-outline-secondary" type="submit" :aria-label="t('Search SMS')">
+						<i class="bi bi-search" aria-hidden="true"></i>
 					</button>
 				</div>
 			</form>
 		</template>
 
 		<template #sidebar>
-			<div class="list-group my-2">
+			<div class="list-group my-2" data-legacy-body="body-localized">
 				<RouterLink to="/sms" class="list-group-item list-group-item-action">
 					<i class="bi bi-arrow-left me-1"></i>
-					All SMS
+					{{ t("All SMS") }}
 				</RouterLink>
 				<div v-if="total" class="list-group-item disabled small text-muted">
-					{{ formatNumber(total) }} result{{ total !== 1 ? "s" : "" }}
+					{{
+						total === 1
+							? t("{count} result", { count: formatNumber(total) })
+							: t("{count} results", { count: formatNumber(total) })
+					}}
 				</div>
 			</div>
 		</template>
 
 		<div id="message-page" class="flex-grow-1 overflow-y-auto">
 			<template v-if="!loading && !normalizedMessages.length">
-				<p class="text-center text-muted mt-5">No results for "{{ search }}"</p>
+				<p class="text-center text-muted mt-5" data-legacy-body="body-localized">
+					{{ t("No results for") }} <code dir="ltr">{{ search }}</code>
+				</p>
 			</template>
 			<template v-else>
 				<ListMessages

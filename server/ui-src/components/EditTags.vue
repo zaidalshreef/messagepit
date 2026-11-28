@@ -2,6 +2,8 @@
 import { ref, watch } from "vue";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const { del, put, resolve } = useCommon();
 
@@ -72,47 +74,54 @@ function resetTagEdit(t) {
 		<div class="modal-dialog modal-lg">
 			<div class="modal-content">
 				<div class="modal-header">
-					<h5 id="EditTagsModalLabel" class="modal-title">Edit tags</h5>
+					<h5 id="EditTagsModalLabel" class="modal-title text-base font-semibold tracking-tight">
+						Edit tags
+					</h5>
 					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 				</div>
-				<div class="modal-body">
-					<p>
+				<div class="modal-body grid gap-4">
+					<p class="text-sm text-muted-foreground">
 						Renaming a tag will update the tag for all messages. Deleting a tag will only delete the tag
 						itself, and not any messages which had the tag.
 					</p>
-					<div v-for="(t, i) in editableTags" :key="'tag_' + i" class="mb-3">
-						<div class="input-group has-validation">
-							<input
-								v-model.trim="t.after"
-								type="text"
-								class="form-control"
-								:class="!validTag(t) ? 'is-invalid' : ''"
-								aria-describedby="inputGroupPrepend"
-								required
-								@keydown.enter="renameTag(t)"
-								@keydown.esc="t.after = t.before"
-								@focus="resetTagEdit(t)"
-							/>
-							<button v-if="t.before != t.after" class="btn btn-success" @click="renameTag(t)">
-								Save
-							</button>
-							<template v-else>
-								<button
-									class="btn btn-outline-danger"
-									:class="tagToDelete.before == t.before ? 'text-white btn-danger' : ''"
+					<div v-if="editableTags.length" class="grid gap-3 rounded-lg border border-border bg-muted/30 p-4">
+						<div v-for="(t, i) in editableTags" :key="'tag_' + i" class="grid gap-1.5">
+							<div class="flex items-center gap-2">
+								<Input
+									v-model.trim="t.after"
+									type="text"
+									class="min-w-0 flex-1"
+									:class="!validTag(t) ? 'border-destructive focus-visible:ring-destructive/40' : ''"
+									:aria-invalid="!validTag(t) ? 'true' : undefined"
+									:aria-describedby="!validTag(t) ? `tag-invalid-${i}` : undefined"
+									required
+									@keydown.enter="renameTag(t)"
+									@keydown.esc="t.after = t.before"
+									@focus="resetTagEdit(t)"
+								/>
+								<Button v-if="t.before != t.after" size="sm" @click="renameTag(t)"> Save </Button>
+								<Button
+									v-else
+									size="sm"
+									:variant="tagToDelete.before == t.before ? 'destructive' : 'outline'"
+									:class="
+										tagToDelete.before == t.before ? '' : 'text-destructive hover:text-destructive'
+									"
 									@click="!tagToDelete ? (tagToDelete = t) : deleteTag()"
 									@blur="tagToDelete = false"
 								>
 									<template v-if="tagToDelete == t"> Confirm? </template>
 									<template v-else> Delete </template>
-								</button>
-							</template>
-							<div class="invalid-feedback">Invalid tag name</div>
+								</Button>
+							</div>
+							<p v-if="!validTag(t)" :id="`tag-invalid-${i}`" class="text-xs text-destructive">
+								Invalid tag name
+							</p>
 						</div>
 					</div>
 				</div>
 				<div class="modal-footer">
-					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+					<Button type="button" variant="outline" size="sm" data-bs-dismiss="modal">Close</Button>
 				</div>
 			</div>
 		</div>

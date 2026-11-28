@@ -11,7 +11,12 @@ import { mailboxHome, useCommon } from "../composables/useCommon";
 import { tagSearchRoute } from "../composables/emailTagSearch";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
+import { locale, t } from "../stores/locale";
 import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+import "dayjs/locale/ar";
+
+dayjs.extend(relativeTime);
 
 const route = useRoute();
 const router = useRouter();
@@ -33,6 +38,15 @@ const tick = ref(0);
 const MessageList = ref(null);
 const ScreenshotRef = ref(null);
 const ReleaseRef = ref(null);
+
+watch(
+	locale,
+	(value) => {
+		dayjs.locale(value === "ar" ? "ar" : "en");
+		tick.value++;
+	},
+	{ immediate: true },
+);
 
 const isRead = computed(() => {
 	const l = messagesList.value.length;
@@ -243,7 +257,7 @@ function getRelativeCreated(message) {
 
 function getPrimaryEmailTo(msg) {
 	if (msg.To && msg.To.length > 0) return msg.To[0].Address;
-	return "[ Undisclosed recipients ]";
+	return t("[ Undisclosed recipients ]");
 }
 
 function isActive(id) {
@@ -359,47 +373,52 @@ onUnmounted(() => {
 
 <template>
 	<!-- tick drives relative time updates without $forceUpdate -->
-	<div class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none" :data-tick="tick">
+	<div
+		class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none"
+		data-legacy-body="body-localized"
+		data-legacy-detail="body-localized"
+		:data-tick="tick"
+	>
 		<div class="col-12 col-xl-3 devlab-detail-brand pe-0">
 			<DevLabBrand to="/" @click="pagination.start = 0" />
 		</div>
 		<div v-if="!errorMessage" class="col col-xl-5">
 			<button
 				class="btn btn-outline-light me-3 d-xl-none"
-				title="Return to messages"
-				aria-label="Return to messages"
+				:title="t('Return to messages')"
+				:aria-label="t('Return to messages')"
 				@click="goBack()"
 			>
 				<i class="bi bi-arrow-return-left" aria-hidden="true"></i>
-				<span class="ms-2 d-none d-lg-inline">Back</span>
+				<span class="ms-2 d-none d-lg-inline">{{ t("Back") }}</span>
 			</button>
 			<button
 				class="btn btn-outline-light me-1 me-sm-2"
-				:title="isRead ? 'Mark unread' : 'Mark read'"
-				:aria-label="isRead ? 'Mark unread' : 'Mark read'"
+				:title="isRead ? t('Mark unread') : t('Mark read')"
+				:aria-label="isRead ? t('Mark unread') : t('Mark read')"
 				@click="toggleRead()"
 			>
 				<i class="bi me-md-2" :class="isRead ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
-				<span class="d-none d-md-inline">Mark <template v-if="isRead">un</template>read</span>
+				<span class="d-none d-md-inline">{{ isRead ? t("Mark unread") : t("Mark read") }}</span>
 			</button>
 			<button
 				v-if="mailbox.uiConfig.MessageRelay && mailbox.uiConfig.MessageRelay.Enabled"
 				class="btn btn-outline-light me-1 me-sm-2"
-				title="Release message"
-				aria-label="Release message"
+				:title="t('Release message')"
+				:aria-label="t('Release message')"
 				@click="initReleaseModal()"
 			>
 				<i class="bi bi-send me-md-2"></i>
-				<span class="d-none d-md-inline">Release</span>
+				<span class="d-none d-md-inline">{{ t("Release") }}</span>
 			</button>
 			<button
 				class="btn btn-outline-light me-1 me-sm-2"
-				title="Delete message"
-				aria-label="Delete message"
+				:title="t('Delete message')"
+				:aria-label="t('Delete message')"
 				@click="deleteMessage()"
 			>
 				<i class="bi bi-trash-fill me-md-2"></i>
-				<span class="d-none d-md-inline">Delete</span>
+				<span class="d-none d-md-inline">{{ t("Delete") }}</span>
 			</button>
 		</div>
 		<div
@@ -412,32 +431,34 @@ onUnmounted(() => {
 					class="btn btn-outline-light dropdown-toggle"
 					data-bs-toggle="dropdown"
 					aria-expanded="false"
-					aria-label="Download message"
+					:aria-label="t('Download message')"
 				>
 					<i class="bi bi-file-arrow-down-fill"></i>
-					<span class="d-none d-md-inline ms-1">Download</span>
+					<span class="d-none d-md-inline ms-1">{{ t("Download") }}</span>
 				</button>
 				<ul class="dropdown-menu dropdown-menu-end">
 					<li>
 						<a
 							:href="resolve('/api/v1/message/' + message.ID + '/raw?dl=1')"
 							class="dropdown-item"
-							title="Message source including headers, body and attachments"
+							:title="t('Message source including headers, body and attachments')"
 						>
-							Raw message
+							{{ t("Raw message") }}
 						</a>
 					</li>
 					<li v-if="message.HTML">
 						<button class="dropdown-item" @click="downloadMessageBody(message.HTML, 'html')">
-							HTML body
+							{{ t("HTML body") }}
 						</button>
 					</li>
 					<li v-if="message.HTML">
-						<button class="dropdown-item" @click="screenshotMessageHTML()">HTML screenshot</button>
+						<button class="dropdown-item" @click="screenshotMessageHTML()">
+							{{ t("HTML screenshot") }}
+						</button>
 					</li>
 					<li v-if="message.Text">
 						<button class="dropdown-item" @click="downloadMessageBody(message.Text, 'txt')">
-							Text body
+							{{ t("Text body") }}
 						</button>
 					</li>
 					<template v-if="message.Attachments && message.Attachments.length">
@@ -445,21 +466,21 @@ onUnmounted(() => {
 							<hr class="dropdown-divider" />
 						</li>
 						<li>
-							<h6 class="dropdown-header">Attachments</h6>
+							<h6 class="dropdown-header">{{ t("Attachments") }}</h6>
 						</li>
 						<li v-for="part in message.Attachments" :key="part.PartID">
 							<RouterLink
 								:to="'/api/v1/message/' + message.ID + '/part/' + part.PartID"
 								class="row m-0 dropdown-item d-flex"
 								target="_blank"
-								:title="part.FileName !== '' ? part.FileName : '[ unknown ]'"
+								:title="part.FileName !== '' ? part.FileName : t('[unknown]')"
 								style="min-width: 350px"
 							>
 								<div class="col-auto p-0 pe-1">
 									<i class="bi" :class="attachmentIcon(part)"></i>
 								</div>
 								<div class="col text-truncate p-0 pe-1">
-									{{ part.FileName !== "" ? part.FileName : "[ unknown ]" }}
+									{{ part.FileName !== "" ? part.FileName : t("[unknown]") }}
 								</div>
 								<div class="col-auto text-muted small p-0">
 									{{ getFileSize(part.Size) }}
@@ -472,21 +493,23 @@ onUnmounted(() => {
 							<hr class="dropdown-divider" />
 						</li>
 						<li>
-							<h6 class="dropdown-header">Inline image<span v-if="message.Inline.length > 1">s</span></h6>
+							<h6 class="dropdown-header">
+								{{ message.Inline.length > 1 ? t("Inline images") : t("Inline image") }}
+							</h6>
 						</li>
 						<li v-for="part in message.Inline" :key="part.PartID">
 							<RouterLink
 								:to="'/api/v1/message/' + message.ID + '/part/' + part.PartID"
 								class="row m-0 dropdown-item d-flex"
 								target="_blank"
-								:title="part.FileName !== '' ? part.FileName : '[ unknown ]'"
+								:title="part.FileName !== '' ? part.FileName : t('[unknown]')"
 								style="min-width: 350px"
 							>
 								<div class="col-auto p-0 pe-1">
 									<i class="bi" :class="attachmentIcon(part)"></i>
 								</div>
 								<div class="col text-truncate p-0 pe-1">
-									{{ part.FileName !== "" ? part.FileName : "[ unknown ]" }}
+									{{ part.FileName !== "" ? part.FileName : t("[unknown]") }}
 								</div>
 								<div class="col-auto text-muted small p-0">
 									{{ getFileSize(part.Size) }}
@@ -501,8 +524,8 @@ onUnmounted(() => {
 				:to="'/view/' + previousID"
 				class="btn btn-outline-light ms-1 ms-sm-2 me-1"
 				:class="previousID ? '' : 'disabled'"
-				title="View previous message"
-				aria-label="View previous message"
+				:title="t('View previous message')"
+				:aria-label="t('View previous message')"
 				:aria-disabled="!previousID"
 				:tabindex="previousID ? undefined : -1"
 			>
@@ -512,17 +535,22 @@ onUnmounted(() => {
 				:to="'/view/' + nextID"
 				class="btn btn-outline-light"
 				:class="nextID ? '' : 'disabled'"
-				aria-label="View next message"
+				:aria-label="t('View next message')"
 				:aria-disabled="!nextID"
 				:tabindex="nextID ? undefined : -1"
 			>
-				<i class="bi bi-caret-right-fill" title="View next message"></i>
+				<i class="bi bi-caret-right-fill" :title="t('View next message')"></i>
 			</RouterLink>
 			<About navbar />
 		</div>
 	</div>
 
-	<div class="row flex-fill" style="min-height: 0">
+	<div
+		class="row flex-fill"
+		style="min-height: 0"
+		data-legacy-body="body-localized"
+		data-legacy-detail="body-localized"
+	>
 		<div class="d-none d-xl-flex col-xl-3 h-100 flex-column">
 			<div v-if="mailbox.uiConfig.Label" class="text-center badge text-bg-primary py-2 my-2 w-100">
 				<div class="text-truncate fw-normal" style="line-height: 1rem">
@@ -534,14 +562,12 @@ onUnmounted(() => {
 				<button class="list-group-item list-group-item-action" @click="goBack()">
 					<i class="bi bi-arrow-return-left me-1"></i>
 					<span class="ms-1">
-						Return to
-						<template v-if="mailbox.searching">search</template>
-						<template v-else>inbox</template>
+						{{ mailbox.searching ? t("Return to search") : t("Return to inbox") }}
 					</span>
 					<span
 						v-if="mailbox.unread && !errorMessage"
 						class="badge rounded-pill ms-1 float-end text-bg-secondary"
-						title="Unread messages"
+						:title="t('Unread messages')"
 					>
 						{{ formatNumber(mailbox.unread) }}
 					</span>
@@ -555,7 +581,7 @@ onUnmounted(() => {
 				@scroll="scrollHandler"
 			>
 				<button v-if="liveLoaded >= 100" class="w-100 alert alert-warning small" @click="reloadWindow()">
-					Reload to see newer messages
+					{{ t("Reload to see newer messages") }}
 				</button>
 				<template v-if="messagesList && messagesList.length">
 					<div class="list-group">
@@ -569,7 +595,7 @@ onUnmounted(() => {
 						>
 							<div class="col overflow-x-hidden">
 								<div class="text-truncate privacy small">
-									<strong v-if="summary.From" :title="'From: ' + summary.From.Address">
+									<strong v-if="summary.From" :title="t('From') + ': ' + summary.From.Address">
 										{{ summary.From.Name ? summary.From.Name : summary.From.Address }}
 									</strong>
 								</div>
@@ -580,7 +606,7 @@ onUnmounted(() => {
 							</div>
 							<div class="col-12 overflow-x-hidden">
 								<div class="text-truncate privacy small">
-									To: {{ getPrimaryEmailTo(summary) }}
+									{{ t("To") }}: {{ getPrimaryEmailTo(summary) }}
 									<span v-if="summary.To && summary.To.length > 1">
 										[+{{ summary.To.length - 1 }}]
 									</span>
@@ -588,24 +614,24 @@ onUnmounted(() => {
 							</div>
 							<div class="col-12 overflow-x-hidden mt-1">
 								<div class="text-truncates small">
-									<b>{{ summary.Subject !== "" ? summary.Subject : "[ no subject ]" }}</b>
+									<b>{{ summary.Subject !== "" ? summary.Subject : t("[ no subject ]") }}</b>
 								</div>
 							</div>
 							<div v-if="summary.Tags.length" class="col-12">
 								<RouterLink
-									v-for="t in summary.Tags"
-									:key="t"
+									v-for="tag in summary.Tags"
+									:key="tag"
 									class="badge me-1 devlab-legacy-tag"
-									:to="tagSearchRoute(t, pagination.limit, pagination.defaultLimit)"
+									:to="tagSearchRoute(tag, pagination.limit, pagination.defaultLimit)"
 									:style="
 										mailbox.showTagColors
-											? { backgroundColor: colorHash(t) }
+											? { backgroundColor: colorHash(tag) }
 											: { backgroundColor: '#6c757d' }
 									"
-									:title="'Filter messages tagged with ' + t"
+									:title="t('Filter messages tagged with {tag}', { tag })"
 									@click="pagination.start = 0"
 								>
-									{{ t }}
+									{{ tag }}
 								</RouterLink>
 							</div>
 						</RouterLink>
@@ -618,7 +644,7 @@ onUnmounted(() => {
 			<div id="message-page" class="mh-100" style="overflow-y: auto">
 				<template v-if="errorMessage">
 					<h3 class="text-center my-3">
-						{{ errorMessage }}
+						{{ typeof errorMessage === "string" ? t(errorMessage) : errorMessage }}
 					</h3>
 				</template>
 				<Message v-else-if="message" :key="message.ID" :message="message" />

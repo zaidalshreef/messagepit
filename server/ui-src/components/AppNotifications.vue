@@ -5,6 +5,7 @@ import { mailbox } from "../stores/mailbox";
 import { smsStore } from "../stores/sms";
 import { webhooksStore } from "../stores/webhooks";
 import { useCommon } from "../composables/useCommon";
+import { t } from "../stores/locale";
 
 const eventBus = inject("eventBus");
 const { resolve } = useCommon();
@@ -115,9 +116,9 @@ function connect() {
 
 			if (!pauseNotifications.value) {
 				pauseNotifications.value = true;
-				const from = response.Data.From !== null ? response.Data.From.Address : "[unknown]";
+				const from = response.Data.From !== null ? response.Data.From.Address : t("[unknown]");
 				const subject = String(response.Data.Subject ?? "").substring(0, 100);
-				browserNotify("New mail from: " + from, subject);
+				browserNotify(t("New mail from: {from}", { from }), subject);
 				setMessageToast(response.Data);
 				window.setTimeout(() => {
 					pauseNotifications.value = false;
@@ -269,7 +270,7 @@ onMounted(() => {
 				</svg>
 				<strong class="me-auto">{{ error.Type }}</strong>
 				<small class="text-body-secondary">{{ error.IP }}</small>
-				<button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+				<button type="button" class="btn-close" data-bs-dismiss="toast" :aria-label="t('Close')"></button>
 			</div>
 			<div class="toast-body">
 				{{ error.Message }}
@@ -280,9 +281,9 @@ onMounted(() => {
 			<div v-if="toastMessage" class="toast-header">
 				<i class="bi bi-envelope-exclamation-fill me-2"></i>
 				<strong class="me-auto">
-					<RouterLink :to="'/view/' + toastMessage.ID" @click="closeToast">New message</RouterLink>
+					<RouterLink :to="'/view/' + toastMessage.ID" @click="closeToast">{{ t("New message") }}</RouterLink>
 				</strong>
-				<button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+				<button type="button" class="btn-close" data-bs-dismiss="toast" :aria-label="t('Close')"></button>
 			</div>
 
 			<div class="toast-body">
@@ -293,7 +294,7 @@ onMounted(() => {
 						@click="closeToast"
 					>
 						<template v-if="toastMessage.Subject !== ''">{{ toastMessage.Subject }}</template>
-						<template v-else> [ no subject ] </template>
+						<template v-else>{{ t("[ no subject ]") }}</template>
 					</RouterLink>
 				</div>
 			</div>

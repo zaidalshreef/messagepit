@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -59,6 +60,7 @@ type HTTPMockResponse struct {
 	ContentType string
 	Body        string
 	Headers     []HTTPMockHeader
+	DelayMS     int
 }
 
 // StoreWebhookWithMock atomically captures an open-workspace request and selects its response.
@@ -148,24 +150,45 @@ func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, que
 			return err
 		}
 		var response HTTPMockResponse
-		var headerJSON string
-		match := fmt.Sprintf(`SELECT Status, ContentType, Body, Headers FROM %s WHERE EnvironmentID = ? AND Method = ? AND Path = ?`, tenant("http_mock_rules"))
-		err = execer.QueryRowContext(ctx, match, environmentID, method, path).Scan(&response.Status, &response.ContentType, &response.Body, &headerJSON)
+		var headerJSON, matchersJSON, scenariosJSON, ruleID string
+		var callCount int
+		match := fmt.Sprintf(`SELECT ID, Status, ContentType, Body, Headers, DelayMS, Matchers, Scenarios, CallCount FROM %s WHERE EnvironmentID = ? AND Method = ? AND Path = ?`, tenant("http_mock_rules"))
+		err = execer.QueryRowContext(ctx, match, environmentID, method, path).Scan(&ruleID, &response.Status, &response.ContentType, &response.Body, &headerJSON, &response.DelayMS, &matchersJSON, &scenariosJSON, &callCount)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err == nil {
-			headers, err := storedHTTPMockHeaders(headerJSON)
+			responseHeaders, err := storedHTTPMockHeaders(headerJSON)
 			if err != nil {
 				return err
 			}
-			rule := HTTPMockRule{Method: method, Path: path, Status: response.Status, ContentType: response.ContentType, Body: response.Body, Headers: headers}
+			matchers, err := storedHTTPMockMatchers(matchersJSON)
+			if err != nil {
+				return err
+			}
+			scenarios, err := storedHTTPMockScenarios(scenariosJSON)
+			if err != nil {
+				return err
+			}
+			rule := HTTPMockRule{
+				ID: ruleID, Method: method, Path: path, Status: response.Status, ContentType: response.ContentType,
+				Body: response.Body, Headers: responseHeaders, DelayMS: response.DelayMS, Matchers: matchers, Scenarios: scenarios, CallCount: callCount,
+			}
 			if validateHTTPMock(&rule) != nil {
 				return ErrUnreadableHTTPMock
 			}
-			response.ContentType = rule.ContentType
-			response.Headers = rule.Headers
-			*mock = &response
+			if selectMatchingHTTPMockRule([]HTTPMockRule{rule}, query, headers) == nil {
+				return nil
+			}
+			selected := selectHTTPMockResponse(rule)
+			if len(rule.Scenarios) > 0 {
+				next := nextHTTPMockCallCount(callCount)
+				advance := fmt.Sprintf(`UPDATE %s SET CallCount = ? WHERE EnvironmentID = ? AND ID = ?`, tenant("http_mock_rules"))
+				if _, err := execer.ExecContext(ctx, advance, next, environmentID, ruleID); err != nil {
+					return err
+				}
+			}
+			*mock = &selected
 		}
 		return err
 	})
@@ -201,7 +224,7 @@ func storeWebhook(ctx context.Context, environmentID, tokenID, method, path, que
 
 // ListWebhooks returns a subset of webhook requests, sorted latest to oldest.
 func ListWebhooks(start, limit int) ([]WebhookRequestSummary, error) {
-	return listWebhooks(context.Background(), "", start, limit, nil)
+	return listWebhooks(context.Background(), "", start, limit, nil, captureOrdering{})
 }
 
 // ListEnvironmentWebhooks returns captured requests belonging to one environment.
@@ -214,21 +237,21 @@ func ListEnvironmentWebhooksContext(ctx context.Context, environmentID string, s
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return listWebhooks(ctx, environmentID, start, limit, nil)
+	return listWebhooks(ctx, environmentID, start, limit, nil, captureOrdering{})
 }
 
-func listWebhooks(ctx context.Context, environmentID string, start, limit int, after *capturePosition) ([]WebhookRequestSummary, error) {
+func listWebhooks(ctx context.Context, environmentID string, start, limit int, after *capturePosition, ordering captureOrdering) ([]WebhookRequestSummary, error) {
 	results := []WebhookRequestSummary{}
 
 	q := sqlf.From(tenant("webhook_requests") + " m").
 		Select(`m.ID, m.Method, m.Path, m.ContentType, m.SourceIP, m.BodySize, m.Snippet, m.Read, m.Created`).
-		OrderBy(captureOrder(environmentID)).
+		OrderBy(ordering.orderBy(environmentID != "")).
 		Limit(limit).
 		Offset(start)
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "webhook", LegacyEnvironmentID, environmentID)
 	}
-	applyCapturePosition(q, after)
+	ordering.applyPosition(q, after)
 
 	var scanErr error
 	if err := q.QueryAndClose(ctx, db, func(row *sql.Rows) {
@@ -358,7 +381,7 @@ func DeleteAllWebhooks() error {
 // SearchWebhooks searches the request target, content type, source IP and snippet.
 // It returns the matching page and total match count.
 func SearchWebhooks(query string, start, limit int) ([]WebhookRequestSummary, int, error) {
-	return searchWebhooks(context.Background(), "", query, start, limit, nil)
+	return searchWebhooks(context.Background(), "", query, "", start, limit, nil, captureOrdering{})
 }
 
 // SearchEnvironmentWebhooks searches the full request, including headers and body.
@@ -371,15 +394,15 @@ func SearchEnvironmentWebhooksContext(ctx context.Context, environmentID, query 
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchWebhooks(ctx, environmentID, query, start, limit, nil)
+	return searchWebhooks(ctx, environmentID, query, "", start, limit, nil, captureOrdering{})
 }
 
-func searchWebhooks(ctx context.Context, environmentID, query string, start, limit int, after *capturePosition) ([]WebhookRequestSummary, int, error) {
+func searchWebhooks(ctx context.Context, environmentID, query, timezone string, start, limit int, after *capturePosition, ordering captureOrdering) ([]WebhookRequestSummary, int, error) {
 	var results []WebhookRequestSummary
 	var total int
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		results, total, err = searchWebhooksWithReader(ctx, reader, environmentID, query, start, limit, after)
+		results, total, err = searchWebhooksWithReader(ctx, reader, environmentID, query, timezone, start, limit, after, ordering)
 		return err
 	})
 	if err != nil {
@@ -388,28 +411,25 @@ func searchWebhooks(ctx context.Context, environmentID, query string, start, lim
 	return results, total, nil
 }
 
-func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query string, start, limit int, after *capturePosition) ([]WebhookRequestSummary, int, error) {
+func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query, timezone string, start, limit int, after *capturePosition, ordering captureOrdering) ([]WebhookRequestSummary, int, error) {
 	like := "%" + query + "%"
 	results := []WebhookRequestSummary{}
 
 	condition := `(Method LIKE ? OR Path LIKE ? OR Authority LIKE ? OR EscapedPath LIKE ? OR Query LIKE ? OR ContentType LIKE ? OR SourceIP LIKE ? OR Snippet LIKE ?)`
 	args := []any{like, like, like, like, like, like, like, like}
 	if environmentID != "" {
-		like = literalSearchPattern(query)
-		headerSearch, headerArgs := scopedWebhookHeaderSearch(like)
-		condition = `(Method LIKE ? ESCAPE '\' OR Path LIKE ? ESCAPE '\' OR Authority LIKE ? ESCAPE '\' OR EscapedPath LIKE ? ESCAPE '\' OR Query LIKE ? ESCAPE '\' OR ContentType LIKE ? ESCAPE '\' OR SourceIP LIKE ? ESCAPE '\' OR instr(CAST(lower(CAST(Body AS TEXT)) AS BLOB), CAST(lower(?) AS BLOB)) > 0 OR ` + headerSearch + `)`
-		args = append([]any{like, like, like, like, like, like, like, query}, headerArgs...)
+		condition, args = scopedWebhookSearchCondition(query, timezone)
 	}
 	q := sqlf.From(tenant("webhook_requests")+" m").
 		Select(`ID, Method, Path, ContentType, SourceIP, BodySize, Snippet, Read, Created`).
 		Where(condition, args...).
-		OrderBy(captureOrder(environmentID)).
+		OrderBy(ordering.orderBy(environmentID != "")).
 		Limit(limit).
 		Offset(start)
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "webhook", LegacyEnvironmentID, environmentID)
 	}
-	applyCapturePosition(q, after)
+	ordering.applyPosition(q, after)
 
 	var scanErr error
 	if err := q.QueryAndClose(ctx, reader, func(row *sql.Rows) {
@@ -436,6 +456,7 @@ func searchWebhooksWithReader(ctx context.Context, reader sqlf.Executor, environ
 
 	var count int
 	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM %s m WHERE %s`, tenant("webhook_requests"), condition)
+	args = slices.Clone(args)
 	if environmentID != "" {
 		countQuery += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "webhook", LegacyEnvironmentID, environmentID)

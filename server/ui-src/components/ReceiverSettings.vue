@@ -3,6 +3,9 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const props = defineProps({
 	environment: { type: String, required: true },
@@ -184,115 +187,164 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-	<details class="mt-3">
-		<summary class="fw-semibold">{{ t(settings[kind].title) }}</summary>
-		<p class="text-muted mt-2">
-			{{
-				t("Approve the exact receiver URL and its IP ranges for this environment. Saving does not contact it.")
-			}}
-		</p>
-		<p class="text-muted">{{ t(settings[kind].description) }}</p>
-		<p v-if="loading" role="status">{{ t("Loading receiver settings…") }}</p>
-		<div v-if="error" class="alert alert-danger" role="alert">
-			{{ t(error) }}
-			<button
-				v-if="reloadRequired || !mode"
-				type="button"
-				class="btn btn-sm btn-outline-secondary ms-2"
-				@click="load"
+	<details class="group mt-3 rounded-lg border border-border bg-card">
+		<summary
+			class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 py-3 text-sm font-medium outline-none transition-[box-shadow] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden"
+		>
+			{{ t(settings[kind].title) }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div class="grid gap-3 border-t border-border px-4 py-3">
+			<div class="grid gap-1.5">
+				<p class="text-sm text-muted-foreground">
+					{{
+						t(
+							"Approve the exact receiver URL and its IP ranges for this environment. Saving does not contact it.",
+						)
+					}}
+				</p>
+				<p class="text-sm text-muted-foreground">{{ t(settings[kind].description) }}</p>
+			</div>
+			<p v-if="loading" class="text-sm text-muted-foreground" role="status">
+				{{ t("Loading receiver settings…") }}
+			</p>
+			<div
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
 			>
-				{{ t("Reload saved settings") }}
-			</button>
-			<span v-if="reloadRequired" class="d-block small mt-2">{{
-				t("Reloading discards your unsaved changes.")
-			}}</span>
-		</div>
-		<p v-if="notice" class="text-success" role="status">{{ t(notice) }}</p>
-		<p v-if="mode === 'external'" class="text-muted">
-			{{ t("These receivers are managed in server configuration.") }}
-		</p>
-		<template v-else-if="mode === 'managed'">
-			<p v-if="!targets.length" class="text-muted">{{ t("No receivers approved yet.") }}</p>
-			<ul v-else class="list-unstyled">
-				<li v-for="(target, index) in targets" :key="target.url" class="border-bottom py-2">
-					<div class="d-flex align-items-start justify-content-between gap-2 flex-wrap">
-						<div class="text-break">
-							<bdi dir="ltr">{{ target.url }}</bdi
-							><br /><span class="text-muted"
-								><bdi dir="ltr">{{ target.allowed_ips.join(", ") }}</bdi></span
+				<div class="flex flex-wrap items-center gap-2">
+					<span>{{ t(error) }}</span>
+					<Button v-if="reloadRequired || !mode" type="button" size="sm" variant="outline" @click="load">
+						{{ t("Reload saved settings") }}
+					</Button>
+				</div>
+				<span v-if="reloadRequired" class="mt-2 block text-xs">{{
+					t("Reloading discards your unsaved changes.")
+				}}</span>
+			</div>
+			<p v-if="notice" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
+				{{ t(notice) }}
+			</p>
+			<p
+				v-if="mode === 'external'"
+				class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground"
+			>
+				{{ t("These receivers are managed in server configuration.") }}
+			</p>
+			<template v-else-if="mode === 'managed'">
+				<div
+					v-if="!targets.length"
+					class="flex items-center gap-3 rounded-lg border border-dashed border-border px-4 py-6"
+				>
+					<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+						<i class="bi bi-send-check" aria-hidden="true"></i>
+					</span>
+					<p class="text-sm text-muted-foreground">{{ t("No receivers approved yet.") }}</p>
+				</div>
+				<ul v-else class="divide-y divide-border rounded-lg border border-border">
+					<li
+						v-for="(target, index) in targets"
+						:key="target.url"
+						class="flex flex-wrap items-center gap-3 px-3 py-2.5 text-sm hover:bg-muted/50"
+					>
+						<div class="min-w-0 flex-1 break-words">
+							<bdi class="font-mono text-xs" dir="ltr" translate="no">{{ target.url }}</bdi
+							><br /><span class="text-muted-foreground"
+								><bdi class="font-mono text-xs" dir="ltr" translate="no">{{
+									target.allowed_ips.join(", ")
+								}}</bdi></span
 							>
 						</div>
-						<div class="d-flex gap-2">
-							<button
+						<div class="flex items-center gap-2">
+							<Button
 								type="button"
-								class="btn btn-sm btn-outline-secondary"
+								variant="outline"
+								size="sm"
 								:disabled="saving || reloadRequired || editing !== null"
 								:aria-label="t('Edit receiver {url}', { url: target.url })"
 								@click="edit(index)"
 							>
 								{{ t("Edit") }}
-							</button>
-							<button
+							</Button>
+							<Button
 								type="button"
-								class="btn btn-sm btn-outline-danger"
+								variant="ghost"
+								size="sm"
+								class="text-destructive hover:text-destructive"
 								:disabled="saving || reloadRequired || editing !== null"
 								:aria-label="t('Remove receiver {url}', { url: target.url })"
 								@click="remove(index)"
 							>
 								{{ t("Remove") }}
-							</button>
+							</Button>
 						</div>
+					</li>
+				</ul>
+				<form
+					v-if="editing !== null || targets.length < 100"
+					class="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2"
+					@submit.prevent="submit"
+				>
+					<h5 class="text-sm font-semibold tracking-tight sm:col-span-2">
+						{{ t(editing === null ? "Add receiver" : "Edit receiver") }}
+					</h5>
+					<div class="grid gap-1.5">
+						<Label :for="`${inputPrefix}-url`">{{ t("Approved receiver URL") }}</Label>
+						<Input
+							:id="`${inputPrefix}-url`"
+							v-model="url"
+							type="url"
+							dir="ltr"
+							maxlength="2048"
+							autocomplete="off"
+							:disabled="saving"
+							required
+						/>
 					</div>
-				</li>
-			</ul>
-			<form v-if="editing !== null || targets.length < 100" @submit.prevent="submit">
-				<h5 class="h6 mt-3">{{ t(editing === null ? "Add receiver" : "Edit receiver") }}</h5>
-				<label class="form-label" :for="`${inputPrefix}-url`">{{ t("Approved receiver URL") }}</label>
-				<input
-					:id="`${inputPrefix}-url`"
-					v-model="url"
-					class="form-control form-control-sm"
-					type="url"
-					dir="ltr"
-					maxlength="2048"
-					autocomplete="off"
-					:disabled="saving"
-					required
-				/>
-				<label class="form-label mt-2" :for="`${inputPrefix}-ranges`">{{
-					t("Allowed IP ranges (CIDR)")
-				}}</label>
-				<input
-					:id="`${inputPrefix}-ranges`"
-					v-model="ranges"
-					class="form-control form-control-sm"
-					dir="ltr"
-					maxlength="2048"
-					autocomplete="off"
-					:disabled="saving"
-					:aria-describedby="`${inputPrefix}-help`"
-					required
-				/>
-				<p :id="`${inputPrefix}-help`" class="text-muted mt-1">
-					{{ t("Separate ranges with commas. All resolved addresses must be allowed.") }}
+					<div class="grid gap-1.5">
+						<Label :for="`${inputPrefix}-ranges`">{{ t("Allowed IP ranges (CIDR)") }}</Label>
+						<Input
+							:id="`${inputPrefix}-ranges`"
+							v-model="ranges"
+							dir="ltr"
+							maxlength="2048"
+							autocomplete="off"
+							:disabled="saving"
+							:aria-describedby="`${inputPrefix}-help`"
+							required
+						/>
+						<p :id="`${inputPrefix}-help`" class="text-xs text-muted-foreground">
+							{{ t("Separate ranges with commas. All resolved addresses must be allowed.") }}
+						</p>
+					</div>
+					<div class="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">
+						<Button
+							type="submit"
+							size="sm"
+							:disabled="saving || reloadRequired || !url.trim() || !ranges.trim()"
+						>
+							{{ t(saving ? "Saving…" : editing === null ? "Add receiver" : "Save receiver") }}
+						</Button>
+						<Button
+							v-if="editing !== null"
+							type="button"
+							size="sm"
+							variant="ghost"
+							:disabled="saving"
+							@click="resetForm"
+						>
+							{{ t("Cancel") }}
+						</Button>
+					</div>
+				</form>
+				<p v-else class="text-sm text-muted-foreground">
+					{{ t("The limit is 100 receivers per environment.") }}
 				</p>
-				<button
-					class="btn btn-sm btn-primary"
-					:disabled="saving || reloadRequired || !url.trim() || !ranges.trim()"
-				>
-					{{ t(saving ? "Saving…" : editing === null ? "Add receiver" : "Save receiver") }}
-				</button>
-				<button
-					v-if="editing !== null"
-					type="button"
-					class="btn btn-sm btn-outline-secondary ms-2"
-					:disabled="saving"
-					@click="resetForm"
-				>
-					{{ t("Cancel") }}
-				</button>
-			</form>
-			<p v-else class="text-muted">{{ t("The limit is 100 receivers per environment.") }}</p>
-		</template>
+			</template>
+		</div>
 	</details>
 </template>

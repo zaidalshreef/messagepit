@@ -15,37 +15,40 @@ function requested(value) {
 </script>
 
 <template>
-	<section v-if="settings || unavailable" class="mt-3 mb-3" :aria-label="t('Requested delivery settings')">
-		<h4 class="h6">{{ t("Requested delivery settings") }}</h4>
-		<p class="small text-muted mb-2">
+	<section v-if="settings || unavailable" class="grid gap-2" :aria-label="t('Requested delivery settings')">
+		<h4 class="text-sm font-semibold tracking-tight">{{ t("Requested delivery settings") }}</h4>
+		<p class="text-xs text-muted-foreground">
 			{{
 				t(
 					"These are application requests only. They do not confirm delivery over TLS, certificate verification, or DKIM signing.",
 				)
 			}}
 		</p>
-		<p v-if="unavailable" class="small text-muted mb-0">
+		<p v-if="unavailable" class="text-xs text-muted-foreground">
 			{{ t("The requested delivery settings could not be interpreted for this message.") }}
 		</p>
-		<dl v-else class="small mb-0">
-			<div>
-				<dt class="d-inline">{{ t("Require TLS") }}:</dt>
-				<dd class="d-inline ms-1" :class="{ 'fw-semibold': typeof settings?.require_tls === 'boolean' }">
+		<dl v-else class="m-0 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+			<div class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("Require TLS") }}:</dt>
+				<dd
+					class="m-0 min-w-0 break-words"
+					:class="{ 'font-semibold': typeof settings?.require_tls === 'boolean' }"
+				>
 					{{ t(requested(settings?.require_tls)) }}
 				</dd>
 			</div>
-			<div>
-				<dt class="d-inline">{{ t("Skip TLS certificate verification") }}:</dt>
+			<div class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("Skip TLS certificate verification") }}:</dt>
 				<dd
-					class="d-inline ms-1"
-					:class="{ 'fw-semibold': typeof settings?.skip_tls_verification === 'boolean' }"
+					class="m-0 min-w-0 break-words"
+					:class="{ 'font-semibold': typeof settings?.skip_tls_verification === 'boolean' }"
 				>
 					{{ t(requested(settings?.skip_tls_verification)) }}
 				</dd>
 			</div>
-			<div>
-				<dt class="d-inline">{{ t("DKIM signing") }}:</dt>
-				<dd class="d-inline ms-1" :class="{ 'fw-semibold': typeof settings?.dkim === 'boolean' }">
+			<div class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("DKIM signing") }}:</dt>
+				<dd class="m-0 min-w-0 break-words" :class="{ 'font-semibold': typeof settings?.dkim === 'boolean' }">
 					{{ t(requested(settings?.dkim)) }}
 				</dd>
 			</div>

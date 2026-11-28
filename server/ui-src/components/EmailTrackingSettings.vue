@@ -22,34 +22,36 @@ const global = computed(() => {
 </script>
 
 <template>
-	<section v-if="tracking || unavailable" class="mt-3 mb-3" :aria-label="t('Requested engagement settings')">
-		<h4 class="h6">{{ t("Requested engagement settings") }}</h4>
-		<p v-if="unavailable" class="small text-muted mb-2">
+	<section v-if="tracking || unavailable" class="grid gap-2" :aria-label="t('Requested engagement settings')">
+		<h4 class="text-sm font-semibold tracking-tight">{{ t("Requested engagement settings") }}</h4>
+		<p v-if="unavailable" class="text-xs text-muted-foreground">
 			{{ t("Some requested tracking settings could not be interpreted. Check the original email headers.") }}
 		</p>
-		<p v-if="tracking" class="small text-muted mb-2">
+		<p v-if="tracking" class="text-xs text-muted-foreground">
 			{{ t("The application requested these settings. DevLab does not add tracking pixels or rewrite links.") }}
 		</p>
-		<dl v-if="tracking" class="small mb-0">
-			<div v-if="tracking.global">
-				<dt class="d-inline">{{ t("Overall tracking") }}:</dt>
-				<dd class="d-inline ms-1">{{ t(global) }}</dd>
+		<dl v-if="tracking" class="m-0 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[8rem_minmax(0,1fr)]">
+			<div v-if="tracking.global" class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("Overall tracking") }}:</dt>
+				<dd class="m-0 min-w-0 break-words">{{ t(global) }}</dd>
 			</div>
-			<div v-if="typeof tracking.opens === 'boolean'">
-				<dt class="d-inline">{{ t("Open tracking") }}:</dt>
-				<dd class="d-inline ms-1">{{ t(tracking.opens ? "Requested" : "Not requested") }}</dd>
+			<div v-if="typeof tracking.opens === 'boolean'" class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("Open tracking") }}:</dt>
+				<dd class="m-0 min-w-0 break-words">{{ t(tracking.opens ? "Requested" : "Not requested") }}</dd>
 			</div>
-			<div v-if="tracking.links">
-				<dt class="d-inline">{{ t("Link tracking") }}:</dt>
-				<dd class="d-inline ms-1">{{ t(links) }}</dd>
+			<div v-if="tracking.links" class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("Link tracking") }}:</dt>
+				<dd class="m-0 min-w-0 break-words">{{ t(links) }}</dd>
 			</div>
-			<div v-if="typeof tracking.clicks === 'boolean'">
-				<dt class="d-inline">{{ t("Click tracking") }}:</dt>
-				<dd class="d-inline ms-1">{{ t(tracking.clicks ? "Requested" : "Not requested") }}</dd>
+			<div v-if="typeof tracking.clicks === 'boolean'" class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("Click tracking") }}:</dt>
+				<dd class="m-0 min-w-0 break-words">{{ t(tracking.clicks ? "Requested" : "Not requested") }}</dd>
 			</div>
-			<div v-if="typeof tracking.text_clicks === 'boolean'">
-				<dt class="d-inline">{{ t("Plain-text click tracking") }}:</dt>
-				<dd class="d-inline ms-1">{{ t(tracking.text_clicks ? "Requested" : "Not requested") }}</dd>
+			<div v-if="typeof tracking.text_clicks === 'boolean'" class="contents">
+				<dt class="text-xs font-medium text-muted-foreground">{{ t("Plain-text click tracking") }}:</dt>
+				<dd class="m-0 min-w-0 break-words">
+					{{ t(tracking.text_clicks ? "Requested" : "Not requested") }}
+				</dd>
 			</div>
 		</dl>
 	</section>

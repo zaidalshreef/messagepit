@@ -2,6 +2,8 @@
 import { onMounted, ref } from "vue";
 import axios from "axios";
 import AppLayout from "../components/AppLayout.vue";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
 
@@ -142,107 +144,137 @@ onMounted(async () => {
 					</p>
 				</div>
 			</div>
-			<div v-if="error" class="alert alert-danger" role="alert" dir="auto">{{ t(error) }}</div>
-			<form v-if="currentUser?.admin" class="d-flex gap-2 mb-4" @submit.prevent="createGroup">
+			<div
+				v-if="error"
+				class="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+				dir="auto"
+			>
+				{{ t(error) }}
+			</div>
+			<form v-if="currentUser?.admin" class="mb-4 flex gap-2" @submit.prevent="createGroup">
 				<label class="visually-hidden" for="group-name">{{ t("Group name") }}</label>
-				<input
+				<Input
 					id="group-name"
 					v-model="groupName"
-					class="form-control"
+					class="min-w-0 flex-1"
 					:placeholder="t('Group name')"
 					dir="auto"
-					maxlength="100"
+					:maxlength="100"
+					name="group-name"
+					autocomplete="off"
 				/>
-				<button class="btn btn-primary text-nowrap" :disabled="busy || !groupName.trim()">
+				<Button type="submit" class="shrink-0" :disabled="busy || !groupName.trim()">
 					{{ t("Create group") }}
-				</button>
+				</Button>
 			</form>
-			<div class="row g-4">
-				<div class="col-md-4">
-					<p v-if="!groups.length" class="text-muted">{{ t("No groups available.") }}</p>
-					<div v-else class="list-group devlab-project-list">
+			<div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+				<div class="min-w-0">
+					<p v-if="!groups.length" class="text-muted-foreground text-sm">{{ t("No groups available.") }}</p>
+					<div v-else class="mp-stagger flex flex-col gap-1">
 						<button
-							v-for="group in groups"
+							v-for="(group, index) in groups"
 							:key="group.id"
-							class="list-group-item list-group-item-action"
-							:class="{ active: selected?.id === group.id }"
+							type="button"
+							class="flex min-h-9 w-full items-center gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-start text-sm transition-[background-color,border-color,transform] duration-150 ease-out"
+							:class="
+								selected?.id === group.id
+									? 'border-primary/40 bg-primary/15 font-semibold shadow-[inset_2px_0_0_var(--primary)]'
+									: 'hover:bg-accent'
+							"
+							:style="{ '--mp-i': index }"
 							:aria-pressed="selected?.id === group.id"
 							@click="selectGroup(group)"
 						>
-							<i class="bi bi-people" aria-hidden="true"></i><bdi dir="auto">{{ group.name }}</bdi>
+							<i class="bi bi-people text-muted-foreground" aria-hidden="true"></i
+							><bdi class="min-w-0 truncate" dir="auto">{{ group.name }}</bdi>
 						</button>
 					</div>
 				</div>
-				<div class="col-md-8">
-					<div v-if="selected" class="card">
-						<div class="card-body">
-							<div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-								<h2 class="h5 mb-0">
-									<bdi dir="auto">{{ selected.name }}</bdi>
-								</h2>
-								<button
-									v-if="currentUser?.admin"
-									class="btn btn-sm btn-outline-danger"
-									:disabled="busy"
-									@click="deleteGroup"
-								>
-									{{ t("Delete group") }}
-								</button>
-							</div>
-							<form
-								v-if="currentUser?.admin && !openWorkspace"
-								class="d-flex gap-2 mb-3"
-								@submit.prevent="addMember"
+				<div class="min-w-0">
+					<div v-if="selected" :key="selected.id" class="mp-card mp-enter p-5 text-card-foreground">
+						<div class="mb-3 flex items-center justify-between gap-2">
+							<h2 class="mb-0 text-base font-semibold tracking-tight">
+								<bdi dir="auto">{{ selected.name }}</bdi>
+							</h2>
+							<Button
+								v-if="currentUser?.admin"
+								variant="destructive"
+								size="sm"
+								:disabled="busy"
+								@click="deleteGroup"
 							>
-								<label class="visually-hidden" for="member-subject">{{
-									t("Username or member subject ID")
-								}}</label>
-								<input
-									id="member-subject"
-									v-model="subject"
-									class="form-control"
-									:placeholder="
-										t(currentUser?.issuer === 'messagepit:local' ? 'Username' : 'Member subject ID')
-									"
-									dir="auto"
-									maxlength="255"
-								/>
-								<button class="btn btn-outline-primary text-nowrap" :disabled="busy || !subject.trim()">
-									{{ t("Add member") }}
-								</button>
-							</form>
-							<p v-if="openWorkspace" class="text-muted mb-0">
-								{{ t("Everyone can access projects in this workspace.") }}
-							</p>
-							<p v-else-if="!members.length" class="text-muted mb-0">
-								{{ t("No members in this group.") }}
-							</p>
-							<ul v-else class="list-group list-group-flush">
-								<li
-									v-for="member in members"
-									:key="member.issuer + member.subject"
-									class="list-group-item d-flex justify-content-between align-items-center gap-2"
+								{{ t("Delete group") }}
+							</Button>
+						</div>
+						<form
+							v-if="currentUser?.admin && !openWorkspace"
+							class="mb-3 flex gap-2"
+							@submit.prevent="addMember"
+						>
+							<label class="visually-hidden" for="member-subject">{{
+								t("Username or member subject ID")
+							}}</label>
+							<Input
+								id="member-subject"
+								v-model="subject"
+								class="min-w-0 flex-1"
+								:placeholder="
+									t(currentUser?.issuer === 'messagepit:local' ? 'Username' : 'Member subject ID')
+								"
+								dir="auto"
+								:maxlength="255"
+								name="member-subject"
+								autocomplete="off"
+								spellcheck="false"
+							/>
+							<Button
+								type="submit"
+								variant="outline"
+								class="shrink-0"
+								:disabled="busy || !subject.trim()"
+							>
+								{{ t("Add member") }}
+							</Button>
+						</form>
+						<p v-if="openWorkspace" class="text-muted-foreground mb-0 text-sm">
+							{{ t("Everyone can access projects in this workspace.") }}
+						</p>
+						<p v-else-if="!members.length" class="text-muted-foreground mb-0 text-sm">
+							{{ t("No members in this group.") }}
+						</p>
+						<ul v-else class="divide-y divide-border rounded-md border border-border">
+							<li
+								v-for="member in members"
+								:key="member.issuer + member.subject"
+								class="flex items-center justify-between gap-2 px-3 py-2"
+							>
+								<bdi class="min-w-0 break-words text-sm" dir="auto">{{ member.subject }}</bdi>
+								<Button
+									v-if="currentUser?.admin"
+									variant="destructive"
+									size="sm"
+									:disabled="busy"
+									:aria-label="t('Remove {subject}', { subject: member.subject })"
+									@click="removeMember(member)"
 								>
-									<bdi class="text-break" dir="auto">{{ member.subject }}</bdi>
-									<button
-										v-if="currentUser?.admin"
-										class="btn btn-sm btn-outline-danger"
-										:disabled="busy"
-										:aria-label="t('Remove {subject}', { subject: member.subject })"
-										@click="removeMember(member)"
-									>
-										{{ t("Remove") }}
-									</button>
-								</li>
-							</ul>
-						</div>
+									{{ t("Remove") }}
+								</Button>
+							</li>
+						</ul>
 					</div>
-					<div v-else class="card devlab-empty-project">
-						<div class="card-body">
+					<div
+						v-else
+						v-tilt
+						class="mp-card mp-enter grid justify-items-center gap-2 border-dashed p-10 text-center"
+					>
+						<span class="grid size-12 place-items-center rounded-xl bg-primary/10 text-xl text-primary">
 							<i class="bi bi-people" aria-hidden="true"></i>
-							<h2>{{ t("Select a group") }}</h2>
-							<p>{{ t("Choose a group to view its members and access.") }}</p>
-						</div>
+						</span>
+						<h2 class="mb-0 text-base font-semibold tracking-tight">{{ t("Select a group") }}</h2>
+						<p class="text-muted-foreground mb-0 max-w-sm text-sm">
+							{{ t("Choose a group to view its members and access.") }}
+						</p>
 					</div>
 				</div>
 			</div>

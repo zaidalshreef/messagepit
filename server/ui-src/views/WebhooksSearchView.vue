@@ -4,13 +4,18 @@ import Pagination from "../components/NavPagination.vue";
 import { useCommon } from "../composables/useCommon";
 import { canDisplayWebhookText } from "../composables/webhookText";
 import { pagination } from "../stores/pagination";
-import { t } from "../stores/locale";
+import { locale, t } from "../stores/locale";
 import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+import "dayjs/locale/ar";
 import { inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+dayjs.extend(relativeTime);
+
 const route = useRoute();
 const router = useRouter();
+const sharedAuth = document.getElementById("app")?.dataset.sharedAuth === "true";
 const eventBus = inject("eventBus");
 
 const { loading, resolve, formatNumber, get, getSearch, getPaginationParams } = useCommon();
@@ -20,6 +25,15 @@ const results = ref([]);
 const total = ref(0);
 const tick = ref(0);
 let tickTimer = null;
+
+watch(
+	locale,
+	(value) => {
+		dayjs.locale(value === "ar" ? "ar" : "en");
+		tick.value++;
+	},
+	{ immediate: true },
+);
 
 function getRelativeCreated(msg) {
 	return tick.value >= 0 ? dayjs(new Date(msg.Created)).fromNow() : "";
@@ -113,53 +127,63 @@ onUnmounted(() => {
 	<AppLayout
 		active-tab="webhooks"
 		offcanvas-id="webhooksSearchOffcanvas"
-		offcanvas-title="Webhook Search"
+		:offcanvas-title="t('Webhook Search')"
+		:secondary-route="sharedAuth"
 		:loading="loading"
 	>
 		<template #search>
-			<form class="flex-fill" @submit="submitSearch">
+			<form class="flex-fill" data-legacy-body="body-localized" @submit="submitSearch">
 				<div class="input-group flex-nowrap">
 					<div class="ms-md-2 d-flex border bg-body rounded-start flex-fill position-relative">
 						<input
 							v-model.trim="search"
 							type="text"
 							class="form-control border-0"
-							aria-label="Search webhooks"
-							placeholder="Search requests"
+							:aria-label="t('Search webhooks')"
+							:placeholder="t('Search requests')"
+							dir="auto"
 						/>
-						<span
+						<button
 							v-if="search"
+							type="button"
 							class="btn btn-link position-absolute end-0 text-muted"
+							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
-							<i class="bi bi-x-circle"></i>
-						</span>
+							<i class="bi bi-x-circle" aria-hidden="true"></i>
+						</button>
 					</div>
-					<button class="btn btn-outline-secondary" type="submit">
-						<i class="bi bi-search"></i>
+					<button class="btn btn-outline-secondary" type="submit" :aria-label="t('Search webhooks')">
+						<i class="bi bi-search" aria-hidden="true"></i>
 					</button>
 				</div>
 			</form>
 		</template>
 
 		<template #sidebar>
-			<div class="list-group my-2">
+			<div class="list-group my-2" data-legacy-body="body-localized">
 				<RouterLink to="/webhooks" class="list-group-item list-group-item-action">
 					<i class="bi bi-arrow-left me-1"></i>
-					All Webhooks
+					{{ t("All Webhooks") }}
 				</RouterLink>
 				<div v-if="total" class="list-group-item disabled small text-muted">
-					{{ formatNumber(total) }} result{{ total !== 1 ? "s" : "" }}
+					{{
+						total === 1
+							? t("{count} result", { count: formatNumber(total) })
+							: t("{count} results", { count: formatNumber(total) })
+					}}
 				</div>
 			</div>
 		</template>
 
 		<div id="webhook-list" class="flex-grow-1 overflow-y-auto">
 			<template v-if="!loading && !results.length">
-				<p class="text-center text-muted mt-5">No results for "{{ search }}"</p>
+				<p class="text-center text-muted mt-5" data-legacy-body="body-localized">
+					{{ t("No results for") }} <code dir="ltr">{{ search }}</code>
+				</p>
 			</template>
 			<template v-else>
-				<div class="list-group list-group-flush">
+				<div class="list-group list-group-flush" data-legacy-body="body-localized">
 					<RouterLink
 						v-for="msg in results"
 						:key="msg.ID"
@@ -183,7 +207,9 @@ onUnmounted(() => {
 								}}</template>
 								<template v-else-if="msg.Snippet">{{ msg.Snippet }}</template>
 								<template v-else-if="msg.ContentType">{{ msg.ContentType }}</template>
-								<template v-else><em>no body</em></template>
+								<template v-else
+									><em>{{ t("no body") }}</em></template
+								>
 							</span>
 							<span class="text-nowrap text-muted">{{ msg.SourceIP }}</span>
 						</div>

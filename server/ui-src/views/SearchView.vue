@@ -15,6 +15,7 @@ import { useRoute, useRouter } from "vue-router";
 const route = useRoute();
 const router = useRouter();
 const eventBus = inject("eventBus");
+const sharedAuth = document.getElementById("app")?.dataset.sharedAuth === "true";
 
 const { loading, resolve, getSearch, apiURI, loadMessages } = useMessages();
 
@@ -91,6 +92,7 @@ onUnmounted(() => {
 		active-tab="email"
 		offcanvas-id="offcanvas"
 		offcanvas-title="MIM DevLab"
+		:secondary-route="sharedAuth"
 		:loading="loading"
 		@brand-click="pagination.start = 0"
 	>

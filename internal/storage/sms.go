@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 // SearchSMS returns SMS messages matching their ID, From, To, or Body fields.
 // Returns the matching page and total match count.
 func SearchSMS(query string, start, limit int) ([]SMSMessageSummary, int, error) {
-	return searchSMS(context.Background(), "", query, start, limit, nil)
+	return searchSMS(context.Background(), "", query, "", start, limit, nil, captureOrdering{})
 }
 
 // SearchEnvironmentSMS searches SMS within one environment.
@@ -33,15 +34,15 @@ func SearchEnvironmentSMSContext(ctx context.Context, environmentID, query strin
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchSMS(ctx, environmentID, query, start, limit, nil)
+	return searchSMS(ctx, environmentID, query, "", start, limit, nil, captureOrdering{})
 }
 
-func searchSMS(ctx context.Context, environmentID, query string, start, limit int, after *capturePosition) ([]SMSMessageSummary, int, error) {
+func searchSMS(ctx context.Context, environmentID, query, timezone string, start, limit int, after *capturePosition, ordering captureOrdering) ([]SMSMessageSummary, int, error) {
 	var results []SMSMessageSummary
 	var total int
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		results, total, err = searchSMSWithReader(ctx, reader, environmentID, query, start, limit, after)
+		results, total, err = searchSMSWithReader(ctx, reader, environmentID, query, timezone, start, limit, after, ordering)
 		return err
 	})
 	if err != nil {
@@ -50,25 +51,25 @@ func searchSMS(ctx context.Context, environmentID, query string, start, limit in
 	return results, total, nil
 }
 
-func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query string, start, limit int, after *capturePosition) ([]SMSMessageSummary, int, error) {
+func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentID, query, timezone string, start, limit int, after *capturePosition, ordering captureOrdering) ([]SMSMessageSummary, int, error) {
 	like := "%" + query + "%"
 	condition := `(m.ID LIKE ? OR FromNumber LIKE ? OR ToNumber LIKE ? OR Body LIKE ?)`
+	args := []any{like, like, like, like}
 	if environmentID != "" {
-		like = literalSearchPattern(query)
-		condition = `(m.ID LIKE ? ESCAPE '\' OR FromNumber LIKE ? ESCAPE '\' OR ToNumber LIKE ? ESCAPE '\' OR Body LIKE ? ESCAPE '\')`
+		condition, args = scopedSMSSearchCondition(query, timezone)
 	}
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox")+" m").
-		Select(smsSummaryColumns()).
-		Where(condition, like, like, like, like).
-		OrderBy(captureOrder(environmentID)).
+		Select(smsSummaryColumns()+", "+smsBodyLengthSQL).
+		Where(condition, args...).
+		OrderBy(ordering.orderBy(environmentID != "")).
 		Limit(limit).
 		Offset(start)
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "sms", LegacyEnvironmentID, environmentID)
 	}
-	applyCapturePosition(q, after)
+	ordering.applyPosition(q, after)
 
 	var scanErr error
 	if err := q.QueryAndClose(ctx, reader, func(row *sql.Rows) {
@@ -76,11 +77,11 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 			return
 		}
 		var msg SMSMessageSummary
-		var created float64
+		var created, bodyLength float64
 		var read int
 		var mediaJSON, forcedMMS, queue, mediaOrdinals string
 		var scheduled, canceled, released, stopped string
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue, &mediaOrdinals); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue, &mediaOrdinals, &bodyLength); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
@@ -102,6 +103,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 		msg.ForcedMMS = forcedMMS == "1"
 		msg.Read = read == 1
 		msg.Created = time.UnixMilli(int64(created))
+		msg.bodyLength = int64(bodyLength)
 		results = append(results, msg)
 	}); err != nil {
 		return nil, 0, preferContextError(ctx, err)
@@ -112,7 +114,7 @@ func searchSMSWithReader(ctx context.Context, reader sqlf.Executor, environmentI
 
 	var count int
 	countQuery := fmt.Sprintf(`SELECT COUNT(*) FROM %s m WHERE %s`, tenant("sms_mailbox"), condition)
-	args := []any{like, like, like, like}
+	args = slices.Clone(args)
 	if environmentID != "" {
 		countQuery += ` AND ` + ownershipPredicate("m.ID")
 		args = append(args, "sms", LegacyEnvironmentID, environmentID)
@@ -274,7 +276,7 @@ func storeSMS(ctx context.Context, environmentID, tokenID, correlationID, from, 
 
 // ListSMS returns a subset of SMS messages, sorted latest to oldest.
 func ListSMS(start, limit int) ([]SMSMessageSummary, error) {
-	return listSMS(context.Background(), "", start, limit, nil)
+	return listSMS(context.Background(), "", start, limit, nil, captureOrdering{})
 }
 
 // ListEnvironmentSMS returns SMS messages belonging to one environment.
@@ -287,21 +289,21 @@ func ListEnvironmentSMSContext(ctx context.Context, environmentID string, start,
 	if environmentID == "" {
 		return nil, ErrEnvironmentNotFound
 	}
-	return listSMS(ctx, environmentID, start, limit, nil)
+	return listSMS(ctx, environmentID, start, limit, nil, captureOrdering{})
 }
 
-func listSMS(ctx context.Context, environmentID string, start, limit int, after *capturePosition) ([]SMSMessageSummary, error) {
+func listSMS(ctx context.Context, environmentID string, start, limit int, after *capturePosition, ordering captureOrdering) ([]SMSMessageSummary, error) {
 	results := []SMSMessageSummary{}
 
 	q := sqlf.From(tenant("sms_mailbox") + " m").
-		Select(smsSummaryColumns()).
-		OrderBy(captureOrder(environmentID)).
+		Select(smsSummaryColumns() + ", " + smsBodyLengthSQL).
+		OrderBy(ordering.orderBy(environmentID != "")).
 		Limit(limit).
 		Offset(start)
 	if environmentID != "" {
 		q = q.Where(ownershipPredicate("m.ID"), "sms", LegacyEnvironmentID, environmentID)
 	}
-	applyCapturePosition(q, after)
+	ordering.applyPosition(q, after)
 
 	var scanErr error
 	if err := q.QueryAndClose(ctx, db, func(row *sql.Rows) {
@@ -309,12 +311,12 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 			return
 		}
 		var msg SMSMessageSummary
-		var created float64
+		var created, bodyLength float64
 		var read int
 		var mediaJSON, forcedMMS, queue, mediaOrdinals string
 		var scheduled, canceled, released, stopped string
 
-		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue, &mediaOrdinals); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
+		if err := row.Scan(&msg.ID, &msg.From, &msg.To, &msg.Body, &read, &created, &mediaJSON, &msg.MessagingServiceSID, &msg.Direction, &scheduled, &canceled, &released, &stopped, &forcedMMS, &queue, &mediaOrdinals, &bodyLength); err != nil || !validSMSDirection(msg.Direction) || !validForcedMMS(forcedMMS, msg.Direction) {
 			scanErr = unreadableCapture("SMS")
 			return
 		}
@@ -337,6 +339,7 @@ func listSMS(ctx context.Context, environmentID string, start, limit int, after 
 
 		msg.Read = read == 1
 		msg.Created = time.UnixMilli(int64(created))
+		msg.bodyLength = int64(bodyLength)
 		results = append(results, msg)
 	}); err != nil {
 		return nil, preferContextError(ctx, err)

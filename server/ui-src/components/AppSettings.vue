@@ -6,6 +6,12 @@ import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
 import { setThemePreference, themePreference } from "../stores/theme";
 import { t as translate } from "../stores/locale";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const selectClass =
+	"flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
 
 const { get, put, resolve } = useCommon();
 
@@ -71,10 +77,21 @@ onMounted(() => {
 		data-bs-keyboard="false"
 	>
 		<div class="modal-dialog modal-lg">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h5 id="SettingsModalLabel" class="modal-title">MIM DevLab settings</h5>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+			<div class="modal-content" data-settings-locale="body-localized">
+				<div class="modal-header" data-settings-locale="body-localized">
+					<h5
+						id="SettingsModalLabel"
+						class="modal-title text-base font-semibold tracking-tight"
+						data-settings-locale="body-localized"
+					>
+						{{ translate("MIM DevLab settings") }}
+					</h5>
+					<button
+						type="button"
+						class="btn-close"
+						data-bs-dismiss="modal"
+						:aria-label="translate('Close')"
+					></button>
 				</div>
 				<div class="modal-body">
 					<ul id="myTab" class="nav nav-tabs" role="tablist">
@@ -88,8 +105,9 @@ onMounted(() => {
 								role="tab"
 								aria-controls="ui-tab-pane"
 								aria-selected="true"
+								data-settings-locale="body-localized"
 							>
-								Web UI
+								{{ translate("Web UI") }}
 							</button>
 						</li>
 						<li
@@ -106,8 +124,9 @@ onMounted(() => {
 								role="tab"
 								aria-controls="relay-tab-pane"
 								aria-selected="false"
+								data-settings-locale="body-localized"
 							>
-								Message release
+								{{ translate("Message release") }}
 							</button>
 						</li>
 						<li v-if="mailbox.uiConfig.ChaosEnabled" class="nav-item" role="presentation">
@@ -120,9 +139,10 @@ onMounted(() => {
 								role="tab"
 								aria-controls="chaos-tab-pane"
 								aria-selected="false"
+								data-settings-locale="body-localized"
 								@click="loadChaos"
 							>
-								Chaos
+								{{ translate("Chaos") }}
 							</button>
 						</li>
 					</ul>
@@ -134,99 +154,109 @@ onMounted(() => {
 							role="tabpanel"
 							aria-labelledby="ui-tab"
 							tabindex="0"
+							data-settings-locale="body-localized"
 						>
-							<div class="my-3">
-								<label for="theme" class="form-label">MIM DevLab theme</label>
-								<select id="theme" v-model="theme" class="form-select">
-									<option value="auto">Auto (detect from browser)</option>
-									<option value="light">Light theme</option>
-									<option value="dark">Dark theme</option>
-								</select>
-							</div>
-							<div class="mb-3">
-								<label for="timezone" class="form-label">Timezone (for date searches)</label>
-								<select
-									id="timezone"
-									v-model="mailbox.timeZone"
-									class="form-select tz"
-									data-allow-same="true"
-								>
-									<option disabled hidden value="">Select a timezone...</option>
-									<option v-for="t in timezones" :key="t" :value="t.tzCode">{{ t.label }}</option>
-								</select>
-							</div>
-							<div class="mb-3">
-								<div class="form-check form-switch">
-									<input
-										id="tagColors"
-										v-model="mailbox.showTagColors"
-										class="form-check-input"
-										type="checkbox"
-										role="switch"
-									/>
-									<label class="form-check-label" for="tagColors">
-										Use auto-generated tag colors
-									</label>
+							<div class="grid gap-4 py-4">
+								<div class="grid gap-1.5">
+									<Label for="theme">{{ translate("MIM DevLab theme") }}</Label>
+									<select id="theme" v-model="theme" :class="selectClass">
+										<option value="auto">{{ translate("Auto (detect from browser)") }}</option>
+										<option value="light">{{ translate("Light theme") }}</option>
+										<option value="dark">{{ translate("Dark theme") }}</option>
+									</select>
 								</div>
-							</div>
-							<div class="mb-3">
-								<div class="form-check form-switch">
-									<input
-										id="htmlCheck"
-										v-model="mailbox.showHTMLCheck"
-										class="form-check-input"
-										type="checkbox"
-										role="switch"
-									/>
-									<label class="form-check-label" for="htmlCheck">
-										Show HTML check message tab
-									</label>
+								<div class="grid gap-1.5">
+									<Label for="timezone">{{ translate("Timezone (for date searches)") }}</Label>
+									<select
+										id="timezone"
+										v-model="mailbox.timeZone"
+										:class="selectClass"
+										class="tz"
+										data-allow-same="true"
+										data-timezone-list="en-pending"
+									>
+										<option disabled hidden value="">
+											{{ translate("Select a timezone...") }}
+										</option>
+										<option
+											v-for="tz in timezones"
+											:key="tz"
+											:value="tz.tzCode"
+											lang="en"
+											dir="ltr"
+											data-settings-locale="en-pending"
+											data-timezone-option="en-pending"
+										>
+											{{ tz.label }}
+										</option>
+									</select>
 								</div>
-							</div>
-							<div class="mb-3">
-								<div class="form-check form-switch">
-									<input
-										id="linkCheck"
-										v-model="mailbox.showLinkCheck"
-										class="form-check-input"
-										type="checkbox"
-										role="switch"
-									/>
-									<label class="form-check-label" for="linkCheck">
-										Show link check message tab
-									</label>
-								</div>
-							</div>
-							<div v-if="mailbox.uiConfig.SpamAssassin" class="mb-3">
-								<div class="form-check form-switch">
-									<input
-										id="spamCheck"
-										v-model="mailbox.showSpamCheck"
-										class="form-check-input"
-										type="checkbox"
-										role="switch"
-									/>
-									<label class="form-check-label" for="spamCheck">
-										Show spam check message tab
-									</label>
-								</div>
-							</div>
-							<div class="mb-3">
-								<div class="form-check form-switch">
-									<input
-										id="skip-confirmations"
-										v-model="mailbox.skipConfirmations"
-										class="form-check-input"
-										type="checkbox"
-										role="switch"
-									/>
-									<label class="form-check-label" for="skip-confirmations">
-										Skip
-										<template v-if="!mailbox.uiConfig.HideDeleteAllButton">
-											<code>Delete all</code> &amp;
-										</template>
-										<code>Mark all read</code> confirmation dialogs
-									</label>
+								<div class="grid gap-3 rounded-lg border border-border bg-muted/30 p-4">
+									<div class="flex items-center">
+										<label class="flex items-center gap-2 text-sm" for="tagColors">
+											<input
+												id="tagColors"
+												v-model="mailbox.showTagColors"
+												class="size-4 rounded border-input accent-[var(--primary)]"
+												type="checkbox"
+												role="switch"
+											/>
+											{{ translate("Use auto-generated tag colors") }}
+										</label>
+									</div>
+									<div class="flex items-center">
+										<label class="flex items-center gap-2 text-sm" for="htmlCheck">
+											<input
+												id="htmlCheck"
+												v-model="mailbox.showHTMLCheck"
+												class="size-4 rounded border-input accent-[var(--primary)]"
+												type="checkbox"
+												role="switch"
+											/>
+											{{ translate("Show HTML check message tab") }}
+										</label>
+									</div>
+									<div class="flex items-center">
+										<label class="flex items-center gap-2 text-sm" for="linkCheck">
+											<input
+												id="linkCheck"
+												v-model="mailbox.showLinkCheck"
+												class="size-4 rounded border-input accent-[var(--primary)]"
+												type="checkbox"
+												role="switch"
+											/>
+											{{ translate("Show link check message tab") }}
+										</label>
+									</div>
+									<div v-if="mailbox.uiConfig.SpamAssassin" class="flex items-center">
+										<label class="flex items-center gap-2 text-sm" for="spamCheck">
+											<input
+												id="spamCheck"
+												v-model="mailbox.showSpamCheck"
+												class="size-4 rounded border-input accent-[var(--primary)]"
+												type="checkbox"
+												role="switch"
+											/>
+											{{ translate("Show spam check message tab") }}
+										</label>
+									</div>
+									<div class="flex items-center">
+										<label class="flex items-center gap-2 text-sm" for="skip-confirmations">
+											<input
+												id="skip-confirmations"
+												v-model="mailbox.skipConfirmations"
+												class="size-4 rounded border-input accent-[var(--primary)]"
+												type="checkbox"
+												role="switch"
+											/>
+											<template v-if="!mailbox.uiConfig.HideDeleteAllButton">
+												{{ translate("Skip Delete all & Mark all read confirmation dialogs") }}
+											</template>
+											<template v-else>
+												{{ translate("Skip Mark all read confirmation dialogs") }}
+											</template>
+										</label>
+									</div>
 								</div>
 							</div>
 						</div>
@@ -239,29 +269,31 @@ onMounted(() => {
 							role="tabpanel"
 							aria-labelledby="relay-tab"
 							tabindex="0"
+							data-settings-locale="body-localized"
 						>
-							<div class="my-3 mb-5">
-								<label class="form-label">Default release address(es)</label>
-								<div class="form-text mb-2">
-									You can designate the default "send to" addresses here, which will automatically
-									populate the field in the message release dialog. This setting applies only to your
-									browser. If this field is left empty, it will revert to the original recipients of
-									the message.
-								</div>
+							<div class="grid gap-1.5 py-4">
+								<Label>{{ translate("Default release address(es)") }}</Label>
+								<p class="text-xs text-muted-foreground">
+									{{
+										translate(
+											'You can designate the default "send to" addresses here, which will automatically populate the field in the message release dialog. This setting applies only to your browser. If this field is left empty, it will revert to the original recipients of the message.',
+										)
+									}}
+								</p>
 								<select
 									v-model="mailbox.defaultReleaseAddresses"
-									class="form-select tag-selector default-release-addresses"
+									class="tag-selector default-release-addresses hidden"
 									multiple
 									data-allow-new="true"
 									data-clear-end="true"
 									data-allow-clear="true"
-									data-placeholder="Enter email addresses..."
+									:data-placeholder="translate('Enter email addresses...')"
 									data-add-on-blur="true"
 									data-badge-style="primary"
 									data-regex='^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|.(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$'
 									data-separator="|,|"
 								>
-									<option value="">Enter email addresses...</option>
+									<option value="">{{ translate("Enter email addresses...") }}</option>
 									<!-- you need at least one option with the placeholder -->
 									<option
 										v-for="t in defaultReleaseAddressesOptions"
@@ -271,7 +303,7 @@ onMounted(() => {
 										{{ t }}
 									</option>
 								</select>
-								<div class="invalid-feedback">Invalid email address</div>
+								<div class="invalid-feedback">{{ translate("Invalid email address") }}</div>
 							</div>
 						</div>
 
@@ -282,8 +314,9 @@ onMounted(() => {
 							role="tabpanel"
 							aria-labelledby="chaos-tab"
 							tabindex="0"
+							data-settings-locale="body-localized"
 						>
-							<p class="my-3">
+							<p class="my-3 text-sm">
 								{{
 									translate(
 										"Simulate random SMTP failures and response codes to test application recovery.",
@@ -291,111 +324,160 @@ onMounted(() => {
 								}}
 							</p>
 
-							<ul>
+							<ul class="mb-0 grid list-disc gap-1 ps-5 text-sm">
 								<li>
-									<code>Response code</code> is the SMTP error code returned by the server if this
-									error is triggered. Error codes must range between 400 and 599.
+									<code>{{ translate("Response code") }}</code>
+									{{
+										translate(
+											"is the SMTP error code returned by the server if this error is triggered. Error codes must range between 400 and 599.",
+										)
+									}}
 								</li>
 								<li>
-									<code>Error probability</code> is the % chance that the error will occur per message
-									delivery, where <code>0</code>(%) is disabled and <code>100</code>(%) wil always
-									trigger. A probability of <code>50</code> will trigger on approximately 50% of
-									messages received.
+									<code>{{ translate("Error probability") }}</code>
+									{{
+										translate(
+											"is the % chance that the error will occur per message delivery, where 0(%) is disabled and 100(%) will always trigger. A probability of 50 will trigger on approximately 50% of messages received.",
+										)
+									}}
 								</li>
 							</ul>
 
 							<template v-if="chaosConfig">
-								<div class="mt-4 mb-4" :class="chaosUpdated ? 'was-validated' : ''">
-									<div class="mb-4">
-										<label>Trigger: <code>Sender</code></label>
-										<div class="form-text">
-											Trigger an error response based on the sender (From / Sender).
+								<div
+									class="my-4 grid gap-4 rounded-lg border border-border bg-muted/30 p-4"
+									:class="chaosUpdated ? '[&_input:invalid]:border-destructive' : ''"
+								>
+									<div class="grid gap-2">
+										<div class="grid gap-1">
+											<p class="text-sm font-medium">
+												{{ translate("Trigger:") }} <code>Sender</code>
+											</p>
+											<p class="text-xs text-muted-foreground">
+												{{
+													translate(
+														"Trigger an error response based on the sender (From / Sender).",
+													)
+												}}
+											</p>
 										</div>
-										<div class="row mt-1">
-											<div class="col">
-												<label class="form-label"> Response code </label>
-												<input
+										<div class="grid gap-4 sm:grid-cols-2">
+											<div class="grid gap-1.5">
+												<Label for="chaos-sender-code">{{ translate("Response code") }}</Label>
+												<Input
+													id="chaos-sender-code"
 													v-model.number="chaosConfig.Sender.ErrorCode"
 													type="number"
-													class="form-control"
 													min="400"
 													max="599"
 													required
 												/>
 											</div>
-											<div class="col">
-												<label class="form-label">
-													Error probability ({{ chaosConfig.Sender.Probability }}%)
-												</label>
+											<div class="grid gap-1.5">
+												<Label for="chaos-sender-probability">
+													{{
+														translate("Error probability ({pct}%)", {
+															pct: chaosConfig.Sender.Probability,
+														})
+													}}
+												</Label>
 												<input
+													id="chaos-sender-probability"
 													v-model.number="chaosConfig.Sender.Probability"
 													type="range"
-													class="form-range mt-1"
+													class="h-8 w-full accent-[var(--primary)]"
 													min="0"
 													max="100"
 												/>
 											</div>
 										</div>
 									</div>
-
-									<div class="mb-4">
-										<label>Trigger: <code>Recipient</code></label>
-										<div class="form-text">
-											Trigger an error response based on the recipients (To, Cc, Bcc).
+									<div class="grid gap-2">
+										<div class="grid gap-1">
+											<p class="text-sm font-medium">
+												{{ translate("Trigger:") }} <code>Recipient</code>
+											</p>
+											<p class="text-xs text-muted-foreground">
+												{{
+													translate(
+														"Trigger an error response based on the recipients (To, Cc, Bcc).",
+													)
+												}}
+											</p>
 										</div>
-										<div class="row mt-1">
-											<div class="col">
-												<label class="form-label"> Response code </label>
-												<input
+										<div class="grid gap-4 sm:grid-cols-2">
+											<div class="grid gap-1.5">
+												<Label for="chaos-recipient-code">{{
+													translate("Response code")
+												}}</Label>
+												<Input
+													id="chaos-recipient-code"
 													v-model.number="chaosConfig.Recipient.ErrorCode"
 													type="number"
-													class="form-control"
 													min="400"
 													max="599"
 													required
 												/>
 											</div>
-											<div class="col">
-												<label class="form-label">
-													Error probability ({{ chaosConfig.Recipient.Probability }}%)
-												</label>
+											<div class="grid gap-1.5">
+												<Label for="chaos-recipient-probability">
+													{{
+														translate("Error probability ({pct}%)", {
+															pct: chaosConfig.Recipient.Probability,
+														})
+													}}
+												</Label>
 												<input
+													id="chaos-recipient-probability"
 													v-model.number="chaosConfig.Recipient.Probability"
 													type="range"
-													class="form-range mt-1"
+													class="h-8 w-full accent-[var(--primary)]"
 													min="0"
 													max="100"
 												/>
 											</div>
 										</div>
 									</div>
-
-									<div class="mb-4">
-										<label>Trigger: <code>Authentication</code></label>
-										<div class="form-text">
-											Trigger an authentication error response. Note that SMTP authentication must
-											be configured too.
+									<div class="grid gap-2">
+										<div class="grid gap-1">
+											<p class="text-sm font-medium">
+												{{ translate("Trigger:") }} <code>Authentication</code>
+											</p>
+											<p class="text-xs text-muted-foreground">
+												{{
+													translate(
+														"Trigger an authentication error response. Note that SMTP authentication must be configured too.",
+													)
+												}}
+											</p>
 										</div>
-										<div class="row mt-1">
-											<div class="col">
-												<label class="form-label"> Response code </label>
-												<input
+										<div class="grid gap-4 sm:grid-cols-2">
+											<div class="grid gap-1.5">
+												<Label for="chaos-authentication-code">{{
+													translate("Response code")
+												}}</Label>
+												<Input
+													id="chaos-authentication-code"
 													v-model.number="chaosConfig.Authentication.ErrorCode"
 													type="number"
-													class="form-control"
 													min="400"
 													max="599"
 													required
 												/>
 											</div>
-											<div class="col">
-												<label class="form-label">
-													Error probability ({{ chaosConfig.Authentication.Probability }}%)
-												</label>
+											<div class="grid gap-1.5">
+												<Label for="chaos-authentication-probability">
+													{{
+														translate("Error probability ({pct}%)", {
+															pct: chaosConfig.Authentication.Probability,
+														})
+													}}
+												</Label>
 												<input
+													id="chaos-authentication-probability"
 													v-model.number="chaosConfig.Authentication.Probability"
 													type="range"
-													class="form-range mt-1"
+													class="h-8 w-full accent-[var(--primary)]"
 													min="0"
 													max="100"
 												/>
@@ -404,15 +486,19 @@ onMounted(() => {
 									</div>
 								</div>
 
-								<div v-if="chaosUpdated" class="mb-3 text-center">
-									<button class="btn btn-success" @click="saveChaos">Update Chaos</button>
+								<div v-if="chaosUpdated" class="mb-3 flex justify-center">
+									<Button type="button" size="sm" @click="saveChaos">
+										{{ translate("Update Chaos") }}
+									</Button>
 								</div>
 							</template>
 						</div>
 					</div>
-					<div class="modal-footer">
-						<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-					</div>
+				</div>
+				<div class="modal-footer" data-settings-locale="body-localized">
+					<Button type="button" variant="outline" size="sm" data-bs-dismiss="modal">
+						{{ translate("Close") }}
+					</Button>
 				</div>
 			</div>
 		</div>

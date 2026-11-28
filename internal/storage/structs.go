@@ -225,6 +225,8 @@ type SMSMessageSummary struct {
 	Read bool
 	// Received date & time
 	Created time.Time
+	// bodyLength is the body's character count, the key of length-ordered pages.
+	bodyLength int64
 }
 
 // SMSSchedule exposes only the simulation state and originally requested time.

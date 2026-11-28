@@ -48,8 +48,8 @@ const validity = computed(() => {
 </script>
 
 <template>
-	<span v-if="label" class="d-block small text-muted">
-		<strong>{{ t(label) }}</strong>
+	<span v-if="label" class="block text-xs text-muted-foreground">
+		<strong class="font-medium text-foreground">{{ t(label) }}</strong>
 		<span v-if="detailed && validity !== null">
 			· {{ t("Queue validity: {seconds} seconds", { seconds: validity }) }}</span
 		>

@@ -88,6 +88,23 @@ self.addEventListener("notificationclick", (event) => {
 	);
 });
 
+/** Build the network-first offline fallback. Prefer Arabic when Accept-Language starts with ar. */
+function offlineFallbackHTML(request) {
+	const accept = String(request.headers.get("Accept-Language") || "")
+		.toLowerCase()
+		.split(",")[0]
+		.trim();
+	const arabic = accept.startsWith("ar");
+	const lang = arabic ? "ar" : "en";
+	const dir = arabic ? "rtl" : "ltr";
+	const title = arabic ? "غير متصل · MIM DevLab" : "Offline · MIM DevLab";
+	const heading = arabic ? "أنت غير متصل" : "You are offline";
+	const body = arabic
+		? "أعد الاتصال لفتح MIM DevLab. لا تُخزَّن البيانات الملتقطة للاستخدام دون اتصال."
+		: "Reconnect to open MIM DevLab. Captured data is not stored for offline access.";
+	return `<!doctype html><html lang="${lang}" dir="${dir}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f9fafb" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#111827" media="(prefers-color-scheme: dark)"><title>${title}</title><style>body{font:16px system-ui,sans-serif;background:#f9fafb;color:#111827;margin:0;padding:3rem 1.25rem}main{max-width:36rem;margin:auto}h1{color:#0f766e}p{line-height:1.5}@media(prefers-color-scheme:dark){body{background:#111827;color:#f3f4f6}h1{color:#1ad9c7}}</style><main><h1>${heading}</h1><p>${body}</p></main></html>`;
+}
+
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
 	if (request.method !== "GET" || request.mode !== "navigate" || !request.url.startsWith(self.registration.scope))
@@ -95,17 +112,14 @@ self.addEventListener("fetch", (event) => {
 	event.respondWith(
 		fetch(request).catch(
 			() =>
-				new Response(
-					'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f5f7f6" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)"><title>Offline · MIM DevLab</title><style>body{font:16px system-ui,sans-serif;background:#f5f7f6;color:#1a1a1a;margin:0;padding:3rem 1.25rem}main{max-width:36rem;margin:auto}h1{color:#006b60}p{line-height:1.5}@media(prefers-color-scheme:dark){body{background:#1a1a1a;color:#e6e6e6}h1{color:#66d6c7}}</style><main><h1>You are offline</h1><p>Reconnect to open MIM DevLab. Captured data is not stored for offline access.</p></main></html>',
-					{
-						status: 503,
-						headers: {
-							"Content-Type": "text/html; charset=utf-8",
-							"Cache-Control": "no-store",
-							"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'",
-						},
+				new Response(offlineFallbackHTML(request), {
+					status: 503,
+					headers: {
+						"Content-Type": "text/html; charset=utf-8",
+						"Cache-Control": "no-store",
+						"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'",
 					},
-				),
+				}),
 		),
 	);
 });

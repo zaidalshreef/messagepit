@@ -3,7 +3,10 @@ import { onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { t } from "../stores/locale";
 
-const props = defineProps({ url: { type: String, required: true } });
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+const props = defineProps({ embedded: { type: Boolean, default: false }, url: { type: String, required: true } });
 const destination = ref("");
 const includeHeaders = ref(false);
 const pending = ref(false);
@@ -64,53 +67,85 @@ async function replay() {
 </script>
 
 <template>
-	<details class="devlab-webhook-section">
-		<summary>{{ t("Replay request") }}</summary>
-		<p id="webhook-replay-help" class="small text-muted mt-2 mb-3">
-			{{
-				t(
-					"Send the captured method, content type and body to an approved receiver. The original path and query are not added.",
-				)
-			}}
-		</p>
-		<form aria-describedby="webhook-replay-help" @submit.prevent="replay">
-			<label class="form-label small" for="webhook-replay-url">{{ t("Approved receiver URL") }}</label>
-			<input
-				id="webhook-replay-url"
-				v-model="destination"
-				class="form-control form-control-sm"
-				type="url"
-				dir="ltr"
-				maxlength="2048"
-				autocomplete="off"
-				:disabled="pending"
-				required
-			/>
-			<div class="form-check mt-3">
-				<input
-					id="webhook-replay-headers"
-					v-model="includeHeaders"
-					class="form-check-input"
-					type="checkbox"
-					:disabled="pending"
-					aria-describedby="webhook-replay-headers-help"
-				/>
-				<label class="form-check-label small" for="webhook-replay-headers">{{
-					t("Include captured headers")
-				}}</label>
-			</div>
-			<p id="webhook-replay-headers-help" class="small text-muted mt-1">
-				{{
-					t("Authorization, cookies and connection headers are excluded. Other headers may contain secrets.")
-				}}
+	<component
+		:is="embedded ? 'section' : 'details'"
+		:class="['devlab-webhook-section', embedded ? 'grid gap-3' : 'group rounded-lg border border-border bg-card']"
+	>
+		<summary
+			v-if="!embedded"
+			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
+		>
+			{{ t("Replay request") }}
+			<i
+				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				aria-hidden="true"
+			></i>
+		</summary>
+		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
+			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">
+				<h4 v-if="embedded" class="text-sm font-semibold tracking-tight">{{ t("Replay request") }}</h4>
+				<p id="webhook-replay-help" class="text-xs text-muted-foreground">
+					{{
+						t(
+							"Send the captured method, content type and body to an approved receiver. The original path and query are not added.",
+						)
+					}}
+				</p>
+			</component>
+			<form class="grid gap-3" aria-describedby="webhook-replay-help" @submit.prevent="replay">
+				<div class="grid gap-1.5">
+					<Label for="webhook-replay-url">{{ t("Approved receiver URL") }}</Label>
+					<Input
+						id="webhook-replay-url"
+						v-model="destination"
+						type="url"
+						dir="ltr"
+						maxlength="2048"
+						autocomplete="off"
+						:disabled="pending"
+						required
+					/>
+				</div>
+				<div class="grid gap-1.5">
+					<div class="flex items-center gap-2">
+						<input
+							id="webhook-replay-headers"
+							v-model="includeHeaders"
+							class="size-4 shrink-0 rounded-sm border border-input accent-primary"
+							type="checkbox"
+							:disabled="pending"
+							aria-describedby="webhook-replay-headers-help"
+						/>
+						<Label for="webhook-replay-headers">{{ t("Include captured headers") }}</Label>
+					</div>
+					<p id="webhook-replay-headers-help" class="text-xs text-muted-foreground">
+						{{
+							t(
+								"Authorization, cookies and connection headers are excluded. Other headers may contain secrets.",
+							)
+						}}
+					</p>
+				</div>
+				<div>
+					<Button type="submit" size="sm" :disabled="pending || !destination">
+						{{ t(pending ? "Replaying…" : "Replay request") }}
+					</Button>
+				</div>
+			</form>
+			<p
+				v-if="status !== null"
+				class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
+				role="status"
+			>
+				{{ t("Receiver response: HTTP {status}.", { status }) }}
 			</p>
-			<button type="submit" class="btn btn-sm btn-outline-primary" :disabled="pending || !destination">
-				{{ t(pending ? "Replaying…" : "Replay request") }}
-			</button>
-		</form>
-		<p v-if="status !== null" class="small mt-2 mb-0" role="status">
-			{{ t("Receiver response: HTTP {status}.", { status }) }}
-		</p>
-		<p v-if="error" class="small text-danger mt-2 mb-0" role="status">{{ t(error) }}</p>
-	</details>
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="status"
+			>
+				{{ t(error) }}
+			</p>
+		</div>
+	</component>
 </template>

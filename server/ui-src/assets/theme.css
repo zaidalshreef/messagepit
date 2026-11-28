@@ -1,0 +1,154 @@
+/* Bootstrap reboot/type live in bootstrap-base: above Tailwind preflight, below utilities. */
+@layer theme, base, bootstrap-base, components, utilities;
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Scan Vue SFCs + JS for utility classes */
+@source "../**/*.{vue,js}";
+
+/* Match Bootstrap theme attr + shadcn .dark class */
+@custom-variant dark (&:is(.dark *, [data-bs-theme="dark"] *));
+
+/*
+ * MIM brand identity (mim.gov.sa/en/media-center/brand-identity):
+ * neutrals = MIM Natural Black scale (Darkest Gray #111827 … #f9fafb),
+ * accent = MIM Bright Blue #1ad9c7, rare brand moments = Dark Purple #413258,
+ * human/people accents = Dark Pink #bd9f9d.
+ * Light mode uses #0f766e (Bright Blue hue, darker) wherever text must meet 4.5:1.
+ */
+:root {
+	--background: #f9fafb;
+	--foreground: #111827;
+	--card: #ffffff;
+	--card-foreground: #111827;
+	--popover: #ffffff;
+	--popover-foreground: #111827;
+	--primary: #0f766e;
+	--primary-foreground: #ffffff;
+	--secondary: #f3f4f6;
+	--secondary-foreground: #111827;
+	--muted: #f3f4f6;
+	--muted-foreground: #4b5563;
+	--accent: #f3f4f6;
+	--accent-foreground: #111827;
+	--destructive: #dc2626;
+	--destructive-foreground: #ffffff;
+	--border: #e5e7eb;
+	--input: #e5e7eb;
+	--ring: #0f766e;
+	--radius: 0.5rem;
+	--brand: #1ad9c7;
+	--brand-foreground: #111827;
+	--brand-deep: #413258;
+	--brand-human: #bd9f9d;
+	--sidebar: #f3f4f6;
+	--sidebar-foreground: #111827;
+	--sidebar-primary: #0f766e;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #e5e7eb;
+	--sidebar-accent-foreground: #111827;
+	--sidebar-border: #e5e7eb;
+	--sidebar-ring: #0f766e;
+}
+
+.dark,
+[data-bs-theme="dark"] {
+	--background: #111827;
+	--foreground: #f9fafb;
+	--card: #111827;
+	--card-foreground: #f9fafb;
+	--popover: #1f2937;
+	--popover-foreground: #f9fafb;
+	--primary: #1ad9c7;
+	--primary-foreground: #111827;
+	--secondary: #1f2937;
+	--secondary-foreground: #f9fafb;
+	--muted: #1f2937;
+	--muted-foreground: #9ca3af;
+	--accent: #1f2937;
+	--accent-foreground: #f9fafb;
+	--destructive: #ef4444;
+	--destructive-foreground: #f9fafb;
+	--border: #1f2937;
+	--input: #374151;
+	--ring: #1ad9c7;
+	--brand: #1ad9c7;
+	--brand-foreground: #111827;
+	--brand-deep: #413258;
+	--brand-human: #bd9f9d;
+	--sidebar: #0c111b;
+	--sidebar-foreground: #f9fafb;
+	--sidebar-primary: #1ad9c7;
+	--sidebar-primary-foreground: #111827;
+	--sidebar-accent: #1f2937;
+	--sidebar-accent-foreground: #f9fafb;
+	--sidebar-border: #1f2937;
+	--sidebar-ring: #1ad9c7;
+}
+
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-brand: var(--brand);
+	--color-brand-foreground: var(--brand-foreground);
+	--color-brand-deep: var(--brand-deep);
+	--color-brand-human: var(--brand-human);
+	--color-sidebar: var(--sidebar);
+	--color-sidebar-foreground: var(--sidebar-foreground);
+	--color-sidebar-primary: var(--sidebar-primary);
+	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+	--color-sidebar-accent: var(--sidebar-accent);
+	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+	--color-sidebar-border: var(--sidebar-border);
+	--color-sidebar-ring: var(--sidebar-ring);
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: calc(var(--radius) * 0.8);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) * 1.4);
+	--font-sans: "IBM Plex Sans", "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+	--font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+}
+
+/* Mira-ish motion helpers */
+@layer utilities {
+	.mp-press {
+		@apply transition-transform duration-150 ease-out active:scale-[0.97];
+	}
+	.mp-elevate {
+		@apply shadow-sm transition-shadow duration-200 ease-out hover:shadow-md;
+	}
+	.mp-glass {
+		background: color-mix(in srgb, var(--card) 72%, transparent);
+		backdrop-filter: blur(14px) saturate(1.2);
+		-webkit-backdrop-filter: blur(14px) saturate(1.2);
+	}
+	.mp-depth-panel {
+		box-shadow:
+			inset 0 1px 0 color-mix(in srgb, #fff 8%, transparent),
+			0 8px 24px color-mix(in srgb, #000 18%, transparent);
+		transform: translateZ(8px);
+	}
+}

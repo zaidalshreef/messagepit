@@ -1,6 +1,7 @@
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import EnvironmentHTTPMocks from "./EnvironmentHTTPMocks.vue";
+import APICollections from "./APICollections.vue";
 import EnvironmentEmailTemplates from "./EnvironmentEmailTemplates.vue";
 import EmailAddressCheck from "./EmailAddressCheck.vue";
 import ProjectInbox from "./ProjectInbox.vue";
@@ -13,8 +14,23 @@ const props = defineProps({
 	canManageAi: { type: Boolean, default: false },
 	integrationRoute: { type: Object, required: true },
 	view: { type: String, default: "captures" },
+	channel: { type: String, default: "email" },
 });
-const emit = defineEmits(["update:view"]);
+defineEmits(["update:view"]);
+/** Rail pages are inbox-only; tool surfaces open from Settings without a tab strip. */
+const toolViews = new Set(["scheduled", "mocks", "api-collections", "templates", "address-check"]);
+const showInbox = computed(() => !toolViews.has(props.view));
+const inboxBackLabel = computed(() =>
+	t(
+		{
+			email: "Back to Email",
+			sms: "Back to SMS",
+			webhooks: "Back to Webhooks",
+			runs: "Back to Test run",
+		}[props.channel] || "Back to Email",
+	),
+);
+const inboxBackLink = computed(() => ({ path: "/projects", query: { channel: props.channel } }));
 const templatesOpened = ref(props.view === "templates");
 const templateEditor = ref(null);
 defineExpose({ confirmScopeChange: () => templateEditor.value?.confirmScopeChange() !== false });
@@ -24,87 +40,51 @@ watch(
 		if (view === "templates") templatesOpened.value = true;
 	},
 );
-function selectView(view) {
-	if (view === "templates") templatesOpened.value = true;
-	emit("update:view", view);
-}
 </script>
 
 <template>
-	<div>
-		<div class="devlab-workspace-tabs" role="group" :aria-label="t('Environment workspace')">
-			<button
-				type="button"
-				:class="{ active: view === 'captures' }"
-				:aria-pressed="view === 'captures'"
-				aria-controls="environment-captures"
-				@click="selectView('captures')"
-			>
-				{{ t("Captured data") }}
-			</button>
-			<button
-				type="button"
-				:class="{ active: view === 'scheduled' }"
-				:aria-pressed="view === 'scheduled'"
-				aria-controls="environment-scheduled"
-				@click="selectView('scheduled')"
-			>
-				{{ t("Scheduled emails") }}
-			</button>
-			<button
-				type="button"
-				:class="{ active: view === 'mocks' }"
-				:aria-pressed="view === 'mocks'"
-				aria-controls="environment-mocks"
-				@click="selectView('mocks')"
-			>
-				{{ t("API mocks") }}
-			</button>
-			<button
-				type="button"
-				:class="{ active: view === 'templates' }"
-				:aria-pressed="view === 'templates'"
-				aria-controls="environment-templates"
-				@click="selectView('templates')"
-			>
-				{{ t("Email templates") }}
-			</button>
-			<button
-				type="button"
-				:class="{ active: view === 'address-check' }"
-				:aria-pressed="view === 'address-check'"
-				aria-controls="environment-address-check"
-				@click="selectView('address-check')"
-			>
-				{{ t("Check email addresses") }}
-			</button>
-		</div>
+	<div class="devlab-channel-workspace" :data-channel-page="channel" :data-workspace-view="view">
 		<ProjectInbox
-			v-show="view === 'captures'"
+			v-if="showInbox"
 			id="environment-captures"
+			class="devlab-channel-inbox"
 			:environment="environment"
 			:can-delete="canDelete"
 			:can-manage-ai="canManageAi"
 			:integration-route="integrationRoute"
+			:channel="channel"
 		/>
-		<div v-show="view === 'scheduled'" id="environment-scheduled">
-			<ScheduledEmails
-				v-if="view === 'scheduled'"
-				:key="environment.id"
-				:environment="environment.id"
-				:can-write="canDelete"
-			/>
+		<div v-else-if="view === 'scheduled'" id="environment-scheduled" class="devlab-channel-tool">
+			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
+				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				{{ inboxBackLabel }}
+			</RouterLink>
+			<ScheduledEmails :key="environment.id" :environment="environment.id" :can-write="canDelete" />
 		</div>
-		<div v-show="view === 'mocks'" id="environment-mocks">
+		<div v-else-if="view === 'mocks'" id="environment-mocks" class="devlab-channel-tool">
+			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
+				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				{{ inboxBackLabel }}
+			</RouterLink>
 			<EnvironmentHTTPMocks
-				v-if="view === 'mocks'"
 				:key="environment.id"
 				:environment="environment"
 				:can-write="canDelete"
 				:integration-route="integrationRoute"
 			/>
 		</div>
-		<div v-show="view === 'templates'" id="environment-templates">
+		<div v-else-if="view === 'api-collections'" id="environment-api-collections" class="devlab-channel-tool">
+			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
+				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				{{ inboxBackLabel }}
+			</RouterLink>
+			<APICollections :key="environment.id" :project-id="environment.project_id" :can-write="canDelete" />
+		</div>
+		<div v-else-if="view === 'templates'" id="environment-templates" class="devlab-channel-tool">
+			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
+				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				{{ inboxBackLabel }}
+			</RouterLink>
 			<EnvironmentEmailTemplates
 				v-if="templatesOpened"
 				ref="templateEditor"
@@ -113,8 +93,12 @@ function selectView(view) {
 				:can-write="canDelete"
 			/>
 		</div>
-		<div v-show="view === 'address-check'" id="environment-address-check">
-			<EmailAddressCheck v-if="view === 'address-check'" :key="environment.id" :environment="environment.id" />
+		<div v-else-if="view === 'address-check'" id="environment-address-check" class="devlab-channel-tool">
+			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
+				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				{{ inboxBackLabel }}
+			</RouterLink>
+			<EmailAddressCheck :key="environment.id" :environment="environment.id" />
 		</div>
 	</div>
 </template>

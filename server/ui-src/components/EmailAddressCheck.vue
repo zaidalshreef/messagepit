@@ -4,6 +4,9 @@ import axios from "axios";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 const props = defineProps({ environment: { type: String, default: "" } });
 const { resolve } = useCommon();
 const input = ref("");
@@ -68,46 +71,62 @@ async function check() {
 </script>
 
 <template>
-	<section class="card devlab-inbox mt-3" aria-labelledby="email-address-check-title">
-		<div class="card-body">
-			<h2 id="email-address-check-title" class="h5">{{ t("Check email addresses") }}</h2>
-			<p id="email-address-check-help" class="small text-muted">
-				{{
-					t(
-						"Checks email header format locally, including names. It does not contact domains or verify whether a mailbox exists or can receive email.",
-					)
-				}}
-			</p>
-			<form @submit.prevent="check">
-				<label for="email-address-check-input" class="form-label">{{
-					t("Email addresses, one per line")
-				}}</label>
-				<textarea
-					id="email-address-check-input"
-					v-model="input"
-					class="form-control"
-					rows="5"
-					maxlength="102400"
-					dir="auto"
-					autocomplete="off"
-					aria-describedby="email-address-check-help"
-				/>
-				<p class="small text-muted mt-1">{{ t("Enter between 1 and 100 addresses, one per line.") }}</p>
-				<button type="submit" class="btn btn-primary btn-sm" :disabled="pending || !input.trim()">
-					{{ t(pending ? "Checking…" : "Check addresses") }}
-				</button>
+	<section
+		class="devlab-inbox mt-3 rounded-lg border border-border bg-card shadow-xs"
+		aria-labelledby="email-address-check-title"
+	>
+		<div class="grid gap-3 p-4">
+			<div class="grid gap-1">
+				<h2 id="email-address-check-title" class="text-sm font-semibold tracking-tight">
+					{{ t("Check email addresses") }}
+				</h2>
+				<p id="email-address-check-help" class="text-xs text-muted-foreground">
+					{{
+						t(
+							"Checks email header format locally, including names. It does not contact domains or verify whether a mailbox exists or can receive email.",
+						)
+					}}
+				</p>
+			</div>
+			<form class="grid gap-3" @submit.prevent="check">
+				<div class="grid gap-1.5">
+					<Label for="email-address-check-input">{{ t("Email addresses, one per line") }}</Label>
+					<Textarea
+						id="email-address-check-input"
+						v-model="input"
+						rows="5"
+						maxlength="102400"
+						dir="auto"
+						autocomplete="off"
+						aria-describedby="email-address-check-help"
+					/>
+					<p class="text-xs text-muted-foreground">
+						{{ t("Enter between 1 and 100 addresses, one per line.") }}
+					</p>
+				</div>
+				<div>
+					<Button type="submit" size="sm" :disabled="pending || !input.trim()">
+						{{ t(pending ? "Checking…" : "Check addresses") }}
+					</Button>
+				</div>
 			</form>
-			<p v-if="error" class="text-danger-emphasis mt-3 mb-0" role="alert">{{ t(error) }}</p>
-			<div v-if="results.length" class="mt-3" role="status" aria-live="polite">
-				<h3 class="h6">{{ t("Format results") }}</h3>
-				<ul class="list-group">
+			<p
+				v-if="error"
+				class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+				role="alert"
+			>
+				{{ t(error) }}
+			</p>
+			<div v-if="results.length" class="grid gap-2" role="status" aria-live="polite">
+				<h3 class="text-sm font-semibold tracking-tight">{{ t("Format results") }}</h3>
+				<ul class="m-0 list-none divide-y divide-border rounded-lg border border-border p-0">
 					<li
 						v-for="(item, index) in results"
 						:key="index"
-						class="list-group-item d-flex flex-wrap justify-content-between gap-2"
+						class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
 					>
-						<bdi dir="auto" class="text-break">{{ item.address }}</bdi>
-						<strong :class="item.valid ? 'text-success-emphasis' : 'text-danger-emphasis'">
+						<bdi dir="auto" class="min-w-0 break-words">{{ item.address }}</bdi>
+						<strong class="text-xs font-semibold" :class="item.valid ? 'text-primary' : 'text-destructive'">
 							{{ t(item.valid ? "Format recognized" : "Format not recognized") }}
 						</strong>
 					</li>

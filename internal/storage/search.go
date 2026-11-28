@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,7 @@ import (
 // is:read, is:unread, has:attachment, to:<term>, from:<term> & subject:<term>
 // Negative searches also also included by prefixing the search term with a `-` or `!`
 func Search(search, timezone string, start int, beforeTS int64, limit int) ([]MessageSummary, int, error) {
-	return searchMessages(context.Background(), "", search, timezone, start, beforeTS, limit, nil, "")
+	return searchMessages(context.Background(), "", search, timezone, start, beforeTS, limit, nil, "", captureOrdering{})
 }
 
 // SearchEnvironmentMessages searches email within one environment.
@@ -34,7 +35,7 @@ func SearchEnvironmentMessagesContext(ctx context.Context, environmentID, search
 	if environmentID == "" {
 		return nil, 0, ErrEnvironmentNotFound
 	}
-	return searchMessages(ctx, environmentID, search, timezone, start, beforeTS, limit, nil, "")
+	return searchMessages(ctx, environmentID, search, timezone, start, beforeTS, limit, nil, "", captureOrdering{})
 }
 
 // literalSearchPattern builds a substring pattern without SQL wildcard expansion.
@@ -80,12 +81,12 @@ func withSearchReader(ctx context.Context, environmentID string, search func(sql
 	return nil
 }
 
-func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition, tag string) ([]MessageSummary, int, error) {
+func searchMessages(ctx context.Context, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition, tag string, ordering captureOrdering) ([]MessageSummary, int, error) {
 	var results []MessageSummary
 	var total int
 	err := withSearchReader(ctx, environmentID, func(reader sqlf.Executor) error {
 		var err error
-		results, total, err = searchMessagesWithReader(ctx, reader, environmentID, search, timezone, start, beforeTS, limit, after, tag)
+		results, total, err = searchMessagesWithReader(ctx, reader, environmentID, search, timezone, start, beforeTS, limit, after, tag, ordering)
 		return err
 	})
 	if err != nil {
@@ -95,7 +96,7 @@ func searchMessages(ctx context.Context, environmentID, search, timezone string,
 	return results, total, nil
 }
 
-func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition, tag string) ([]MessageSummary, int, error) {
+func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environmentID, search, timezone string, start int, beforeTS int64, limit int, after *capturePosition, tag string, ordering captureOrdering) ([]MessageSummary, int, error) {
 	results := []MessageSummary{}
 	allResults := []MessageSummary{}
 	tsStart := time.Now()
@@ -104,7 +105,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 		limit = 50
 	}
 
-	q := searchQueryBuilderForScope(search, timezone, environmentID)
+	q := searchQueryBuilderOrdered(search, timezone, environmentID, ordering)
 
 	if beforeTS > 0 {
 		q = q.Where(`Created < ?`, beforeTS)
@@ -117,7 +118,7 @@ func searchMessagesWithReader(ctx context.Context, reader sqlf.Executor, environ
 		if err := reader.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+q.String()+`)`, q.Args()...).Scan(&nrResults); err != nil {
 			return nil, 0, preferContextError(ctx, err)
 		}
-		applyCapturePosition(q, after)
+		ordering.applyPosition(q, after)
 		q = q.Limit(limit).Offset(start)
 	}
 
@@ -242,7 +243,7 @@ func DeleteSearch(search, timezone string) error {
 		selection := fmt.Sprintf(`SELECT selected.ID FROM (%s) AS selected LIMIT %d`, q.String(), maxRqliteSearchDeleteMessages+1)
 		args := append([]any(nil), q.Args()...)
 		q.Close()
-		ids, size, err := deleteRqliteSelectedMessages(context.Background(), selection, args, maxRqliteSearchDeleteMessages)
+		ids, size, err := deleteRqliteSelectedMessages(context.Background(), selection, args, maxRqliteSearchDeleteMessages, pinFail)
 		if err != nil {
 			return err
 		}
@@ -291,6 +292,9 @@ func DeleteSearch(search, timezone string) error {
 	}
 
 	if len(ids) > 0 {
+		if _, err := applyPinPolicy(context.Background(), tx, ids, pinFail, "", time.Now().UnixMilli()); err != nil {
+			return err
+		}
 		total := len(ids)
 
 		// split ids into chunks of 1000 ids
@@ -452,6 +456,10 @@ func scopedAddressMatch(field string) (string, string) {
 }
 
 func searchQueryBuilderForScope(searchString, timezone, environmentID string) *sqlf.Stmt {
+	return searchQueryBuilderOrdered(searchString, timezone, environmentID, captureOrdering{})
+}
+
+func searchQueryBuilderOrdered(searchString, timezone, environmentID string, ordering captureOrdering) *sqlf.Stmt {
 	literal := environmentID != ""
 	searchString, exactTags, valid := extractExactTags(searchString)
 	// group strings with quotes as a single argument and remove quotes
@@ -475,7 +483,7 @@ func searchQueryBuilderForScope(searchString, timezone, environmentID string) *s
 			IFNULL(json_extract(Metadata, '$.Bcc'), '{}') as BccJSON,
 			IFNULL(json_extract(Metadata, '$.ReplyTo'), '{}') as ReplyToJSON
 		`).
-		OrderBy(captureOrderForSearch(literal))
+		OrderBy(ordering.orderBy(literal))
 	if !valid {
 		q.Where("0 = 1")
 	}
@@ -627,7 +635,8 @@ func searchQueryBuilderForScope(searchString, timezone, environmentID string) *s
 				q.Where("Attachments > 0")
 			}
 		} else if strings.HasPrefix(lw, "after:") {
-			w = cleanString(w[6:])
+			// Case is kept so ISO date-times such as 2026-11-28T09:30 still parse.
+			w = cleanStringPreserveCase(w[6:])
 			if w != "" {
 				t, err := dateparse.ParseIn(w, loc)
 				if err != nil {
@@ -642,7 +651,8 @@ func searchQueryBuilderForScope(searchString, timezone, environmentID string) *s
 				}
 			}
 		} else if strings.HasPrefix(lw, "before:") {
-			w = cleanString(w[7:])
+			// Case is kept so ISO date-times such as 2026-11-28T09:30 still parse.
+			w = cleanStringPreserveCase(w[7:])
 			if w != "" {
 				t, err := dateparse.ParseIn(w, loc)
 				if err != nil {
@@ -672,12 +682,114 @@ func searchQueryBuilderForScope(searchString, timezone, environmentID string) *s
 			} else {
 				q.Where("Size < ?", size)
 			}
+		} else if condition, values, handled := timeSearchCondition(lw, w, loc, "m.Created"); handled {
+			if condition != "" {
+				if exclude {
+					condition = "NOT (" + condition + ")"
+				}
+				q.Where("("+condition+")", values...)
+			}
 		} else {
 			addMatch([]string{"SearchText"}, cleanString(w), exclude)
 		}
 	}
 
 	return q
+}
+
+var relativeSearchPattern = regexp.MustCompile(`^(\d{1,6})(m|min|h|d|w)$`)
+
+// relativeSearchDuration parses newer_than:/older_than: values; m means minutes.
+func relativeSearchDuration(value string) (time.Duration, bool) {
+	match := relativeSearchPattern.FindStringSubmatch(strings.TrimSpace(value))
+	if match == nil {
+		return 0, false
+	}
+	amount, err := strconv.Atoi(match[1])
+	if err != nil || amount <= 0 {
+		return 0, false
+	}
+	unit := map[string]time.Duration{"m": time.Minute, "min": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[match[2]]
+	duration := time.Duration(amount) * unit
+	if duration > 10*365*24*time.Hour {
+		return 0, false
+	}
+	return duration, true
+}
+
+// searchCalendarDay returns the [start, end) milliseconds of a local calendar day.
+func searchCalendarDay(value string, loc *time.Location) (int64, int64, bool) {
+	now := time.Now().In(loc)
+	day := now
+	switch value {
+	case "today":
+	case "yesterday":
+		day = now.AddDate(0, 0, -1)
+	default:
+		parsed, err := time.ParseInLocation("2006-01-02", value, loc)
+		if err != nil {
+			return 0, 0, false
+		}
+		day = parsed
+	}
+	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
+	return start.UnixMilli(), start.AddDate(0, 0, 1).UnixMilli(), true
+}
+
+// searchHourRange parses hour:H or hour:H-H; the end is exclusive and may wrap past midnight.
+func searchHourRange(value string) (int, int, bool) {
+	parse := func(text string) (int, bool) {
+		hour, err := strconv.Atoi(strings.TrimSpace(text))
+		return hour, err == nil && hour >= 0 && hour <= 24
+	}
+	parts := strings.Split(value, "-")
+	switch len(parts) {
+	case 1:
+		hour, ok := parse(parts[0])
+		if !ok || hour > 23 {
+			return 0, 0, false
+		}
+		return hour, hour + 1, true
+	case 2:
+		from, fromOK := parse(parts[0])
+		to, toOK := parse(parts[1])
+		if !fromOK || !toOK || from > 23 || from == to {
+			return 0, 0, false
+		}
+		return from, to, true
+	}
+	return 0, 0, false
+}
+
+var searchWeekdayNames = map[string]int{
+	"sun": 0, "sunday": 0,
+	"mon": 1, "monday": 1,
+	"tue": 2, "tues": 2, "tuesday": 2,
+	"wed": 3, "wednesday": 3,
+	"thu": 4, "thur": 4, "thurs": 4, "thursday": 4,
+	"fri": 5, "friday": 5,
+	"sat": 6, "saturday": 6,
+}
+
+// searchWeekdays parses day:mon,tue lists into SQLite %w day numbers.
+func searchWeekdays(value string) ([]int, bool) {
+	var days []int
+	for _, name := range strings.FieldsFunc(value, func(r rune) bool { return r == ',' || r == ' ' }) {
+		day, ok := searchWeekdayNames[name]
+		if !ok {
+			return nil, false
+		}
+		if !slices.Contains(days, day) {
+			days = append(days, day)
+		}
+	}
+	return days, len(days) > 0
+}
+
+// timezoneOffsetModifier converts captures to local time with the zone's current offset.
+func timezoneOffsetModifier(loc *time.Location) string {
+	_, offset := time.Now().In(loc).Zone()
+	return fmt.Sprintf("%+d seconds", offset)
 }
 
 // Simple function to return a size in bytes, eg 2kb, 4MB or 1.5m.
@@ -701,7 +813,7 @@ func sizeToBytes(v string) uint64 {
 		return 0
 	}
 
-	if unit == "" {
+	if unit == "" || unit == "b" {
 		return uint64(i)
 	}
 
@@ -711,6 +823,10 @@ func sizeToBytes(v string) uint64 {
 
 	if unit == "m" || unit == "mb" {
 		return uint64(i * 1024 * 1024)
+	}
+
+	if unit == "g" || unit == "gb" {
+		return uint64(i * 1024 * 1024 * 1024)
 	}
 
 	return 0

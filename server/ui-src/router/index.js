@@ -24,49 +24,53 @@ if (d) {
 	webroot = d.dataset.webroot;
 }
 
+function projectChannel(channel) {
+	return () => ({ path: "/projects", query: { channel } });
+}
+
 // paths are relative to webroot
 const router = createRouter({
 	history: createWebHistory(webroot),
 	routes: [
 		{
 			path: "/",
-			component: sharedWorkspace ? WorkspaceView : MailboxView,
+			...(sharedWorkspace ? { redirect: projectChannel("email") } : { component: MailboxView }),
 		},
 		{
 			path: "/mailbox",
-			component: MailboxView,
+			...(sharedWorkspace ? { redirect: projectChannel("email") } : { component: MailboxView }),
 		},
 		{
 			path: "/search",
-			component: SearchView,
+			...(sharedWorkspace ? { redirect: projectChannel("email") } : { component: SearchView }),
 		},
 		{
 			path: "/view/:id",
-			component: MessageView,
+			...(sharedWorkspace ? { redirect: projectChannel("email") } : { component: MessageView }),
 		},
 		{
 			path: "/sms",
-			component: SMSMailboxView,
+			...(sharedWorkspace ? { redirect: projectChannel("sms") } : { component: SMSMailboxView }),
 		},
 		{
 			path: "/sms/search",
-			component: SMSSearchView,
+			...(sharedWorkspace ? { redirect: projectChannel("sms") } : { component: SMSSearchView }),
 		},
 		{
 			path: "/sms/view/:id",
-			component: SMSMessageView,
+			...(sharedWorkspace ? { redirect: projectChannel("sms") } : { component: SMSMessageView }),
 		},
 		{
 			path: "/webhooks",
-			component: WebhooksView,
+			...(sharedWorkspace ? { redirect: projectChannel("webhooks") } : { component: WebhooksView }),
 		},
 		{
 			path: "/webhooks/search",
-			component: WebhooksSearchView,
+			...(sharedWorkspace ? { redirect: projectChannel("webhooks") } : { component: WebhooksSearchView }),
 		},
 		{
 			path: "/webhooks/view/:id",
-			component: WebhookView,
+			...(sharedWorkspace ? { redirect: projectChannel("webhooks") } : { component: WebhookView }),
 		},
 		{
 			path: "/groups",

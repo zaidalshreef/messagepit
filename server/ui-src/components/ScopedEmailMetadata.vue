@@ -35,7 +35,7 @@ const localCopyRecipients = computed(() =>
 		role="region"
 		:aria-labelledby="'inbox-recipients-' + message.ID"
 	>
-		<h4 :id="'inbox-recipients-' + message.ID" class="visually-hidden">{{ t("Recipients") }}</h4>
+		<h4 :id="'inbox-recipients-' + message.ID" class="sr-only">{{ t("Recipients") }}</h4>
 		<dl class="devlab-email-metadata mb-0">
 			<div v-if="message.EmailStream">
 				<dt>{{ t("Email stream") }}</dt>

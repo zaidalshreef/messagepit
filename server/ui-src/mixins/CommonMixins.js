@@ -1,15 +1,8 @@
 import axios from "axios";
 import dayjs from "dayjs";
 import ColorHash from "color-hash";
-import { Modal, Offcanvas } from "bootstrap";
+import { mailbox } from "../stores/mailbox";
 import { limitOptions } from "../stores/pagination";
-
-// BootstrapElement is used to return a fake Bootstrap element
-// if the ID returns nothing to prevent errors.
-class BootstrapElement {
-	hide() {}
-	show() {}
-}
 
 // Set up the color hash generator lightness and hue to ensure darker colors
 const colorHash = new ColorHash({ lightness: 0.3, saturation: [0.35, 0.5, 0.65] });
@@ -95,22 +88,9 @@ export default {
 			};
 		},
 
-		// generic modal get/set function
-		modal(id) {
-			const e = document.getElementById(id);
-			if (e) {
-				return Modal.getOrCreateInstance(e);
-			}
-			// in case there are open/close actions
-			return new BootstrapElement();
-		},
-
 		// close mobile navigation
 		hideNav() {
-			const e = document.getElementById("offcanvas");
-			if (e) {
-				Offcanvas.getOrCreateInstance(e).hide();
-			}
+			mailbox.mobileNavOpen = false;
 		},
 
 		/**

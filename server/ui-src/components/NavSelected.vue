@@ -8,6 +8,9 @@ const emit = defineEmits(["loadMessages"]);
 
 const { loading, del, put, resolve } = useCommon();
 
+const navItemClass =
+	"flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+
 function loadMessages() {
 	emit("loadMessages");
 }
@@ -75,28 +78,20 @@ function selectedHasRead() {
 
 <template>
 	<template v-if="mailbox.selected.length">
-		<button
-			class="list-group-item list-group-item-action"
-			:disabled="!selectedHasUnread()"
-			@click="markSelectedRead"
-		>
-			<i class="bi bi-eye-fill me-1"></i>
+		<button type="button" :class="navItemClass" :disabled="!selectedHasUnread()" @click="markSelectedRead">
+			<i class="bi bi-eye-fill shrink-0" aria-hidden="true"></i>
 			{{ t("Mark read") }}
 		</button>
-		<button
-			class="list-group-item list-group-item-action"
-			:disabled="!selectedHasRead()"
-			@click="markSelectedUnread"
-		>
-			<i class="bi bi-eye-slash me-1"></i>
+		<button type="button" :class="navItemClass" :disabled="!selectedHasRead()" @click="markSelectedUnread">
+			<i class="bi bi-eye-slash shrink-0" aria-hidden="true"></i>
 			{{ t("Mark unread") }}
 		</button>
-		<button class="list-group-item list-group-item-action" @click="deleteMessages()">
-			<i class="bi bi-trash-fill me-1 text-danger"></i>
+		<button type="button" :class="navItemClass" @click="deleteMessages()">
+			<i class="bi bi-trash-fill shrink-0 text-destructive" aria-hidden="true"></i>
 			{{ t("Delete selected") }}
 		</button>
-		<button class="list-group-item list-group-item-action" @click="mailbox.selected = []">
-			<i class="bi bi-x-circle me-1"></i>
+		<button type="button" :class="navItemClass" @click="mailbox.selected = []">
+			<i class="bi bi-x-circle shrink-0" aria-hidden="true"></i>
 			{{ t("Cancel selection") }}
 		</button>
 	</template>

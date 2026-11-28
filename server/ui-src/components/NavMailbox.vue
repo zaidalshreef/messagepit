@@ -1,6 +1,9 @@
 <script setup>
+import { computed, ref } from "vue";
 import NavSelected from "../components/NavSelected.vue";
 import AjaxLoader from "./AjaxLoader.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import { Badge } from "@/components/ui/badge";
 import { useRouter } from "vue-router";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
@@ -12,12 +15,21 @@ const emit = defineEmits(["loadMessages"]);
 const router = useRouter();
 const { loading, del, put, resolve, formatNumber, getPaginationParams, hideNav } = useCommon();
 
-defineProps({
-	modals: {
-		type: Boolean,
-		default: false,
-	},
-});
+const markAllReadOpen = ref(false);
+const deleteAllOpen = ref(false);
+
+const markAllReadDescription = computed(() =>
+	t("This will mark {count} messages as read.", { count: formatNumber(mailbox.unread) }),
+);
+
+const deleteAllDescription = computed(() =>
+	t("This will permanently delete {count} messages.", {
+		count: formatNumber(mailbox.total),
+	}),
+);
+
+const navItemClass =
+	"flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 function reloadInbox() {
 	const paginationParams = getPaginationParams();
@@ -47,152 +59,80 @@ function deleteAllMessages() {
 		loadMessages();
 	});
 }
+
+function requestMarkAllRead() {
+	if (mailbox.skipConfirmations) {
+		markAllRead();
+		return;
+	}
+	markAllReadOpen.value = true;
+}
+
+function requestDeleteAll() {
+	if (mailbox.skipConfirmations) {
+		deleteAllMessages();
+		return;
+	}
+	deleteAllOpen.value = true;
+}
 </script>
 
 <template>
-	<template v-if="!modals">
-		<div v-if="mailbox.uiConfig.Label" class="text-center badge text-bg-primary py-2 my-2 w-100">
-			<div class="text-truncate fw-normal" style="line-height: 1rem">
-				{{ mailbox.uiConfig.Label }}
-			</div>
-		</div>
+	<div
+		v-if="mailbox.uiConfig.Label"
+		class="my-2 w-full truncate rounded-md bg-[var(--primary)] px-3 py-2 text-center text-xs font-normal leading-4 text-[var(--primary-foreground)]"
+	>
+		{{ mailbox.uiConfig.Label }}
+	</div>
 
-		<div class="list-group my-2" :class="mailbox.uiConfig.Label ? 'mt-0' : ''" data-legacy-body="body-localized">
-			<button class="list-group-item list-group-item-action active" @click="reloadInbox">
-				<i v-if="mailbox.connected" class="bi bi-envelope-fill me-1"></i>
-				<i v-else class="bi bi-arrow-clockwise me-1"></i>
-				<span class="ms-1">{{ t("Inbox") }}</span>
-				<span
-					v-if="mailbox.unread"
-					class="badge rounded-pill ms-1 float-end text-bg-secondary"
-					:title="t('Unread messages')"
-				>
-					{{ formatNumber(mailbox.unread) }}
-				</span>
+	<nav
+		class="my-2 grid gap-0.5"
+		:class="mailbox.uiConfig.Label ? 'mt-0' : ''"
+		data-legacy-body="body-localized"
+		:aria-label="t('Inbox')"
+	>
+		<button type="button" :class="[navItemClass, 'bg-accent/70 font-medium']" @click="reloadInbox">
+			<i v-if="mailbox.connected" class="bi bi-envelope-fill shrink-0" aria-hidden="true"></i>
+			<i v-else class="bi bi-arrow-clockwise shrink-0" aria-hidden="true"></i>
+			<span class="min-w-0 flex-1 truncate">{{ t("Inbox") }}</span>
+			<Badge v-if="mailbox.unread" variant="secondary" class="ms-auto font-normal" :title="t('Unread messages')">
+				{{ formatNumber(mailbox.unread) }}
+			</Badge>
+		</button>
+
+		<template v-if="!mailbox.selected.length">
+			<button type="button" :class="navItemClass" :disabled="!mailbox.unread" @click="requestMarkAllRead">
+				<i class="bi bi-eye-fill shrink-0" aria-hidden="true"></i>
+				{{ t("Mark all read") }}
 			</button>
-
-			<template v-if="!mailbox.selected.length">
-				<button
-					v-if="mailbox.skipConfirmations"
-					class="list-group-item list-group-item-action"
-					:disabled="!mailbox.unread"
-					@click="markAllRead"
-				>
-					<i class="bi bi-eye-fill me-1"></i>
-					{{ t("Mark all read") }}
+			<!-- checking if MessageRelay is defined prevents UI flicker while loading -->
+			<template v-if="mailbox.uiConfig.MessageRelay && !mailbox.uiConfig.HideDeleteAllButton">
+				<button type="button" :class="navItemClass" :disabled="!mailbox.total" @click="requestDeleteAll">
+					<i class="bi bi-trash-fill shrink-0 text-destructive" aria-hidden="true"></i>
+					{{ t("Delete all") }}
 				</button>
-				<button
-					v-else
-					class="list-group-item list-group-item-action"
-					data-bs-toggle="modal"
-					data-bs-target="#MarkAllReadModal"
-					:disabled="!mailbox.unread"
-				>
-					<i class="bi bi-eye-fill me-1"></i>
-					{{ t("Mark all read") }}
-				</button>
-				<!-- checking if MessageRelay is defined prevents UI flicker while loading -->
-				<template v-if="mailbox.uiConfig.MessageRelay && !mailbox.uiConfig.HideDeleteAllButton">
-					<button
-						v-if="mailbox.skipConfirmations"
-						class="list-group-item list-group-item-action"
-						:disabled="!mailbox.total"
-						@click="deleteAllMessages"
-					>
-						<i class="bi bi-trash-fill me-1 text-danger"></i>
-						{{ t("Delete all") }}
-					</button>
-					<button
-						v-else
-						class="list-group-item list-group-item-action"
-						data-bs-toggle="modal"
-						data-bs-target="#DeleteAllModal"
-						:disabled="!mailbox.total"
-					>
-						<i class="bi bi-trash-fill me-1 text-danger"></i>
-						{{ t("Delete all") }}
-					</button>
-				</template>
 			</template>
+		</template>
 
-			<NavSelected @load-messages="loadMessages" />
-		</div>
-	</template>
+		<NavSelected @load-messages="loadMessages" />
+	</nav>
 
-	<template v-else>
-		<!-- Modals -->
-		<div
-			id="MarkAllReadModal"
-			class="modal fade"
-			tabindex="-1"
-			aria-labelledby="MarkAllReadModalLabel"
-			aria-hidden="true"
-			data-legacy-body="body-localized"
-		>
-			<div class="modal-dialog">
-				<div class="modal-content">
-					<div class="modal-header">
-						<h5 id="MarkAllReadModalLabel" class="modal-title">{{ t("Mark all messages as read?") }}</h5>
-						<button
-							type="button"
-							class="btn-close"
-							data-bs-dismiss="modal"
-							:aria-label="t('Close')"
-						></button>
-					</div>
-					<div class="modal-body">
-						{{ t("This will mark {count} messages as read.", { count: formatNumber(mailbox.unread) }) }}
-					</div>
-					<div class="modal-footer">
-						<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-							{{ t("Cancel") }}
-						</button>
-						<button type="button" class="btn btn-success" data-bs-dismiss="modal" @click="markAllRead">
-							{{ t("Confirm") }}
-						</button>
-					</div>
-				</div>
-			</div>
-		</div>
-
-		<div
-			id="DeleteAllModal"
-			class="modal fade"
-			tabindex="-1"
-			aria-labelledby="DeleteAllModalLabel"
-			aria-hidden="true"
-			data-legacy-body="body-localized"
-		>
-			<div class="modal-dialog">
-				<div class="modal-content">
-					<div class="modal-header">
-						<h5 id="DeleteAllModalLabel" class="modal-title">{{ t("Delete all messages?") }}</h5>
-						<button
-							type="button"
-							class="btn-close"
-							data-bs-dismiss="modal"
-							:aria-label="t('Close')"
-						></button>
-					</div>
-					<div class="modal-body">
-						{{
-							t("This will permanently delete {count} messages.", {
-								count: formatNumber(mailbox.total),
-							})
-						}}
-					</div>
-					<div class="modal-footer">
-						<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-							{{ t("Cancel") }}
-						</button>
-						<button type="button" class="btn btn-danger" data-bs-dismiss="modal" @click="deleteAllMessages">
-							{{ t("Delete") }}
-						</button>
-					</div>
-				</div>
-			</div>
-		</div>
-	</template>
+	<ConfirmDialog
+		v-model:open="markAllReadOpen"
+		:title="t('Mark all messages as read?')"
+		:description="markAllReadDescription"
+		:confirm-label="t('Confirm')"
+		confirm-variant="default"
+		@confirm="markAllRead"
+	/>
+	<ConfirmDialog
+		v-model:open="deleteAllOpen"
+		:title="t('Delete all messages?')"
+		:description="deleteAllDescription"
+		:confirm-label="t('Delete')"
+		confirm-variant="danger"
+		@confirm="deleteAllMessages"
+	/>
 
 	<AjaxLoader :loading="loading" />
 </template>

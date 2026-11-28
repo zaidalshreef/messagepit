@@ -4,6 +4,11 @@ import { useRoute, useRouter } from "vue-router";
 import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
 import DevLabBrand from "../components/DevLabBrand.vue";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { useCommon } from "../composables/useCommon";
 import { canDisplayWebhookText } from "../composables/webhookText";
 import { webhooksStore } from "../stores/webhooks";
@@ -138,15 +143,15 @@ function isActive(id) {
 
 function methodBadgeClass(method) {
 	const map = {
-		GET: "text-bg-success",
-		POST: "text-bg-primary",
-		PUT: "text-bg-warning",
-		PATCH: "text-bg-info",
-		DELETE: "text-bg-danger",
-		HEAD: "text-bg-secondary",
-		OPTIONS: "text-bg-secondary",
+		GET: "border-transparent bg-emerald-600/15 text-emerald-700 dark:text-emerald-300",
+		POST: "border-transparent bg-primary/15 text-primary",
+		PUT: "border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-300",
+		PATCH: "border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-300",
+		DELETE: "border-transparent bg-destructive/15 text-destructive",
+		HEAD: "border-transparent bg-muted text-muted-foreground",
+		OPTIONS: "border-transparent bg-muted text-muted-foreground",
 	};
-	return map[method] || "text-bg-secondary";
+	return map[method] || "border-transparent bg-muted text-muted-foreground";
 }
 
 function scrollSidebarToCurrent() {
@@ -264,270 +269,286 @@ onUnmounted(() => {
 
 <template>
 	<!-- tick drives relative time updates -->
-	<div
-		class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none"
+	<header
+		class="devlab-detail-navbar mp-glass flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 print:hidden xl:px-5"
 		data-legacy-body="body-localized"
 		data-legacy-detail="body-localized"
 		:data-tick="tick"
 	>
-		<div class="col-12 col-xl-3 devlab-detail-brand pe-0">
+		<div class="devlab-detail-brand min-w-0 shrink-0 xl:w-72">
 			<DevLabBrand to="/webhooks" />
 		</div>
-		<div v-if="!errorMessage" class="col col-xl-5">
-			<RouterLink
-				to="/webhooks"
-				class="btn btn-outline-light me-3 d-xl-none"
-				:title="t('Return to Webhooks')"
-				:aria-label="t('Return to Webhooks')"
-			>
-				<i class="bi bi-arrow-return-left" aria-hidden="true"></i>
-				<span class="ms-2 d-none d-lg-inline">{{ t("Back") }}</span>
-			</RouterLink>
-			<button
-				class="btn btn-outline-light me-1 me-sm-2"
-				:title="t('Delete')"
-				:aria-label="t('Delete')"
-				@click="deleteMessage()"
-			>
-				<i class="bi bi-trash-fill me-md-2" aria-hidden="true"></i>
-				<span class="d-none d-md-inline">{{ t("Delete") }}</span>
-			</button>
-		</div>
+
 		<div
 			v-if="!errorMessage"
-			class="col-auto col-lg-4 col-xl-4 d-flex align-items-center justify-content-end gap-1"
+			class="devlab-reader-toolbar flex min-w-0 flex-1 flex-wrap items-center gap-1"
+			role="toolbar"
+			:aria-label="t('Webhook actions')"
 		>
 			<RouterLink
-				:to="previousID ? '/webhooks/view/' + previousID : '/webhooks'"
-				class="btn btn-outline-light ms-1 ms-sm-2 me-1"
-				:class="previousID ? '' : 'disabled'"
-				:title="t('View previous message')"
-				:aria-label="t('View previous message')"
-				:aria-disabled="!previousID"
-				:tabindex="previousID ? undefined : -1"
+				to="/webhooks"
+				:class="cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'gap-1.5 xl:hidden')"
+				:aria-label="t('Return to Webhooks')"
 			>
-				<i class="bi bi-caret-left-fill" aria-hidden="true"></i>
+				<i class="bi bi-arrow-return-left rtl:-scale-x-100" aria-hidden="true"></i>
+				<span class="hidden lg:inline">{{ t("Back") }}</span>
 			</RouterLink>
-			<RouterLink
-				:to="nextID ? '/webhooks/view/' + nextID : '/webhooks'"
-				class="btn btn-outline-light"
-				:class="nextID ? '' : 'disabled'"
-				:title="t('View next message')"
-				:aria-label="t('View next message')"
-				:aria-disabled="!nextID"
-				:tabindex="nextID ? undefined : -1"
-			>
-				<i class="bi bi-caret-right-fill" aria-hidden="true"></i>
-			</RouterLink>
+
+			<SimpleTooltip :content="t('Delete')">
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					class="gap-1.5 text-destructive hover:text-destructive"
+					:aria-label="t('Delete')"
+					@click="deleteMessage()"
+				>
+					<i class="bi bi-trash-fill" aria-hidden="true"></i>
+					<span class="hidden md:inline">{{ t("Delete") }}</span>
+				</Button>
+			</SimpleTooltip>
+
+			<span class="ms-auto"></span>
+
+			<SimpleTooltip :content="t('View previous message')">
+				<RouterLink
+					:to="previousID ? '/webhooks/view/' + previousID : '/webhooks'"
+					:class="
+						cn(
+							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+							!previousID && 'pointer-events-none opacity-40',
+						)
+					"
+					:aria-label="t('View previous message')"
+					:aria-disabled="!previousID ? 'true' : undefined"
+					:tabindex="previousID ? undefined : -1"
+				>
+					<i class="bi bi-caret-left-fill rtl:-scale-x-100" aria-hidden="true"></i>
+				</RouterLink>
+			</SimpleTooltip>
+			<SimpleTooltip :content="t('View next message')">
+				<RouterLink
+					:to="nextID ? '/webhooks/view/' + nextID : '/webhooks'"
+					:class="
+						cn(
+							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+							!nextID && 'pointer-events-none opacity-40',
+						)
+					"
+					:aria-label="t('View next message')"
+					:aria-disabled="!nextID ? 'true' : undefined"
+					:tabindex="nextID ? undefined : -1"
+				>
+					<i class="bi bi-caret-right-fill rtl:-scale-x-100" aria-hidden="true"></i>
+				</RouterLink>
+			</SimpleTooltip>
 			<About navbar />
 		</div>
-	</div>
+		<div v-else class="ms-auto flex items-center gap-1">
+			<About navbar />
+		</div>
+	</header>
 
-	<div
-		class="row flex-fill"
-		style="min-height: 0"
-		data-legacy-body="body-localized"
-		data-legacy-detail="body-localized"
-	>
-		<div class="d-none d-xl-flex col-xl-3 h-100 flex-column">
-			<div class="list-group my-2">
-				<RouterLink to="/webhooks" class="list-group-item list-group-item-action">
-					<i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>
-					<span class="ms-1">{{ t("Return to Webhooks") }}</span>
-					<span
+	<div class="flex min-h-0 flex-1" data-legacy-body="body-localized" data-legacy-detail="body-localized">
+		<aside
+			class="hidden h-full w-72 shrink-0 flex-col border-e border-border xl:flex 2xl:w-80"
+			:aria-label="t('Webhook list')"
+		>
+			<div class="border-b border-border p-2 pt-3">
+				<RouterLink
+					to="/webhooks"
+					:class="cn(buttonVariants({ variant: 'ghost' }), 'h-auto w-full justify-start gap-2 px-2 py-2')"
+				>
+					<i class="bi bi-arrow-return-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
+					<span class="min-w-0 flex-1 truncate text-start">{{ t("Return to Webhooks") }}</span>
+					<Badge
 						v-if="webhooksStore.unread && !errorMessage"
-						class="badge rounded-pill ms-1 float-end text-bg-secondary"
+						variant="secondary"
+						class="shrink-0 rounded-full px-1.5 py-0 text-[0.65rem]"
 						:title="t('Unread requests')"
 					>
 						{{ formatNumber(webhooksStore.unread) }}
-					</span>
+					</Badge>
 				</RouterLink>
 			</div>
 
-			<div id="WebhookList" class="flex-grow-1 overflow-y-auto px-1 me-n1">
-				<template v-if="messagesList.length">
-					<div class="list-group">
-						<RouterLink
-							v-for="msg in messagesList"
-							:id="msg.ID"
-							:key="'wh_' + msg.ID"
-							:to="'/webhooks/view/' + msg.ID"
-							class="row gx-1 d-flex small list-group-item list-group-item-action message"
-							:class="[msg.Read ? 'read' : '', isActive(msg.ID) ? 'active' : '']"
-						>
-							<div class="col-12 d-flex align-items-center gap-1 overflow-x-hidden">
-								<span class="badge font-monospace flex-shrink-0" :class="methodBadgeClass(msg.Method)">
-									{{ msg.Method }}
-								</span>
-								<span class="text-truncate flex-grow-1" :class="msg.Read ? '' : 'fw-semibold'">{{
-									msg.Path
-								}}</span>
-							</div>
-							<div class="col-12 d-flex justify-content-between mt-1">
-								<span class="text-truncate opacity-75">{{ msg.SourceIP }}</span>
-								<span class="text-nowrap opacity-75">{{ getRelativeCreated(msg) }}</span>
-							</div>
-						</RouterLink>
-					</div>
-				</template>
+			<div id="WebhookList" class="min-h-0 flex-1 overflow-y-auto px-1 py-1">
+				<nav v-if="messagesList.length" class="flex flex-col gap-0.5" :aria-label="t('Webhooks')">
+					<RouterLink
+						v-for="msg in messagesList"
+						:id="msg.ID"
+						:key="'wh_' + msg.ID"
+						:to="'/webhooks/view/' + msg.ID"
+						class="message relative grid gap-1 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
+						:class="[
+							msg.Read ? 'read opacity-70' : 'font-medium',
+							isActive(msg.ID)
+								? 'active bg-accent text-accent-foreground opacity-100 ring-1 ring-border'
+								: '',
+						]"
+					>
+						<span
+							v-if="!msg.Read"
+							class="absolute start-1 top-3 size-1.5 rounded-full bg-primary"
+							aria-hidden="true"
+						></span>
+						<div class="flex items-center gap-1.5 overflow-hidden ps-2">
+							<Badge
+								variant="outline"
+								class="shrink-0 px-1.5 py-0 font-mono text-[0.65rem]"
+								:class="methodBadgeClass(msg.Method)"
+							>
+								{{ msg.Method }}
+							</Badge>
+							<span class="min-w-0 flex-1 truncate" :class="msg.Read ? '' : 'font-semibold'">{{
+								msg.Path
+							}}</span>
+						</div>
+						<div class="flex justify-between gap-2 ps-2 text-[0.7rem] text-muted-foreground">
+							<span class="truncate">{{ msg.SourceIP }}</span>
+							<span class="shrink-0">{{ getRelativeCreated(msg) }}</span>
+						</div>
+					</RouterLink>
+				</nav>
 			</div>
-		</div>
+		</aside>
 
-		<div class="col-xl-9 mh-100 ps-0 ps-md-2 pe-0">
-			<div class="mh-100" style="overflow-y: auto">
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col ps-0 md:ps-2">
+			<div class="min-h-0 flex-1 overflow-y-auto">
 				<template v-if="errorMessage">
-					<h3 class="text-center my-3">
+					<p class="px-4 py-8 text-center text-sm text-muted-foreground" role="alert">
 						{{ typeof errorMessage === "string" ? t(errorMessage) : errorMessage }}
-					</h3>
+					</p>
 				</template>
 				<template v-else-if="message">
-					<div class="p-3 p-md-4">
-						<h5 class="mb-3 font-monospace d-flex align-items-baseline gap-2 flex-wrap">
-							<span class="badge fs-6" :class="methodBadgeClass(message.Method)">{{
-								message.Method
-							}}</span>
-							<span class="text-break">{{ fullURL }}</span>
-						</h5>
+					<div class="devlab-reader space-y-4 p-3 md:p-5" data-reader-kind="webhooks">
+						<h1
+							class="flex flex-wrap items-baseline gap-2 font-mono text-base font-semibold tracking-tight"
+						>
+							<Badge
+								variant="outline"
+								class="px-2 py-0.5 font-mono text-xs"
+								:class="methodBadgeClass(message.Method)"
+							>
+								{{ message.Method }}
+							</Badge>
+							<span class="min-w-0 break-all">{{ fullURL }}</span>
+						</h1>
 
-						<table class="table table-sm table-borderless small mb-3">
-							<tbody>
-								<tr>
-									<th class="text-muted fw-normal" style="width: 6rem">{{ t("Received") }}</th>
-									<td>{{ getAbsoluteCreated(message) }}</td>
-								</tr>
-								<tr>
-									<th class="text-muted fw-normal">{{ t("Source IP") }}</th>
-									<td class="font-monospace">{{ message.SourceIP }}</td>
-								</tr>
-								<tr v-if="message.Authority">
-									<th class="text-muted fw-normal">{{ t("Request authority") }}</th>
-									<td class="font-monospace text-break">
-										<bdi dir="ltr">{{ message.Authority }}</bdi>
-									</td>
-								</tr>
-								<tr v-if="message.EscapedPath && message.EscapedPath !== message.Path">
-									<th class="text-muted fw-normal">{{ t("Escaped path") }}</th>
-									<td class="font-monospace text-break">
-										<bdi dir="ltr">{{ message.EscapedPath }}</bdi>
-									</td>
-								</tr>
-								<tr v-if="message.ContentType">
-									<th class="text-muted fw-normal">{{ t("Content type") }}</th>
-									<td class="font-monospace">{{ message.ContentType }}</td>
-								</tr>
-								<tr v-if="message.BodySize > 0">
-									<th class="text-muted fw-normal">{{ t("Body size") }}</th>
-									<td>{{ t("{count} bytes", { count: message.BodySize }) }}</td>
-								</tr>
-							</tbody>
-						</table>
+						<dl class="grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
+							<dt class="text-muted-foreground">{{ t("Received") }}</dt>
+							<dd>{{ getAbsoluteCreated(message) }}</dd>
+							<dt class="text-muted-foreground">{{ t("Source IP") }}</dt>
+							<dd class="font-mono text-xs">{{ message.SourceIP }}</dd>
+							<template v-if="message.Authority">
+								<dt class="text-muted-foreground">{{ t("Request authority") }}</dt>
+								<dd class="font-mono text-xs break-all">
+									<bdi dir="ltr">{{ message.Authority }}</bdi>
+								</dd>
+							</template>
+							<template v-if="message.EscapedPath && message.EscapedPath !== message.Path">
+								<dt class="text-muted-foreground">{{ t("Escaped path") }}</dt>
+								<dd class="font-mono text-xs break-all">
+									<bdi dir="ltr">{{ message.EscapedPath }}</bdi>
+								</dd>
+							</template>
+							<template v-if="message.ContentType">
+								<dt class="text-muted-foreground">{{ t("Content type") }}</dt>
+								<dd class="font-mono text-xs">{{ message.ContentType }}</dd>
+							</template>
+							<template v-if="message.BodySize > 0">
+								<dt class="text-muted-foreground">{{ t("Body size") }}</dt>
+								<dd>{{ t("{count} bytes", { count: message.BodySize }) }}</dd>
+							</template>
+						</dl>
 
 						<template v-if="queryParams.length">
-							<h6 class="text-muted mb-2">{{ t("Query Parameters") }}</h6>
-							<table class="table table-sm table-borderless small mb-3">
-								<tbody>
-									<tr v-for="p in queryParams" :key="p.name">
-										<th
-											class="text-muted fw-normal font-monospace"
-											style="width: 40%; word-break: break-all"
-										>
-											{{ p.name }}
-										</th>
-										<td class="font-monospace" style="word-break: break-all">{{ p.value }}</td>
-									</tr>
-								</tbody>
-							</table>
+							<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">
+								{{ t("Query Parameters") }}
+							</h2>
+							<dl class="grid gap-2 text-sm sm:grid-cols-[minmax(0,40%)_1fr]">
+								<template v-for="p in queryParams" :key="p.name">
+									<dt class="font-mono text-xs break-all text-muted-foreground">{{ p.name }}</dt>
+									<dd class="font-mono text-xs break-all">{{ p.value }}</dd>
+								</template>
+							</dl>
 						</template>
 
-						<h6 class="text-muted mb-2">{{ t("Headers") }}</h6>
-						<div class="card mb-3">
-							<div class="card-body p-0">
-								<table class="table table-sm small mb-0">
-									<tbody>
-										<tr v-for="h in sortedHeaders" :key="h.name">
-											<td
-												class="text-muted font-monospace"
-												style="width: 40%; word-break: break-all"
-											>
-												{{ h.name }}
-											</td>
-											<td class="font-monospace" style="word-break: break-all">{{ h.value }}</td>
-										</tr>
-									</tbody>
-								</table>
-							</div>
+						<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">{{ t("Headers") }}</h2>
+						<div class="mp-card overflow-hidden">
+							<dl class="divide-y divide-border text-sm">
+								<div
+									v-for="h in sortedHeaders"
+									:key="h.name"
+									class="grid gap-1 px-3 py-2 sm:grid-cols-[minmax(0,40%)_1fr]"
+								>
+									<dt class="font-mono text-xs break-all text-muted-foreground">{{ h.name }}</dt>
+									<dd class="font-mono text-xs break-all">{{ h.value }}</dd>
+								</div>
+							</dl>
 						</div>
 
-						<div class="d-flex align-items-baseline justify-content-between gap-2 flex-wrap mb-2">
-							<h6 class="text-muted mb-0">{{ t("Request body") }}</h6>
+						<div class="flex flex-wrap items-baseline justify-between gap-2">
+							<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">
+								{{ t("Request body") }}
+							</h2>
 							<a
 								:href="resolve(`/api/v1/webhook/${encodeURIComponent(message.ID)}/body`)"
-								class="small"
+								class="text-xs text-primary underline-offset-2 hover:underline"
 								>{{ t("Download body") }}</a
 							>
 						</div>
-						<p v-if="!bodyDisplayable" class="small text-muted">
+						<p v-if="!bodyDisplayable" class="text-xs text-muted-foreground">
 							{{ t("This body contains bytes that cannot be displayed as text.") }}
 						</p>
-						<template v-else-if="message.Body">
-							<div class="card mb-3">
-								<div class="card-body p-0">
-									<pre
-										class="mb-0 p-3 small"
-										style="
-											white-space: pre-wrap;
-											word-break: break-all;
-											max-height: 40rem;
-											overflow-y: auto;
-										"
-										>{{ prettyBody }}</pre
-									>
-								</div>
-							</div>
-						</template>
-						<p v-else class="small text-muted">{{ t("No request body.") }}</p>
+						<pre
+							v-else-if="message.Body"
+							class="mp-card max-h-[40rem] overflow-y-auto p-3 font-mono text-xs whitespace-pre-wrap break-all"
+							>{{ prettyBody }}</pre
+						>
+						<p v-else class="text-xs text-muted-foreground">{{ t("No request body.") }}</p>
 
-						<h6 class="text-muted mb-2">{{ t("Replay") }}</h6>
-						<div class="card mb-3">
-							<div class="card-body">
-								<div class="input-group">
-									<input
-										v-model="replayURL"
-										type="url"
-										class="form-control form-control-sm font-monospace"
-										:placeholder="t('https://your-service/webhook')"
-										dir="ltr"
-									/>
-									<button
-										class="btn btn-sm btn-outline-secondary"
-										:disabled="!replayURL || replayPending || replayBodyUnsupported"
-										@click="replayWebhook"
+						<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">{{ t("Replay") }}</h2>
+						<div class="mp-card space-y-2 p-3">
+							<div class="flex flex-col gap-2 sm:flex-row">
+								<Input
+									v-model="replayURL"
+									type="url"
+									class="font-mono text-xs"
+									:placeholder="t('https://your-service/webhook')"
+									dir="ltr"
+								/>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									class="shrink-0 gap-1.5"
+									:disabled="!replayURL || replayPending || replayBodyUnsupported"
+									@click="replayWebhook"
+								>
+									<i class="bi bi-send" aria-hidden="true"></i>
+									<span v-if="replayPending">{{ t("Sending…") }}</span>
+									<span v-else>{{ t("Replay") }}</span>
+								</Button>
+							</div>
+							<p v-if="replayBodyUnsupported" class="text-xs text-muted-foreground">
+								{{ t("Browser replay cannot send a body with GET or HEAD.") }}
+							</p>
+							<div v-if="replayStatus" class="text-xs">
+								<span :class="replayStatus.ok ? 'text-primary' : 'text-destructive'">
+									<i
+										class="bi"
+										:class="replayStatus.ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"
+										aria-hidden="true"
+									></i>
+									<span v-if="replayStatus.code" lang="en" dir="ltr">{{ replayStatus.code }} </span>
+									<span
+										:lang="replayStatus.code ? 'en' : undefined"
+										:dir="replayStatus.code ? 'ltr' : undefined"
+										:data-settings-locale="replayStatus.code ? 'en-pending' : undefined"
+										>{{ t(replayStatus.text) }}</span
 									>
-										<i class="bi bi-send me-1" aria-hidden="true"></i>
-										<span v-if="replayPending">{{ t("Sending…") }}</span>
-										<span v-else>{{ t("Replay") }}</span>
-									</button>
-								</div>
-								<p v-if="replayBodyUnsupported" class="small text-muted mt-2 mb-0">
-									{{ t("Browser replay cannot send a body with GET or HEAD.") }}
-								</p>
-								<div v-if="replayStatus" class="mt-2 small">
-									<span :class="replayStatus.ok ? 'text-success' : 'text-danger'">
-										<i
-											class="bi"
-											:class="replayStatus.ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"
-										></i>
-										<span v-if="replayStatus.code" lang="en" dir="ltr"
-											>{{ replayStatus.code }}
-										</span>
-										<span
-											:lang="replayStatus.code ? 'en' : undefined"
-											:dir="replayStatus.code ? 'ltr' : undefined"
-											:data-settings-locale="replayStatus.code ? 'en-pending' : undefined"
-											>{{ t(replayStatus.text) }}</span
-										>
-									</span>
-								</div>
+								</span>
 							</div>
 						</div>
 					</div>

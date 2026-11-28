@@ -130,7 +130,7 @@ onMounted(async () => {
 		:show-sidebar="false"
 		:loading="busy ? 1 : 0"
 	>
-		<main class="container-fluid devlab-workspace overflow-y-auto">
+		<main class="devlab-workspace overflow-y-auto px-3 py-4 md:px-6">
 			<RouterLink to="/settings" class="devlab-back-link"
 				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
 			>
@@ -153,7 +153,7 @@ onMounted(async () => {
 				{{ t(error) }}
 			</div>
 			<form v-if="currentUser?.admin" class="mb-4 flex gap-2" @submit.prevent="createGroup">
-				<label class="visually-hidden" for="group-name">{{ t("Group name") }}</label>
+				<label class="sr-only" for="group-name">{{ t("Group name") }}</label>
 				<Input
 					id="group-name"
 					v-model="groupName"
@@ -212,7 +212,7 @@ onMounted(async () => {
 							class="mb-3 flex gap-2"
 							@submit.prevent="addMember"
 						>
-							<label class="visually-hidden" for="member-subject">{{
+							<label class="sr-only" for="member-subject">{{
 								t("Username or member subject ID")
 							}}</label>
 							<Input

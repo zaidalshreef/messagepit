@@ -143,7 +143,7 @@ onBeforeRouteLeave(() => {
 
 <template>
 	<AppLayout active-tab="settings" offcanvas-id="aiProvidersOffcanvas" :show-sidebar="false">
-		<main class="container-fluid devlab-workspace overflow-y-auto" data-settings-panel="ai">
+		<main class="devlab-workspace overflow-y-auto px-3 py-4 md:px-6" data-settings-panel="ai">
 			<div class="devlab-ai-settings">
 				<RouterLink to="/settings" class="devlab-back-link"
 					><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink

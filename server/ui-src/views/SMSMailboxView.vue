@@ -2,6 +2,9 @@
 import AppLayout from "../components/AppLayout.vue";
 import ListMessages from "../components/ListMessages.vue";
 import Pagination from "../components/NavPagination.vue";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { createCoalescedRefresh } from "../composables/coalescedRefresh";
 import { useCommon } from "../composables/useCommon";
 import { pagination } from "../stores/pagination";
@@ -23,6 +26,9 @@ const mediaRefreshFailed = ref(false);
 let listLoadVersion = 0;
 let listLoadPending = false;
 let refreshAfterListLoad = false;
+
+const navItemClass =
+	"flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 const mediaRefresh = createCoalescedRefresh(async (signal) => {
 	const page = route.fullPath;
@@ -192,74 +198,76 @@ onUnmounted(() => {
 		:loading="loading"
 	>
 		<template #search>
-			<form class="flex-fill" data-legacy-body="body-localized" @submit="submitSearch">
-				<div class="input-group flex-nowrap">
-					<div class="ms-md-2 d-flex border bg-body rounded-start flex-fill position-relative">
-						<input
+			<form class="w-full" data-legacy-body="body-localized" @submit="submitSearch">
+				<div class="flex items-center gap-1.5 md:ms-2">
+					<div class="relative min-w-0 flex-1">
+						<Input
 							v-model.trim="search"
 							type="text"
-							class="form-control border-0"
+							class="pe-8"
 							:aria-label="t('Search SMS')"
 							:placeholder="t('Search messages')"
 							dir="auto"
 						/>
-						<button
+						<Button
 							v-if="search"
 							type="button"
-							class="btn btn-link position-absolute end-0 text-muted"
+							variant="ghost"
+							size="icon-sm"
+							class="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
 							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
 							<i class="bi bi-x-circle" aria-hidden="true"></i>
-						</button>
+						</Button>
 					</div>
-					<button class="btn btn-outline-secondary" type="submit" :aria-label="t('Search SMS')">
+					<Button type="submit" variant="outline" size="icon" :aria-label="t('Search SMS')">
 						<i class="bi bi-search" aria-hidden="true"></i>
-					</button>
+					</Button>
 				</div>
 			</form>
 		</template>
 
 		<template #sidebar>
-			<div class="list-group my-2" data-legacy-body="body-localized">
-				<button class="list-group-item list-group-item-action active" disabled>
-					<i class="bi bi-chat-fill me-1"></i>
-					{{ t("SMS") }}
-					<span v-if="smsStore.unread" class="badge rounded-pill ms-1 float-end text-bg-secondary">
+			<nav class="my-2 grid gap-0.5" data-legacy-body="body-localized" :aria-label="t('SMS')">
+				<button type="button" :class="[navItemClass, 'bg-accent/70 font-medium']" disabled>
+					<i class="bi bi-chat-fill shrink-0" aria-hidden="true"></i>
+					<span class="min-w-0 flex-1 truncate text-start">{{ t("SMS") }}</span>
+					<Badge v-if="smsStore.unread" variant="secondary" class="ms-auto font-normal">
 						{{ formatNumber(smsStore.unread) }}
-					</span>
+					</Badge>
 				</button>
-				<button
-					class="list-group-item list-group-item-action"
-					:disabled="!smsStore.unread"
-					@click="markAllRead"
-				>
-					<i class="bi bi-eye-fill me-1"></i>
+				<button type="button" :class="navItemClass" :disabled="!smsStore.unread" @click="markAllRead">
+					<i class="bi bi-eye-fill shrink-0" aria-hidden="true"></i>
 					{{ t("Mark all read") }}
 				</button>
-				<button class="list-group-item list-group-item-action" :disabled="!smsStore.total" @click="deleteAll">
-					<i class="bi bi-trash-fill me-1 text-danger"></i>
+				<button type="button" :class="navItemClass" :disabled="!smsStore.total" @click="deleteAll">
+					<i class="bi bi-trash-fill shrink-0 text-destructive" aria-hidden="true"></i>
 					{{ t("Delete all") }}
 				</button>
-			</div>
-			<div v-if="smsStore.total" class="small text-muted mt-2 px-1" data-legacy-body="body-localized">
-				<div class="d-flex justify-content-between border-top pt-2 pb-1">
+			</nav>
+			<div
+				v-if="smsStore.total"
+				class="mt-2 space-y-1 border-t border-border px-1 pt-2 text-xs text-muted-foreground"
+				data-legacy-body="body-localized"
+			>
+				<div class="flex justify-between pb-1">
 					<span>{{ t("Total SMS") }}</span>
-					<strong class="text-body">{{ formatNumber(smsStore.total) }}</strong>
+					<strong class="text-foreground">{{ formatNumber(smsStore.total) }}</strong>
 				</div>
-				<div class="d-flex justify-content-between pb-1">
+				<div class="flex justify-between pb-1">
 					<span>{{ t("Unread") }}</span>
-					<strong class="text-body">{{ formatNumber(smsStore.unread) }}</strong>
+					<strong class="text-foreground">{{ formatNumber(smsStore.unread) }}</strong>
 				</div>
 			</div>
 		</template>
 
-		<div id="message-page" class="flex-grow-1 overflow-y-auto">
-			<p v-if="mediaRefreshFailed" class="small m-2" role="status">
+		<div id="message-page" class="min-h-0 flex-1 overflow-y-auto">
+			<p v-if="mediaRefreshFailed" class="m-2 text-xs" role="status">
 				{{ t("Media counts could not be refreshed.") }}
-				<button type="button" class="btn btn-sm btn-link" @click="mediaRefresh.request()">
+				<Button type="button" variant="link" size="sm" class="h-auto px-1" @click="mediaRefresh.request()">
 					{{ t("Try again") }}
-				</button>
+				</Button>
 			</p>
 			<ListMessages
 				:loading-messages="loading"

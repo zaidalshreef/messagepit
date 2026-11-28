@@ -7,6 +7,7 @@ import { tagSearchRoute } from "../composables/emailTagSearch";
 import { locale, t } from "../stores/locale";
 import SMSScheduleStatus from "./SMSScheduleStatus.vue";
 import SMSQueueStatus from "./SMSQueueStatus.vue";
+import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import "dayjs/locale/ar";
@@ -119,87 +120,106 @@ function selectRange(e, id) {
 
 <template>
 	<!-- tick drives relative time updates -->
-	<div :data-tick="tick" class="d-none"></div>
+	<div :data-tick="tick" class="hidden" aria-hidden="true"></div>
 	<template v-if="msgList && msgList.length">
-		<div class="list-group my-2" data-legacy-body="body-localized">
+		<nav class="my-2 flex flex-col gap-0.5" data-legacy-body="body-localized" :aria-label="t('Messages')">
 			<RouterLink
-				v-for="message in msgList"
+				v-for="(message, idx) in msgList"
 				:id="message.ID"
 				:key="'message_' + message.ID"
 				:to="routeBase + message.ID"
-				class="row gx-1 message d-flex small list-group-item list-group-item-action border-start-0 border-end-0"
-				:class="[message.Read ? 'read' : '', isSelected(message.ID) ? ' selected' : '']"
+				class="message group relative grid gap-0.5 rounded-md px-3 py-2.5 text-sm transition-[background-color,color,opacity,box-shadow] duration-150 ease-out hover:bg-accent/60"
+				:class="[
+					message.Read ? 'read opacity-80' : 'font-medium',
+					isSelected(message.ID) ? 'selected bg-accent/80 ring-1 ring-border' : '',
+				]"
+				:style="{ '--mp-i': Math.min(idx, 12) }"
 				@click.meta="toggleSelected($event, message.ID)"
 				@click.ctrl="toggleSelected($event, message.ID)"
 				@click.shift="selectRange($event, message.ID)"
 			>
-				<div class="col-lg-3">
-					<div class="d-lg-none float-end text-muted text-nowrap small">
-						<i v-if="message.Attachments" class="bi bi-paperclip h6 me-1"></i>
-						{{ getRelativeCreated(message) }}
-					</div>
-					<div v-if="message.From" class="overflow-x-hidden">
-						<div class="text-truncate privacy">
-							<b :title="t('From') + ': ' + message.From.Address">
-								{{ message.From.Name ? message.From.Name : message.From.Address }}
-							</b>
+				<span v-if="!message.Read" class="sr-only">{{ t("Unread") }}.</span>
+				<span
+					v-if="!message.Read"
+					class="absolute start-1.5 top-3.5 size-1.5 rounded-full bg-primary"
+					aria-hidden="true"
+				></span>
+				<div
+					class="grid gap-1 ps-2.5 lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_4.5rem_5.5rem] lg:items-start"
+				>
+					<div class="min-w-0">
+						<div
+							class="mb-0.5 flex items-center justify-between gap-2 text-[0.7rem] text-muted-foreground lg:hidden"
+						>
+							<span class="min-w-0 truncate">{{ getRelativeCreated(message) }}</span>
+							<i v-if="message.Attachments" class="bi bi-paperclip shrink-0" aria-hidden="true"></i>
 						</div>
-					</div>
-					<div class="overflow-x-hidden">
-						<div class="text-truncate text-muted small privacy">
+						<div v-if="message.From" class="privacy min-w-0 truncate text-xs">
+							<strong
+								:class="message.Read ? 'font-medium' : 'font-semibold'"
+								:title="t('From') + ': ' + message.From.Address"
+							>
+								{{ message.From.Name ? message.From.Name : message.From.Address }}
+							</strong>
+						</div>
+						<div class="privacy truncate text-[0.7rem] text-muted-foreground">
 							{{ t("To") }}: <bdi dir="ltr">{{ getPrimaryEmailTo(message) }}</bdi>
 							<span v-if="message.To && message.To.length > 1"> [+{{ message.To.length - 1 }}] </span>
 						</div>
 					</div>
-				</div>
-				<div class="col-lg-6 col-xxl-7 mt-2 mt-lg-0">
-					<div class="subject text-truncate text-spaces-nowrap">
-						<b>{{ message.Subject !== "" ? message.Subject : t("[ no subject ]") }}</b>
+					<div class="min-w-0">
+						<div class="truncate text-xs" :class="message.Read ? '' : 'font-semibold'">
+							{{ message.Subject !== "" ? message.Subject : t("[ no subject ]") }}
+							<span v-if="message.Snippet !== ''" class="font-normal text-muted-foreground">
+								— {{ message.Snippet }}
+							</span>
+						</div>
+						<SMSScheduleStatus :schedule="message.Schedule || null" />
+						<SMSQueueStatus :queue="message.Queue || null" />
+						<div v-if="message.Tags.length" class="mt-1 flex flex-wrap gap-1">
+							<RouterLink
+								v-for="tag in message.Tags"
+								:key="tag"
+								class="devlab-legacy-tag inline-flex max-w-full truncate rounded px-1.5 py-0 text-[0.65rem] text-white"
+								:to="tagSearchRoute(tag, pagination.limit, pagination.defaultLimit)"
+								:style="{
+									backgroundColor: mailbox.showTagColors ? colorHash(tag) : 'var(--muted-foreground)',
+								}"
+								:title="t('Filter messages tagged with {tag}', { tag })"
+								@click="pagination.start = 0"
+							>
+								{{ tag }}
+							</RouterLink>
+						</div>
 					</div>
-					<SMSScheduleStatus :schedule="message.Schedule || null" />
-					<SMSQueueStatus :queue="message.Queue || null" />
-					<div v-if="message.Snippet !== ''" class="small text-muted text-truncate">
-						{{ message.Snippet }}
+					<div class="hidden items-center justify-end gap-1 text-[0.7rem] text-muted-foreground lg:flex">
+						<i v-if="message.Attachments" class="bi bi-paperclip" aria-hidden="true"></i>
+						{{ getFileSize(message.Size) }}
 					</div>
-					<div v-if="message.Tags.length">
-						<RouterLink
-							v-for="tag in message.Tags"
-							:key="tag"
-							class="badge me-1 devlab-legacy-tag"
-							:to="tagSearchRoute(tag, pagination.limit, pagination.defaultLimit)"
-							:style="
-								mailbox.showTagColors
-									? { backgroundColor: colorHash(tag) }
-									: { backgroundColor: '#6c757d' }
-							"
-							:title="t('Filter messages tagged with {tag}', { tag })"
-							@click="pagination.start = 0"
-						>
-							{{ tag }}
-						</RouterLink>
+					<div class="hidden text-end text-[0.7rem] text-muted-foreground lg:block">
+						{{ getRelativeCreated(message) }}
 					</div>
-				</div>
-				<div class="d-none d-lg-block col-1 small text-end text-muted">
-					<i v-if="message.Attachments" class="bi bi-paperclip float-start h6"></i>
-					{{ getFileSize(message.Size) }}
-				</div>
-				<div class="d-none d-lg-block col-2 col-xxl-1 small text-end text-muted">
-					{{ getRelativeCreated(message) }}
 				</div>
 			</RouterLink>
-		</div>
+		</nav>
 	</template>
 	<template v-else>
-		<div class="devlab-channel-empty" role="status" data-legacy-body="body-localized">
-			<i class="bi bi-inbox" aria-hidden="true"></i>
-			<p v-if="loadingMessages > 0">{{ t("Loading messages...") }}</p>
-			<p v-else-if="getSearch()">
-				{{ t("No results for") }} <code dir="ltr">{{ getSearch() }}</code>
-			</p>
-			<template v-else>
-				<p>{{ t(emptyText) }}</p>
-				<span>{{ t("Captured messages will appear here.") }}</span>
+		<Empty class="devlab-channel-empty border-0 bg-transparent" role="status" data-legacy-body="body-localized">
+			<EmptyMedia>
+				<i class="bi bi-inbox" aria-hidden="true"></i>
+			</EmptyMedia>
+			<template v-if="loadingMessages > 0">
+				<EmptyTitle>{{ t("Loading messages...") }}</EmptyTitle>
 			</template>
-		</div>
+			<template v-else-if="getSearch()">
+				<EmptyTitle>
+					{{ t("No results for") }} <code dir="ltr">{{ getSearch() }}</code>
+				</EmptyTitle>
+			</template>
+			<template v-else>
+				<EmptyTitle>{{ t(emptyText) }}</EmptyTitle>
+				<EmptyDescription>{{ t("Captured messages will appear here.") }}</EmptyDescription>
+			</template>
+		</Empty>
 	</template>
 </template>

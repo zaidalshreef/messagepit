@@ -105,11 +105,7 @@ onUnmounted(() => {
 			<NavTags />
 		</template>
 
-		<template #modals>
-			<NavSearch modals @load-messages="loadMessages" />
-		</template>
-
-		<div id="message-page" class="flex-grow-1 overflow-y-auto">
+		<div id="message-page" class="min-h-0 flex-1 overflow-y-auto">
 			<ListMessages :loading-messages="loading" />
 		</div>
 		<Pagination :total="mailbox.count" />

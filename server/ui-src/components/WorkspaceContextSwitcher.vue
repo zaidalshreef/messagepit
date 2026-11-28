@@ -353,7 +353,7 @@ onBeforeUnmount(() => {
 					:aria-label="t('Group')"
 				>
 					<div class="devlab-context-menu-search">
-						<label class="visually-hidden" for="devlab-context-group-filter">{{
+						<label class="sr-only" for="devlab-context-group-filter">{{
 							t("Search groups")
 						}}</label>
 						<Input
@@ -439,7 +439,7 @@ onBeforeUnmount(() => {
 					:aria-label="t('Project')"
 				>
 					<div class="devlab-context-menu-search">
-						<label class="visually-hidden" for="devlab-context-project-filter">{{
+						<label class="sr-only" for="devlab-context-project-filter">{{
 							t("Search projects")
 						}}</label>
 						<Input
@@ -545,7 +545,7 @@ onBeforeUnmount(() => {
 					:aria-label="t('Environment')"
 				>
 					<div class="devlab-context-menu-search">
-						<label class="visually-hidden" for="devlab-context-environment-filter">{{
+						<label class="sr-only" for="devlab-context-environment-filter">{{
 							t("Search environments")
 						}}</label>
 						<Input
@@ -601,6 +601,6 @@ onBeforeUnmount(() => {
 				</div>
 			</div>
 		</div>
-		<p class="visually-hidden" aria-live="polite">{{ liveMessage }}</p>
+		<p class="sr-only" aria-live="polite">{{ liveMessage }}</p>
 	</nav>
 </template>

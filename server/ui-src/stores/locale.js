@@ -1530,8 +1530,6 @@ const arabic = {
 		"حجم HTML كبير جدًا للمعاينة. اعرض المصدر أو نزّل البريد الأصلي.",
 	"Unable to prepare the HTML preview. View the source or download the raw email.":
 		"تعذر إعداد معاينة HTML. اعرض المصدر أو نزّل البريد الأصلي.",
-	"Live updates on": "التحديثات المباشرة مفعّلة",
-	Connecting: "جارٍ الاتصال",
 	"New activity · Refresh": "نشاط جديد · تحديث",
 	"New activity available. Refresh to view it.": "يتوفر نشاط جديد. حدّث لعرضه.",
 	Refresh: "تحديث",
@@ -1589,7 +1587,6 @@ const arabic = {
 	"Loaded {shown} results; last reported total: {total}.": "تم تحميل {shown} نتيجة؛ آخر إجمالي مُبلّغ عنه: {total}.",
 	"Load more {category}": "عرض المزيد من {category}",
 	"Selected record details": "تفاصيل السجل المحدد",
-	"Record selected. Details are available after the list.": "تم تحديد السجل. تظهر التفاصيل بعد القائمة.",
 	"(No subject)": "(بلا موضوع)",
 	"(No body)": "(بلا محتوى)",
 	Unknown: "غير معروف",

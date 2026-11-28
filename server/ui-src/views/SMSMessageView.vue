@@ -8,6 +8,10 @@ import SMSMediaLinks from "../components/SMSMediaLinks.vue";
 import SMSFeedback from "../components/SMSFeedback.vue";
 import SMSScheduleStatus from "../components/SMSScheduleStatus.vue";
 import SMSQueueStatus from "../components/SMSQueueStatus.vue";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { createCoalescedRefresh } from "../composables/coalescedRefresh";
 import { useCommon } from "../composables/useCommon";
 import { smsStore } from "../stores/sms";
@@ -343,211 +347,236 @@ onUnmounted(() => {
 
 <template>
 	<!-- tick drives relative time updates -->
-	<div
-		class="navbar navbar-expand-lg row flex-shrink-0 devlab-detail-navbar d-print-none"
+	<header
+		class="devlab-detail-navbar mp-glass flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2 print:hidden xl:px-5"
 		data-legacy-body="body-localized"
 		data-legacy-detail="body-localized"
 		:data-tick="tick"
 	>
-		<div class="col-12 col-xl-3 devlab-detail-brand pe-0">
+		<div class="devlab-detail-brand min-w-0 shrink-0 xl:w-72">
 			<DevLabBrand to="/sms" />
 		</div>
-		<div v-if="!errorMessage" class="col col-xl-5">
-			<RouterLink
-				to="/sms"
-				class="btn btn-outline-light me-3 d-xl-none"
-				:title="t('Return to SMS')"
-				:aria-label="t('Return to SMS')"
-			>
-				<i class="bi bi-arrow-return-left" aria-hidden="true"></i>
-				<span class="ms-2 d-none d-lg-inline">{{ t("Back") }}</span>
-			</RouterLink>
-			<button
-				class="btn btn-outline-light me-1 me-sm-2"
-				:title="t('Delete message')"
-				:aria-label="t('Delete message')"
-				@click="deleteMessage()"
-			>
-				<i class="bi bi-trash-fill me-md-2" aria-hidden="true"></i>
-				<span class="d-none d-md-inline">{{ t("Delete") }}</span>
-			</button>
-		</div>
+
 		<div
 			v-if="!errorMessage"
-			class="col-auto col-lg-4 col-xl-4 d-flex align-items-center justify-content-end gap-1"
+			class="devlab-reader-toolbar flex min-w-0 flex-1 flex-wrap items-center gap-1"
+			role="toolbar"
+			:aria-label="t('SMS actions')"
 		>
 			<RouterLink
-				:to="previousID ? '/sms/view/' + previousID : '/sms'"
-				class="btn btn-outline-light ms-1 ms-sm-2 me-1"
-				:class="previousID ? '' : 'disabled'"
-				:title="t('View previous message')"
-				:aria-label="t('View previous message')"
-				:aria-disabled="!previousID"
-				:tabindex="previousID ? undefined : -1"
+				to="/sms"
+				:class="cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'gap-1.5 xl:hidden')"
+				:aria-label="t('Return to SMS')"
 			>
-				<i class="bi bi-caret-left-fill" aria-hidden="true"></i>
+				<i class="bi bi-arrow-return-left rtl:-scale-x-100" aria-hidden="true"></i>
+				<span class="hidden lg:inline">{{ t("Back") }}</span>
 			</RouterLink>
-			<RouterLink
-				:to="nextID ? '/sms/view/' + nextID : '/sms'"
-				class="btn btn-outline-light"
-				:class="nextID ? '' : 'disabled'"
-				:title="t('View next message')"
-				:aria-label="t('View next message')"
-				:aria-disabled="!nextID"
-				:tabindex="nextID ? undefined : -1"
-			>
-				<i class="bi bi-caret-right-fill" aria-hidden="true"></i>
-			</RouterLink>
+
+			<SimpleTooltip :content="t('Delete message')">
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					class="gap-1.5 text-destructive hover:text-destructive"
+					:aria-label="t('Delete message')"
+					@click="deleteMessage()"
+				>
+					<i class="bi bi-trash-fill" aria-hidden="true"></i>
+					<span class="hidden md:inline">{{ t("Delete") }}</span>
+				</Button>
+			</SimpleTooltip>
+
+			<span class="ms-auto"></span>
+
+			<SimpleTooltip :content="t('View previous message')">
+				<RouterLink
+					:to="previousID ? '/sms/view/' + previousID : '/sms'"
+					:class="
+						cn(
+							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+							!previousID && 'pointer-events-none opacity-40',
+						)
+					"
+					:aria-label="t('View previous message')"
+					:aria-disabled="!previousID ? 'true' : undefined"
+					:tabindex="previousID ? undefined : -1"
+				>
+					<i class="bi bi-caret-left-fill rtl:-scale-x-100" aria-hidden="true"></i>
+				</RouterLink>
+			</SimpleTooltip>
+			<SimpleTooltip :content="t('View next message')">
+				<RouterLink
+					:to="nextID ? '/sms/view/' + nextID : '/sms'"
+					:class="
+						cn(
+							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+							!nextID && 'pointer-events-none opacity-40',
+						)
+					"
+					:aria-label="t('View next message')"
+					:aria-disabled="!nextID ? 'true' : undefined"
+					:tabindex="nextID ? undefined : -1"
+				>
+					<i class="bi bi-caret-right-fill rtl:-scale-x-100" aria-hidden="true"></i>
+				</RouterLink>
+			</SimpleTooltip>
 			<About navbar />
 		</div>
-	</div>
+		<div v-else class="ms-auto flex items-center gap-1">
+			<About navbar />
+		</div>
+	</header>
 
-	<div
-		class="row flex-fill"
-		style="min-height: 0"
-		data-legacy-body="body-localized"
-		data-legacy-detail="body-localized"
-	>
-		<div class="d-none d-xl-flex col-xl-3 h-100 flex-column">
-			<div class="list-group my-2">
-				<RouterLink to="/sms" class="list-group-item list-group-item-action">
-					<i class="bi bi-arrow-return-left me-1" aria-hidden="true"></i>
-					<span class="ms-1">{{ t("Return to SMS") }}</span>
-					<span
+	<div class="flex min-h-0 flex-1" data-legacy-body="body-localized" data-legacy-detail="body-localized">
+		<aside
+			class="hidden h-full w-72 shrink-0 flex-col border-e border-border xl:flex 2xl:w-80"
+			:aria-label="t('SMS list')"
+		>
+			<div class="border-b border-border p-2 pt-3">
+				<RouterLink
+					to="/sms"
+					:class="cn(buttonVariants({ variant: 'ghost' }), 'h-auto w-full justify-start gap-2 px-2 py-2')"
+				>
+					<i class="bi bi-arrow-return-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
+					<span class="min-w-0 flex-1 truncate text-start">{{ t("Return to SMS") }}</span>
+					<Badge
 						v-if="smsStore.unread && !errorMessage"
-						class="badge rounded-pill ms-1 float-end text-bg-secondary"
+						variant="secondary"
+						class="shrink-0 rounded-full px-1.5 py-0 text-[0.65rem]"
 						:title="t('Unread messages')"
 					>
 						{{ formatNumber(smsStore.unread) }}
-					</span>
+					</Badge>
 				</RouterLink>
 			</div>
 
-			<div id="SMSList" class="flex-grow-1 overflow-y-auto px-1 me-n1">
-				<template v-if="messagesList.length">
-					<div class="list-group">
-						<RouterLink
-							v-for="msg in messagesList"
-							:id="msg.ID"
-							:key="'sms_' + msg.ID"
-							:to="'/sms/view/' + msg.ID"
-							class="row gx-1 message d-flex small list-group-item list-group-item-action message"
-							:class="[msg.Read ? 'read' : '', isActive(msg.ID) ? 'active' : '']"
-						>
-							<div class="col overflow-x-hidden">
-								<div class="text-truncate privacy small">
-									<strong>{{
-										msg.From ||
-										t(msg.MessagingServiceSID ? "Sender not selected" : "Sender not supplied")
-									}}</strong>
-								</div>
+			<div id="SMSList" class="min-h-0 flex-1 overflow-y-auto px-1 py-1">
+				<nav v-if="messagesList.length" class="flex flex-col gap-0.5" :aria-label="t('SMS')">
+					<RouterLink
+						v-for="msg in messagesList"
+						:id="msg.ID"
+						:key="'sms_' + msg.ID"
+						:to="'/sms/view/' + msg.ID"
+						class="message relative grid gap-0.5 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
+						:class="[
+							msg.Read ? 'read opacity-70' : 'font-medium',
+							isActive(msg.ID)
+								? 'active bg-accent text-accent-foreground opacity-100 ring-1 ring-border'
+								: '',
+						]"
+					>
+						<span
+							v-if="!msg.Read"
+							class="absolute start-1 top-3 size-1.5 rounded-full bg-primary"
+							aria-hidden="true"
+						></span>
+						<div class="flex items-center gap-2 overflow-hidden ps-2">
+							<div class="privacy min-w-0 flex-1 truncate text-xs">
+								<strong>{{
+									msg.From ||
+									t(msg.MessagingServiceSID ? "Sender not selected" : "Sender not supplied")
+								}}</strong>
 							</div>
-							<div class="col-auto small">
+							<div class="shrink-0 text-[0.7rem] text-muted-foreground">
 								{{ getRelativeCreated(msg) }}
 							</div>
-							<div class="col-12 overflow-x-hidden">
-								<div class="text-truncate privacy small">{{ t("To") }}: {{ msg.To }}</div>
-							</div>
-							<div class="col-12 overflow-x-hidden mt-1">
-								<div class="text-truncate small">
-									<b>{{ msg.Body || (msg.MediaCount ? t("Media links") : t("[ no message ]")) }}</b>
-								</div>
-								<SMSScheduleStatus :schedule="msg.Schedule || null" />
-								<SMSQueueStatus :queue="msg.Queue || null" />
-							</div>
-						</RouterLink>
-					</div>
-				</template>
+						</div>
+						<div class="privacy truncate ps-2 text-xs text-muted-foreground">
+							{{ t("To") }}: {{ msg.To }}
+						</div>
+						<div class="truncate ps-2 text-xs">
+							{{ msg.Body || (msg.MediaCount ? t("Media links") : t("[ no message ]")) }}
+						</div>
+						<div class="space-y-0.5 ps-2">
+							<SMSScheduleStatus :schedule="msg.Schedule || null" />
+							<SMSQueueStatus :queue="msg.Queue || null" />
+						</div>
+					</RouterLink>
+				</nav>
 			</div>
-		</div>
+		</aside>
 
-		<div class="col-xl-9 mh-100 ps-0 ps-md-2 pe-0">
-			<div class="mh-100" style="overflow-y: auto">
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col ps-0 md:ps-2">
+			<div class="min-h-0 flex-1 overflow-y-auto">
 				<template v-if="errorMessage">
-					<h3 class="text-center my-3">
+					<p class="px-4 py-8 text-center text-sm text-muted-foreground" role="alert">
 						{{ typeof errorMessage === "string" ? t(errorMessage) : errorMessage }}
-					</h3>
+					</p>
 				</template>
 				<template v-else-if="message">
-					<div class="p-3 p-md-4">
-						<table class="table table-sm table-borderless small mb-3 devlab-sms-metadata">
-							<tbody>
-								<tr>
-									<th class="text-muted fw-normal">{{ t("Message ID") }}</th>
-									<td class="font-monospace">
-										<bdi dir="ltr">{{ message.ID }}</bdi>
-									</td>
-								</tr>
-								<tr>
-									<th class="text-muted fw-normal" style="width: 4rem">{{ t("From") }}</th>
-									<td class="privacy">
-										<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>
-										<span v-else>{{
-											t(
-												message.MessagingServiceSID
-													? "Sender not selected"
-													: "Sender not supplied",
-											)
-										}}</span>
-									</td>
-								</tr>
-								<tr v-if="message.MessagingServiceSID">
-									<th class="text-muted fw-normal">{{ t("Messaging Service ID") }}</th>
-									<td>
-										<bdi dir="ltr">{{ message.MessagingServiceSID }}</bdi>
-									</td>
-								</tr>
-								<tr>
-									<th class="text-muted fw-normal">{{ t("To") }}</th>
-									<td class="privacy">
-										<bdi dir="ltr">{{ message.To }}</bdi>
-									</td>
-								</tr>
-								<tr>
-									<th class="text-muted fw-normal">{{ t("Date") }}</th>
-									<td>{{ getAbsoluteCreated(message) }}</td>
-								</tr>
-								<tr v-if="message.Schedule">
-									<th class="text-muted fw-normal">{{ t("Schedule") }}</th>
-									<td><SMSScheduleStatus :schedule="message.Schedule" /></td>
-								</tr>
-								<tr v-if="message.Queue">
-									<th class="text-muted fw-normal">{{ t("SMS queue") }}</th>
-									<td><SMSQueueStatus :queue="message.Queue" detailed /></td>
-								</tr>
-								<tr v-if="message.AccountSID">
-									<th class="text-muted fw-normal">{{ t("Account") }}</th>
-									<td class="text-muted font-monospace small">{{ message.AccountSID }}</td>
-								</tr>
-							</tbody>
-						</table>
+					<div class="devlab-reader space-y-4 p-3 md:p-5" data-reader-kind="sms">
+						<dl class="devlab-sms-metadata grid gap-2 text-sm sm:grid-cols-[7rem_1fr]">
+							<dt class="text-muted-foreground">{{ t("Message ID") }}</dt>
+							<dd class="font-mono text-xs break-all">
+								<bdi dir="ltr">{{ message.ID }}</bdi>
+							</dd>
+							<dt class="text-muted-foreground">{{ t("From") }}</dt>
+							<dd class="privacy">
+								<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>
+								<span v-else>{{
+									t(message.MessagingServiceSID ? "Sender not selected" : "Sender not supplied")
+								}}</span>
+							</dd>
+							<template v-if="message.MessagingServiceSID">
+								<dt class="text-muted-foreground">{{ t("Messaging Service ID") }}</dt>
+								<dd class="break-all">
+									<bdi dir="ltr">{{ message.MessagingServiceSID }}</bdi>
+								</dd>
+							</template>
+							<dt class="text-muted-foreground">{{ t("To") }}</dt>
+							<dd class="privacy">
+								<bdi dir="ltr">{{ message.To }}</bdi>
+							</dd>
+							<dt class="text-muted-foreground">{{ t("Date") }}</dt>
+							<dd>{{ getAbsoluteCreated(message) }}</dd>
+							<template v-if="message.Schedule">
+								<dt class="text-muted-foreground">{{ t("Schedule") }}</dt>
+								<dd><SMSScheduleStatus :schedule="message.Schedule" /></dd>
+							</template>
+							<template v-if="message.Queue">
+								<dt class="text-muted-foreground">{{ t("SMS queue") }}</dt>
+								<dd><SMSQueueStatus :queue="message.Queue" detailed /></dd>
+							</template>
+							<template v-if="message.AccountSID">
+								<dt class="text-muted-foreground">{{ t("Account") }}</dt>
+								<dd class="font-mono text-xs text-muted-foreground">{{ message.AccountSID }}</dd>
+							</template>
+						</dl>
 
-						<div v-if="message.Body" class="card">
-							<div class="card-body">
-								<p
-									class="mb-0 privacy"
-									style="white-space: pre-wrap"
-									v-html="linkify(message.Body)"
-								></p>
-							</div>
+						<div v-if="message.Body" class="flex justify-end">
+							<div
+								class="privacy max-w-[min(28rem,100%)] rounded-2xl rounded-ee-md bg-primary px-4 py-3 text-sm text-primary-foreground shadow-sm"
+								style="white-space: pre-wrap"
+								v-html="linkify(message.Body)"
+							></div>
 						</div>
-						<button
+						<p v-if="message.Body" class="text-end text-[0.7rem] text-muted-foreground">
+							{{ t("{count} characters", { count: message.Body.length }) }}
+						</p>
+						<Button
 							v-if="message.Body"
 							type="button"
-							class="btn btn-sm btn-outline-secondary mt-2"
+							variant="outline"
+							size="sm"
 							:disabled="bodyPending"
 							@click="clearSMSBody"
 						>
 							{{ t("Clear message body") }}
-						</button>
-						<p v-if="bodyNotice" ref="bodyNoticeRegion" class="small mt-2 mb-0" role="status" tabindex="-1">
+						</Button>
+						<p v-if="bodyNotice" ref="bodyNoticeRegion" class="text-xs" role="status" tabindex="-1">
 							{{ t(bodyNotice) }}
 						</p>
-						<p v-if="mediaRefreshFailed" class="small mt-2 mb-0" role="status">
+						<p v-if="mediaRefreshFailed" class="text-xs" role="status">
 							{{ t("Media links could not be refreshed.") }}
-							<button type="button" class="btn btn-sm btn-link" @click="retryMediaRefresh">
+							<Button
+								type="button"
+								variant="link"
+								size="sm"
+								class="h-auto px-1"
+								@click="retryMediaRefresh"
+							>
 								{{ t("Try again") }}
-							</button>
+							</Button>
 						</p>
 						<SMSFeedback :feedback="message.Feedback || ''" />
 						<SMSMediaLinks
@@ -565,7 +594,6 @@ onUnmounted(() => {
 
 <style scoped>
 .devlab-sms-metadata {
-	table-layout: fixed;
 	overflow-wrap: anywhere;
 }
 </style>

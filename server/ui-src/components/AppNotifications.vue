@@ -1,6 +1,5 @@
 <script setup>
 import { ref, onMounted, inject } from "vue";
-import { Toast } from "bootstrap";
 import { mailbox } from "../stores/mailbox";
 import { smsStore } from "../stores/sms";
 import { webhooksStore } from "../stores/webhooks";
@@ -19,6 +18,7 @@ const socketBreaks = ref(0);
 const pauseNotifications = ref(false);
 const version = ref(false);
 const clientErrors = ref([]);
+let toastHideTimer = null;
 
 function browserNotify(title, message) {
 	if (!("Notification" in window)) {
@@ -47,22 +47,21 @@ function setMessageToast(m) {
 	}
 
 	toastMessage.value = m;
-
-	const el = document.getElementById("messageToast");
-	if (el) {
-		el.addEventListener("hidden.bs.toast", () => {
-			toastMessage.value = false;
-		});
-
-		Toast.getOrCreateInstance(el).show();
-	}
+	if (toastHideTimer) clearTimeout(toastHideTimer);
+	toastHideTimer = window.setTimeout(() => {
+		toastMessage.value = false;
+		toastHideTimer = null;
+	}, 8000);
 }
 
 function closeToast() {
-	const el = document.getElementById("messageToast");
-	if (el) {
-		Toast.getOrCreateInstance(el).hide();
-	}
+	if (toastHideTimer) clearTimeout(toastHideTimer);
+	toastHideTimer = null;
+	toastMessage.value = false;
+}
+
+function dismissClientError(idx) {
+	clientErrors.value.splice(idx, 1);
 }
 
 function addClientError(d) {
@@ -103,8 +102,8 @@ function connect() {
 
 			for (const i in response.Data.Tags) {
 				if (
-					mailbox.tags.findIndex((e) => {
-						return e.toLowerCase() === response.Data.Tags[i].toLowerCase();
+					mailbox.tags.findIndex((existing) => {
+						return existing.toLowerCase() === response.Data.Tags[i].toLowerCase();
 					}) < 0
 				) {
 					mailbox.tags.push(response.Data.Tags[i]);
@@ -221,7 +220,7 @@ function connect() {
 		}, 1000);
 	};
 
-	ws.onerror = function () {
+	ws.onerror = () => {
 		ws.close();
 	};
 }
@@ -247,56 +246,71 @@ onMounted(() => {
 </script>
 
 <template>
-	<div class="toast-container position-fixed bottom-0 end-0 p-3">
+	<div class="pointer-events-none fixed end-0 bottom-0 z-[60] flex max-w-sm flex-col gap-2 p-3">
 		<div
 			v-for="(error, i) in clientErrors"
 			:key="'error_' + i"
-			class="toast show"
+			class="pointer-events-auto overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-lg mp-enter"
 			role="alert"
 			aria-live="assertive"
 			aria-atomic="true"
 		>
-			<div class="toast-header">
-				<svg
-					class="bd-placeholder-img rounded me-2"
-					width="20"
-					height="20"
-					xmlns="http://www.w3.org/2000/svg"
+			<div class="flex items-center gap-2 border-b border-border px-3 py-2">
+				<span
+					class="size-2.5 shrink-0 rounded-full"
+					:class="error.Level === 'warning' ? 'bg-amber-500' : 'bg-destructive'"
 					aria-hidden="true"
-					preserveAspectRatio="xMidYMid slice"
-					focusable="false"
+				></span>
+				<strong class="min-w-0 flex-1 truncate text-sm">{{ error.Type }}</strong>
+				<small class="text-xs text-muted-foreground">{{ error.IP }}</small>
+				<button
+					type="button"
+					class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+					:aria-label="t('Close')"
+					@click="dismissClientError(i)"
 				>
-					<rect width="100%" height="100%" :fill="error.Level === 'warning' ? '#ffc107' : '#dc3545'"></rect>
-				</svg>
-				<strong class="me-auto">{{ error.Type }}</strong>
-				<small class="text-body-secondary">{{ error.IP }}</small>
-				<button type="button" class="btn-close" data-bs-dismiss="toast" :aria-label="t('Close')"></button>
+					<i class="bi bi-x-lg text-xs" aria-hidden="true"></i>
+				</button>
 			</div>
-			<div class="toast-body">
-				{{ error.Message }}
-			</div>
+			<div class="px-3 py-2 text-sm">{{ error.Message }}</div>
 		</div>
 
-		<div id="messageToast" class="toast" role="alert" aria-live="assertive" aria-atomic="true">
-			<div v-if="toastMessage" class="toast-header">
-				<i class="bi bi-envelope-exclamation-fill me-2"></i>
-				<strong class="me-auto">
-					<RouterLink :to="'/view/' + toastMessage.ID" @click="closeToast">{{ t("New message") }}</RouterLink>
-				</strong>
-				<button type="button" class="btn-close" data-bs-dismiss="toast" :aria-label="t('Close')"></button>
-			</div>
-
-			<div class="toast-body">
-				<div>
+		<div
+			v-if="toastMessage"
+			id="messageToast"
+			class="pointer-events-auto overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-lg mp-enter"
+			role="alert"
+			aria-live="assertive"
+			aria-atomic="true"
+		>
+			<div class="flex items-center gap-2 border-b border-border px-3 py-2">
+				<i class="bi bi-envelope-exclamation-fill text-primary" aria-hidden="true"></i>
+				<strong class="min-w-0 flex-1 truncate text-sm">
 					<RouterLink
 						:to="'/view/' + toastMessage.ID"
-						class="d-block text-truncate text-body-secondary"
+						class="text-foreground underline-offset-2 hover:underline"
 						@click="closeToast"
+						>{{ t("New message") }}</RouterLink
 					>
-						<template v-if="toastMessage.Subject !== ''">{{ toastMessage.Subject }}</template>
-						<template v-else>{{ t("[ no subject ]") }}</template>
-					</RouterLink>
-				</div>
+				</strong>
+				<button
+					type="button"
+					class="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+					:aria-label="t('Close')"
+					@click="closeToast"
+				>
+					<i class="bi bi-x-lg text-xs" aria-hidden="true"></i>
+				</button>
+			</div>
+			<div class="px-3 py-2 text-sm">
+				<RouterLink
+					:to="'/view/' + toastMessage.ID"
+					class="block truncate text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+					@click="closeToast"
+				>
+					<template v-if="toastMessage.Subject !== ''">{{ toastMessage.Subject }}</template>
+					<template v-else>{{ t("[ no subject ]") }}</template>
+				</RouterLink>
 			</div>
 		</div>
 	</div>

@@ -145,11 +145,7 @@ onUnmounted(() => {
 			<NavTags v-if="emailView === 'inbox'" />
 		</template>
 
-		<template #modals>
-			<NavMailbox modals @load-messages="loadMessages" />
-		</template>
-
-		<div id="message-page" class="flex-grow-1 overflow-y-auto">
+		<div id="message-page" class="min-h-0 flex-1 overflow-y-auto">
 			<div v-if="standalone" class="devlab-workspace-tabs px-3" role="group" :aria-label="t('Email workspace')">
 				<button
 					type="button"

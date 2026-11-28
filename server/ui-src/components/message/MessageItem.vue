@@ -11,7 +11,11 @@ import ImageAlternativesCheck from "./ImageAlternativesCheck.vue";
 import LinkCheck from "./LinkCheck.vue";
 import SpamAssassin from "./SpamAssassin.vue";
 import Tags from "bootstrap5-tags";
-import { Tooltip } from "bootstrap";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { SimpleTooltip } from "@/components/ui/tooltip";
 import { mailbox } from "../../stores/mailbox";
 import { t as translate } from "../../stores/locale";
 import { useCommon } from "../../composables/useCommon";
@@ -43,10 +47,10 @@ const htmlScoreColor = ref(false);
 const linkCheckErrors = ref(false);
 const spamScore = ref(false);
 const spamScoreColor = ref(false);
-const showMobileButtons = ref(false);
 const showUnsubscribe = ref(false);
 const scaleHTMLPreview = ref("display");
-const navhtml = ref(null);
+const activeTab = ref(props.message?.HTML ? "html" : "text");
+const readerRoot = ref(null);
 
 const responsiveSizes = {
 	phone: "width: 322px; height: 570px",
@@ -54,13 +58,20 @@ const responsiveSizes = {
 	display: "width: 100%; height: 100%",
 };
 
-const hasAnyChecksEnabled = computed(() => {
-	return (
+const hasAnyChecksEnabled = computed(
+	() =>
 		(mailbox.showHTMLCheck && props.message.HTML) ||
 		mailbox.showLinkCheck ||
-		(mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin)
-	);
+		(mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin),
+);
+
+const senderInitial = computed(() => {
+	const from = props.message?.From;
+	const seed = (from?.Name || from?.Address || "?").trim();
+	return seed.slice(0, 1).toUpperCase() || "?";
 });
+
+const showPreviewScale = computed(() => activeTab.value === "html" && !!props.message?.HTML);
 
 const sanitizedHTML = computed(() => {
 	DOMPurify.addHook("afterSanitizeAttributes", (node) => {
@@ -114,9 +125,44 @@ watch(scaleHTMLPreview, (v) => {
 	}
 });
 
-function isHTMLTabSelected() {
-	showMobileButtons.value = navhtml.value && navhtml.value.classList.contains("active");
-}
+watch(activeTab, (tab) => {
+	if (tab === "headers") {
+		loadHeaders.value = true;
+	}
+	if (tab === "image-alts") {
+		loadImageAlternatives.value = true;
+	}
+	if (tab === "raw") {
+		srcURI.value = resolve("/api/v1/message/" + props.message.ID + "/raw");
+		nextTick(() => resizeIFrames());
+	}
+	if (tab === "html") {
+		nextTick(() => {
+			window.setTimeout(resizeIFrames, 200);
+		});
+	}
+	if (tab === "html-source") {
+		nextTick(() => hljs.highlightAll());
+	}
+});
+
+watch(
+	() => props.message?.ID,
+	() => {
+		activeTab.value = props.message?.HTML ? "html" : "text";
+		loadHeaders.value = false;
+		loadImageAlternatives.value = false;
+		srcURI.value = false;
+		showUnsubscribe.value = false;
+		scaleHTMLPreview.value = "display";
+		canSaveTags.value = false;
+		messageTags.value = props.message?.Tags || [];
+		nextTick(() => {
+			renderUI();
+			initTagSelector();
+		});
+	},
+);
 
 function resizeIframe(el) {
 	const i = el.target;
@@ -130,10 +176,8 @@ function resizeIFrames() {
 		return;
 	}
 	const h = document.getElementById("preview-html");
-	if (h) {
-		if (typeof h.contentWindow.document.body.scrollHeight === "number") {
-			h.style.height = h.contentWindow.document.body.scrollHeight + 50 + "px";
-		}
+	if (h && h.contentWindow?.document?.body && typeof h.contentWindow.document.body.scrollHeight === "number") {
+		h.style.height = h.contentWindow.document.body.scrollHeight + 50 + "px";
 	}
 }
 
@@ -152,42 +196,46 @@ function initRawIframe(el) {
 }
 
 function renderUI() {
-	document.querySelector("#nav-tab button:not([disabled])").click();
-	document.activeElement.blur();
-	document.getElementById("message-view").scrollTop = 0;
-
-	isHTMLTabSelected();
-
-	document.querySelectorAll('button[data-bs-toggle="tab"]').forEach((listObj) => {
-		listObj.addEventListener("shown.bs.tab", () => {
-			isHTMLTabSelected();
-		});
-	});
-
-	const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
-	[...tooltipTriggerList].map((tooltipTriggerEl) => new Tooltip(tooltipTriggerEl));
+	document.activeElement?.blur?.();
+	const root = readerRoot.value || document.getElementById("message-view");
+	if (root) {
+		root.scrollTop = 0;
+	}
 
 	window.setTimeout(() => {
 		const p = document.getElementById("preview-html");
-		if (p && typeof p.contentWindow.document.body === "object") {
+		if (p && typeof p.contentWindow?.document?.body === "object") {
 			try {
 				const anchorEls = p.contentWindow.document.body.querySelectorAll("a");
 				for (let i = 0; i < anchorEls.length; i++) {
 					const anchorEl = anchorEls[i];
 					const href = anchorEl.getAttribute("href");
-
 					if (href && href.match(/^https?:\/\//i)) {
 						anchorEl.setAttribute("target", "_blank");
 					}
 				}
 			} catch {
-				// ignore errors when accessing the iframe content
+				/* ignore iframe access errors */
 			}
 			resizeIFrames();
 		}
 	}, 500);
 
-	hljs.highlightAll();
+	if (activeTab.value === "html-source") {
+		hljs.highlightAll();
+	}
+}
+
+function initTagSelector() {
+	get(resolve(`/api/v1/tags`), false, (response) => {
+		availableTags.value = response.data;
+		nextTick(() => {
+			Tags.init("select[multiple]");
+			window.setTimeout(() => {
+				canSaveTags.value = true;
+			}, 200);
+		});
+	});
 }
 
 function saveTags() {
@@ -230,33 +278,23 @@ function textToHTML(s) {
 	});
 }
 
+function scoreBadgeClass(color) {
+	if (!color) return "";
+	if (typeof color === "string" && color.includes("success"))
+		return "bg-[var(--primary)] text-[var(--primary-foreground)]";
+	if (typeof color === "string" && color.includes("danger"))
+		return "bg-[var(--destructive)] text-[var(--destructive-foreground)]";
+	if (typeof color === "string" && color.includes("warning"))
+		return "bg-amber-600 text-white dark:bg-amber-400 dark:text-[var(--background)]";
+	return "bg-[var(--secondary)] text-[var(--secondary-foreground)]";
+}
+
 onMounted(() => {
 	canSaveTags.value = false;
 	messageTags.value = props.message.Tags;
 	renderUI();
-
+	initTagSelector();
 	window.addEventListener("resize", resizeIFrames);
-
-	const headersTab = document.getElementById("nav-headers-tab");
-	headersTab.addEventListener("shown.bs.tab", () => {
-		loadHeaders.value = true;
-	});
-
-	const rawTab = document.getElementById("nav-raw-tab");
-	rawTab.addEventListener("shown.bs.tab", () => {
-		srcURI.value = resolve("/api/v1/message/" + props.message.ID + "/raw");
-		resizeIFrames();
-	});
-
-	get(resolve(`/api/v1/tags`), false, (response) => {
-		availableTags.value = response.data;
-		nextTick(() => {
-			Tags.init("select[multiple]");
-			window.setTimeout(() => {
-				canSaveTags.value = true;
-			}, 200);
-		});
-	});
 });
 </script>
 
@@ -264,636 +302,507 @@ onMounted(() => {
 	<div
 		v-if="message"
 		id="message-view"
-		class="px-2 px-md-0 mh-100"
+		ref="readerRoot"
+		class="devlab-reader mp-enter max-h-full overflow-auto px-3 pb-8 pt-2 sm:px-4"
 		data-legacy-body="body-localized"
 		data-legacy-detail="body-localized"
 	>
-		<div class="row w-100">
-			<div class="col-md">
-				<table class="messageHeaders">
-					<tbody>
-						<tr>
-							<th class="small">{{ translate("From") }}</th>
-							<td class="privacy">
-								<span v-if="message.From">
-									<span v-if="message.From.Name" class="text-spaces">
-										{{ message.From.Name + " " }}
-									</span>
-									<span v-if="message.From.Address" class="small">
-										&lt;<a :href="searchURI(message.From.Address)" class="text-body">
-											{{ message.From.Address }} </a
+		<header class="devlab-reader-header messageHeaders space-y-3 border-b border-border pb-4">
+			<div class="flex items-start gap-3">
+				<Avatar class="mt-0.5 size-9 shrink-0">
+					<AvatarFallback>{{ senderInitial }}</AvatarFallback>
+				</Avatar>
+				<div class="min-w-0 flex-1">
+					<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+						<h2
+							class="devlab-reader-subject text-base font-semibold tracking-tight text-foreground"
+							dir="auto"
+						>
+							{{ message.Subject || translate("[ no subject ]") }}
+						</h2>
+						<time class="shrink-0 text-xs tabular-nums text-muted-foreground">
+							{{ messageDate(message.Date) }}
+							<span class="ms-1.5 text-muted-foreground/80">({{ getFileSize(message.Size) }})</span>
+						</time>
+					</div>
+
+					<dl class="mt-2 grid gap-1.5 text-sm">
+						<div class="flex flex-wrap gap-x-2 gap-y-0.5">
+							<dt class="w-16 shrink-0 text-xs font-medium text-muted-foreground">
+								{{ translate("From") }}
+							</dt>
+							<dd class="privacy min-w-0 flex-1">
+								<template v-if="message.From">
+									<span v-if="message.From.Name" class="text-spaces font-medium">{{
+										message.From.Name
+									}}</span>
+									<span v-if="message.From.Address" class="text-xs text-muted-foreground">
+										&lt;<a
+											:href="searchURI(message.From.Address)"
+											class="text-foreground underline-offset-2 hover:underline"
+											>{{ message.From.Address }}</a
 										>&gt;
 									</span>
-								</span>
-								<span v-else> {{ translate("[ Unknown ]") }} </span>
-
-								<span
+								</template>
+								<span v-else class="text-muted-foreground">{{ translate("[ Unknown ]") }}</span>
+								<button
 									v-if="message.ListUnsubscribe.Header != ''"
-									class="small ms-3 link"
-									:title="
-										showUnsubscribe
-											? translate('Hide unsubscribe information')
-											: translate('Show unsubscribe information')
-									"
+									type="button"
+									class="ms-2 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+									:aria-expanded="showUnsubscribe"
 									@click="showUnsubscribe = !showUnsubscribe"
 								>
 									{{ translate("Unsubscribe") }}
 									<i
-										class="bi bi bi-info-circle"
-										:class="{ 'text-danger': message.ListUnsubscribe.Errors != '' }"
+										class="bi bi-info-circle"
+										:class="{ 'text-destructive': message.ListUnsubscribe.Errors != '' }"
+										aria-hidden="true"
 									></i>
-								</span>
-							</td>
-						</tr>
-						<tr class="small">
-							<th>{{ translate("To") }}</th>
-							<td class="privacy">
+								</button>
+							</dd>
+						</div>
+
+						<div class="flex flex-wrap gap-x-2 gap-y-0.5">
+							<dt class="w-16 shrink-0 text-xs font-medium text-muted-foreground">
+								{{ translate("To") }}
+							</dt>
+							<dd class="privacy min-w-0 flex-1 text-xs">
 								<template v-if="message.To && message.To.length">
 									<span v-for="(addr, i) in message.To" :key="'to_' + i">
 										<template v-if="i > 0">, </template>
-										<span>
-											<span class="text-spaces">{{ addr.Name }}</span>
-											&lt;<a :href="searchURI(addr.Address)" class="text-body">
-												{{ addr.Address }} </a
-											>&gt;
-										</span>
+										<span class="text-spaces">{{ addr.Name }}</span>
+										&lt;<a
+											:href="searchURI(addr.Address)"
+											class="text-foreground underline-offset-2 hover:underline"
+											>{{ addr.Address }}</a
+										>&gt;
 									</span>
 								</template>
-								<span v-else class="text-body-secondary">{{
+								<span v-else class="text-muted-foreground">{{
 									translate("[ Undisclosed recipients ]")
 								}}</span>
-							</td>
-						</tr>
-						<tr v-if="message.Cc && message.Cc.length" class="small">
-							<th>{{ translate("Cc") }}</th>
-							<td class="privacy">
-								<span v-for="(addr, i) in message.Cc" :key="'cc_' + i">
-									<template v-if="i > 0">,</template>
-									<span class="text-spaces">{{ addr.Name }}</span>
-									&lt;<a :href="searchURI(addr.Address)" class="text-body"> {{ addr.Address }} </a
-									>&gt;
-								</span>
-							</td>
-						</tr>
-						<tr v-if="message.Bcc && message.Bcc.length" class="small">
-							<th>{{ translate("Bcc") }}</th>
-							<td class="privacy">
-								<span v-for="(addr, i) in message.Bcc" :key="'bcc_' + i">
-									<template v-if="i > 0">,</template>
-									<span class="text-spaces">{{ addr.Name }}</span>
-									&lt;<a :href="searchURI(addr.Address)" class="text-body"> {{ addr.Address }} </a
-									>&gt;
-								</span>
-							</td>
-						</tr>
-						<tr v-if="message.ReplyTo && message.ReplyTo.length" class="small">
-							<th class="text-nowrap">{{ translate("Reply-To") }}</th>
-							<td class="privacy text-body-secondary text-break">
-								<span v-for="(addr, i) in message.ReplyTo" :key="'reply_' + i">
-									<template v-if="i > 0">,</template>
-									<span class="text-spaces">{{ addr.Name }}</span>
-									&lt;<a :href="searchURI(addr.Address)" class="text-body-secondary">
-										{{ addr.Address }} </a
-									>&gt;
-								</span>
-							</td>
-						</tr>
-						<tr
-							v-if="message.ReturnPath && message.From && message.ReturnPath != message.From.Address"
-							class="small"
-						>
-							<th class="text-nowrap">{{ translate("Return-Path") }}</th>
-							<td class="privacy text-body-secondary text-break">
-								&lt;<a :href="searchURI(message.ReturnPath)" class="text-body-secondary">
-									{{ message.ReturnPath }} </a
-								>&gt;
-							</td>
-						</tr>
-						<tr>
-							<th class="small">{{ translate("Subject") }}</th>
-							<td>
-								<strong v-if="message.Subject != ''" class="text-spaces">{{ message.Subject }}</strong>
-								<small v-else class="text-body-secondary">{{ translate("[ no subject ]") }}</small>
-							</td>
-						</tr>
-						<tr class="small">
-							<th class="small">{{ translate("Date") }}</th>
-							<td>
-								{{ messageDate(message.Date) }}
-								<small class="ms-2">({{ getFileSize(message.Size) }})</small>
-							</td>
-						</tr>
-						<tr v-if="message.Username" class="small">
-							<th class="small">
-								{{ translate("Username") }}
-								<i
-									class="bi bi-exclamation-circle ms-1"
-									data-bs-toggle="tooltip"
-									data-bs-placement="top"
-									data-bs-custom-class="custom-tooltip"
-									:data-bs-title="
-										translate('The SMTP or send API username the client authenticated with')
-									"
-								>
-								</i>
-							</th>
-							<td class="small">
-								{{ message.Username }}
-							</td>
-						</tr>
-						<tr class="small">
-							<th>{{ translate("Tags") }}</th>
-							<td>
-								<select
-									v-model="messageTags"
-									class="form-select small tag-selector"
-									multiple
-									data-full-width="false"
-									data-suggestions-threshold="1"
-									data-allow-new="true"
-									data-clear-end="true"
-									data-allow-clear="true"
-									:data-placeholder="translate('Add tags...')"
-									data-badge-style="secondary"
-									data-regex="^([a-zA-Z0-9\-\ \_\.@]){1,100}$"
-									data-separator="|,|"
-								>
-									<option value="">{{ translate("Type a tag...") }}</option>
-									<!-- you need at least one option with the placeholder -->
-									<option v-for="tagName in availableTags" :key="tagName" :value="tagName">
-										{{ tagName }}
-									</option>
-								</select>
-								<div class="invalid-feedback">{{ translate("Invalid tag name") }}</div>
-								<EmailTagWarning :unavailable="message.CaptureTagsUnavailable" />
-							</td>
-						</tr>
+							</dd>
+						</div>
 
-						<tr
-							v-if="message.ListUnsubscribe.Header != ''"
-							class="small"
-							:class="showUnsubscribe ? '' : 'd-none'"
-						>
-							<th>{{ translate("Unsubscribe") }}</th>
-							<td>
-								<span v-if="message.ListUnsubscribe.Links.length" class="text-muted small me-2">
-									<template v-for="(u, i) in message.ListUnsubscribe.Links">
-										<template v-if="i > 0">, </template>
-										&lt;{{ u }}&gt;
-									</template>
+						<div v-if="message.Cc && message.Cc.length" class="flex flex-wrap gap-x-2 gap-y-0.5">
+							<dt class="w-16 shrink-0 text-xs font-medium text-muted-foreground">
+								{{ translate("Cc") }}
+							</dt>
+							<dd class="privacy min-w-0 flex-1 text-xs">
+								<span v-for="(addr, i) in message.Cc" :key="'cc_' + i">
+									<template v-if="i > 0">, </template>
+									<span class="text-spaces">{{ addr.Name }}</span>
+									&lt;<a
+										:href="searchURI(addr.Address)"
+										class="text-foreground underline-offset-2 hover:underline"
+										>{{ addr.Address }}</a
+									>&gt;
 								</span>
-								<i
-									v-if="message.ListUnsubscribe.HeaderPost != ''"
-									class="bi bi-info-circle text-success me-2 link"
-									data-bs-toggle="tooltip"
-									data-bs-placement="top"
-									data-bs-custom-class="custom-tooltip"
-									:data-bs-title="'List-Unsubscribe-Post: ' + message.ListUnsubscribe.HeaderPost"
-								>
-								</i>
-								<i
-									v-if="message.ListUnsubscribe.Errors != ''"
-									class="bi bi-exclamation-circle text-danger link"
-									data-bs-toggle="tooltip"
-									data-bs-placement="top"
-									data-bs-custom-class="custom-tooltip"
-									:data-bs-title="message.ListUnsubscribe.Errors"
-								>
-								</i>
-							</td>
-						</tr>
-					</tbody>
-				</table>
-				<EmailCaptureMetadata
-					:metadata="message.CaptureMetadata"
-					:unavailable="message.CaptureMetadataUnavailable"
-				/>
-				<EmailTrackingSettings :tracking="message.Tracking" :unavailable="message.TrackingUnavailable" />
-				<EmailDeliverySecurity
-					:settings="message.DeliverySecurity"
-					:unavailable="message.DeliverySecurityUnavailable"
-				/>
-			</div>
-			<div
-				v-if="(message.Attachments && message.Attachments.length) || (message.Inline && message.Inline.length)"
-				class="col-md-auto d-none d-md-block text-end mt-md-3"
-			>
-				<div class="mt-2 mt-md-0">
-					<template v-if="message.Attachments.length">
-						<span
-							class="badge rounded-pill text-bg-secondary p-2 mb-2"
-							:title="translate('Attachments in this message')"
+							</dd>
+						</div>
+
+						<div v-if="message.Bcc && message.Bcc.length" class="flex flex-wrap gap-x-2 gap-y-0.5">
+							<dt class="w-16 shrink-0 text-xs font-medium text-muted-foreground">
+								{{ translate("Bcc") }}
+							</dt>
+							<dd class="privacy min-w-0 flex-1 text-xs">
+								<span v-for="(addr, i) in message.Bcc" :key="'bcc_' + i">
+									<template v-if="i > 0">, </template>
+									<span class="text-spaces">{{ addr.Name }}</span>
+									&lt;<a
+										:href="searchURI(addr.Address)"
+										class="text-foreground underline-offset-2 hover:underline"
+										>{{ addr.Address }}</a
+									>&gt;
+								</span>
+							</dd>
+						</div>
+
+						<div v-if="message.ReplyTo && message.ReplyTo.length" class="flex flex-wrap gap-x-2 gap-y-0.5">
+							<dt class="w-16 shrink-0 text-xs font-medium text-muted-foreground">
+								{{ translate("Reply-To") }}
+							</dt>
+							<dd class="privacy min-w-0 flex-1 text-xs text-muted-foreground">
+								<span v-for="(addr, i) in message.ReplyTo" :key="'reply_' + i">
+									<template v-if="i > 0">, </template>
+									<span class="text-spaces">{{ addr.Name }}</span>
+									&lt;<a :href="searchURI(addr.Address)" class="underline-offset-2 hover:underline">{{
+										addr.Address
+									}}</a
+									>&gt;
+								</span>
+							</dd>
+						</div>
+
+						<div
+							v-if="message.ReturnPath && message.From && message.ReturnPath != message.From.Address"
+							class="flex flex-wrap gap-x-2 gap-y-0.5"
 						>
-							{{
-								message.Attachments.length > 1
-									? translate("Attachments ({count})", { count: message.Attachments.length })
-									: translate("Attachment ({count})", { count: message.Attachments.length })
-							}}
-						</span>
-						<br />
-					</template>
-					<span
-						v-if="message.Inline.length"
-						class="badge rounded-pill text-bg-secondary p-2"
-						:title="translate('Inline images in this message')"
-					>
+							<dt class="w-16 shrink-0 text-xs font-medium text-muted-foreground">
+								{{ translate("Return-Path") }}
+							</dt>
+							<dd class="privacy min-w-0 flex-1 text-xs text-muted-foreground">
+								&lt;<a
+									:href="searchURI(message.ReturnPath)"
+									class="underline-offset-2 hover:underline"
+									>{{ message.ReturnPath }}</a
+								>&gt;
+							</dd>
+						</div>
+
+						<div v-if="message.Username" class="flex flex-wrap gap-x-2 gap-y-0.5">
+							<dt class="flex w-16 shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+								{{ translate("Username") }}
+								<SimpleTooltip
+									:content="translate('The SMTP or send API username the client authenticated with')"
+								>
+									<button
+										type="button"
+										class="text-muted-foreground"
+										:aria-label="translate('Username')"
+									>
+										<i class="bi bi-info-circle text-[0.7rem]" aria-hidden="true"></i>
+									</button>
+								</SimpleTooltip>
+							</dt>
+							<dd class="min-w-0 flex-1 text-xs">{{ message.Username }}</dd>
+						</div>
+					</dl>
+				</div>
+
+				<div
+					v-if="
+						(message.Attachments && message.Attachments.length) || (message.Inline && message.Inline.length)
+					"
+					class="hidden shrink-0 flex-col items-end gap-1.5 md:flex"
+				>
+					<Badge v-if="message.Attachments.length" variant="secondary" class="font-normal">
+						{{
+							message.Attachments.length > 1
+								? translate("Attachments ({count})", { count: message.Attachments.length })
+								: translate("Attachment ({count})", { count: message.Attachments.length })
+						}}
+					</Badge>
+					<Badge v-if="message.Inline.length" variant="secondary" class="font-normal">
 						{{
 							message.Inline.length > 1
 								? translate("Inline images ({count})", { count: message.Inline.length })
 								: translate("Inline image ({count})", { count: message.Inline.length })
 						}}
-					</span>
+					</Badge>
 				</div>
 			</div>
-		</div>
 
-		<nav id="nav-tab" class="nav nav-tabs my-3 d-print-none" role="tablist">
-			<template v-if="message.HTML">
-				<div class="btn-group">
-					<button
-						id="nav-html-tab"
-						ref="navhtml"
-						class="nav-link"
-						data-bs-toggle="tab"
-						data-bs-target="#nav-html"
-						type="button"
-						role="tab"
-						aria-controls="nav-html"
-						aria-selected="true"
-						@click="resizeIFrames()"
-					>
-						{{ translate("HTML") }}
-					</button>
-					<button
-						type="button"
-						class="nav-link dropdown-toggle dropdown-toggle-split d-sm-none"
-						data-bs-toggle="dropdown"
-						aria-expanded="false"
-						data-bs-reference="parent"
-					>
-						<span class="visually-hidden">{{ translate("Toggle Dropdown") }}</span>
-					</button>
-					<div class="dropdown-menu">
-						<button
-							class="dropdown-item"
-							data-bs-toggle="tab"
-							data-bs-target="#nav-html-source"
-							type="button"
-							role="tab"
-							aria-controls="nav-html-source"
-							aria-selected="false"
-						>
-							{{ translate("HTML Source") }}
-						</button>
-					</div>
-				</div>
-				<button
-					id="nav-html-source-tab"
-					class="nav-link d-none d-sm-inline"
-					data-bs-toggle="tab"
-					data-bs-target="#nav-html-source"
-					type="button"
-					role="tab"
-					aria-controls="nav-html-source"
-					aria-selected="false"
+			<div class="grid gap-1.5">
+				<label class="text-xs font-medium text-muted-foreground" for="legacy-message-tags">{{
+					translate("Tags")
+				}}</label>
+				<select
+					id="legacy-message-tags"
+					v-model="messageTags"
+					class="form-select small tag-selector"
+					multiple
+					data-full-width="false"
+					data-suggestions-threshold="1"
+					data-allow-new="true"
+					data-clear-end="true"
+					data-allow-clear="true"
+					:data-placeholder="translate('Add tags...')"
+					data-badge-style="secondary"
+					data-regex="^([a-zA-Z0-9\-\ \_\.@]){1,100}$"
+					data-separator="|,|"
 				>
-					{{ translate("HTML Source") }}
-				</button>
-			</template>
+					<option value="">{{ translate("Type a tag...") }}</option>
+					<option v-for="tagName in availableTags" :key="tagName" :value="tagName">{{ tagName }}</option>
+				</select>
+				<p class="invalid-feedback">{{ translate("Invalid tag name") }}</p>
+				<EmailTagWarning :unavailable="message.CaptureTagsUnavailable" />
+			</div>
 
-			<button
-				v-if="message.AMPSource != null || message.AMPSourceUnavailable"
-				id="nav-amp-source-tab"
-				class="nav-link"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-amp-source"
-				type="button"
-				role="tab"
-				aria-controls="nav-amp-source"
-				aria-selected="false"
+			<div
+				v-if="message.ListUnsubscribe.Header != '' && showUnsubscribe"
+				class="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs"
 			>
-				{{ translate("AMP source") }}
-			</button>
+				<p class="font-medium text-foreground">{{ translate("Unsubscribe") }}</p>
+				<p v-if="message.ListUnsubscribe.Links.length" class="mt-1 text-muted-foreground">
+					<template v-for="(u, i) in message.ListUnsubscribe.Links" :key="'unsub_' + i">
+						<template v-if="i > 0">, </template>
+						&lt;{{ u }}&gt;
+					</template>
+				</p>
+				<p v-if="message.ListUnsubscribe.HeaderPost" class="mt-1 text-muted-foreground">
+					List-Unsubscribe-Post: {{ message.ListUnsubscribe.HeaderPost }}
+				</p>
+				<p v-if="message.ListUnsubscribe.Errors" class="mt-1 text-destructive">
+					{{ message.ListUnsubscribe.Errors }}
+				</p>
+			</div>
 
-			<button
-				v-if="message.HTML"
-				id="nav-image-alternatives-tab"
-				class="nav-link"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-image-alternatives"
-				type="button"
-				role="tab"
-				aria-controls="nav-image-alternatives"
-				aria-selected="false"
-				@click="loadImageAlternatives = true"
-			>
-				{{ translate("Image text alternatives") }}
-			</button>
-			<button
-				id="nav-plain-text-tab"
-				class="nav-link"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-plain-text"
-				type="button"
-				role="tab"
-				aria-controls="nav-plain-text"
-				aria-selected="false"
-				:class="message.HTML == '' ? 'show' : ''"
-			>
-				{{ translate("Text") }}
-			</button>
-			<button
-				id="nav-headers-tab"
-				class="nav-link"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-headers"
-				type="button"
-				role="tab"
-				aria-controls="nav-headers"
-				aria-selected="false"
-			>
-				{{ translate("Headers") }}
-			</button>
-			<button
-				id="nav-raw-tab"
-				class="nav-link"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-raw"
-				type="button"
-				role="tab"
-				aria-controls="nav-raw"
-				aria-selected="false"
-			>
-				{{ translate("Raw") }}
-			</button>
-			<div v-show="hasAnyChecksEnabled" class="dropdown d-xl-none">
-				<button class="nav-link dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-					{{ translate("Checks") }}
-				</button>
-				<ul class="dropdown-menu checks">
-					<li v-if="mailbox.showHTMLCheck && message.HTML != ''">
-						<button
-							id="nav-html-check-tab"
-							class="dropdown-item"
-							data-bs-toggle="tab"
-							data-bs-target="#nav-html-check"
-							type="button"
-							role="tab"
-							aria-controls="nav-html"
-							aria-selected="false"
+			<EmailCaptureMetadata
+				:metadata="message.CaptureMetadata"
+				:unavailable="message.CaptureMetadataUnavailable"
+			/>
+			<EmailTrackingSettings :tracking="message.Tracking" :unavailable="message.TrackingUnavailable" />
+			<EmailDeliverySecurity
+				:settings="message.DeliverySecurity"
+				:unavailable="message.DeliverySecurityUnavailable"
+			/>
+		</header>
+
+		<Tabs id="nav-tab" v-model="activeTab" class="devlab-reader-tabs mt-4 gap-0">
+			<div class="devlab-reader-toolbar flex flex-wrap items-center gap-2 border-b border-border pb-0">
+				<TabsList
+					id="nav-tab-list"
+					variant="line"
+					class="devlab-reader-tablist min-w-0 flex-1 overflow-x-auto"
+					aria-label="Message views"
+				>
+					<TabsTrigger v-if="message.HTML" id="nav-html-tab" value="html">{{
+						translate("HTML")
+					}}</TabsTrigger>
+					<TabsTrigger
+						v-if="message.HTML"
+						id="nav-html-source-tab"
+						value="html-source"
+						class="hidden sm:inline-flex"
+					>
+						{{ translate("HTML Source") }}
+					</TabsTrigger>
+					<TabsTrigger
+						v-if="message.AMPSource != null || message.AMPSourceUnavailable"
+						id="nav-amp-source-tab"
+						value="amp"
+					>
+						{{ translate("AMP source") }}
+					</TabsTrigger>
+					<TabsTrigger v-if="message.HTML" id="nav-image-alternatives-tab" value="image-alts">
+						{{ translate("Image text alternatives") }}
+					</TabsTrigger>
+					<TabsTrigger id="nav-plain-text-tab" value="text">{{ translate("Text") }}</TabsTrigger>
+					<TabsTrigger id="nav-headers-tab" value="headers">{{ translate("Headers") }}</TabsTrigger>
+					<TabsTrigger id="nav-raw-tab" value="raw">{{ translate("Raw") }}</TabsTrigger>
+					<TabsTrigger
+						v-if="mailbox.showHTMLCheck && message.HTML"
+						id="nav-html-check-tab"
+						value="html-check"
+						class="hidden xl:inline-flex"
+					>
+						{{ translate("HTML Check") }}
+						<Badge
+							v-if="htmlScore !== false"
+							variant="secondary"
+							class="ms-1 px-1.5 py-0 text-[0.65rem]"
+							:class="scoreBadgeClass(htmlScoreColor)"
+						>
+							{{ Math.floor(htmlScore) }}%
+						</Badge>
+					</TabsTrigger>
+					<TabsTrigger
+						v-if="mailbox.showLinkCheck"
+						id="nav-link-check-tab"
+						value="link-check"
+						class="hidden xl:inline-flex"
+					>
+						{{ translate("Link Check") }}
+						<i v-if="linkCheckErrors === 0" class="bi bi-check-all text-primary" aria-hidden="true"></i>
+						<Badge
+							v-else-if="linkCheckErrors > 0"
+							variant="destructive"
+							class="ms-1 px-1.5 py-0 text-[0.65rem]"
+						>
+							{{ formatNumber(linkCheckErrors) }}
+						</Badge>
+					</TabsTrigger>
+					<TabsTrigger
+						v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
+						id="nav-spam-check-tab"
+						value="spam-check"
+						class="hidden xl:inline-flex"
+					>
+						{{ translate("Spam Analysis") }}
+						<Badge
+							v-if="spamScore !== false"
+							variant="secondary"
+							class="ms-1 px-1.5 py-0 text-[0.65rem]"
+							:class="scoreBadgeClass(spamScoreColor)"
+						>
+							{{ spamScore }}
+						</Badge>
+					</TabsTrigger>
+					<template v-if="hasAnyChecksEnabled">
+						<TabsTrigger
+							v-if="mailbox.showHTMLCheck && message.HTML"
+							id="nav-html-check-mobile-tab"
+							value="html-check"
+							class="xl:hidden"
 						>
 							{{ translate("HTML Check") }}
-							<span
-								v-if="htmlScore !== false"
-								class="badge rounded-pill p-1 float-end"
-								:class="htmlScoreColor"
-							>
-								<small>{{ Math.floor(htmlScore) }}%</small>
-							</span>
-						</button>
-					</li>
-					<li v-if="mailbox.showLinkCheck">
-						<button
-							id="nav-link-check-tab"
-							class="dropdown-item"
-							data-bs-toggle="tab"
-							data-bs-target="#nav-link-check"
-							type="button"
-							role="tab"
-							aria-controls="nav-link-check"
-							aria-selected="false"
+						</TabsTrigger>
+						<TabsTrigger
+							v-if="mailbox.showLinkCheck"
+							id="nav-link-check-mobile-tab"
+							value="link-check"
+							class="xl:hidden"
 						>
 							{{ translate("Link Check") }}
-							<span v-if="linkCheckErrors === 0" class="badge rounded-pill bg-success float-end">
-								<small>0</small>
-							</span>
-							<span v-else-if="linkCheckErrors > 0" class="badge rounded-pill bg-danger float-end">
-								<small>{{ formatNumber(linkCheckErrors) }}</small>
-							</span>
-						</button>
-					</li>
-					<li v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin">
-						<button
+						</TabsTrigger>
+						<TabsTrigger
+							v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
 							id="nav-spam-check-mobile-tab"
-							class="dropdown-item"
-							data-bs-toggle="tab"
-							data-bs-target="#nav-spam-check"
-							type="button"
-							role="tab"
-							aria-controls="nav-spam-check"
-							aria-selected="false"
+							value="spam-check"
+							class="xl:hidden"
 						>
 							{{ translate("Spam Analysis") }}
-							<span
-								v-if="spamScore !== false"
-								class="badge rounded-pill float-end"
-								:class="spamScoreColor"
+						</TabsTrigger>
+					</template>
+				</TabsList>
+
+				<div
+					v-if="showPreviewScale"
+					class="ms-auto hidden items-center gap-0.5 lg:flex"
+					role="group"
+					:aria-label="translate('Preview size')"
+				>
+					<template v-for="(_, key) in responsiveSizes" :key="'responsive_' + key">
+						<SimpleTooltip :content="translate('Switch to {view} view', { view: key })">
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-sm"
+								:disabled="scaleHTMLPreview == key"
+								:aria-label="translate('Switch to {view} view', { view: key })"
+								@click="scaleHTMLPreview = key"
 							>
-								<small>{{ spamScore }}</small>
-							</span>
-						</button>
-					</li>
-				</ul>
-			</div>
-			<button
-				v-if="mailbox.showHTMLCheck && message.HTML != ''"
-				id="nav-html-check-tab"
-				class="d-none d-xl-inline-block nav-link position-relative"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-html-check"
-				type="button"
-				role="tab"
-				aria-controls="nav-html"
-				aria-selected="false"
-			>
-				{{ translate("HTML Check") }}
-				<span v-if="htmlScore !== false" class="badge rounded-pill p-1" :class="htmlScoreColor">
-					<small>{{ Math.floor(htmlScore) }}%</small>
-				</span>
-			</button>
-			<button
-				v-if="mailbox.showLinkCheck"
-				id="nav-link-check-tab"
-				class="d-none d-xl-inline-block nav-link"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-link-check"
-				type="button"
-				role="tab"
-				aria-controls="nav-link-check"
-				aria-selected="false"
-			>
-				{{ translate("Link Check") }}
-				<i v-if="linkCheckErrors === 0" class="bi bi-check-all text-success"></i>
-				<span v-else-if="linkCheckErrors > 0" class="badge rounded-pill bg-danger">
-					<small>{{ formatNumber(linkCheckErrors) }}</small>
-				</span>
-			</button>
-			<button
-				v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
-				id="nav-spam-check-tab"
-				class="d-none d-xl-inline-block nav-link position-relative"
-				data-bs-toggle="tab"
-				data-bs-target="#nav-spam-check"
-				type="button"
-				role="tab"
-				aria-controls="nav-spam-check"
-				aria-selected="false"
-			>
-				{{ translate("Spam Analysis") }}
-				<span v-if="spamScore !== false" class="badge rounded-pill" :class="spamScoreColor">
-					<small>{{ spamScore }}</small>
-				</span>
-			</button>
-
-			<div v-if="showMobileButtons" class="d-none d-lg-block ms-auto me-3">
-				<template v-for="(_, key) in responsiveSizes" :key="'responsive_' + key">
-					<button
-						class="btn"
-						:disabled="scaleHTMLPreview == key"
-						:title="translate('Switch to {view} view', { view: key })"
-						@click="scaleHTMLPreview = key"
-					>
-						<i class="bi" :class="'bi-' + key"></i>
-					</button>
-				</template>
-			</div>
-		</nav>
-
-		<div id="nav-tabContent" class="tab-content mb-5">
-			<div
-				v-if="message.HTML != ''"
-				id="nav-html"
-				class="tab-pane fade show"
-				role="tabpanel"
-				aria-labelledby="nav-html-tab"
-				tabindex="0"
-			>
-				<div id="responsive-view" :class="scaleHTMLPreview" :style="responsiveSizes[scaleHTMLPreview]">
-					<iframe
-						id="preview-html"
-						target-blank=""
-						class="tab-pane d-block"
-						:srcdoc="sanitizedHTML"
-						frameborder="0"
-						style="width: 100%; height: 100%; background: #fff"
-						sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-						@load="resizeIframe"
-					>
-					</iframe>
+								<i class="bi" :class="'bi-' + key" aria-hidden="true"></i>
+							</Button>
+						</SimpleTooltip>
+					</template>
 				</div>
-				<Attachments
-					v-if="allAttachments(message).length"
-					:message="message"
-					:attachments="allAttachments(message)"
+			</div>
+
+			<div id="nav-tabContent" class="devlab-reader-panel mt-3">
+				<TabsContent v-if="message.HTML != ''" id="nav-html" value="html" class="mt-0 outline-none">
+					<div
+						id="responsive-view"
+						class="devlab-mail-reading"
+						:class="scaleHTMLPreview"
+						:style="responsiveSizes[scaleHTMLPreview]"
+					>
+						<iframe
+							id="preview-html"
+							target-blank=""
+							class="block w-full bg-white"
+							:srcdoc="sanitizedHTML"
+							frameborder="0"
+							style="height: 100%"
+							sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+							@load="resizeIframe"
+						>
+						</iframe>
+					</div>
+					<Attachments
+						v-if="allAttachments(message).length"
+						:message="message"
+						:attachments="allAttachments(message)"
+					/>
+				</TabsContent>
+
+				<TabsContent v-if="message.HTML" id="nav-html-source" value="html-source" class="mt-0 outline-none">
+					<pre
+						class="language-html overflow-x-auto rounded-md border border-border bg-muted/30 p-3 text-xs"
+					><code class="language-html">{{
+						message.HTML
+					}}</code></pre>
+				</TabsContent>
+
+				<TabsContent
+					v-if="message.AMPSource != null || message.AMPSourceUnavailable"
+					id="nav-amp-source"
+					value="amp"
+					class="mt-0 outline-none"
 				>
-				</Attachments>
-			</div>
-			<div
-				v-if="message.HTML"
-				id="nav-html-source"
-				class="tab-pane fade"
-				role="tabpanel"
-				aria-labelledby="nav-html-source-tab"
-				tabindex="0"
-			>
-				<pre class="language-html"><code class="language-html">{{ message.HTML }}</code></pre>
-			</div>
-			<div
-				v-if="message.AMPSource != null || message.AMPSourceUnavailable"
-				id="nav-amp-source"
-				class="tab-pane fade"
-				role="tabpanel"
-				aria-labelledby="nav-amp-source-tab"
-				tabindex="0"
-			>
-				<p class="small text-muted">
-					{{ translate("AMP is shown as decoded source. It is not rendered or validated.") }}
-				</p>
-				<p v-if="message.AMPSourceUnavailable" class="alert alert-warning" role="status">
-					{{ translate("AMP source is unavailable. Download the raw email to inspect it.") }}
-				</p>
-				<pre v-else class="text-wrap text-break" dir="auto">{{
-					message.AMPSource || translate("(No body)")
-				}}</pre>
-			</div>
-			<div
-				id="nav-plain-text"
-				class="tab-pane fade"
-				role="tabpanel"
-				aria-labelledby="nav-plain-text-tab"
-				tabindex="0"
-				:class="message.HTML == '' ? 'show' : ''"
-			>
-				<!-- eslint-disable vue/no-v-html -->
-				<div class="text-view" v-html="textToHTML(message.Text)"></div>
-				<!-- -eslint-disable vue/no-v-html -->
-				<Attachments
-					v-if="allAttachments(message).length"
-					:message="message"
-					:attachments="allAttachments(message)"
+					<p class="text-xs text-muted-foreground">
+						{{ translate("AMP is shown as decoded source. It is not rendered or validated.") }}
+					</p>
+					<p
+						v-if="message.AMPSourceUnavailable"
+						class="mt-2 rounded-md border border-amber-600/40 bg-amber-600/10 px-3 py-2 text-sm text-foreground"
+						role="status"
+					>
+						{{ translate("AMP source is unavailable. Download the raw email to inspect it.") }}
+					</p>
+					<pre v-else class="mt-2 whitespace-pre-wrap break-words text-sm" dir="auto">{{
+						message.AMPSource || translate("(No body)")
+					}}</pre>
+				</TabsContent>
+
+				<TabsContent id="nav-plain-text" value="text" class="mt-0 outline-none">
+					<!-- eslint-disable vue/no-v-html -->
+					<div class="text-view text-sm leading-relaxed" v-html="textToHTML(message.Text)"></div>
+					<!-- -eslint-disable vue/no-v-html -->
+					<Attachments
+						v-if="allAttachments(message).length"
+						:message="message"
+						:attachments="allAttachments(message)"
+					/>
+				</TabsContent>
+
+				<TabsContent id="nav-headers" value="headers" class="mt-0 outline-none">
+					<Headers v-if="loadHeaders" :message="message" />
+				</TabsContent>
+
+				<TabsContent
+					v-if="message.HTML"
+					id="nav-image-alternatives"
+					value="image-alts"
+					class="mt-0 outline-none"
 				>
-				</Attachments>
+					<ImageAlternativesCheck v-if="loadImageAlternatives" :message-id="message.ID" />
+				</TabsContent>
+
+				<TabsContent id="nav-raw" value="raw" class="mt-0 outline-none">
+					<iframe
+						v-if="srcURI"
+						:src="srcURI"
+						frameborder="0"
+						class="w-full rounded-md border border-border"
+						style="height: 300px"
+						@load="initRawIframe"
+					></iframe>
+				</TabsContent>
+
+				<TabsContent id="nav-html-check" value="html-check" class="mt-0 outline-none">
+					<HTMLCheck
+						v-if="mailbox.showHTMLCheck && message.HTML != ''"
+						:message="message"
+						@set-html-score="(n) => (htmlScore = n)"
+						@set-badge-style="(v) => (htmlScoreColor = v)"
+					/>
+				</TabsContent>
+
+				<TabsContent
+					v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
+					id="nav-spam-check"
+					value="spam-check"
+					class="mt-0 outline-none"
+					:aria-label="translate('Spam Analysis')"
+				>
+					<SpamAssassin
+						:message="message"
+						@set-spam-score="(n) => (spamScore = n)"
+						@set-badge-style="(v) => (spamScoreColor = v)"
+					/>
+				</TabsContent>
+
+				<TabsContent
+					v-if="mailbox.showLinkCheck"
+					id="nav-link-check"
+					value="link-check"
+					class="mt-0 outline-none"
+				>
+					<LinkCheck :message="message" @set-link-errors="(n) => (linkCheckErrors = n)" />
+				</TabsContent>
 			</div>
-			<div id="nav-headers" class="tab-pane fade" role="tabpanel" aria-labelledby="nav-headers-tab" tabindex="0">
-				<Headers v-if="loadHeaders" :message="message"></Headers>
-			</div>
-			<div
-				v-if="message.HTML"
-				id="nav-image-alternatives"
-				class="tab-pane fade"
-				role="tabpanel"
-				aria-labelledby="nav-image-alternatives-tab"
-				tabindex="0"
-			>
-				<ImageAlternativesCheck v-if="loadImageAlternatives" :message-id="message.ID" />
-			</div>
-			<div id="nav-raw" class="tab-pane fade" role="tabpanel" aria-labelledby="nav-raw-tab" tabindex="0">
-				<iframe
-					v-if="srcURI"
-					:src="srcURI"
-					frameborder="0"
-					style="width: 100%; height: 300px"
-					@load="initRawIframe"
-				></iframe>
-			</div>
-			<div
-				id="nav-html-check"
-				class="tab-pane fade"
-				role="tabpanel"
-				aria-labelledby="nav-html-check-tab"
-				tabindex="0"
-			>
-				<HTMLCheck
-					v-if="mailbox.showHTMLCheck && message.HTML != ''"
-					:message="message"
-					@set-html-score="(n) => (htmlScore = n)"
-					@set-badge-style="(v) => (htmlScoreColor = v)"
-				/>
-			</div>
-			<div
-				v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
-				id="nav-spam-check"
-				class="tab-pane fade"
-				role="tabpanel"
-				:aria-label="translate('Spam Analysis')"
-				tabindex="0"
-			>
-				<SpamAssassin
-					:message="message"
-					@set-spam-score="(n) => (spamScore = n)"
-					@set-badge-style="(v) => (spamScoreColor = v)"
-				/>
-			</div>
-			<div
-				v-if="mailbox.showLinkCheck"
-				id="nav-link-check"
-				class="tab-pane fade"
-				role="tabpanel"
-				aria-labelledby="nav-html-check-tab"
-				tabindex="0"
-			>
-				<LinkCheck :message="message" @set-link-errors="(n) => (linkCheckErrors = n)" />
-			</div>
-		</div>
+		</Tabs>
 	</div>
 </template>

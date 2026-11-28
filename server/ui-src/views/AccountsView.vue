@@ -23,9 +23,10 @@ onMounted(async () => {
 
 <template>
 	<AppLayout active-tab="settings" offcanvas-id="accountsOffcanvas" :show-sidebar="false">
-		<main class="container-fluid devlab-workspace overflow-y-auto">
+		<main class="devlab-workspace overflow-y-auto px-3 py-4 md:px-6">
 			<RouterLink to="/settings" class="devlab-back-link"
-				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
+				><i class="bi bi-arrow-left rtl:-scale-x-100" aria-hidden="true"></i>
+				{{ t("Workspace settings") }}</RouterLink
 			>
 			<div class="devlab-page-heading">
 				<h1>{{ t("Accounts") }}</h1>

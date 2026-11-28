@@ -11,6 +11,11 @@ export default [
 	/* Use .gitignore to prevent linting of irrelevant files */
 	includeIgnoreFile(gitignorePath, ".gitignore"),
 
+	/* Hoppscotch CE fork under companions/ has its own toolchain; do not lint with root rules */
+	{
+		ignores: ["companions/mim-api-studio/**"],
+	},
+
 	/* ESLint's recommended rules */
 	{
 		files: ["**/*.js", "**/*.vue"],

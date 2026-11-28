@@ -508,7 +508,7 @@ onMounted(async () => {
 		:loading="busy ? 1 : 0"
 	>
 		<main
-			class="container-fluid devlab-workspace"
+			class="devlab-workspace px-3 md:px-6"
 			:class="manage ? 'overflow-y-auto' : 'devlab-inbox-workspace overflow-hidden'"
 		>
 			<RouterLink v-if="manage" to="/settings" class="devlab-back-link"
@@ -618,7 +618,7 @@ onMounted(async () => {
 								</button>
 							</div>
 							<form v-if="user?.admin && groupID" class="flex gap-2" @submit.prevent="createProject">
-								<label class="visually-hidden" for="new-project">{{ t("New project") }}</label>
+								<label class="sr-only" for="new-project">{{ t("New project") }}</label>
 								<Input
 									id="new-project"
 									v-model="projectName"
@@ -698,7 +698,7 @@ onMounted(async () => {
 										{{ t(openWorkspace ? "Environments" : "Project access and environments") }}
 									</summary>
 									<form v-if="canManage" class="mt-3 flex gap-2" @submit.prevent="createEnvironment">
-										<label class="visually-hidden" for="new-environment">{{
+										<label class="sr-only" for="new-environment">{{
 											t("New environment")
 										}}</label>
 										<Input
@@ -760,7 +760,7 @@ onMounted(async () => {
 										@submit.prevent="grant"
 									>
 										<div class="md:col-span-6">
-											<label for="project-member" class="visually-hidden">{{
+											<label for="project-member" class="sr-only">{{
 												t("Group member")
 											}}</label
 											><select
@@ -781,7 +781,7 @@ onMounted(async () => {
 											</select>
 										</div>
 										<div class="md:col-span-4">
-											<label for="project-role" class="visually-hidden">{{
+											<label for="project-role" class="sr-only">{{
 												t("Project role")
 											}}</label
 											><select id="project-role" v-model="memberRole" :class="selectClass">
@@ -918,7 +918,7 @@ onMounted(async () => {
 	z-index: 1080;
 	display: flex;
 	flex-direction: column;
-	background: var(--bs-body-bg, #fff);
+	background: var(--background);
 }
 .devlab-studio-embed-bar {
 	display: flex;
@@ -927,7 +927,7 @@ onMounted(async () => {
 	justify-content: space-between;
 	gap: 0.75rem;
 	padding: 0.65rem 1rem;
-	border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+	border-bottom: 1px solid var(--border);
 }
 .devlab-studio-embed-frame {
 	flex: 1;

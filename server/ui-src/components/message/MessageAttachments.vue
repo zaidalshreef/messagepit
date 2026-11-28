@@ -1,5 +1,9 @@
 <script setup>
 import { ref } from "vue";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { mailbox } from "../../stores/mailbox";
 import { useCommon } from "../../composables/useCommon";
 import ICAL from "ical.js";
@@ -16,24 +20,24 @@ const props = defineProps({
 	},
 });
 
-const {
-	get,
-	resolve,
-	getFileSize,
-	isImage,
-	attachmentIcon,
-	copyToClipboardSupported,
-	copiedText,
-	copyToClipboard,
-	modal,
-} = useCommon();
+const { get, resolve, getFileSize, isImage, attachmentIcon, copyToClipboardSupported, copiedText, copyToClipboard } =
+	useCommon();
 
 const ical = ref(false);
+const icalOpen = ref(false);
+
+function partHref(part) {
+	return resolve("/api/v1/message/" + props.message.ID + "/part/" + part.PartID);
+}
+
+function partLabel(part) {
+	return part.FileName !== "" ? part.FileName : "[ unknown ]" + part.ContentType;
+}
 
 function openAttachment(part, e) {
 	const filename = part.FileName;
 	const contentType = part.ContentType;
-	const href = resolve("/api/v1/message/" + props.message.ID + "/part/" + part.PartID);
+	const href = partHref(part);
 	if (filename.match(/\.ics$/i) || contentType === "text/calendar") {
 		e.preventDefault();
 
@@ -69,196 +73,194 @@ function openAttachment(part, e) {
 			});
 
 			ical.value = summary;
-
-			modal("ICSView").show();
+			icalOpen.value = true;
 		});
 	}
 }
 </script>
 
 <template>
-	<hr />
+	<section class="space-y-3 border-t border-border pt-4">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<h3 class="text-sm font-semibold tracking-tight text-foreground">Attachments</h3>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				@click="mailbox.showAttachmentDetails = !mailbox.showAttachmentDetails"
+			>
+				<i class="bi" :class="mailbox.showAttachmentDetails ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
+				{{ mailbox.showAttachmentDetails ? "Hide" : "Show" }} attachment details
+			</Button>
+		</div>
 
-	<button
-		class="btn btn-sm btn-outline-secondary mb-3"
-		@click="mailbox.showAttachmentDetails = !mailbox.showAttachmentDetails"
-	>
-		<i class="bi me-1" :class="mailbox.showAttachmentDetails ? 'bi-eye-slash' : 'bi-eye'"></i>
-		{{ mailbox.showAttachmentDetails ? "Hide" : "Show" }} attachment details
-	</button>
-
-	<div class="row gx-1 w-100">
-		<div
-			v-for="part in attachments"
-			:key="part.PartID"
-			:class="mailbox.showAttachmentDetails ? 'col-12' : 'col-auto'"
+		<ul
+			class="grid gap-3"
+			:class="mailbox.showAttachmentDetails ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]'"
 		>
-			<div class="row gx-1 mb-3">
-				<div class="col-auto">
-					<a
-						:href="resolve('/api/v1/message/' + message.ID + '/part/' + part.PartID)"
-						class="card attachment float-start me-3 mb-3"
-						target="_blank"
-						style="width: 180px"
-						@click="openAttachment(part, $event)"
+			<li
+				v-for="part in attachments"
+				:key="part.PartID"
+				class="mp-card overflow-hidden text-card-foreground"
+				:class="mailbox.showAttachmentDetails ? 'flex gap-4 p-3' : ''"
+			>
+				<a
+					:href="partHref(part)"
+					class="group relative block shrink-0 overflow-hidden bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+					:class="mailbox.showAttachmentDetails ? 'size-24 rounded-md' : 'aspect-[5/4] w-full'"
+					target="_blank"
+					rel="noopener noreferrer"
+					@click="openAttachment(part, $event)"
+				>
+					<img
+						v-if="isImage(part)"
+						:src="resolve('/api/v1/message/' + message.ID + '/part/' + part.PartID + '/thumb')"
+						class="size-full object-cover transition-opacity duration-150 group-hover:opacity-90"
+						alt=""
+					/>
+					<template v-else>
+						<span class="flex size-full items-center justify-center text-3xl text-muted-foreground">
+							<i class="bi" :class="attachmentIcon(part)" aria-hidden="true"></i>
+						</span>
+					</template>
+					<span
+						v-if="!mailbox.showAttachmentDetails"
+						class="absolute inset-x-0 bottom-0 truncate bg-background/90 px-2 py-1.5 text-[0.7rem] leading-tight backdrop-blur-sm"
 					>
-						<img
-							v-if="isImage(part)"
-							:src="resolve('/api/v1/message/' + message.ID + '/part/' + part.PartID + '/thumb')"
-							class="card-img-top"
-							alt=""
-						/>
-						<img
-							v-else
-							src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAB4AQMAAABhKUq+AAAAA1BMVEX///+nxBvIAAAAGUlEQVQYGe3BgQAAAADDoPtTT+EA1QAAgFsLQAAB12s2WgAAAABJRU5ErkJggg=="
-							class="card-img-top"
-							alt=""
-						/>
-						<div v-if="!isImage(part)" class="icon">
-							<i class="bi" :class="attachmentIcon(part)"></i>
-						</div>
-						<div class="card-body border-0">
-							<p class="mb-1">
-								<i class="bi me-1" :class="attachmentIcon(part)"></i>
-								<small>{{ getFileSize(part.Size) }}</small>
-							</p>
-							<p class="card-text mb-0 small">
-								{{ part.FileName != "" ? part.FileName : "[ unknown ]" + part.ContentType }}
-							</p>
-						</div>
-						<div class="card-footer small border-0 text-center text-truncate">
-							{{ part.FileName != "" ? part.FileName : "[ unknown ]" + part.ContentType }}
-						</div>
-					</a>
-				</div>
-				<div v-if="mailbox.showAttachmentDetails" class="col">
-					<h5 class="mb-1">
+						{{ partLabel(part) }}
+					</span>
+					<Badge
+						v-if="!mailbox.showAttachmentDetails"
+						variant="secondary"
+						class="absolute start-1.5 top-1.5 px-1.5 py-0 font-normal"
+					>
+						{{ getFileSize(part.Size) }}
+					</Badge>
+				</a>
+
+				<div v-if="mailbox.showAttachmentDetails" class="min-w-0 flex-1 space-y-1.5 text-sm">
+					<div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
 						<a
-							:href="resolve('/api/v1/message/' + message.ID + '/part/' + part.PartID)"
-							class="me-2"
+							:href="partHref(part)"
+							class="font-medium text-foreground underline-offset-2 hover:underline"
 							@click="openAttachment(part, $event)"
 						>
-							{{ part.FileName != "" ? part.FileName : "[ unknown ]" + part.ContentType }}
+							{{ partLabel(part) }}
 						</a>
-						<small class="text-muted fw-light">
-							<small>({{ getFileSize(part.Size) }})</small>
-						</small>
-					</h5>
-					<p class="mb-1 small"><strong>Disposition</strong>: {{ part.ContentDisposition }}</p>
-					<p class="mb-2 small">
-						<strong>Content type</strong>: <code>{{ part.ContentType }}</code>
+						<span class="text-xs text-muted-foreground">({{ getFileSize(part.Size) }})</span>
+					</div>
+					<p class="m-0 text-xs text-muted-foreground">
+						<span class="font-medium text-foreground">Disposition</span>: {{ part.ContentDisposition }}
 					</p>
-					<p class="m-0 small">
-						<strong>MD5</strong>:
+					<p class="m-0 text-xs text-muted-foreground">
+						<span class="font-medium text-foreground">Content type</span>:
+						<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground">{{
+							part.ContentType
+						}}</code>
+					</p>
+					<p
+						v-for="algo in ['MD5', 'SHA1', 'SHA256']"
+						:key="algo + part.PartID"
+						class="m-0 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+					>
+						<span class="font-medium text-foreground">{{ algo }}</span
+						>:
 						<button
 							v-if="copyToClipboardSupported"
-							class="btn btn-sm btn-link p-0"
+							type="button"
+							class="inline-flex max-w-full items-center gap-1 truncate rounded-sm font-mono text-[0.7rem] text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							title="Click to copy to clipboard"
-							@click="copyToClipboard(part.Checksums.MD5, $event)"
+							@click="copyToClipboard(part.Checksums[algo], $event)"
 						>
-							{{ part.Checksums.MD5 }}
-							<i v-if="!copiedText[part.Checksums.MD5]" class="bi bi-clipboard ms-1"></i>
-							<i v-else class="bi bi-check2-square ms-1 text-success"></i>
+							{{ part.Checksums[algo] }}
+							<i
+								v-if="!copiedText[part.Checksums[algo]]"
+								class="bi bi-clipboard shrink-0"
+								aria-hidden="true"
+							></i>
+							<i v-else class="bi bi-check2-square shrink-0 text-primary" aria-hidden="true"></i>
 						</button>
-						<code v-else>{{ part.Checksums.MD5 }}</code>
-					</p>
-					<p class="m-0 small">
-						<strong>SHA1</strong>:
-						<button
-							v-if="copyToClipboardSupported"
-							class="btn btn-link p-0"
-							title="Click to copy to clipboard"
-							@click="copyToClipboard(part.Checksums.SHA1, $event)"
-						>
-							{{ part.Checksums.SHA1 }}
-							<i v-if="!copiedText[part.Checksums.SHA1]" class="bi bi-clipboard ms-1"></i>
-							<i v-else class="bi bi-check2-square ms-1 text-success"></i>
-						</button>
-						<code v-else>{{ part.Checksums.SHA1 }}</code>
-					</p>
-					<p class="m-0 small">
-						<strong>SHA256</strong>:
-						<button
-							v-if="copyToClipboardSupported"
-							class="btn btn-sm btn-link p-0"
-							title="Click to copy to clipboard"
-							@click="copyToClipboard(part.Checksums.SHA256, $event)"
-						>
-							{{ part.Checksums.SHA256 }}
-							<i v-if="!copiedText[part.Checksums.SHA256]" class="bi bi-clipboard ms-1"></i>
-							<i v-else class="bi bi-check2-square ms-1 text-success"></i>
-						</button>
-						<code v-else>{{ part.Checksums.SHA256 }}</code>
+						<code v-else class="font-mono text-[0.7rem] text-foreground">{{ part.Checksums[algo] }}</code>
 					</p>
 				</div>
-			</div>
-		</div>
-	</div>
+			</li>
+		</ul>
+	</section>
 
-	<!-- ICS Modal -->
-	<div id="ICSView" class="modal fade" tabindex="-1" aria-hidden="true">
-		<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h5 class="modal-title fs-5">
-						<i class="bi bi-calendar-event me-2"></i>
-						iCalendar summary
-					</h5>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-				</div>
-				<div v-if="ical" class="modal-body">
-					<table class="table">
-						<tbody>
-							<tr v-if="ical.summary">
-								<th>Summary</th>
-								<td>{{ ical.summary }}</td>
-							</tr>
-							<tr v-if="ical.description">
-								<th>Description</th>
-								<td>{{ ical.description }}</td>
-							</tr>
-							<tr>
-								<th>When</th>
-								<td>
-									{{ ical.start }} &mdash; {{ ical.end }}
-									<span v-if="ical.isRecurring">(recurring)</span>
-								</td>
-							</tr>
-							<tr v-if="ical.status">
-								<th>Status</th>
-								<td>{{ ical.status }}</td>
-							</tr>
-							<tr v-if="ical.location">
-								<th>Location</th>
-								<td>{{ ical.location }}</td>
-							</tr>
-							<tr v-if="ical.url">
-								<th>URL</th>
-								<td>
-									<a :href="ical.url" target="_blank">{{ ical.url }}</a>
-								</td>
-							</tr>
-							<tr v-if="ical.organizer">
-								<th>Organizer</th>
-								<td>{{ ical.organizer }}</td>
-							</tr>
-							<tr v-if="ical.attendees.length">
-								<th>Attendees</th>
-								<td>
-									<span v-for="(a, i) in ical.attendees" :key="'attendee_' + i">
-										<template v-if="i > 0">,</template>
-										{{ a }}
-									</span>
-								</td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
-				<div class="modal-footer">
-					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-					<a class="btn btn-primary" target="_blank" :href="ical.link"> Download attachment </a>
-				</div>
+	<Dialog v-model:open="icalOpen">
+		<DialogContent class="sm:max-w-lg" close-label="Close">
+			<DialogHeader>
+				<DialogTitle class="flex items-center gap-2">
+					<i class="bi bi-calendar-event" aria-hidden="true"></i>
+					iCalendar summary
+				</DialogTitle>
+			</DialogHeader>
+			<div v-if="ical" class="max-h-[min(70vh,28rem)] overflow-y-auto pe-1">
+				<Table>
+					<TableHeader class="sr-only">
+						<TableRow>
+							<TableHead>Field</TableHead>
+							<TableHead>Value</TableHead>
+						</TableRow>
+					</TableHeader>
+					<TableBody>
+						<TableRow v-if="ical.summary">
+							<TableCell class="w-28 font-medium">Summary</TableCell>
+							<TableCell>{{ ical.summary }}</TableCell>
+						</TableRow>
+						<TableRow v-if="ical.description">
+							<TableCell class="w-28 font-medium">Description</TableCell>
+							<TableCell class="whitespace-pre-wrap">{{ ical.description }}</TableCell>
+						</TableRow>
+						<TableRow>
+							<TableCell class="w-28 font-medium">When</TableCell>
+							<TableCell>
+								{{ ical.start }} &mdash; {{ ical.end }}
+								<span v-if="ical.isRecurring" class="text-muted-foreground"> (recurring)</span>
+							</TableCell>
+						</TableRow>
+						<TableRow v-if="ical.status">
+							<TableCell class="w-28 font-medium">Status</TableCell>
+							<TableCell>{{ ical.status }}</TableCell>
+						</TableRow>
+						<TableRow v-if="ical.location">
+							<TableCell class="w-28 font-medium">Location</TableCell>
+							<TableCell>{{ ical.location }}</TableCell>
+						</TableRow>
+						<TableRow v-if="ical.url">
+							<TableCell class="w-28 font-medium">URL</TableCell>
+							<TableCell>
+								<a
+									:href="ical.url"
+									target="_blank"
+									rel="noopener noreferrer"
+									class="break-all underline-offset-2 hover:underline"
+									>{{ ical.url }}</a
+								>
+							</TableCell>
+						</TableRow>
+						<TableRow v-if="ical.organizer">
+							<TableCell class="w-28 font-medium">Organizer</TableCell>
+							<TableCell>{{ ical.organizer }}</TableCell>
+						</TableRow>
+						<TableRow v-if="ical.attendees.length">
+							<TableCell class="w-28 font-medium">Attendees</TableCell>
+							<TableCell>
+								<span v-for="(a, i) in ical.attendees" :key="'attendee_' + i">
+									<template v-if="i > 0">,</template>
+									{{ a }}
+								</span>
+							</TableCell>
+						</TableRow>
+					</TableBody>
+				</Table>
 			</div>
-		</div>
-	</div>
+			<DialogFooter>
+				<Button type="button" variant="secondary" @click="icalOpen = false">Close</Button>
+				<Button v-if="ical" as-child>
+					<a :href="ical.link" target="_blank" rel="noopener noreferrer">Download attachment</a>
+				</Button>
+			</DialogFooter>
+		</DialogContent>
+	</Dialog>
 </template>

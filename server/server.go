@@ -757,7 +757,7 @@ func swaggerBasePath(w http.ResponseWriter, _ *http.Request) {
 func index(w http.ResponseWriter, r *http.Request) {
 
 	var h = `<!DOCTYPE html>
-<html lang="en" class="h-100">
+<html lang="en" class="h-full">
 
 <head>
 	<meta charset="utf-8">
@@ -774,9 +774,9 @@ func index(w http.ResponseWriter, r *http.Request) {
 	<link rel=stylesheet href="{{ .Webroot }}dist/app.css?{{ .AssetRevision }}">
 </head>
 
-<body class="h-100">
-	<div class="container-fluid h-100 d-flex flex-column" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-asset-revision="{{ .AssetRevision }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-local-auth="{{ .LocalAuth }}" data-open-workspace="{{ .OpenWorkspace }}" data-mailbox-access="{{ .MailboxAccess }}">
-		<noscript class="alert alert-warning position-absolute top-50 start-50 translate-middle">
+<body class="h-full">
+	<div class="flex h-full w-full flex-col" id="app" data-webroot="{{ .Webroot }}" data-version="{{ .Version }}" data-asset-revision="{{ .AssetRevision }}" data-shared-auth="{{ .SharedAuthEnabled }}" data-local-auth="{{ .LocalAuth }}" data-open-workspace="{{ .OpenWorkspace }}" data-mailbox-access="{{ .MailboxAccess }}">
+		<noscript class="absolute start-1/2 top-1/2 max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-center text-sm text-amber-900 dark:text-amber-100">
 			You need a browser with JavaScript enabled to use MIM DevLab
 		</noscript>
 	</div>

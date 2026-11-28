@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { useCommon } from "../composables/useCommon";
 import { locale, setLocale, t } from "../stores/locale";
+import { mailbox } from "../stores/mailbox";
 import { setThemePreference, themePreference } from "../stores/theme";
 import { workspaceSelection } from "../stores/workspace";
 
@@ -199,7 +200,7 @@ onMounted(async () => {
 <template>
 	<AppLayout active-tab="settings" offcanvas-id="settingsOffcanvas" :show-sidebar="false">
 		<div
-			class="container-fluid devlab-workspace devlab-settings-hub overflow-y-auto motion-safe:scroll-smooth"
+			class="devlab-workspace devlab-settings-hub overflow-y-auto px-3 py-4 motion-safe:scroll-smooth md:px-6"
 			data-settings-ia="hub"
 		>
 			<header class="devlab-workspace-intro mp-enter">
@@ -471,8 +472,7 @@ onMounted(async () => {
 							:title="t('MIM DevLab UI settings')"
 							:description="t('Web UI preferences, message options, and related local controls.')"
 							data-settings-item="ui-settings"
-							data-bs-toggle="modal"
-							data-bs-target="#SettingsModal"
+							@click="mailbox.settingsDialogOpen = true"
 						/>
 					</SettingsSection>
 

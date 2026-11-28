@@ -1,8 +1,23 @@
 <script setup>
+import { computed } from "vue";
 import AjaxLoader from "./AjaxLoader.vue";
 import Settings from "./AppSettings.vue";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { computed } from "vue";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
 import { setOTPNotificationPreference } from "../pwa";
@@ -10,7 +25,7 @@ import { resolvedTheme, setThemePreference, themePreference } from "../stores/th
 import { locale, setLocale, t } from "../stores/locale";
 import { allowSignOutUnload, resetSignOutUnload, signedOut, signOutPending, signOutUnknown } from "../stores/session";
 
-const { loading, get, resolve, getFileSize, secondsToRelative, modal } = useCommon();
+const { loading, get, resolve, getFileSize, secondsToRelative } = useCommon();
 const localAuthEnabled = document.getElementById("app")?.dataset.localAuth === "true";
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
 const assetRevision = document.getElementById("app")?.dataset.assetRevision || "dev";
@@ -22,6 +37,20 @@ const themeOptions = computed(() => [
 const themeLabel = computed(
 	() => themeOptions.value.find((option) => option.value === themePreference.value)?.label || t("System"),
 );
+
+const aboutOpen = computed({
+	get: () => mailbox.aboutDialogOpen,
+	set: (v) => {
+		mailbox.aboutDialogOpen = v;
+	},
+});
+
+const notificationsOpen = computed({
+	get: () => mailbox.notificationsDialogOpen,
+	set: (v) => {
+		mailbox.notificationsDialogOpen = v;
+	},
+});
 
 async function clearNotifications(expired) {
 	try {
@@ -53,10 +82,10 @@ async function signOut() {
 	let cleanupExpired = false;
 	await Promise.race([
 		clearNotifications(() => cleanupExpired),
-		new Promise((resolve) => {
+		new Promise((resolvePromise) => {
 			cleanupTimer = setTimeout(() => {
 				cleanupExpired = true;
-				resolve();
+				resolvePromise();
 			}, 5000);
 		}),
 	]);
@@ -96,7 +125,7 @@ defineProps({
 function loadInfo() {
 	get(resolve("/api/v1/info"), false, (response) => {
 		mailbox.appInfo = response.data;
-		modal("AppInfoModal").show();
+		mailbox.aboutDialogOpen = true;
 	});
 }
 
@@ -113,8 +142,7 @@ function requestNotifications() {
 			if (permission === "granted") {
 				mailbox.notificationsEnabled = true;
 			}
-
-			modal("EnableNotificationsModal").hide();
+			mailbox.notificationsDialogOpen = false;
 		});
 	}
 }
@@ -134,44 +162,37 @@ function requestNotifications() {
 		>
 			{{ locale === "ar" ? "English" : "العربية" }}
 		</Button>
-		<div class="dropdown devlab-appearance">
-			<Button
-				type="button"
-				variant="ghost"
-				size="sm"
-				class="devlab-appearance-trigger"
-				data-bs-toggle="dropdown"
-				aria-haspopup="true"
-				aria-expanded="false"
-				:aria-label="t('Appearance: {mode}', { mode: themeLabel })"
-				:title="t('Change appearance')"
-			>
-				<i class="bi" :class="resolvedTheme === 'dark' ? 'bi-moon-stars' : 'bi-sun'" aria-hidden="true"></i>
-				<span class="d-none d-md-inline">{{ t("Appearance") }}</span>
-			</Button>
-			<ul class="dropdown-menu dropdown-menu-end devlab-appearance-menu" :aria-label="t('Appearance')">
-				<li>
-					<span class="dropdown-header">{{ t("Appearance") }}</span>
-				</li>
-				<li v-for="option in themeOptions" :key="option.value">
-					<button
-						type="button"
-						class="dropdown-item"
-						:class="{ active: themePreference === option.value }"
-						:aria-pressed="themePreference === option.value"
-						@click="setThemePreference(option.value)"
-					>
-						<i class="bi" :class="option.icon" aria-hidden="true"></i>
-						<span>{{ option.label }}</span>
-						<i
-							v-if="themePreference === option.value"
-							class="bi bi-check2 devlab-selection-icon"
-							aria-hidden="true"
-						></i>
-					</button>
-				</li>
-			</ul>
-		</div>
+
+		<DropdownMenu>
+			<DropdownMenuTrigger as-child>
+				<Button
+					type="button"
+					variant="ghost"
+					size="sm"
+					class="devlab-appearance-trigger"
+					:aria-label="t('Appearance: {mode}', { mode: themeLabel })"
+					:title="t('Change appearance')"
+				>
+					<i class="bi" :class="resolvedTheme === 'dark' ? 'bi-moon-stars' : 'bi-sun'" aria-hidden="true"></i>
+					<span class="hidden md:inline">{{ t("Appearance") }}</span>
+				</Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" class="devlab-appearance-menu w-44" :aria-label="t('Appearance')">
+				<DropdownMenuLabel>{{ t("Appearance") }}</DropdownMenuLabel>
+				<DropdownMenuItem
+					v-for="option in themeOptions"
+					:key="option.value"
+					class="gap-2"
+					:aria-pressed="themePreference === option.value"
+					@select="setThemePreference(option.value)"
+				>
+					<i class="bi" :class="option.icon" aria-hidden="true"></i>
+					<span class="flex-1">{{ option.label }}</span>
+					<i v-if="themePreference === option.value" class="bi bi-check2 text-primary" aria-hidden="true"></i>
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
+
 		<Button
 			v-if="localAuthEnabled"
 			type="button"
@@ -183,10 +204,10 @@ function requestNotifications() {
 		>
 			{{ t("Sign out") }}
 		</Button>
-		<span v-if="signedOut" class="text-muted-foreground text-xs" role="status">{{
+		<span v-if="signedOut" class="text-xs text-muted-foreground" role="status">{{
 			t("Signed out. Reload to sign in again.")
 		}}</span>
-		<span v-if="signOutUnknown" class="text-muted-foreground text-xs" role="status">{{
+		<span v-if="signOutUnknown" class="text-xs text-muted-foreground" role="status">{{
 			t("Could not confirm sign-out. Sign in again to continue.")
 		}}</span>
 		<Button v-if="signedOut || signOutUnknown" type="button" variant="outline" size="sm" @click="signInAgain">
@@ -223,10 +244,9 @@ function requestNotifications() {
 			type="button"
 			variant="ghost"
 			size="icon-sm"
-			data-bs-toggle="modal"
-			data-bs-target="#EnableNotificationsModal"
 			:title="t('Enable browser notifications')"
 			:aria-label="t('Enable browser notifications')"
+			@click="mailbox.notificationsDialogOpen = true"
 		>
 			<i class="bi bi-bell" aria-hidden="true"></i>
 		</Button>
@@ -244,19 +264,17 @@ function requestNotifications() {
 	</template>
 
 	<template v-else-if="modals">
-		<!-- Modals -->
-		<div
-			id="AppInfoModal"
-			class="modal modal-xl fade"
-			tabindex="-1"
-			aria-labelledby="AppInfoModalLabel"
-			aria-hidden="true"
-			data-about-brand="mim-devlab"
-		>
-			<div class="modal-dialog">
-				<div v-if="mailbox.appInfo.RuntimeStats" class="modal-content">
-					<div class="modal-header">
-						<div class="devlab-about-brand">
+		<Dialog v-model:open="aboutOpen">
+			<DialogContent
+				id="AppInfoModal"
+				class="sm:max-w-lg"
+				:class="{ show: aboutOpen }"
+				data-about-brand="mim-devlab"
+				:close-label="t('Close')"
+			>
+				<template v-if="mailbox.appInfo.RuntimeStats">
+					<DialogHeader>
+						<div class="devlab-about-brand flex items-center gap-3">
 							<img
 								:src="resolve('/favicon.svg?' + assetRevision)"
 								alt=""
@@ -264,57 +282,50 @@ function requestNotifications() {
 								height="40"
 								data-brand-mark="mim-devlab"
 							/>
-							<h5 id="AppInfoModalLabel" class="modal-title mb-0">
+							<DialogTitle id="AppInfoModalLabel" class="flex flex-wrap items-baseline gap-2">
 								<bdi dir="ltr">MIM DevLab</bdi>
-								<code>({{ mailbox.appInfo.Version }})</code>
-							</h5>
+								<code class="text-xs font-normal text-muted-foreground"
+									>({{ mailbox.appInfo.Version }})</code
+								>
+							</DialogTitle>
 						</div>
-						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+					</DialogHeader>
+					<div class="grid gap-3">
+						<a
+							:href="resolve('/api/v1/')"
+							:class="buttonVariants({ variant: 'default', size: 'default' }) + ' w-full'"
+							data-about-docs="local"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							<i class="bi bi-braces" aria-hidden="true"></i>
+							{{ t("API documentation") }}
+						</a>
+						<dl
+							class="devlab-about-metrics m-0 grid grid-cols-3 divide-x divide-border overflow-hidden rounded-md border border-border"
+						>
+							<div class="px-3 py-3 text-center">
+								<dt class="mb-1 text-xs font-medium text-muted-foreground">{{ t("Database size") }}</dt>
+								<dd class="mb-0 text-sm font-semibold tabular-nums">
+									{{ getFileSize(mailbox.appInfo.DatabaseSize) }}
+								</dd>
+							</div>
+							<div class="px-3 py-3 text-center">
+								<dt class="mb-1 text-xs font-medium text-muted-foreground">{{ t("RAM usage") }}</dt>
+								<dd class="mb-0 text-sm font-semibold tabular-nums">
+									{{ getFileSize(mailbox.appInfo.RuntimeStats.Memory) }}
+								</dd>
+							</div>
+							<div class="px-3 py-3 text-center">
+								<dt class="mb-1 text-xs font-medium text-muted-foreground">{{ t("Up since") }}</dt>
+								<dd class="mb-0 text-sm font-semibold tabular-nums">
+									{{ secondsToRelative(mailbox.appInfo.RuntimeStats.Uptime) }}
+								</dd>
+							</div>
+						</dl>
 					</div>
-					<div class="modal-body">
-						<div class="flex flex-col gap-3">
-							<a
-								:href="resolve('/api/v1/')"
-								:class="buttonVariants({ variant: 'default', size: 'default' }) + ' w-full'"
-								data-about-docs="local"
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								<i class="bi bi-braces" aria-hidden="true"></i>
-								{{ t("API documentation") }}
-							</a>
-							<dl
-								class="devlab-about-metrics m-0 grid grid-cols-3 divide-x divide-border overflow-hidden rounded-md border border-border"
-							>
-								<div class="px-3 py-3 text-center">
-									<dt class="text-muted-foreground mb-1 text-xs font-medium">
-										{{ t("Database size") }}
-									</dt>
-									<dd class="mb-0 text-sm font-semibold tabular-nums">
-										{{ getFileSize(mailbox.appInfo.DatabaseSize) }}
-									</dd>
-								</div>
-								<div class="px-3 py-3 text-center">
-									<dt class="text-muted-foreground mb-1 text-xs font-medium">
-										{{ t("RAM usage") }}
-									</dt>
-									<dd class="mb-0 text-sm font-semibold tabular-nums">
-										{{ getFileSize(mailbox.appInfo.RuntimeStats.Memory) }}
-									</dd>
-								</div>
-								<div class="px-3 py-3 text-center">
-									<dt class="text-muted-foreground mb-1 text-xs font-medium">
-										{{ t("Up since") }}
-									</dt>
-									<dd class="mb-0 text-sm font-semibold tabular-nums">
-										{{ secondsToRelative(mailbox.appInfo.RuntimeStats.Uptime) }}
-									</dd>
-								</div>
-							</dl>
-						</div>
-					</div>
-					<div class="modal-footer flex items-center gap-2">
-						<p class="text-muted-foreground me-auto mb-0 text-xs" data-about-attribution="oss">
+					<DialogFooter class="sm:justify-between">
+						<p class="me-auto mb-0 text-xs text-muted-foreground" data-about-attribution="oss">
 							Based on the work of
 							<a
 								href="https://github.com/axllent/mailpit"
@@ -332,46 +343,37 @@ function requestNotifications() {
 								>Ralph Slooten</a
 							>.
 						</p>
-						<Button type="button" variant="outline" size="sm" data-bs-dismiss="modal">{{
+						<Button type="button" variant="outline" size="sm" @click="aboutOpen = false">{{
 							t("Close")
 						}}</Button>
-					</div>
-				</div>
-			</div>
-		</div>
+					</DialogFooter>
+				</template>
+			</DialogContent>
+		</Dialog>
 
-		<div
-			id="EnableNotificationsModal"
-			class="modal fade"
-			tabindex="-1"
-			aria-labelledby="EnableNotificationsModalLabel"
-			aria-hidden="true"
-		>
-			<div class="modal-dialog modal-lg">
-				<div class="modal-content">
-					<div class="modal-header">
-						<h5 id="EnableNotificationsModalLabel" class="modal-title">Enable browser notifications?</h5>
-						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-					</div>
-					<div class="modal-body">
-						<p class="h4">Get browser notifications when MIM DevLab receives new messages?</p>
-						<p>
-							Note that your browser will ask you for confirmation when you click
-							<code>enable notifications</code>, and that you must have MIM DevLab open in a browser tab
-							to be able to receive the notifications.
-						</p>
-					</div>
-					<div class="modal-footer flex gap-2">
-						<Button type="button" variant="outline" size="sm" data-bs-dismiss="modal">{{
-							t("Cancel")
-						}}</Button>
-						<Button type="button" variant="default" size="sm" @click="requestNotifications">
-							{{ t("Enable notifications") }}
-						</Button>
-					</div>
-				</div>
-			</div>
-		</div>
+		<Dialog v-model:open="notificationsOpen">
+			<DialogContent id="EnableNotificationsModal" class="sm:max-w-lg" :close-label="t('Close')">
+				<DialogHeader>
+					<DialogTitle id="EnableNotificationsModalLabel">Enable browser notifications?</DialogTitle>
+					<DialogDescription>
+						Get browser notifications when MIM DevLab receives new messages?
+					</DialogDescription>
+				</DialogHeader>
+				<p class="text-sm text-muted-foreground">
+					Note that your browser will ask you for confirmation when you click
+					<code class="rounded bg-muted px-1 py-0.5 font-mono text-xs">enable notifications</code>, and that
+					you must have MIM DevLab open in a browser tab to be able to receive the notifications.
+				</p>
+				<DialogFooter>
+					<Button type="button" variant="outline" size="sm" @click="notificationsOpen = false">{{
+						t("Cancel")
+					}}</Button>
+					<Button type="button" variant="default" size="sm" @click="requestNotifications">
+						{{ t("Enable notifications") }}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 
 		<Settings />
 	</template>

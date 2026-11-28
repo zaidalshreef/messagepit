@@ -7,3 +7,6 @@
 **/*.html
 **/*.scss
 composer.lock
+
+# Hoppscotch CE fork — own formatter/toolchain
+companions/mim-api-studio/**

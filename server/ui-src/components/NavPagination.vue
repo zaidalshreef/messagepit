@@ -1,6 +1,8 @@
 <script setup>
 import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { mailbox } from "../stores/mailbox";
 import { limitOptions, pagination } from "../stores/pagination";
 import { useCommon } from "../composables/useCommon";
@@ -75,17 +77,20 @@ function viewPrev() {
 </script>
 
 <template>
-	<div class="d-flex align-items-center justify-content-center gap-2 py-2 border-top">
-		<button
-			class="btn btn-sm btn-outline-secondary"
+	<div class="flex items-center justify-center gap-2 border-t border-border py-2">
+		<Button
+			type="button"
+			variant="outline"
+			size="icon-sm"
 			:disabled="!canPrev"
 			:title="'View previous ' + pagination.limit + ' messages'"
+			:aria-label="'View previous ' + pagination.limit + ' messages'"
 			@click="viewPrev"
 		>
-			<i class="bi bi-caret-left-fill"></i>
-		</button>
+			<i class="bi bi-caret-left-fill" aria-hidden="true"></i>
+		</Button>
 
-		<small class="text-muted">
+		<small class="text-xs tabular-nums text-muted-foreground">
 			<template v-if="total > 0">
 				{{ formatNumber(pagination.start + 1) }}–{{ formatNumber(nextMessages) }}
 				of
@@ -94,23 +99,27 @@ function viewPrev() {
 			<span v-else>0 of 0</span>
 		</small>
 
-		<select
+		<NativeSelect
 			v-model="pagination.limit"
-			class="form-select form-select-sm w-auto"
-			:disabled="total == 0"
+			class="w-auto"
+			:disabled="total === 0"
 			title="Messages per page"
+			aria-label="Messages per page"
 			@change="changeLimit"
 		>
 			<option v-for="option in limitOptions" :key="option" :value="option">{{ option }} / page</option>
-		</select>
+		</NativeSelect>
 
-		<button
-			class="btn btn-sm btn-outline-secondary"
+		<Button
+			type="button"
+			variant="outline"
+			size="icon-sm"
 			:disabled="!canNext"
 			:title="'View next ' + pagination.limit + ' messages'"
+			:aria-label="'View next ' + pagination.limit + ' messages'"
 			@click="viewNext"
 		>
-			<i class="bi bi-caret-right-fill"></i>
-		</button>
+			<i class="bi bi-caret-right-fill" aria-hidden="true"></i>
+		</Button>
 	</div>
 </template>

@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
 		</div>
 		<input
 			ref="fileInput"
-			class="visually-hidden"
+			class="sr-only"
 			type="file"
 			accept="application/json,.json"
 			@change="importCollection"

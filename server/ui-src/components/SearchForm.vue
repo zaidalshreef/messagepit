@@ -63,7 +63,7 @@ searchFromURL();
 	<form class="min-w-0 flex-1" data-legacy-body="body-localized" @submit="doSearch">
 		<div class="flex gap-2">
 			<div class="relative min-w-0 flex-1">
-				<label class="visually-hidden" for="legacy-message-search">{{ t("Search") }}</label>
+				<label class="sr-only" for="legacy-message-search">{{ t("Search") }}</label>
 				<Input
 					id="legacy-message-search"
 					v-model.trim="search"

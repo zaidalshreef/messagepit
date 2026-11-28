@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed, onMounted } from "vue";
+import { Input } from "@/components/ui/input";
 import { useCommon } from "../../composables/useCommon";
+import { t } from "../../stores/locale";
 
 const props = defineProps({
 	message: {
@@ -66,28 +68,34 @@ onMounted(() => {
 </script>
 
 <template v-if="headers">
-	<div class="row w-100 mb-3">
-		<div class="col col-md-10 col-lg-7">
-			<input
-				v-model.trim="filter"
-				type="search"
-				class="form-control mb-3"
-				placeholder="Filter headers..."
-				aria-label="Filter headers"
-			/>
+	<div class="mb-3 max-w-xl">
+		<Input
+			v-model.trim="filter"
+			type="search"
+			:placeholder="t('Filter headers')"
+			:aria-label="t('Filter headers')"
+		/>
+	</div>
+	<div v-if="Object.keys(filteredHeaders).length > 0" class="space-y-0 text-sm">
+		<div
+			v-for="(values, k) in filteredHeaders"
+			:key="'headers_' + k"
+			class="grid gap-1 border-b border-border py-2 last:border-b-0 sm:grid-cols-[minmax(8rem,12rem)_1fr]"
+		>
+			<div class="min-w-0">
+				<!-- eslint-disable-next-line vue/no-v-html -->
+				<strong class="break-all font-mono text-xs" v-html="highlight(k)"></strong>
+			</div>
+			<div class="min-w-0 text-muted-foreground">
+				<!-- eslint-disable-next-line vue/no-v-html -->
+				<div
+					v-for="(x, i) in values"
+					:key="'line_' + i"
+					class="mb-1 break-all font-mono text-xs last:mb-0"
+					v-html="highlight(x)"
+				></div>
+			</div>
 		</div>
 	</div>
-	<div v-if="Object.keys(filteredHeaders).length > 0" class="small">
-		<div v-for="(values, k) in filteredHeaders" :key="'headers_' + k" class="row mb-2 pb-2 border-bottom w-100">
-			<div class="col-md-4 col-lg-3 col-xl-2 mb-2">
-				<!-- eslint-disable-next-line vue/no-v-html -->
-				<b v-html="highlight(k)"></b>
-			</div>
-			<div class="col-md-8 col-lg-9 col-xl-10 text-body-secondary">
-				<!-- eslint-disable-next-line vue/no-v-html -->
-				<div v-for="(x, i) in values" :key="'line_' + i" class="mb-2 text-break" v-html="highlight(x)"></div>
-			</div>
-		</div>
-	</div>
-	<div v-else class="text-body-secondary">No matching headers found.</div>
+	<p v-else class="text-sm text-muted-foreground">{{ t("No matching headers.") }}</p>
 </template>

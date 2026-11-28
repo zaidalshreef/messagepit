@@ -12,8 +12,7 @@ export const buttonVariants = cva(
 				destructive:
 					"bg-[var(--destructive)] text-[var(--destructive-foreground)] shadow-sm hover:brightness-110",
 				outline: "border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground",
-				secondary:
-					"bg-[var(--secondary)] text-[var(--secondary-foreground)] shadow-sm hover:brightness-95",
+				secondary: "bg-[var(--secondary)] text-[var(--secondary-foreground)] shadow-sm hover:brightness-95",
 				ghost: "hover:bg-accent hover:text-accent-foreground",
 				link: "text-[var(--primary)] underline-offset-4 hover:underline",
 			},

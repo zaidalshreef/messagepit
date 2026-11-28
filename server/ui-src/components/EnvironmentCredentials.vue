@@ -353,7 +353,7 @@ watch(
 					<strong>{{ t("Copy this credential now.") }}</strong> {{ t("It will not be shown again.") }}
 					<span v-if="earlierSecret">{{ t("The credential below was issued earlier.") }}</span>
 				</p>
-				<label for="token-secret" class="visually-hidden">{{ t("New service credential") }}</label>
+				<label for="token-secret" class="sr-only">{{ t("New service credential") }}</label>
 				<Textarea
 					id="token-secret"
 					:model-value="secret"

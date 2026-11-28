@@ -1,7 +1,20 @@
 <script setup>
 import AjaxLoader from "../AjaxLoader.vue";
 import Tags from "bootstrap5-tags";
-import { computed, nextTick, ref, onMounted } from "vue";
+import { computed, nextTick, ref, onMounted, watch } from "vue";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { mailbox } from "../../stores/mailbox";
 import { useCommon } from "../../composables/useCommon";
 import { t as translate } from "../../stores/locale";
@@ -15,14 +28,23 @@ const props = defineProps({
 
 const emit = defineEmits(["delete"]);
 
-const { loading, post, resolve, modal } = useCommon();
+const { loading, post, resolve } = useCommon();
 
+const open = ref(false);
 const addresses = ref([]);
 const deleteAfterRelease = ref(false);
 const allAddresses = ref([]);
+const releaseSelect = ref(null);
 const releaseUnavailable = computed(
 	() => !!props.message.DeliverySecurity || props.message.DeliverySecurityUnavailable === true,
 );
+
+const fromAddress = computed(() => {
+	if (mailbox.uiConfig.MessageRelay?.OverrideFrom) {
+		return mailbox.uiConfig.MessageRelay.OverrideFrom;
+	}
+	return props.message.From ? props.message.From.Address : "";
+});
 
 function releaseMessage() {
 	if (releaseUnavailable.value) return;
@@ -36,7 +58,7 @@ function releaseMessage() {
 		};
 
 		post(resolve("/api/v1/message/" + props.message.ID + "/release"), data, () => {
-			modal("ReleaseModal").hide();
+			open.value = false;
 			if (deleteAfterRelease.value) {
 				emit("delete");
 			}
@@ -45,9 +67,34 @@ function releaseMessage() {
 }
 
 function initTags() {
-	Tags.init("#ReleaseModal select[multiple]");
+	if (releaseSelect.value) {
+		Tags.init(releaseSelect.value);
+	} else {
+		Tags.init("#ReleaseModal select[multiple]");
+	}
 }
-defineExpose({ initTags });
+
+function show() {
+	open.value = true;
+	nextTick(() => {
+		window.setTimeout(() => initTags(), 50);
+	});
+}
+
+function openSettings(e) {
+	e.preventDefault();
+	mailbox.settingsDialogOpen = true;
+}
+
+defineExpose({ initTags, show });
+
+watch(open, (v) => {
+	if (v) {
+		nextTick(() => {
+			window.setTimeout(() => initTags(), 50);
+		});
+	}
+});
 
 onMounted(async () => {
 	const a = [];
@@ -82,61 +129,46 @@ onMounted(async () => {
 </script>
 
 <template>
-	<div id="ReleaseModal" class="modal fade" tabindex="-1" aria-labelledby="AppInfoModalLabel" aria-hidden="true">
-		<div v-if="message" class="modal-dialog modal-xl">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h1 id="AppInfoModalLabel" class="modal-title fs-5">Release email</h1>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-				</div>
-				<div class="modal-body">
-					<p v-if="releaseUnavailable" class="alert alert-warning" role="alert">
-						{{
-							translate(
-								"Release is unavailable because the configured relay cannot guarantee this message's requested delivery settings.",
-							)
-						}}
-					</p>
-					<h6>Send this message to one or more addresses specified below.</h6>
-					<div class="row">
-						<label class="col-sm-2 col-form-label text-body-secondary">From</label>
-						<div class="col-sm-10">
-							<input
-								v-if="mailbox.uiConfig.MessageRelay.OverrideFrom != ''"
-								type="text"
-								aria-label="From address"
-								readonly
-								class="form-control-plaintext"
-								:value="mailbox.uiConfig.MessageRelay.OverrideFrom"
-							/>
-							<input
-								v-else
-								type="text"
-								aria-label="From address"
-								readonly
-								class="form-control-plaintext"
-								:value="message.From ? message.From.Address : ''"
-							/>
-						</div>
+	<Dialog v-model:open="open">
+		<DialogContent id="ReleaseModal" class="sm:max-w-2xl" :class="{ show: open }" :close-label="translate('Close')">
+			<template v-if="message">
+				<DialogHeader>
+					<DialogTitle id="ReleaseModalLabel">Release email</DialogTitle>
+					<DialogDescription> Send this message to one or more addresses specified below. </DialogDescription>
+				</DialogHeader>
+
+				<div class="grid max-h-[min(70vh,36rem)] gap-4 overflow-y-auto pe-1">
+					<Alert
+						v-if="releaseUnavailable"
+						class="border-amber-500/40 bg-amber-500/10 text-foreground"
+						role="alert"
+					>
+						<AlertDescription>
+							{{
+								translate(
+									"Release is unavailable because the configured relay cannot guarantee this message's requested delivery settings.",
+								)
+							}}
+						</AlertDescription>
+					</Alert>
+
+					<div class="grid gap-1.5 sm:grid-cols-[6rem_1fr] sm:items-center">
+						<Label class="text-muted-foreground">From</Label>
+						<Input type="text" aria-label="From address" readonly :model-value="fromAddress" />
 					</div>
-					<div class="row">
-						<label class="col-sm-2 col-form-label text-body-secondary">Subject</label>
-						<div class="col-sm-10">
-							<input
-								type="text"
-								aria-label="Subject"
-								readonly
-								class="form-control-plaintext"
-								:value="message.Subject"
-							/>
-						</div>
+
+					<div class="grid gap-1.5 sm:grid-cols-[6rem_1fr] sm:items-center">
+						<Label class="text-muted-foreground">Subject</Label>
+						<Input type="text" aria-label="Subject" readonly :model-value="message.Subject" />
 					</div>
-					<div class="row mb-3">
-						<label class="col-sm-2 col-form-label text-body-secondary">Send to</label>
-						<div class="col-sm-10">
+
+					<div class="grid gap-1.5 sm:grid-cols-[6rem_1fr] sm:items-start">
+						<Label class="pt-2 text-muted-foreground">Send to</Label>
+						<div class="min-w-0">
 							<select
+								ref="releaseSelect"
 								v-model="addresses"
-								class="form-select tag-selector"
+								class="form-select tag-selector w-full"
 								multiple
 								data-allow-new="true"
 								data-clear-end="true"
@@ -148,82 +180,97 @@ onMounted(async () => {
 								data-separator="|,|"
 							>
 								<option value="">Enter email addresses...</option>
-								<!-- you need at least one option with the placeholder -->
 								<option v-for="t in allAddresses" :key="'address+' + t" :value="t">{{ t }}</option>
 							</select>
 							<div class="invalid-feedback">Invalid email address</div>
-							<div class="form-text mt-1">
+							<p class="mt-1.5 text-xs text-muted-foreground">
 								Default release addresses can be configured in
-								<a href="#" data-bs-toggle="modal" data-bs-target="#SettingsModal">
-									<i class="bi bi-gear-fill ms-1"></i>
-									Settings </a
-								>.
-							</div>
-						</div>
-					</div>
-					<div class="row mb-3">
-						<div class="col-sm-10 offset-sm-2">
-							<div class="form-check">
-								<input
-									id="DeleteAfterRelease"
-									v-model="deleteAfterRelease"
-									class="form-check-input"
-									type="checkbox"
-								/>
-								<label class="form-check-label" for="DeleteAfterRelease">
-									Delete the message after release
-								</label>
-							</div>
+								<a
+									href="#"
+									class="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
+									@click="openSettings"
+								>
+									<i class="bi bi-gear-fill" aria-hidden="true"></i>
+									Settings
+								</a>
+								.
+							</p>
 						</div>
 					</div>
 
-					<h6>Notes</h6>
-					<ul>
-						<li v-if="mailbox.uiConfig.MessageRelay.AllowedRecipients != ''" class="form-text">
-							A recipient <b>allowlist</b> has been configured. Any mail address not matching the
-							following will be rejected:
-							<code>{{ mailbox.uiConfig.MessageRelay.AllowedRecipients }}</code>
-						</li>
-						<li v-if="mailbox.uiConfig.MessageRelay.BlockedRecipients != ''" class="form-text">
-							A recipient <b>blocklist</b> has been configured. Any mail address matching the following
-							will be rejected:
-							<code>{{ mailbox.uiConfig.MessageRelay.BlockedRecipients }}</code>
-						</li>
-						<li v-if="!mailbox.uiConfig.MessageRelay.PreserveMessageIDs" class="form-text">
-							For testing purposes, a new unique <code>Message-ID</code> will be generated on send.
-						</li>
-						<li v-if="mailbox.uiConfig.MessageRelay.OverrideFrom != ''" class="form-text">
-							The <code>From</code> email address has been overridden by the relay configuration to
-							<code>{{ mailbox.uiConfig.MessageRelay.OverrideFrom }}</code
-							>.
-						</li>
-						<li class="form-text">
-							SMTP delivery failures will bounce back to
-							<code v-if="mailbox.uiConfig.MessageRelay.ReturnPath != ''">
-								{{ mailbox.uiConfig.MessageRelay.ReturnPath }}
-							</code>
-							<code v-else-if="mailbox.uiConfig.MessageRelay.OverrideFrom != ''">
-								{{ mailbox.uiConfig.MessageRelay.OverrideFrom }}
-							</code>
-							<code v-else>{{ message.ReturnPath }}</code
-							>.
-						</li>
-					</ul>
+					<div class="flex items-center gap-3 sm:ps-[6.5rem]">
+						<Switch id="DeleteAfterRelease" v-model="deleteAfterRelease" />
+						<Label for="DeleteAfterRelease" class="font-normal">Delete the message after release</Label>
+					</div>
+
+					<div class="space-y-2 border-t border-border pt-3">
+						<h6 class="text-sm font-semibold tracking-tight">Notes</h6>
+						<ul class="list-disc space-y-1.5 ps-5 text-xs text-muted-foreground">
+							<li v-if="mailbox.uiConfig.MessageRelay.AllowedRecipients !== ''">
+								A recipient <b class="text-foreground">allowlist</b> has been configured. Any mail
+								address not matching the following will be rejected:
+								<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground">{{
+									mailbox.uiConfig.MessageRelay.AllowedRecipients
+								}}</code>
+							</li>
+							<li v-if="mailbox.uiConfig.MessageRelay.BlockedRecipients !== ''">
+								A recipient <b class="text-foreground">blocklist</b> has been configured. Any mail
+								address matching the following will be rejected:
+								<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground">{{
+									mailbox.uiConfig.MessageRelay.BlockedRecipients
+								}}</code>
+							</li>
+							<li v-if="!mailbox.uiConfig.MessageRelay.PreserveMessageIDs">
+								For testing purposes, a new unique
+								<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground"
+									>Message-ID</code
+								>
+								will be generated on send.
+							</li>
+							<li v-if="mailbox.uiConfig.MessageRelay.OverrideFrom !== ''">
+								The
+								<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground"
+									>From</code
+								>
+								email address has been overridden by the relay configuration to
+								<code class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground">{{
+									mailbox.uiConfig.MessageRelay.OverrideFrom
+								}}</code
+								>.
+							</li>
+							<li>
+								SMTP delivery failures will bounce back to
+								<code
+									v-if="mailbox.uiConfig.MessageRelay.ReturnPath !== ''"
+									class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground"
+								>
+									{{ mailbox.uiConfig.MessageRelay.ReturnPath }}
+								</code>
+								<code
+									v-else-if="mailbox.uiConfig.MessageRelay.OverrideFrom !== ''"
+									class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground"
+								>
+									{{ mailbox.uiConfig.MessageRelay.OverrideFrom }}
+								</code>
+								<code
+									v-else
+									class="rounded bg-muted px-1 py-0.5 font-mono text-[0.7rem] text-foreground"
+									>{{ message.ReturnPath }}</code
+								>.
+							</li>
+						</ul>
+					</div>
 				</div>
-				<div class="modal-footer">
-					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-					<button
-						type="button"
-						class="btn btn-primary"
-						:disabled="!addresses.length || releaseUnavailable"
-						@click="releaseMessage"
-					>
+
+				<DialogFooter>
+					<Button type="button" variant="outline" @click="open = false">Cancel</Button>
+					<Button type="button" :disabled="!addresses.length || releaseUnavailable" @click="releaseMessage">
 						Release
-					</button>
-				</div>
-			</div>
-		</div>
-	</div>
+					</Button>
+				</DialogFooter>
+			</template>
+		</DialogContent>
+	</Dialog>
 
 	<AjaxLoader :loading="loading" />
 </template>

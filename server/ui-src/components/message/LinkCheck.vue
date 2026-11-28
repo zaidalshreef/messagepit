@@ -1,7 +1,21 @@
 <script setup>
 import { ref, computed, watch, onMounted } from "vue";
 import axios from "axios";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { useCommon } from "../../composables/useCommon";
+import { t } from "../../stores/locale";
 
 const props = defineProps({
 	message: {
@@ -20,6 +34,8 @@ const followRedirects = ref(false);
 const check = ref(false);
 const loaded = ref(false);
 const loading = ref(false);
+const helpOpen = ref(false);
+const optionsOpen = ref(false);
 
 const groupedStatuses = computed(() => {
 	const results = {};
@@ -30,11 +46,11 @@ const groupedStatuses = computed(() => {
 
 	check.value.Links.forEach((r) => {
 		if (!results[r.StatusCode]) {
-			let css = "";
+			let tone = "default";
 			if (r.StatusCode >= 400 || r.StatusCode === 0) {
-				css = "text-danger";
+				tone = "destructive";
 			} else if (r.StatusCode >= 300) {
-				css = "text-info";
+				tone = "info";
 			}
 
 			if (r.StatusCode === 0) {
@@ -43,7 +59,7 @@ const groupedStatuses = computed(() => {
 			results[r.StatusCode] = {
 				StatusCode: r.StatusCode,
 				Status: r.Status,
-				Class: css,
+				Tone: tone,
 				URLS: [],
 			};
 		}
@@ -56,14 +72,12 @@ const groupedStatuses = computed(() => {
 		newArr.push(results[i]);
 	}
 
-	const sorted = newArr.sort((a, b) => {
+	return newArr.sort((a, b) => {
 		if (a.StatusCode === 0) {
 			return false;
 		}
 		return a.StatusCode < b.StatusCode;
 	});
-
-	return sorted;
 });
 
 function doCheck() {
@@ -128,8 +142,8 @@ watch(followRedirects, (v) => {
 	}
 });
 
-autoScan.value = localStorage.getItem("LinkCheckAutoScan");
-followRedirects.value = localStorage.getItem("LinkCheckFollowRedirects");
+autoScan.value = !!localStorage.getItem("LinkCheckAutoScan");
+followRedirects.value = !!localStorage.getItem("LinkCheckFollowRedirects");
 
 onMounted(() => {
 	loaded.value = true;
@@ -140,287 +154,231 @@ onMounted(() => {
 </script>
 
 <template>
-	<div class="pe-3">
-		<div class="row mb-3 align-items-center">
-			<div class="col">
-				<h4 class="mb-0">
-					<template v-if="!check"> Link check </template>
-					<template v-else>
-						<template v-if="check.Links.length">
-							Scanned {{ formatNumber(check.Links.length) }} link<template v-if="check.Links.length != 1"
-								>s</template
-							>
-						</template>
-						<template v-else> No links detected </template>
+	<div class="space-y-4 pe-1">
+		<header class="flex flex-wrap items-center justify-between gap-3">
+			<h4 class="text-sm font-semibold tracking-tight text-foreground">
+				<template v-if="!check">{{ t("Link check") }}</template>
+				<template v-else>
+					<template v-if="check.Links.length">
+						{{ t("Scanned {count} links", { count: formatNumber(check.Links.length) }) }}
 					</template>
-				</h4>
+					<template v-else>{{ t("No links detected") }}</template>
+				</template>
+			</h4>
+			<div class="flex flex-wrap gap-2">
+				<Button type="button" variant="outline" size="sm" @click="helpOpen = true">
+					<i class="bi bi-info-circle" aria-hidden="true"></i>
+					{{ t("Help") }}
+				</Button>
+				<Button type="button" variant="outline" size="sm" @click="optionsOpen = true">
+					<i class="bi bi-gear" aria-hidden="true"></i>
+					{{ t("Settings") }}
+				</Button>
 			</div>
-			<div class="col-auto">
-				<div class="input-group">
-					<button
-						class="btn btn-outline-secondary"
-						data-bs-toggle="modal"
-						data-bs-target="#AboutLinkCheckResults"
-					>
-						<i class="bi bi-info-circle-fill"></i>
-						Help
-					</button>
-					<button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#LinkCheckOptions">
-						<i class="bi bi-gear-fill"></i>
-						Settings
-					</button>
-				</div>
-			</div>
-		</div>
+		</header>
 
-		<div v-if="!check">
-			<p class="text-muted">
-				Link check scans your email text &amp; HTML for unique links, testing the response status codes. This
-				includes links to images and remote CSS stylesheets.
+		<div v-if="!check" class="space-y-6">
+			<p class="text-sm text-muted-foreground">
+				{{
+					t(
+						"Link check scans your email text & HTML for unique links, testing the response status codes. This includes links to images and remote CSS stylesheets.",
+					)
+				}}
 			</p>
-
-			<p class="text-center my-5">
-				<button v-if="!check" class="btn btn-primary btn-lg" :disabled="loading" @click="doCheck()">
+			<div class="flex justify-center py-6">
+				<Button type="button" size="lg" :disabled="loading" @click="doCheck()">
 					<template v-if="loading">
-						Checking links
-						<div class="ms-1 spinner-border spinner-border-sm text-light" role="status">
-							<span class="visually-hidden">Loading...</span>
-						</div>
+						{{ t("Checking links") }}
+						<span
+							class="ms-1 size-3.5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground"
+							role="status"
+							aria-hidden="true"
+						></span>
 					</template>
 					<template v-else>
-						<i class="bi bi-check-square me-2"></i>
-						Check message links
+						<i class="bi bi-check-square" aria-hidden="true"></i>
+						{{ t("Check message links") }}
 					</template>
-				</button>
-			</p>
-		</div>
-
-		<div v-for="(s, k) in groupedStatuses" v-else :key="k">
-			<div class="card mb-3">
-				<div class="card-header h4" :class="s.Class">
-					Status {{ s.StatusCode }}
-					<small v-if="s.Status != ''" class="ms-2 small text-muted">({{ s.Status }})</small>
-				</div>
-				<ul class="list-group list-group-flush">
-					<li v-for="(u, i) in s.URLS" :key="'status' + i" class="list-group-item">
-						<a :href="u" target="_blank" class="no-icon">{{ u }}</a>
-					</li>
-				</ul>
+				</Button>
 			</div>
 		</div>
 
-		<template v-if="error">
-			<p>Link check failed to load:</p>
-			<div class="alert alert-warning">
-				{{ error }}
+		<div v-for="(s, k) in groupedStatuses" v-else :key="k" class="mp-card overflow-hidden">
+			<div
+				class="flex flex-wrap items-baseline gap-2 border-b border-border px-4 py-3 text-sm font-semibold"
+				:class="{
+					'text-destructive': s.Tone === 'destructive',
+					'text-primary': s.Tone === 'info',
+					'text-foreground': s.Tone === 'default',
+				}"
+			>
+				<span>{{ t("Status") }} {{ s.StatusCode }}</span>
+				<span v-if="s.Status != ''" class="text-xs font-normal text-muted-foreground">({{ s.Status }})</span>
+				<Badge variant="secondary" class="ms-auto font-normal">{{ formatNumber(s.URLS.length) }}</Badge>
 			</div>
-		</template>
+			<ul class="divide-y divide-border">
+				<li v-for="(u, i) in s.URLS" :key="'status' + i" class="px-4 py-2.5 text-sm">
+					<a
+						:href="u"
+						target="_blank"
+						rel="noopener noreferrer"
+						class="break-all text-foreground underline-offset-2 hover:underline"
+						>{{ u }}</a
+					>
+				</li>
+			</ul>
+		</div>
+
+		<Alert v-if="error" variant="destructive">
+			<AlertTitle>{{ t("Link check failed to load:") }}</AlertTitle>
+			<AlertDescription>{{ error }}</AlertDescription>
+		</Alert>
 	</div>
 
-	<div
-		id="LinkCheckOptions"
-		class="modal fade"
-		tabindex="-1"
-		aria-labelledby="LinkCheckOptionsLabel"
-		aria-hidden="true"
-	>
-		<div class="modal-dialog modal-lg modal-dialog-scrollable">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h1 id="LinkCheckOptionsLabel" class="modal-title fs-5">Link check options</h1>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-				</div>
-				<div class="modal-body">
-					<h6 class="mt-4">Follow HTTP redirects (status 301 & 302)</h6>
-					<div class="form-check form-switch mb-4">
-						<input
-							id="LinkCheckFollowRedirectsSwitch"
-							v-model="followRedirects"
-							class="form-check-input"
-							type="checkbox"
-							role="switch"
-						/>
-						<label class="form-check-label" for="LinkCheckFollowRedirectsSwitch">
-							<template v-if="followRedirects">Following HTTP redirects</template>
-							<template v-else>Not following HTTP redirects</template>
-						</label>
-					</div>
-
-					<h6 class="mt-4">Automatic link checking</h6>
-					<div class="form-check form-switch mb-3">
-						<input
-							id="LinkCheckAutoCheckSwitch"
-							v-model="autoScan"
-							class="form-check-input"
-							type="checkbox"
-							role="switch"
-						/>
-						<label class="form-check-label" for="LinkCheckAutoCheckSwitch">
-							<template v-if="autoScan">Automatic link checking is enabled</template>
-							<template v-else>Automatic link checking is disabled</template>
-						</label>
-						<div class="form-text">
-							Note: Enabling auto checking will scan every link & image every time a message is opened.
-							Only enable this if you understand the potential risks &amp; consequences.
-						</div>
+	<Dialog v-model:open="optionsOpen">
+		<DialogContent class="sm:max-w-lg" :close-label="t('Close')">
+			<DialogHeader>
+				<DialogTitle>{{ t("Link check options") }}</DialogTitle>
+				<DialogDescription>
+					{{ t("Choose how Link check follows redirects and whether it runs automatically.") }}
+				</DialogDescription>
+			</DialogHeader>
+			<div class="grid gap-5 py-2">
+				<div class="grid gap-2">
+					<h6 class="text-sm font-medium">{{ t("Follow HTTP redirects (status 301 & 302)") }}</h6>
+					<div class="flex items-center gap-3">
+						<Switch id="LinkCheckFollowRedirectsSwitch" v-model="followRedirects" />
+						<Label for="LinkCheckFollowRedirectsSwitch" class="font-normal">
+							{{ followRedirects ? t("Following HTTP redirects") : t("Not following HTTP redirects") }}
+						</Label>
 					</div>
 				</div>
-				<div class="modal-footer">
-					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+				<div class="grid gap-2">
+					<h6 class="text-sm font-medium">{{ t("Automatic link checking") }}</h6>
+					<div class="flex items-center gap-3">
+						<Switch id="LinkCheckAutoCheckSwitch" v-model="autoScan" />
+						<Label for="LinkCheckAutoCheckSwitch" class="font-normal">
+							{{
+								autoScan
+									? t("Automatic link checking is enabled")
+									: t("Automatic link checking is disabled")
+							}}
+						</Label>
+					</div>
+					<p class="text-xs text-muted-foreground">
+						{{
+							t(
+								"Note: Enabling auto checking will scan every link & image every time a message is opened. Only enable this if you understand the potential risks & consequences.",
+							)
+						}}
+					</p>
 				</div>
 			</div>
-		</div>
-	</div>
+			<DialogFooter>
+				<Button type="button" variant="secondary" @click="optionsOpen = false">{{ t("Close") }}</Button>
+			</DialogFooter>
+		</DialogContent>
+	</Dialog>
 
-	<div
-		id="AboutLinkCheckResults"
-		class="modal fade"
-		tabindex="-1"
-		aria-labelledby="AboutLinkCheckResultsLabel"
-		aria-hidden="true"
-	>
-		<div class="modal-dialog modal-lg modal-dialog-scrollable">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h1 id="AboutLinkCheckResultsLabel" class="modal-title fs-5">About Link check</h1>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-				</div>
-				<div class="modal-body">
-					<div id="LinkCheckAboutAccordion" class="accordion">
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col1"
-									aria-expanded="false"
-									aria-controls="col1"
-								>
-									What is Link check?
-								</button>
-							</h2>
-							<div
-								id="col1"
-								class="accordion-collapse collapse"
-								data-bs-parent="#LinkCheckAboutAccordion"
-							>
-								<div class="accordion-body">
-									Link check scans your message HTML and text for all unique links, images and linked
-									stylesheets. It then does a HTTP <code>HEAD</code> request to each link, 5 at a
-									time, to test whether the link/image/stylesheet exists.
-								</div>
-							</div>
-						</div>
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col2"
-									aria-expanded="false"
-									aria-controls="col2"
-								>
-									What are "301" and "302" links?
-								</button>
-							</h2>
-							<div
-								id="col2"
-								class="accordion-collapse collapse"
-								data-bs-parent="#LinkCheckAboutAccordion"
-							>
-								<div class="accordion-body">
-									<p>
-										These are links that redirect you to another URL, for example newsletters often
-										use redirect links to track user clicks.
-									</p>
-									<p>
-										By default Link check will not follow these links, however you can turn this on
-										via the settings and Link check will "follow" those redirects.
-									</p>
-								</div>
-							</div>
-						</div>
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col3"
-									aria-expanded="false"
-									aria-controls="col3"
-								>
-									Why are some links returning an error but work in my browser?
-								</button>
-							</h2>
-							<div
-								id="col3"
-								class="accordion-collapse collapse"
-								data-bs-parent="#LinkCheckAboutAccordion"
-							>
-								<div class="accordion-body">
-									<p>This may be due to various reasons, for instance:</p>
-									<ul>
-										<li>The MIM DevLab server cannot resolve (DNS) the hostname of the URL.</li>
-										<li>MIM DevLab is not allowed to access the URL.</li>
-										<li>
-											The webserver is blocking requests that don't come from authenticated web
-											browsers.
-										</li>
-										<li>The webserver or doesn't allow HTTP <code>HEAD</code> requests.</li>
-									</ul>
-								</div>
-							</div>
-						</div>
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col4"
-									aria-expanded="false"
-									aria-controls="col4"
-								>
-									What are the risks of running Link check automatically?
-								</button>
-							</h2>
-							<div
-								id="col4"
-								class="accordion-collapse collapse"
-								data-bs-parent="#LinkCheckAboutAccordion"
-							>
-								<div class="accordion-body">
-									<p>
-										Depending on the type of messages you are testing, opening all links on all
-										messages may have undesired consequences:
-									</p>
-									<ul>
-										<li>If the message contains tracking links this may reveal your identity.</li>
-										<li>
-											If the message contains unsubscribe links, Link check could unintentionally
-											unsubscribe you.
-										</li>
-										<li>
-											To speed up the checking process, Link check will attempt 5 URLs at a time.
-											This could lead to temporary heady load on the remote server.
-										</li>
-									</ul>
-									<p>
-										Unless you know what messages you receive, it is advised to only run the Link
-										check manually.
-									</p>
-								</div>
-							</div>
-						</div>
+	<Dialog v-model:open="helpOpen">
+		<DialogContent class="sm:max-w-lg" :close-label="t('Close')">
+			<DialogHeader>
+				<DialogTitle>{{ t("About Link check") }}</DialogTitle>
+			</DialogHeader>
+			<div class="grid max-h-[min(70vh,32rem)] gap-2 overflow-y-auto pe-1">
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">{{ t("What is Link check?") }}</summary>
+					<p class="mt-2 text-sm text-muted-foreground">
+						{{
+							t(
+								"Link check scans your message HTML and text for all unique links, images and linked stylesheets. It then does a HTTP HEAD request to each link, 5 at a time, to test whether the link/image/stylesheet exists.",
+							)
+						}}
+					</p>
+				</details>
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">
+						{{ t('What are "301" and "302" links?') }}
+					</summary>
+					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						<p>
+							{{
+								t(
+									"These are links that redirect you to another URL, for example newsletters often use redirect links to track user clicks.",
+								)
+							}}
+						</p>
+						<p>
+							{{
+								t(
+									'By default Link check will not follow these links, however you can turn this on via the settings and Link check will "follow" those redirects.',
+								)
+							}}
+						</p>
 					</div>
-				</div>
-				<div class="modal-footer">
-					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-				</div>
+				</details>
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">
+						{{ t("Why are some links returning an error but work in my browser?") }}
+					</summary>
+					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						<p>{{ t("This may be due to various reasons, for instance:") }}</p>
+						<ul class="list-disc ps-5">
+							<li>{{ t("The MIM DevLab server cannot resolve (DNS) the hostname of the URL.") }}</li>
+							<li>{{ t("MIM DevLab is not allowed to access the URL.") }}</li>
+							<li>
+								{{
+									t(
+										"The webserver is blocking requests that don't come from authenticated web browsers.",
+									)
+								}}
+							</li>
+							<li>{{ t("The webserver or doesn't allow HTTP HEAD requests.") }}</li>
+						</ul>
+					</div>
+				</details>
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">
+						{{ t("What are the risks of running Link check automatically?") }}
+					</summary>
+					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						<p>
+							{{
+								t(
+									"Depending on the type of messages you are testing, opening all links on all messages may have undesired consequences:",
+								)
+							}}
+						</p>
+						<ul class="list-disc ps-5">
+							<li>{{ t("If the message contains tracking links this may reveal your identity.") }}</li>
+							<li>
+								{{
+									t(
+										"If the message contains unsubscribe links, Link check could unintentionally unsubscribe you.",
+									)
+								}}
+							</li>
+							<li>
+								{{
+									t(
+										"To speed up the checking process, Link check will attempt 5 URLs at a time. This could lead to temporary heady load on the remote server.",
+									)
+								}}
+							</li>
+						</ul>
+						<p>
+							{{
+								t(
+									"Unless you know what messages you receive, it is advised to only run the Link check manually.",
+								)
+							}}
+						</p>
+					</div>
+				</details>
 			</div>
-		</div>
-	</div>
+			<DialogFooter>
+				<Button type="button" variant="secondary" @click="helpOpen = false">{{ t("Close") }}</Button>
+			</DialogFooter>
+		</DialogContent>
+	</Dialog>
 </template>

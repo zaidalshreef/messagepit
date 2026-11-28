@@ -33,6 +33,11 @@ export const mailbox = reactive({
 	notificationsEnabled: false, // user has enabled notifications
 	skipConfirmations: false, // skip modal confirmations for "Delete all" & "mark all read"
 	appInfo: {}, // application information
+	aboutDialogOpen: false, // About MIM DevLab dialog
+	notificationsDialogOpen: false, // enable browser notifications prompt
+	settingsDialogOpen: false, // MIM DevLab settings dialog
+	editTagsDialogOpen: false, // edit tags dialog
+	mobileNavOpen: false, // mobile mailbox sidebar sheet
 	uiConfig: {}, // configuration for UI
 	lastMessage: false, // return scrolling
 	defaultReleaseAddresses: storageToStringArray("defaultReleaseAddresses"), // default release addresses for released messages

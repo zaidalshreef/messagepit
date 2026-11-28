@@ -2,6 +2,9 @@
 import AppLayout from "../components/AppLayout.vue";
 import ListMessages from "../components/ListMessages.vue";
 import Pagination from "../components/NavPagination.vue";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { useCommon } from "../composables/useCommon";
 import { pagination } from "../stores/pagination";
 import { t } from "../stores/locale";
@@ -113,53 +116,58 @@ onUnmounted(() => {
 		:loading="loading"
 	>
 		<template #search>
-			<form class="flex-fill" data-legacy-body="body-localized" @submit="submitSearch">
-				<div class="input-group flex-nowrap">
-					<div class="ms-md-2 d-flex border bg-body rounded-start flex-fill position-relative">
-						<input
+			<form class="w-full" data-legacy-body="body-localized" @submit="submitSearch">
+				<div class="flex items-center gap-1.5 md:ms-2">
+					<div class="relative min-w-0 flex-1">
+						<Input
 							v-model.trim="search"
 							type="text"
-							class="form-control border-0"
+							class="pe-8"
 							:aria-label="t('Search SMS')"
 							:placeholder="t('Search messages')"
 							dir="auto"
 						/>
-						<button
+						<Button
 							v-if="search"
 							type="button"
-							class="btn btn-link position-absolute end-0 text-muted"
+							variant="ghost"
+							size="icon-sm"
+							class="absolute end-1 top-1/2 -translate-y-1/2 text-muted-foreground"
 							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
 							<i class="bi bi-x-circle" aria-hidden="true"></i>
-						</button>
+						</Button>
 					</div>
-					<button class="btn btn-outline-secondary" type="submit" :aria-label="t('Search SMS')">
+					<Button type="submit" variant="outline" size="icon" :aria-label="t('Search SMS')">
 						<i class="bi bi-search" aria-hidden="true"></i>
-					</button>
+					</Button>
 				</div>
 			</form>
 		</template>
 
 		<template #sidebar>
-			<div class="list-group my-2" data-legacy-body="body-localized">
-				<RouterLink to="/sms" class="list-group-item list-group-item-action">
-					<i class="bi bi-arrow-left me-1"></i>
+			<nav class="my-2 grid gap-0.5" data-legacy-body="body-localized" :aria-label="t('SMS Search')">
+				<RouterLink
+					to="/sms"
+					:class="cn(buttonVariants({ variant: 'ghost' }), 'h-auto w-full justify-start gap-2 px-3 py-2')"
+				>
+					<i class="bi bi-arrow-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
 					{{ t("All SMS") }}
 				</RouterLink>
-				<div v-if="total" class="list-group-item disabled small text-muted">
+				<p v-if="total" class="px-3 py-2 text-xs text-muted-foreground" role="status">
 					{{
 						total === 1
 							? t("{count} result", { count: formatNumber(total) })
 							: t("{count} results", { count: formatNumber(total) })
 					}}
-				</div>
-			</div>
+				</p>
+			</nav>
 		</template>
 
-		<div id="message-page" class="flex-grow-1 overflow-y-auto">
+		<div id="message-page" class="min-h-0 flex-1 overflow-y-auto">
 			<template v-if="!loading && !normalizedMessages.length">
-				<p class="text-center text-muted mt-5" data-legacy-body="body-localized">
+				<p class="mt-8 px-4 text-center text-sm text-muted-foreground" data-legacy-body="body-localized">
 					{{ t("No results for") }} <code dir="ltr">{{ search }}</code>
 				</p>
 			</template>

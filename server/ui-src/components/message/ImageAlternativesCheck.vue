@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import axios from "axios";
+import { Button } from "@/components/ui/button";
 import { useCommon } from "../../composables/useCommon";
 import { t } from "../../stores/locale";
 import EmailImageAlternatives from "../EmailImageAlternatives.vue";
@@ -46,10 +47,10 @@ onBeforeUnmount(() => controller?.abort());
 </script>
 
 <template>
-	<p v-if="loading" class="small text-muted" role="status">{{ t("Checking image alternatives…") }}</p>
+	<p v-if="loading" class="text-xs text-muted-foreground" role="status">{{ t("Checking image alternatives…") }}</p>
 	<EmailImageAlternatives v-if="result" :result="result" />
-	<div v-if="error">
-		<p class="small text-danger" role="status">{{ t(error) }}</p>
-		<button type="button" class="btn btn-sm btn-outline-secondary" @click="run">{{ t("Try again") }}</button>
+	<div v-if="error" class="space-y-2">
+		<p class="text-xs text-destructive" role="status">{{ t(error) }}</p>
+		<Button type="button" variant="outline" size="sm" @click="run">{{ t("Try again") }}</Button>
 	</div>
 </template>

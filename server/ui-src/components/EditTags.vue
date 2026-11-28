@@ -1,14 +1,22 @@
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
 const { del, put, resolve } = useCommon();
 
 const editableTags = ref([]);
 const tagToDelete = ref(false);
+
+const editTagsOpen = computed({
+	get: () => mailbox.editTagsDialogOpen,
+	set: (v) => {
+		mailbox.editTagsDialogOpen = v;
+	},
+});
 
 watch(
 	() => mailbox.tags,
@@ -63,67 +71,55 @@ function resetTagEdit(t) {
 </script>
 
 <template>
-	<div
-		id="EditTagsModal"
-		class="modal fade"
-		tabindex="-1"
-		aria-labelledby="EditTagsModalLabel"
-		aria-hidden="true"
-		data-bs-keyboard="false"
-	>
-		<div class="modal-dialog modal-lg">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h5 id="EditTagsModalLabel" class="modal-title text-base font-semibold tracking-tight">
-						Edit tags
-					</h5>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-				</div>
-				<div class="modal-body grid gap-4">
-					<p class="text-sm text-muted-foreground">
-						Renaming a tag will update the tag for all messages. Deleting a tag will only delete the tag
-						itself, and not any messages which had the tag.
-					</p>
-					<div v-if="editableTags.length" class="grid gap-3 rounded-lg border border-border bg-muted/30 p-4">
-						<div v-for="(t, i) in editableTags" :key="'tag_' + i" class="grid gap-1.5">
-							<div class="flex items-center gap-2">
-								<Input
-									v-model.trim="t.after"
-									type="text"
-									class="min-w-0 flex-1"
-									:class="!validTag(t) ? 'border-destructive focus-visible:ring-destructive/40' : ''"
-									:aria-invalid="!validTag(t) ? 'true' : undefined"
-									:aria-describedby="!validTag(t) ? `tag-invalid-${i}` : undefined"
-									required
-									@keydown.enter="renameTag(t)"
-									@keydown.esc="t.after = t.before"
-									@focus="resetTagEdit(t)"
-								/>
-								<Button v-if="t.before != t.after" size="sm" @click="renameTag(t)"> Save </Button>
-								<Button
-									v-else
-									size="sm"
-									:variant="tagToDelete.before == t.before ? 'destructive' : 'outline'"
-									:class="
-										tagToDelete.before == t.before ? '' : 'text-destructive hover:text-destructive'
-									"
-									@click="!tagToDelete ? (tagToDelete = t) : deleteTag()"
-									@blur="tagToDelete = false"
-								>
-									<template v-if="tagToDelete == t"> Confirm? </template>
-									<template v-else> Delete </template>
-								</Button>
-							</div>
-							<p v-if="!validTag(t)" :id="`tag-invalid-${i}`" class="text-xs text-destructive">
-								Invalid tag name
-							</p>
+	<Dialog v-model:open="editTagsOpen">
+		<DialogContent id="EditTagsModal" class="sm:max-w-lg" :class="{ show: editTagsOpen }" close-label="Close">
+			<DialogHeader>
+				<DialogTitle id="EditTagsModalLabel">Edit tags</DialogTitle>
+			</DialogHeader>
+			<div class="grid max-h-[min(70vh,28rem)] gap-4 overflow-y-auto pe-1">
+				<p class="m-0 text-sm text-muted-foreground">
+					Renaming a tag will update the tag for all messages. Deleting a tag will only delete the tag itself,
+					and not any messages which had the tag.
+				</p>
+				<div v-if="editableTags.length" class="grid gap-3 rounded-lg border border-border bg-muted/30 p-4">
+					<div v-for="(t, i) in editableTags" :key="'tag_' + i" class="grid gap-1.5">
+						<div class="flex items-center gap-2">
+							<Input
+								v-model.trim="t.after"
+								type="text"
+								class="min-w-0 flex-1"
+								:class="!validTag(t) ? 'border-destructive focus-visible:ring-destructive/40' : ''"
+								:aria-invalid="!validTag(t) ? 'true' : undefined"
+								:aria-describedby="!validTag(t) ? `tag-invalid-${i}` : undefined"
+								required
+								@keydown.enter="renameTag(t)"
+								@keydown.esc="t.after = t.before"
+								@focus="resetTagEdit(t)"
+							/>
+							<Button v-if="t.before !== t.after" size="sm" @click="renameTag(t)">Save</Button>
+							<Button
+								v-else
+								size="sm"
+								:variant="tagToDelete.before === t.before ? 'destructive' : 'outline'"
+								:class="
+									tagToDelete.before === t.before ? '' : 'text-destructive hover:text-destructive'
+								"
+								@click="!tagToDelete ? (tagToDelete = t) : deleteTag()"
+								@blur="tagToDelete = false"
+							>
+								<template v-if="tagToDelete === t">Confirm?</template>
+								<template v-else>Delete</template>
+							</Button>
 						</div>
+						<p v-if="!validTag(t)" :id="`tag-invalid-${i}`" class="text-xs text-destructive">
+							Invalid tag name
+						</p>
 					</div>
 				</div>
-				<div class="modal-footer">
-					<Button type="button" variant="outline" size="sm" data-bs-dismiss="modal">Close</Button>
-				</div>
 			</div>
-		</div>
-	</div>
+			<DialogFooter>
+				<Button type="button" variant="outline" size="sm" @click="editTagsOpen = false">Close</Button>
+			</DialogFooter>
+		</DialogContent>
+	</Dialog>
 </template>

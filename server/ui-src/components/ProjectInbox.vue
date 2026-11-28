@@ -35,11 +35,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Empty, EmptyContent, EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import CaptureSearchFilters from "./CaptureSearchFilters.vue";
 import CaptureFilterChips from "./CaptureFilterChips.vue";
 import { adaptSearchQuery } from "../composables/searchQuery";
 import { locale, t } from "../stores/locale";
 import { mailbox } from "../stores/mailbox";
+
+function isUnreadCapture(item, channelKind) {
+	const k = item._kind || channelKind;
+	return (k === "messages" || k === "sms" || k === "webhooks") && item.Read === false;
+}
 
 const selectClass =
 	"flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none transition-[color,box-shadow,border-color] duration-150 ease-out focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50";
@@ -119,6 +125,16 @@ const simulationError = ref("");
 const callbackVersion = ref(0);
 const readerTab = ref("preview");
 const simulateInboundOpen = ref(false);
+const simulateSmsStatusOpen = ref(false);
+const simulateEmailEventsOpen = ref(false);
+const simulateIncomingEmailOpen = ref(false);
+
+function onSimulationQueued() {
+	simulateSmsStatusOpen.value = false;
+	simulateEmailEventsOpen.value = false;
+	simulateIncomingEmailOpen.value = false;
+	callbackVersion.value++;
+}
 const emailBodyViews = ["preview", "text", "source", "amp-source"];
 const checkOperations = ["links", "image-alternatives", "html-check"];
 const readerTabs = computed(() => {
@@ -651,6 +667,9 @@ async function show(item) {
 	emailView.value = "";
 	simulation.value = null;
 	simulationError.value = "";
+	simulateSmsStatusOpen.value = false;
+	simulateEmailEventsOpen.value = false;
+	simulateIncomingEmailOpen.value = false;
 	try {
 		const response = await axios.get(path(`/${encodeURIComponent(item.ID)}`, detailKind.value));
 		if (version === requestVersion) {
@@ -1059,9 +1078,11 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-	<section class="devlab-inbox" aria-labelledby="inbox-title">
+	<section
+		class="devlab-inbox"
+		:aria-label="t({ email: 'Email', sms: 'SMS', webhooks: 'Webhooks', runs: 'Test run' }[channel] || 'Email')"
+	>
 		<div class="devlab-inbox-body">
-			<h2 id="inbox-title" class="visually-hidden">{{ t("Captured data") }}</h2>
 			<div class="devlab-inbox-toolbar">
 				<div
 					v-if="channelTabs.length"
@@ -1085,7 +1106,7 @@ onBeforeUnmount(() => {
 				</div>
 				<div
 					v-else
-					class="visually-hidden"
+					class="sr-only"
 					data-inbox-channels
 					:data-inbox-channel="inboxChannel"
 					:aria-label="t('Channels')"
@@ -1097,7 +1118,7 @@ onBeforeUnmount(() => {
 					:data-inbox-timeline-search="kind === 'runs' ? 'correlation' : undefined"
 					@submit.prevent="search"
 				>
-					<label class="visually-hidden" for="project-search">{{ t("Search captured data") }}</label>
+					<label class="sr-only" for="project-search">{{ t("Search") }}</label>
 					<div class="devlab-inbox-search-field">
 						<i class="bi bi-search" aria-hidden="true"></i>
 						<Input
@@ -1126,10 +1147,7 @@ onBeforeUnmount(() => {
 					/>
 				</form>
 				<div class="devlab-inbox-actions">
-					<span class="devlab-live-state" :class="{ connected: live }">
-						{{ t(live ? "Live updates on" : "Connecting…") }}
-					</span>
-					<span class="visually-hidden" role="status" aria-live="polite">{{
+					<span class="sr-only" role="status" aria-live="polite">{{
 						newActivity ? t("New activity available. Refresh to view it.") : ""
 					}}</span>
 					<Button
@@ -1174,6 +1192,77 @@ onBeforeUnmount(() => {
 					/>
 				</DialogContent>
 			</Dialog>
+			<Dialog
+				v-if="
+					detail &&
+					detailKind === 'sms' &&
+					canDelete &&
+					detail.Direction !== 'inbound' &&
+					!detail.Schedule
+				"
+				v-model:open="simulateSmsStatusOpen"
+			>
+				<DialogContent class="devlab-sim-dialog sm:max-w-xl" :close-label="t('Close')">
+					<DialogHeader>
+						<DialogTitle>{{ t("Simulate SMS status") }}</DialogTitle>
+						<DialogDescription>
+							{{ t("Queue a delivery status callback for this message. No SMS is sent.") }}
+						</DialogDescription>
+					</DialogHeader>
+					<SimulatedSMSStatus
+						:key="`${environment.id}:${detail.ID}:status`"
+						embedded
+						:environment="environment.id"
+						:message-id="detail.ID"
+						:initial-account="detail.AccountSID || ''"
+						@queued="onSimulationQueued"
+					/>
+				</DialogContent>
+			</Dialog>
+			<Dialog v-if="detail && detailKind === 'messages' && canDelete" v-model:open="simulateEmailEventsOpen">
+				<DialogContent class="devlab-sim-dialog sm:max-w-xl" :close-label="t('Close')">
+					<DialogHeader>
+						<DialogTitle>{{ t("Simulate email events") }}</DialogTitle>
+						<DialogDescription>
+							{{
+								t(
+									"Queue open, click, or bounce events for this message. No email is sent.",
+								)
+							}}
+						</DialogDescription>
+					</DialogHeader>
+					<SimulatedEmailEvents
+						:key="`${environment.id}:${detail.ID}:events`"
+						embedded
+						:environment="environment.id"
+						:message-id="detail.ID"
+						:initial-recipient="detail.To?.[0]?.Address || ''"
+						@queued="onSimulationQueued"
+					/>
+				</DialogContent>
+			</Dialog>
+			<Dialog v-if="detail && detailKind === 'messages' && canDelete" v-model:open="simulateIncomingEmailOpen">
+				<DialogContent class="devlab-sim-dialog sm:max-w-xl" :close-label="t('Close')">
+					<DialogHeader>
+						<DialogTitle>{{ t("Simulate incoming email") }}</DialogTitle>
+						<DialogDescription>
+							{{
+								t(
+									"Send this email's headers, body and attachments to an approved application receiver. No email is sent.",
+								)
+							}}
+						</DialogDescription>
+					</DialogHeader>
+					<SimulatedIncomingEmail
+						:key="`${environment.id}:${detail.ID}:incoming`"
+						embedded
+						:environment="environment.id"
+						:message-id="detail.ID"
+						:initial-recipient="detail.To?.[0]?.Address || ''"
+						@queued="onSimulationQueued"
+					/>
+				</DialogContent>
+			</Dialog>
 			<CaptureFilterChips
 				v-if="filterableKind && !tagFilter"
 				class="devlab-inbox-filter-chips"
@@ -1182,7 +1271,7 @@ onBeforeUnmount(() => {
 				data-inbox-filter-chips
 				@apply="applyFilterQuery"
 			/>
-			<p v-if="tagFilter" class="small devlab-active-tag-filter">
+			<p v-if="tagFilter" class="devlab-active-tag-filter text-xs text-muted-foreground">
 				{{ t("Filtered by tag:") }} <bdi dir="auto">{{ tagFilter }}</bdi>
 				<Button type="button" variant="link" size="sm" class="h-auto px-1" @click="clearTagFilter">
 					{{ t("Clear filter") }}
@@ -1262,38 +1351,47 @@ onBeforeUnmount(() => {
 							<Skeleton class="h-3 w-1/2" />
 						</div>
 					</div>
-					<div
+					<Empty
 						v-else-if="!busy && listLoadError && !items.length"
-						class="devlab-inbox-list-empty is-error"
+						class="devlab-inbox-list-empty is-error border-0 bg-transparent"
 						data-inbox-list-state="load-error"
 						role="status"
 					>
-						<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-						<p>{{ t("Unable to load captured data.") }}</p>
-						<span>{{ t("Project and environment context is unchanged. Refresh to try again.") }}</span>
-						<Button type="button" variant="outline" size="sm" :disabled="busy" @click="refresh">
-							{{ t("Try again") }}
-						</Button>
-					</div>
-					<div
+						<EmptyMedia>
+							<i class="bi bi-exclamation-triangle text-lg text-destructive" aria-hidden="true"></i>
+						</EmptyMedia>
+						<EmptyTitle>{{ t("Unable to load captured data.") }}</EmptyTitle>
+						<EmptyDescription>
+							{{ t("Project and environment context is unchanged. Refresh to try again.") }}
+						</EmptyDescription>
+						<EmptyContent>
+							<Button type="button" variant="outline" size="sm" :disabled="busy" @click="refresh">
+								{{ t("Try again") }}
+							</Button>
+						</EmptyContent>
+					</Empty>
+					<Empty
 						v-else-if="!busy && !error && !items.length"
-						class="devlab-inbox-list-empty"
+						class="devlab-inbox-list-empty border-0 bg-transparent"
 						:data-inbox-list-state="listEmptyState"
 						:data-inbox-channel="inboxChannel"
 						role="status"
 					>
-						<i :class="listEmptyIcon" aria-hidden="true"></i>
-						<p>{{ t(listEmptyTitle) }}</p>
-						<span v-if="listEmptyHint">{{ t(listEmptyHint) }}</span>
-						<RouterLink
-							v-if="showConnectionGuide"
-							:to="integrationRoute"
-							:class="buttonVariants({ variant: 'outline', size: 'sm' })"
-							data-inbox-connection-guide
-						>
-							{{ t("View connection guide") }}
-						</RouterLink>
-					</div>
+						<EmptyMedia>
+							<i :class="[listEmptyIcon, 'text-lg text-primary']" aria-hidden="true"></i>
+						</EmptyMedia>
+						<EmptyTitle>{{ t(listEmptyTitle) }}</EmptyTitle>
+						<EmptyDescription v-if="listEmptyHint">{{ t(listEmptyHint) }}</EmptyDescription>
+						<EmptyContent v-if="showConnectionGuide">
+							<RouterLink
+								:to="integrationRoute"
+								:class="buttonVariants({ variant: 'outline', size: 'sm' })"
+								data-inbox-connection-guide
+							>
+								{{ t("View connection guide") }}
+							</RouterLink>
+						</EmptyContent>
+					</Empty>
 					<div
 						v-else
 						class="devlab-capture-list divide-y divide-border"
@@ -1320,11 +1418,10 @@ onBeforeUnmount(() => {
 								@click="show(item)"
 							>
 								<div class="devlab-capture-card-main">
+									<span v-if="isUnreadCapture(item, kind)" class="sr-only">{{ t("Unread") }}.</span>
 									<strong
 										class="devlab-capture-title text-break"
-										:class="{
-											'is-unread': (item._kind || kind) === 'messages' && item.Read === false,
-										}"
+										:class="{ 'is-unread': isUnreadCapture(item, kind) }"
 										dir="auto"
 										>{{
 											(item._kind || kind) === "sms"
@@ -1355,7 +1452,7 @@ onBeforeUnmount(() => {
 										"
 										class="devlab-capture-sender"
 										><template v-if="item.Subject && (item.From?.Name || item.From?.Address)"
-											><span class="visually-hidden">{{ t("From") }}: </span
+											><span class="sr-only">{{ t("From") }}: </span
 											><bdi dir="auto">{{ item.From.Name || item.From.Address }}</bdi></template
 										><template v-if="emailRecipients(item)"
 											><span
@@ -1363,7 +1460,7 @@ onBeforeUnmount(() => {
 												class="devlab-capture-arrow"
 												aria-hidden="true"
 												>→</span
-											><span class="visually-hidden">{{ t("To") }}: </span
+											><span class="sr-only">{{ t("To") }}: </span
 											><bdi>{{ emailRecipients(item) }}</bdi></template
 										></span
 									>
@@ -1464,9 +1561,6 @@ onBeforeUnmount(() => {
 					:data-inbox-detail-kind="detail ? detailKind : undefined"
 					:data-inbox-environment="environment.id"
 				>
-					<p class="visually-hidden" role="status">
-						{{ detail ? t("Record selected. Details are available after the list.") : "" }}
-					</p>
 					<div v-if="detail" class="devlab-reader" :data-reader-kind="detailKind">
 						<div class="devlab-reader-toolbar" role="toolbar" :aria-label="t('Record actions')">
 							<Button
@@ -2015,40 +2109,87 @@ onBeforeUnmount(() => {
 												{{ t(simulationError) }}
 											</p>
 										</section>
-										<SimulatedSMSStatus
+										<section
 											v-if="
 												detailKind === 'sms' &&
 												canDelete &&
 												detail.Direction !== 'inbound' &&
 												!detail.Schedule
 											"
-											:key="`${environment.id}:${detail.ID}:status`"
 											class="devlab-reader-section"
-											embedded
-											:environment="environment.id"
-											:message-id="detail.ID"
-											:initial-account="detail.AccountSID || ''"
-											@queued="callbackVersion++"
-										/>
+										>
+											<div class="flex flex-wrap items-center justify-between gap-2">
+												<div>
+													<h4 class="devlab-reader-section-title">
+														{{ t("Simulate SMS status") }}
+													</h4>
+													<p class="devlab-reader-muted">
+														{{
+															t(
+																"Queue a delivery status callback for this message. No SMS is sent.",
+															)
+														}}
+													</p>
+												</div>
+												<Button
+													variant="outline"
+													size="sm"
+													@click="simulateSmsStatusOpen = true"
+												>
+													<i class="bi bi-broadcast" aria-hidden="true"></i>
+													{{ t("Open simulation") }}
+												</Button>
+											</div>
+										</section>
 										<template v-if="detailKind === 'messages' && canDelete">
-											<SimulatedEmailEvents
-												:key="`${environment.id}:${detail.ID}:events`"
-												class="devlab-reader-section"
-												embedded
-												:environment="environment.id"
-												:message-id="detail.ID"
-												:initial-recipient="detail.To?.[0]?.Address || ''"
-												@queued="callbackVersion++"
-											/>
-											<SimulatedIncomingEmail
-												:key="`${environment.id}:${detail.ID}:incoming`"
-												class="devlab-reader-section"
-												embedded
-												:environment="environment.id"
-												:message-id="detail.ID"
-												:initial-recipient="detail.To?.[0]?.Address || ''"
-												@queued="callbackVersion++"
-											/>
+											<section class="devlab-reader-section">
+												<div class="flex flex-wrap items-center justify-between gap-2">
+													<div>
+														<h4 class="devlab-reader-section-title">
+															{{ t("Simulate email events") }}
+														</h4>
+														<p class="devlab-reader-muted">
+															{{
+																t(
+																	"Queue open, click, or bounce events for this message. No email is sent.",
+																)
+															}}
+														</p>
+													</div>
+													<Button
+														variant="outline"
+														size="sm"
+														@click="simulateEmailEventsOpen = true"
+													>
+														<i class="bi bi-activity" aria-hidden="true"></i>
+														{{ t("Open simulation") }}
+													</Button>
+												</div>
+											</section>
+											<section class="devlab-reader-section">
+												<div class="flex flex-wrap items-center justify-between gap-2">
+													<div>
+														<h4 class="devlab-reader-section-title">
+															{{ t("Simulate incoming email") }}
+														</h4>
+														<p class="devlab-reader-muted">
+															{{
+																t(
+																	"Send this email's headers, body and attachments to an approved application receiver. No email is sent.",
+																)
+															}}
+														</p>
+													</div>
+													<Button
+														variant="outline"
+														size="sm"
+														@click="simulateIncomingEmailOpen = true"
+													>
+														<i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
+														{{ t("Open simulation") }}
+													</Button>
+												</div>
+											</section>
 										</template>
 										<ScopedCallbackReport
 											:key="`${detailKind}-${detail.ID}-${callbackVersion}`"
@@ -2452,16 +2593,20 @@ onBeforeUnmount(() => {
 							@confirm="remove"
 						/>
 					</div>
-					<div
+					<Empty
 						v-else-if="items.length"
-						class="devlab-record-empty"
+						class="devlab-record-empty border-0 bg-transparent"
 						data-inbox-detail-state="prompt"
 						role="status"
 					>
-						<i class="bi bi-inbox" aria-hidden="true"></i>
-						<p>{{ t("Select a message to read it.") }}</p>
-						<span>{{ t("Choose a message from the list to open it in the reading pane.") }}</span>
-					</div>
+						<EmptyMedia>
+							<i class="bi bi-inbox" aria-hidden="true"></i>
+						</EmptyMedia>
+						<EmptyTitle>{{ t("Select a message to read it.") }}</EmptyTitle>
+						<EmptyDescription>
+							{{ t("Choose a message from the list to open it in the reading pane.") }}
+						</EmptyDescription>
+					</Empty>
 				</div>
 			</div>
 		</div>

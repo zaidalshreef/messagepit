@@ -2,6 +2,11 @@
 import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { VcDonut } from "vue-css-donut-chart";
 import axios from "axios";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCommon } from "../../composables/useCommon";
 import { mailbox } from "../../stores/mailbox";
 import { t } from "../../stores/locale";
@@ -20,6 +25,7 @@ const { resolve } = useCommon();
 const error = ref(false);
 const check = ref(false);
 const pending = ref(false);
+const helpOpen = ref(false);
 const destination = computed(() => mailbox.uiConfig.SpamAnalysisDestination || {});
 const destinationDisclosed = computed(
 	() =>
@@ -38,9 +44,9 @@ const graphSections = computed(() => {
 		p = 0;
 	}
 
-	let c = "#ffc107";
+	let c = "#d97706";
 	if (check.value.IsSpam) {
-		c = "#dc3545";
+		c = "#dc2626";
 	}
 
 	return [
@@ -52,7 +58,20 @@ const graphSections = computed(() => {
 	];
 });
 
-const scoreColor = computed(() => graphSections.value[0].color);
+const scoreColor = computed(() => {
+	if (!check.value) return "text-foreground";
+	if (check.value.IsSpam) return "text-destructive";
+	if (check.value.Score >= 4) return "text-amber-600 dark:text-amber-400";
+	return "text-primary";
+});
+
+const notSpamBadgeClass = computed(() => {
+	if (!check.value) return "";
+	if (check.value.Error || check.value.Score >= 4) {
+		return "bg-amber-600 text-white dark:bg-amber-400 dark:text-[var(--background)]";
+	}
+	return "bg-[var(--primary)] text-[var(--primary-foreground)]";
+});
 
 function badgeStyle(ignorePadding = false) {
 	let style = "bg-success";
@@ -141,282 +160,216 @@ function spamRuleDescription(rule) {
 </script>
 
 <template>
-	<div class="row mb-3 w-100 align-items-center">
-		<div class="col">
-			<h4 class="mb-0">{{ t("Spam Analysis") }}</h4>
-		</div>
-		<div class="col-auto">
-			<button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#AboutSpamAnalysis">
-				<i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+	<div class="space-y-4 pe-1">
+		<header class="flex flex-wrap items-center justify-between gap-3">
+			<h4 class="text-sm font-semibold tracking-tight text-foreground">{{ t("Spam Analysis") }}</h4>
+			<Button type="button" variant="outline" size="sm" @click="helpOpen = true">
+				<i class="bi bi-info-circle" aria-hidden="true"></i>
 				{{ t("Help") }}
-			</button>
+			</Button>
+		</header>
+
+		<p class="text-sm text-muted-foreground">
+			{{
+				t(
+					"The complete email, including attachments, will be sent to the configured analysis service, which may be external.",
+				)
+			}}
+		</p>
+
+		<dl class="grid gap-1 text-sm">
+			<dt class="font-medium text-foreground">{{ t("Analysis destination") }}</dt>
+			<dd v-if="destination.Kind === 'network' && destination.Address" class="text-break text-muted-foreground">
+				<bdi dir="ltr">{{ destination.Address }}</bdi>
+				<div class="mt-0.5 text-xs">{{ t("The connection to this address is not encrypted by DevLab.") }}</div>
+			</dd>
+			<dd v-else-if="destination.Kind === 'socket'" class="text-muted-foreground">
+				{{ t("Local socket; its path is hidden.") }}
+			</dd>
+			<dd
+				v-else-if="destination.Kind === 'external' && destination.Endpoint"
+				class="text-break text-muted-foreground"
+			>
+				<bdi dir="ltr">{{ destination.Endpoint }}</bdi>
+				<div class="mt-0.5 text-xs">
+					{{ t("The complete email, including attachments, will be sent over HTTPS to this endpoint.") }}
+				</div>
+			</dd>
+			<dd v-else-if="destination.Kind === 'external'" class="text-muted-foreground">
+				{{ t("The configured external endpoint is unavailable.") }}
+			</dd>
+			<dd v-else class="text-muted-foreground">{{ t("Destination unavailable.") }}</dd>
+		</dl>
+
+		<p v-if="!destinationDisclosed" class="text-sm text-muted-foreground">
+			{{ t("Ask your administrator where analysis runs before continuing.") }}
+		</p>
+
+		<div class="flex flex-wrap items-center gap-3">
+			<Button type="button" :disabled="pending" @click="doCheck">
+				<template v-if="pending">
+					{{ t("Analyzing…") }}
+					<span
+						class="ms-1 size-3.5 animate-spin rounded-full border-2 border-primary-foreground/30 border-t-primary-foreground"
+						role="status"
+						aria-hidden="true"
+					></span>
+				</template>
+				<template v-else>
+					{{ check || error ? t("Analyze again") : t("Analyze email") }}
+				</template>
+			</Button>
+			<p v-if="pending" class="text-sm text-muted-foreground" role="status">{{ t("Analyzing…") }}</p>
 		</div>
+
+		<Alert v-if="error || (check && check.Error)" class="border-amber-500/40 bg-amber-500/10 text-foreground">
+			<AlertDescription>
+				{{ t("Analysis could not be completed. Try again or ask your administrator to check the service.") }}
+			</AlertDescription>
+		</Alert>
+
+		<template v-else-if="check">
+			<div class="mt-2 grid gap-6 xl:grid-cols-[minmax(0,14rem)_1fr] xl:items-start">
+				<div class="flex justify-center xl:justify-start">
+					<vc-donut
+						:sections="graphSections"
+						background="var(--background)"
+						:size="230"
+						unit="px"
+						:thickness="20"
+						:total="100"
+						:start-angle="270"
+						:auto-adjust-text-size="true"
+						foreground="var(--primary)"
+					>
+						<h2 class="m-0 text-2xl font-semibold tabular-nums" :class="scoreColor">
+							<bdi dir="ltr">{{ check.Score }} / 5</bdi>
+						</h2>
+						<div class="mt-2">
+							<Badge v-if="check.IsSpam" variant="destructive">{{ t("Spam") }}</Badge>
+							<Badge v-else variant="secondary" :class="notSpamBadgeClass">{{ t("Not spam") }}</Badge>
+						</div>
+					</vc-donut>
+				</div>
+
+				<div class="mp-card overflow-hidden" data-spam-rules data-settings-locale="body-localized">
+					<Table>
+						<TableHeader>
+							<TableRow data-settings-locale="body-localized">
+								<TableHead class="w-16">{{ t("Score") }}</TableHead>
+								<TableHead>
+									<span class="lg:hidden">{{ t("Rule") }}</span>
+									<span class="hidden lg:inline">{{ t("Rule name") }}</span>
+								</TableHead>
+								<TableHead class="hidden lg:table-cell">{{ t("Description") }}</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							<TableRow v-for="r in check.Rules" :key="'rule_' + r.Name" data-spam-rule-row>
+								<TableCell class="tabular-nums">
+									<bdi dir="ltr" lang="en">{{ r.Score }}</bdi>
+								</TableCell>
+								<TableCell class="font-medium">
+									<span
+										v-if="isOwnedSpamRule(r)"
+										data-settings-locale="body-localized"
+										data-spam-rule="owned-name"
+									>
+										{{ spamRuleName(r) }}
+									</span>
+									<bdi
+										v-else
+										lang="en"
+										dir="ltr"
+										data-settings-locale="en-pending"
+										data-spam-rule="service-name"
+									>
+										{{ r.Name }}
+									</bdi>
+								</TableCell>
+								<TableCell class="text-muted-foreground lg:table-cell">
+									<span
+										v-if="isOwnedSpamRule(r)"
+										data-settings-locale="body-localized"
+										data-spam-rule="owned-description"
+									>
+										{{ spamRuleDescription(r) }}
+									</span>
+									<span
+										v-else
+										lang="en"
+										dir="ltr"
+										data-settings-locale="en-pending"
+										data-spam-rule="service-description"
+									>
+										{{ r.Description }}
+									</span>
+								</TableCell>
+							</TableRow>
+						</TableBody>
+					</Table>
+				</div>
+			</div>
+		</template>
 	</div>
 
-	<p>
-		{{
-			t(
-				"The complete email, including attachments, will be sent to the configured analysis service, which may be external.",
-			)
-		}}
-	</p>
-	<dl class="mb-3">
-		<dt>{{ t("Analysis destination") }}</dt>
-		<dd v-if="destination.Kind === 'network' && destination.Address" class="mb-0 text-break">
-			<bdi dir="ltr">{{ destination.Address }}</bdi>
-			<div class="small">{{ t("The connection to this address is not encrypted by DevLab.") }}</div>
-		</dd>
-		<dd v-else-if="destination.Kind === 'socket'" class="mb-0">{{ t("Local socket; its path is hidden.") }}</dd>
-		<dd v-else-if="destination.Kind === 'external' && destination.Endpoint" class="mb-0 text-break">
-			<bdi dir="ltr">{{ destination.Endpoint }}</bdi>
-			<div class="small">
-				{{ t("The complete email, including attachments, will be sent over HTTPS to this endpoint.") }}
+	<Dialog v-model:open="helpOpen">
+		<DialogContent class="sm:max-w-lg" :close-label="t('Close')">
+			<DialogHeader>
+				<DialogTitle>{{ t("About Spam Analysis") }}</DialogTitle>
+			</DialogHeader>
+			<div class="grid max-h-[min(70vh,32rem)] gap-2 overflow-y-auto pe-1">
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">{{ t("What is Spam Analysis?") }}</summary>
+					<p class="mt-2 text-sm text-muted-foreground">
+						{{
+							t(
+								"Spam analysis sends the complete email, including attachments, to the configured analysis service. The service may be local or external.",
+							)
+						}}
+					</p>
+				</details>
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">
+						{{ t("How does the point system work?") }}
+					</summary>
+					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						<p>
+							{{
+								t(
+									"The default threshold is 5. Scores below 5 are not spam; scores of 5 or more are spam.",
+								)
+							}}
+						</p>
+						<p>
+							{{ t("The service reports matching rules. Rules and scores depend on its configuration.") }}
+						</p>
+					</div>
+				</details>
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">
+						{{ t("What if I disagree with the results?") }}
+					</summary>
+					<p class="mt-2 text-sm text-muted-foreground">
+						{{
+							t(
+								"Results depend on the analysis service and its configuration. Ask your administrator if a result looks wrong.",
+							)
+						}}
+					</p>
+				</details>
+				<details class="rounded-md border border-border px-3 py-2">
+					<summary class="cursor-pointer text-sm font-medium">
+						{{ t("Where can I learn about the matched rules?") }}
+					</summary>
+					<p class="mt-2 text-sm text-muted-foreground">
+						{{ t("Ask your administrator for information about the configured rules.") }}
+					</p>
+				</details>
 			</div>
-		</dd>
-		<dd v-else-if="destination.Kind === 'external'" class="mb-0">
-			{{ t("The configured external endpoint is unavailable.") }}
-		</dd>
-		<dd v-else class="mb-0">{{ t("Destination unavailable.") }}</dd>
-	</dl>
-	<p v-if="!destinationDisclosed">
-		{{ t("Ask your administrator where analysis runs before continuing.") }}
-	</p>
-	<button type="button" class="btn btn-primary mb-3" :disabled="pending" @click="doCheck">
-		{{ pending ? t("Analyzing…") : check || error ? t("Analyze again") : t("Analyze email") }}
-	</button>
-	<p v-if="pending" role="status">{{ t("Analyzing…") }}</p>
-
-	<template v-if="error || (check && check.Error)">
-		<div class="alert alert-warning" role="alert">
-			{{ t("Analysis could not be completed. Try again or ask your administrator to check the service.") }}
-		</div>
-	</template>
-
-	<template v-else-if="check">
-		<div class="row w-100 mt-5">
-			<div class="col-xl-5 mb-2">
-				<vc-donut
-					:sections="graphSections"
-					background="var(--bs-body-bg)"
-					:size="230"
-					unit="px"
-					:thickness="20"
-					:total="100"
-					:start-angle="270"
-					:auto-adjust-text-size="true"
-					foreground="#198754"
-				>
-					<h2 class="m-0" :class="scoreColor">
-						<bdi dir="ltr">{{ check.Score }} / 5</bdi>
-					</h2>
-					<div class="text-body mt-2">
-						<span v-if="check.IsSpam" class="text-white badge rounded-pill bg-danger p-2">{{
-							t("Spam")
-						}}</span>
-						<span v-else class="badge rounded-pill p-2" :class="badgeStyle()">{{ t("Not spam") }}</span>
-					</div>
-				</vc-donut>
-			</div>
-			<div class="col-xl-7" data-spam-rules data-settings-locale="body-localized">
-				<div class="row w-100 py-2 border-bottom" data-settings-locale="body-localized">
-					<div class="col-3 col-lg-1">
-						<strong>{{ t("Score") }}</strong>
-					</div>
-					<div class="col-9 col-lg-5">
-						<strong
-							><span class="d-lg-none">{{ t("Rule") }}</span
-							><span class="d-none d-lg-inline">{{ t("Rule name") }}</span></strong
-						>
-					</div>
-					<div class="col-auto d-none d-lg-block">
-						<strong>{{ t("Description") }}</strong>
-					</div>
-				</div>
-
-				<div
-					v-for="r in check.Rules"
-					:key="'rule_' + r.Name"
-					class="row w-100 py-2 border-bottom small"
-					data-spam-rule-row
-				>
-					<div class="col-3 col-lg-1">
-						<bdi dir="ltr" lang="en">{{ r.Score }}</bdi>
-					</div>
-					<div class="col-9 col-lg-5">
-						<span
-							v-if="isOwnedSpamRule(r)"
-							data-settings-locale="body-localized"
-							data-spam-rule="owned-name"
-						>
-							{{ spamRuleName(r) }}
-						</span>
-						<bdi v-else lang="en" dir="ltr" data-settings-locale="en-pending" data-spam-rule="service-name">
-							{{ r.Name }}
-						</bdi>
-					</div>
-					<div class="col-auto col-lg-6 mt-2 mt-lg-0 offset-3 offset-lg-0">
-						<span
-							v-if="isOwnedSpamRule(r)"
-							data-settings-locale="body-localized"
-							data-spam-rule="owned-description"
-						>
-							{{ spamRuleDescription(r) }}
-						</span>
-						<span
-							v-else
-							lang="en"
-							dir="ltr"
-							data-settings-locale="en-pending"
-							data-spam-rule="service-description"
-						>
-							{{ r.Description }}
-						</span>
-					</div>
-				</div>
-			</div>
-		</div>
-	</template>
-
-	<div
-		id="AboutSpamAnalysis"
-		class="modal fade"
-		tabindex="-1"
-		aria-labelledby="AboutSpamAnalysisLabel"
-		aria-hidden="true"
-	>
-		<div class="modal-dialog modal-lg modal-dialog-scrollable">
-			<div class="modal-content">
-				<div class="modal-header">
-					<h1 id="AboutSpamAnalysisLabel" class="modal-title fs-5">{{ t("About Spam Analysis") }}</h1>
-					<button type="button" class="btn-close" data-bs-dismiss="modal" :aria-label="t('Close')"></button>
-				</div>
-				<div class="modal-body">
-					<div id="SpamAnalysisAboutAccordion" class="accordion">
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col1"
-									aria-expanded="false"
-									aria-controls="col1"
-								>
-									{{ t("What is Spam Analysis?") }}
-								</button>
-							</h2>
-							<div
-								id="col1"
-								class="accordion-collapse collapse"
-								data-bs-parent="#SpamAnalysisAboutAccordion"
-							>
-								<div class="accordion-body">
-									<p>
-										{{
-											t(
-												"Spam analysis sends the complete email, including attachments, to the configured analysis service. The service may be local or external.",
-											)
-										}}
-									</p>
-								</div>
-							</div>
-						</div>
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col2"
-									aria-expanded="false"
-									aria-controls="col2"
-								>
-									{{ t("How does the point system work?") }}
-								</button>
-							</h2>
-							<div
-								id="col2"
-								class="accordion-collapse collapse"
-								data-bs-parent="#SpamAnalysisAboutAccordion"
-							>
-								<div class="accordion-body">
-									<p>
-										{{
-											t(
-												"The default threshold is 5. Scores below 5 are not spam; scores of 5 or more are spam.",
-											)
-										}}
-									</p>
-									<p>
-										{{
-											t(
-												"The service reports matching rules. Rules and scores depend on its configuration.",
-											)
-										}}
-									</p>
-								</div>
-							</div>
-						</div>
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col3"
-									aria-expanded="false"
-									aria-controls="col3"
-								>
-									{{ t("What if I disagree with the results?") }}
-								</button>
-							</h2>
-							<div
-								id="col3"
-								class="accordion-collapse collapse"
-								data-bs-parent="#SpamAnalysisAboutAccordion"
-							>
-								<div class="accordion-body">
-									<p>
-										{{
-											t(
-												"Results depend on the analysis service and its configuration. Ask your administrator if a result looks wrong.",
-											)
-										}}
-									</p>
-								</div>
-							</div>
-						</div>
-						<div class="accordion-item">
-							<h2 class="accordion-header">
-								<button
-									class="accordion-button collapsed"
-									type="button"
-									data-bs-toggle="collapse"
-									data-bs-target="#col4"
-									aria-expanded="false"
-									aria-controls="col4"
-								>
-									{{ t("Where can I learn about the matched rules?") }}
-								</button>
-							</h2>
-							<div
-								id="col4"
-								class="accordion-collapse collapse"
-								data-bs-parent="#SpamAnalysisAboutAccordion"
-							>
-								<div class="accordion-body">
-									<p>
-										{{ t("Ask your administrator for information about the configured rules.") }}
-									</p>
-								</div>
-							</div>
-						</div>
-					</div>
-				</div>
-				<div class="modal-footer">
-					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ t("Close") }}</button>
-				</div>
-			</div>
-		</div>
-	</div>
+			<DialogFooter>
+				<Button type="button" variant="secondary" @click="helpOpen = false">{{ t("Close") }}</Button>
+			</DialogFooter>
+		</DialogContent>
+	</Dialog>
 </template>

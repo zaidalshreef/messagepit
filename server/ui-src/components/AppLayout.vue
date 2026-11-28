@@ -5,6 +5,7 @@ import AjaxLoader from "./AjaxLoader.vue";
 import DevLabBrand from "./DevLabBrand.vue";
 import WorkspaceContextSwitcher from "./WorkspaceContextSwitcher.vue";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { mailbox } from "../stores/mailbox";
 import { smsStore } from "../stores/sms";
 import { webhooksStore } from "../stores/webhooks";
@@ -258,12 +259,12 @@ function formatNumber(nr) {
 						v-if="showSidebar"
 						variant="ghost"
 						size="icon"
-						class="devlab-sidebar-toggle d-md-none"
+						class="devlab-sidebar-toggle md:hidden"
 						type="button"
-						data-bs-toggle="offcanvas"
-						:data-bs-target="'#' + offcanvasId"
 						:aria-controls="offcanvasId"
+						:aria-expanded="mailbox.mobileNavOpen ? 'true' : 'false'"
 						:aria-label="t('Open mailbox menu')"
+						@click="mailbox.mobileNavOpen = true"
 					>
 						<i class="bi bi-list" aria-hidden="true"></i>
 					</Button>
@@ -282,50 +283,41 @@ function formatNumber(nr) {
 				</div>
 			</header>
 
-			<div
-				v-if="showSidebar"
-				:id="offcanvasId"
-				class="offcanvas-md offcanvas-start d-md-none"
-				:data-legacy-body="legacyBodyLocale"
-				data-bs-scroll="true"
-				tabindex="-1"
-				:aria-labelledby="offcanvasId + 'Label'"
-			>
-				<div class="offcanvas-header">
-					<h5 :id="offcanvasId + 'Label'" class="offcanvas-title">{{ offcanvasTitle }}</h5>
-					<button
-						type="button"
-						class="btn-close"
-						data-bs-dismiss="offcanvas"
-						:data-bs-target="'#' + offcanvasId"
-						:aria-label="t('Close')"
-					></button>
-				</div>
-				<div class="offcanvas-body pb-0">
-					<div class="d-flex flex-column h-100">
-						<div class="flex-grow-1 overflow-y-auto me-n3 pe-3"><slot name="sidebar" /></div>
+			<Sheet v-if="showSidebar" v-model:open="mailbox.mobileNavOpen">
+				<SheetContent
+					:id="offcanvasId"
+					side="left"
+					class="flex w-full flex-col gap-0 p-0 sm:max-w-xs md:hidden"
+					:data-legacy-body="legacyBodyLocale"
+					:close-label="t('Close')"
+					:aria-labelledby="offcanvasId + 'Label'"
+				>
+					<SheetHeader class="border-b border-border px-4 py-3">
+						<SheetTitle :id="offcanvasId + 'Label'">{{ offcanvasTitle }}</SheetTitle>
+					</SheetHeader>
+					<div class="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+						<slot name="sidebar" />
 					</div>
-				</div>
-			</div>
+				</SheetContent>
+			</Sheet>
 
 			<main
 				id="devlab-content"
-				class="row flex-fill"
-				style="min-height: 0"
+				class="flex min-h-0 flex-1"
 				tabindex="-1"
 				:data-route-role="secondaryMailboxRoute ? 'secondary' : undefined"
 				:data-secondary-route="secondaryMailboxRoute ? 'instance-mailbox' : undefined"
 			>
 				<div
 					v-if="showSidebar"
-					class="devlab-mail-sidebar d-none d-md-flex h-100 col-xl-2 col-md-3 flex-column"
+					class="devlab-mail-sidebar hidden h-full flex-col md:flex md:w-1/4 xl:w-1/6"
 					:data-legacy-body="legacyBodyLocale"
 				>
-					<div class="flex-grow-1 overflow-y-auto me-n3 pe-3"><slot name="sidebar" /></div>
+					<div class="me-[-0.75rem] min-h-0 flex-1 overflow-y-auto pe-3"><slot name="sidebar" /></div>
 				</div>
 				<div
-					class="d-flex flex-column mh-100 ps-0 ps-md-2 pe-0"
-					:class="showSidebar ? 'col-xl-10 col-md-9' : 'col-12'"
+					class="flex max-h-full min-h-0 flex-col ps-0 pe-0 md:ps-2"
+					:class="showSidebar ? 'md:w-3/4 xl:w-5/6' : 'w-full'"
 				>
 					<aside
 						v-if="secondaryMailboxRoute"
@@ -360,11 +352,7 @@ function formatNumber(nr) {
 							</RouterLink>
 						</div>
 					</aside>
-					<div
-						class="d-flex flex-column flex-grow-1"
-						style="min-height: 0"
-						:data-legacy-body="legacyBodyLocale"
-					>
+					<div class="flex min-h-0 flex-1 flex-col" :data-legacy-body="legacyBodyLocale">
 						<slot />
 					</div>
 				</div>

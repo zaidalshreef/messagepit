@@ -4,8 +4,8 @@ import { mailbox } from "../stores/mailbox.js";
 
 const favicon = ref(false);
 const iconPath = ref(false);
-const iconTextColor = "#ffffff";
-const iconBgColor = "#dd0000";
+const iconTextColor = "#111827";
+const iconBgColor = "#1ad9c7";
 const iconFontSize = 40;
 const iconProcessing = ref(false);
 const iconTimeout = 500;

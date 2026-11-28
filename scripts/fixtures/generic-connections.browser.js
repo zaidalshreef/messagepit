@@ -71,8 +71,8 @@ async (page) => {
 	const aboutButton = page.getByRole("button", { name: "About MIM DevLab", exact: true });
 	if (await aboutButton.isVisible()) {
 		await aboutButton.click();
-		const about = page.locator("#AppInfoModal.show");
-		await about.waitFor();
+		const about = page.locator("#AppInfoModal");
+		await about.waitFor({ state: "visible" });
 		check(await about.getByRole("link", { name: "the original open-source project" }).isVisible(), "Open-source credit is missing.");
 		check(!/mailpit|messagepit/i.test(await about.innerText()), "The About dialog displays an old product name.");
 		await about.getByRole("button", { name: "Close" }).first().click();

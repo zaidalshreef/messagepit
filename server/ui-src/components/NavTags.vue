@@ -1,5 +1,12 @@
 <script setup>
 import { useRouter } from "vue-router";
+import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import { mailboxHome, useCommon } from "../composables/useCommon";
@@ -7,6 +14,9 @@ import { exactTagTerm, tagSearchRoute } from "../composables/emailTagSearch";
 
 const router = useRouter();
 const { colorHash, hideNav } = useCommon();
+
+const tagItemClass =
+	"devlab-sidebar-tag flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function escapeRegex(value) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -62,41 +72,39 @@ function toggleTag(e, tag) {
 
 <template>
 	<template v-if="mailbox.tags && mailbox.tags.length">
-		<div class="mt-4 text-muted">
-			<button class="btn btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Tags</button>
-			<ul class="dropdown-menu dropdown-menu-end">
-				<li>
-					<button class="dropdown-item" data-bs-toggle="modal" data-bs-target="#EditTagsModal">
-						Edit tags
-					</button>
-				</li>
-				<li>
-					<button class="dropdown-item" @click="mailbox.showTagColors = !mailbox.showTagColors">
-						<template v-if="mailbox.showTagColors">Hide</template>
-						<template v-else>Show</template>
-						tag colors
-					</button>
-				</li>
-			</ul>
+		<div class="mt-4 flex items-center justify-between gap-2">
+			<p class="m-0 text-xs font-medium tracking-tight text-muted-foreground">Tags</p>
+			<DropdownMenu>
+				<DropdownMenuTrigger as-child>
+					<Button type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs">
+						Options
+						<i class="bi bi-chevron-down text-[0.65rem]" aria-hidden="true"></i>
+					</Button>
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" class="w-44">
+					<DropdownMenuItem @select="mailbox.editTagsDialogOpen = true">Edit tags</DropdownMenuItem>
+					<DropdownMenuItem @select="mailbox.showTagColors = !mailbox.showTagColors">
+						{{ mailbox.showTagColors ? "Hide" : "Show" }} tag colors
+					</DropdownMenuItem>
+				</DropdownMenuContent>
+			</DropdownMenu>
 		</div>
-		<div class="list-group mt-1 mb-2">
+		<nav class="mt-1 mb-2 grid gap-0.5" aria-label="Tags">
 			<RouterLink
 				v-for="tag in mailbox.tags"
 				:key="tag"
 				:to="tagSearchRoute(tag, pagination.limit, pagination.defaultLimit)"
-				:style="mailbox.showTagColors ? { borderLeftColor: colorHash(tag), borderLeftWidth: '4px' } : ''"
-				class="list-group-item list-group-item-action small px-2 devlab-sidebar-tag"
+				:style="mailbox.showTagColors ? { borderLeftColor: colorHash(tag), borderLeftWidth: '4px' } : undefined"
+				:class="[tagItemClass, inSearch(tag) ? 'bg-accent font-medium' : '']"
 				:title="tag"
-				:class="inSearch(tag) ? 'active' : ''"
 				@click.exact="hideNav"
 				@click="pagination.start = 0"
 				@click.meta="toggleTag($event, tag)"
 				@click.ctrl="toggleTag($event, tag)"
 			>
-				<i v-if="inSearch(tag)" class="bi bi-tag-fill"></i>
-				<i v-else class="bi bi-tag"></i>
-				<span dir="auto">{{ tag }}</span>
+				<i class="bi shrink-0" :class="inSearch(tag) ? 'bi-tag-fill' : 'bi-tag'" aria-hidden="true"></i>
+				<span class="min-w-0 truncate" dir="auto">{{ tag }}</span>
 			</RouterLink>
-		</div>
+		</nav>
 	</template>
 </template>

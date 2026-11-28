@@ -4,15 +4,10 @@ import axios from "axios";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import ColorHash from "color-hash";
-import { Modal, Offcanvas } from "bootstrap";
+import { mailbox } from "../stores/mailbox";
 import { limitOptions } from "../stores/pagination";
 
 dayjs.extend(relativeTime);
-
-class BootstrapElement {
-	hide() {}
-	show() {}
-}
 
 const _colorHash = new ColorHash({ lightness: 0.3, saturation: [0.35, 0.5, 0.65] });
 export const mailboxHome = document.getElementById("app")?.dataset.sharedAuth === "true" ? "/mailbox" : "/";
@@ -75,15 +70,8 @@ export function useCommon() {
 		};
 	}
 
-	function modal(id) {
-		const e = document.getElementById(id);
-		if (e) return Modal.getOrCreateInstance(e);
-		return new BootstrapElement();
-	}
-
 	function hideNav() {
-		const e = document.getElementById("offcanvas");
-		if (e) Offcanvas.getOrCreateInstance(e).hide();
+		mailbox.mobileNavOpen = false;
 	}
 
 	function handleError(error) {
@@ -217,7 +205,6 @@ export function useCommon() {
 		tagEncodeURI,
 		getSearch,
 		getPaginationParams,
-		modal,
 		hideNav,
 		get,
 		post,

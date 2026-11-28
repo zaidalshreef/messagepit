@@ -13,16 +13,21 @@
 capture-assert:
   stage: test
   needs: []
-  image: debian:bookworm-slim
+  # Use the same runner tag as deploy-qa when asserting against the QA VM.
+  tags:
+    - ansible
   rules:
     - when: manual
       allow_failure: true
   variables:
+    MESSAGEPIT_URL: https://devmsg.mim.gov.sa
     MESSAGEPIT_JUNIT_REPORT: test-results/capture.xml
     MESSAGEPIT_JUNIT_NAME: capture-assert
   before_script:
-    - apt-get update -qq && apt-get install -y --no-install-recommends bash curl jq ca-certificates
     - mkdir -p test-results
+    - command -v bash
+    - command -v curl
+    - command -v jq
   script:
     - |
       set -euo pipefail

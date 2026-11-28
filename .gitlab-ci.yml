@@ -60,6 +60,45 @@ capture-assert:
       junit: test-results/capture.xml
     expire_in: 7 days
 
+# Public docs only — no proprietary RE of Postman / Apidog / Hoppscotch binaries.
+studio-public-sources-audit:
+  stage: verify
+  image: node:24-bookworm
+  needs: []
+  allow_failure: false
+  script:
+    - node scripts/studio-public-sources-audit.mjs
+  rules:
+    - changes:
+        - docs/sprints/**/*
+        - scripts/studio-public-sources-audit.mjs
+        - companions/mim-api-studio/**/*
+        - companions/overlays/mim-api-studio/**/*
+        - internal/**/*
+        - server/**/*
+        - .gitlab-ci.yml
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+
+# v0.1: analytics / PostHog must stay off by default for self-hosted Studio.
+studio-telemetry-off:
+  stage: verify
+  image: node:24-bookworm
+  needs: []
+  allow_failure: false
+  script:
+    - node scripts/studio-telemetry-off-check.mjs
+  rules:
+    - changes:
+        - scripts/studio-telemetry-off-check.mjs
+        - deploy/mim-api-studio.env.example
+        - companions/mim-api-studio/packages/hoppscotch-backend/**/*
+        - .gitlab-ci.yml
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+
 frontend:
   stage: verify
   image: node:24-bookworm

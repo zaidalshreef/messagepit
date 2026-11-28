@@ -66,6 +66,7 @@ Documentation: see the local README and built-in API documentation.`,
 		go server.ListenTwilio()
 		go server.ListenOurSMS()
 		go server.ListenWebhookCapture()
+		go server.ListenEntAdmin()
 
 		if err := smtpd.Listen(); err != nil {
 			storage.Close()
@@ -178,6 +179,11 @@ func init() {
 	rootCmd.Flags().StringVar(&config.WebhookCaptureListen, "webhook", config.WebhookCaptureListen, "HTTP webhook capture bind interface and port (empty to disable)")
 	rootCmd.Flags().StringVar(&config.CaptureTLSCert, "capture-tls-cert", config.CaptureTLSCert, "TLS certificate for HTTPS capture APIs")
 	rootCmd.Flags().StringVar(&config.CaptureTLSKey, "capture-tls-key", config.CaptureTLSKey, "TLS key for HTTPS capture APIs")
+
+	// Studio enterprise admin twin (opt-in; default off)
+	rootCmd.Flags().StringVar(&config.EntAdminListen, "studio-entadmin", config.EntAdminListen, "Studio enterprise admin twin bind (empty to disable; e.g. 127.0.0.1:8310)")
+	rootCmd.Flags().StringVar(&config.EntAdminAPIKey, "studio-entadmin-api-key", config.EntAdminAPIKey, "Bearer token for studio-entadmin (empty disables auth)")
+	rootCmd.Flags().StringVar(&config.EntAdminDB, "studio-entadmin-db", config.EntAdminDB, "SQLite path for studio-entadmin persistence (empty = memory only)")
 	rootCmd.Flags().StringVar(&config.EmailWebhookURL, "email-webhook-url", config.EmailWebhookURL, "POST SendGrid-style event webhook to this URL after capturing email")
 	rootCmd.Flags().StringVar(&config.EmailWebhookSigningKey, "email-webhook-signing-key", config.EmailWebhookSigningKey, "Base64-encoded SEC1 DER ECDSA P-256 private key for signing email webhook payloads (auto-generated if empty)")
 	rootCmd.Flags().DurationVar(&config.EmailWebhookEventDelay, "email-webhook-event-delay", config.EmailWebhookEventDelay, "Delay between events in the email delivery lifecycle (processed/delivered/open...)")
@@ -431,6 +437,15 @@ func initConfigFromEnv() {
 	// Webhook capture server
 	if v := os.Getenv("MP_WEBHOOK_BIND_ADDR"); v != "" {
 		config.WebhookCaptureListen = v
+	}
+	if v := os.Getenv("MP_STUDIO_ENTADMIN_BIND_ADDR"); v != "" {
+		config.EntAdminListen = v
+	}
+	if v := os.Getenv("MP_STUDIO_ENTADMIN_API_KEY"); v != "" {
+		config.EntAdminAPIKey = v
+	}
+	if v := os.Getenv("MP_STUDIO_ENTADMIN_DB"); v != "" {
+		config.EntAdminDB = v
 	}
 	if len(os.Getenv("MP_EMAIL_WEBHOOK_URL")) > 0 {
 		config.EmailWebhookURL = os.Getenv("MP_EMAIL_WEBHOOK_URL")

@@ -56,6 +56,17 @@ var (
 	// When empty, the webhook capture server is disabled.
 	WebhookCaptureListen = "[::]:8300"
 
+	// EntAdminListen is the bind address for the Studio enterprise admin twin
+	// (accessctl/invites/groups/audit/orgs). Empty disables (default).
+	// Suggested lab bind: 127.0.0.1:8310 (utility range 8300–8399).
+	EntAdminListen string
+
+	// EntAdminAPIKey is the Bearer token for EntAdminListen (empty = auth off, local lab).
+	EntAdminAPIKey string
+
+	// EntAdminDB is the SQLite path for enterprise P0 persistence (empty = in-memory only).
+	EntAdminDB string
+
 	// CaptureTLSCert and CaptureTLSKey enable HTTPS for the capture APIs.
 	CaptureTLSCert string
 	CaptureTLSKey  string
@@ -447,6 +458,11 @@ func VerifyConfig() error {
 	if WebhookCaptureListen != "" {
 		if !re.MatchString(WebhookCaptureListen) {
 			return errors.New("[webhookd] bind should be in the format of <ip>:<port>")
+		}
+	}
+	if EntAdminListen != "" {
+		if !re.MatchString(EntAdminListen) {
+			return errors.New("[entadmin] bind should be in the format of <ip>:<port>")
 		}
 	}
 	if _, _, isSocket := tools.UnixSocket(HTTPListen); !isSocket && !re.MatchString(HTTPListen) {

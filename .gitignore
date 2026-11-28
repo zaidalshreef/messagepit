@@ -11,3 +11,6 @@
 
 # Claude Code per-machine settings (local paths, personal permissions)
 .claude/settings.local.json
+
+# Local OSS competitor/reference clones (study only — never vendor)
+.cache/oss-refs/

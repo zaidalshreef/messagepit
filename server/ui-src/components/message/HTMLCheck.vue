@@ -447,14 +447,13 @@ onMounted(() => {
 				</h4>
 
 				<div id="warnings" class="grid gap-2" data-settings-locale="body-localized">
-					<details
+					<article
 						v-for="(warning, i) in summary.Warnings"
-						:id="warning.Slug"
 						:key="'warning_' + i"
 						class="mp-card group overflow-hidden"
 					>
-						<summary
-							class="flex cursor-pointer list-none flex-col gap-3 px-4 py-3 marker:content-none [&::-webkit-details-marker]:hidden sm:flex-row sm:items-center"
+						<header
+							class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center"
 						>
 							<div class="min-w-0 flex-1">
 								<span
@@ -534,7 +533,7 @@ onMounted(() => {
 									{{ round(warning.Score.Unsupported) + "%" }}
 								</div>
 							</div>
-						</summary>
+						</header>
 
 						<div
 							class="space-y-3 border-t border-border px-4 py-3 text-sm"
@@ -649,7 +648,7 @@ onMounted(() => {
 								>
 							</p>
 						</div>
-					</details>
+					</article>
 				</div>
 
 				<p class="mt-2 text-center text-xs text-muted-foreground" data-settings-locale="body-localized">
@@ -668,8 +667,8 @@ onMounted(() => {
 						<DialogTitle>{{ t("About HTML check") }}</DialogTitle>
 					</DialogHeader>
 					<div class="grid max-h-[min(70vh,32rem)] gap-2 overflow-y-auto pe-1">
-						<details class="rounded-md border border-border px-3 py-2">
-							<summary class="cursor-pointer text-sm font-medium">{{ t("What is HTML check?") }}</summary>
+						<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("What is HTML check?") }}</h5>
 							<p class="mt-2 text-sm text-muted-foreground">
 								{{
 									t(
@@ -677,9 +676,9 @@ onMounted(() => {
 									)
 								}}
 							</p>
-						</details>
-						<details class="rounded-md border border-border px-3 py-2">
-							<summary class="cursor-pointer text-sm font-medium">{{ t("How does it work?") }}</summary>
+						</section>
+						<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("How does it work?") }}</h5>
 							<div
 								class="mt-2 space-y-2 text-sm text-muted-foreground"
 								data-settings-locale="body-localized"
@@ -723,11 +722,9 @@ onMounted(() => {
 									}}
 								</p>
 							</div>
-						</details>
-						<details class="rounded-md border border-border px-3 py-2">
-							<summary class="cursor-pointer text-sm font-medium">
-								{{ t("Is the final score accurate?") }}
-							</summary>
+						</section>
+						<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("Is the final score accurate?") }}</h5>
 							<div
 								class="mt-2 space-y-2 text-sm text-muted-foreground"
 								data-settings-locale="body-localized"
@@ -778,11 +775,9 @@ onMounted(() => {
 								</ul>
 								<p>{{ t("MIM DevLab sorts warnings by their weighted unsupported scores.") }}</p>
 							</div>
-						</details>
-						<details class="rounded-md border border-border px-3 py-2">
-							<summary class="cursor-pointer text-sm font-medium">
-								{{ t("What about invalid HTML?") }}
-							</summary>
+						</section>
+						<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("What about invalid HTML?") }}</h5>
 							<p class="mt-2 text-sm text-muted-foreground">
 								{{
 									t(
@@ -790,7 +785,7 @@ onMounted(() => {
 									)
 								}}
 							</p>
-						</details>
+						</section>
 					</div>
 					<DialogFooter data-settings-locale="body-localized">
 						<Button type="button" variant="secondary" @click="helpOpen = false">{{ t("Close") }}</Button>

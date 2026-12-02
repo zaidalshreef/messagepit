@@ -12,6 +12,7 @@ import SMSQueueStatus from "../components/SMSQueueStatus.vue";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { createCoalescedRefresh } from "../composables/coalescedRefresh";
@@ -34,6 +35,7 @@ const bodyNotice = ref("");
 const bodyNoticeRegion = ref(null);
 const bodyPending = ref(false);
 const mediaRefreshFailed = ref(false);
+const readerTab = ref("message");
 const tick = ref(0);
 const pendingMediaIDs = new Set();
 const failedMediaIDs = new Set();
@@ -131,6 +133,7 @@ function loadMessage() {
 	const version = ++messageLoadVersion;
 	message.value = false;
 	bodyNotice.value = "";
+	readerTab.value = "message";
 	const id = route.params.id;
 	openingMessage = true;
 	get(
@@ -459,7 +462,6 @@ onUnmounted(() => {
 				<nav v-if="messagesList.length" class="flex flex-col gap-0.5" :aria-label="t('SMS')">
 					<RouterLink
 						v-for="msg in messagesList"
-						:id="msg.ID"
 						:key="'sms_' + msg.ID"
 						:to="'/sms/view/' + msg.ID"
 						class="message relative grid gap-0.5 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
@@ -492,10 +494,6 @@ onUnmounted(() => {
 						<div class="truncate ps-2 text-xs">
 							{{ msg.Body || (msg.MediaCount ? t("Media links") : t("[ no message ]")) }}
 						</div>
-						<div class="space-y-0.5 ps-2">
-							<SMSScheduleStatus :schedule="msg.Schedule || null" />
-							<SMSQueueStatus :queue="msg.Queue || null" />
-						</div>
 					</RouterLink>
 				</nav>
 			</div>
@@ -509,7 +507,7 @@ onUnmounted(() => {
 					</p>
 				</template>
 				<template v-else-if="message">
-					<div class="devlab-reader space-y-4 p-3 md:p-5" data-reader-kind="sms">
+					<div class="devlab-reader p-3 md:p-5" data-reader-kind="sms">
 						<header class="devlab-reader-header px-0 pt-0">
 							<div class="flex items-start gap-3">
 								<Avatar class="mt-0.5 size-9">
@@ -549,88 +547,152 @@ onUnmounted(() => {
 										<Badge variant="outline" class="font-normal">{{
 											t(message.Direction === "inbound" ? "Simulated incoming SMS" : "SMS")
 										}}</Badge>
-										<span v-if="message.MessagingServiceSID">
-											{{ t("Sender service ID") }}:
-											<bdi dir="ltr" translate="no" class="font-mono">{{
-												message.MessagingServiceSID
-											}}</bdi>
-										</span>
 									</p>
 								</div>
 							</div>
 						</header>
 
-						<div class="devlab-sms-thread">
-							<p
-								v-if="message.Body"
-								class="devlab-sms-bubble devlab-sms-body privacy"
-								:class="{'is-outbound': isOutbound }"
-								dir="auto"
-								v-html="linkify(message.Body)"
-							></p>
-							<p
-								v-else
-								class="devlab-sms-bubble devlab-sms-body"
-								:class="{'is-outbound': isOutbound }"
-								dir="auto"
+						<Tabs v-model="readerTab" class="devlab-reader-tabs mt-4 gap-0">
+							<TabsList
+								variant="line"
+								class="devlab-reader-tablist min-w-0 overflow-x-auto"
+								:aria-label="t('Record sections')"
 							>
-								{{ t("(No body)") }}
-							</p>
-							<span class="devlab-sms-meta" :class="{'is-outbound': isOutbound }">
-								{{ t("{count} characters", { count: smsBodyLength }) }}
-								<template v-if="message.ForcedMMS"> · {{ t("Requested as MMS") }}</template>
-							</span>
-						</div>
+								<TabsTrigger value="message">{{ t("Message") }}</TabsTrigger>
+								<TabsTrigger value="delivery">{{ t("Delivery") }}</TabsTrigger>
+								<TabsTrigger value="details">{{ t("Details") }}</TabsTrigger>
+							</TabsList>
 
-						<Button
-							v-if="message.Body"
-							type="button"
-							variant="outline"
-							size="sm"
-							:disabled="bodyPending"
-							@click="clearSMSBody"
-						>
-							{{ t("Clear message body") }}
-						</Button>
-						<p v-if="bodyNotice" ref="bodyNoticeRegion" class="text-xs" role="status" tabindex="-1">
-							{{ t(bodyNotice) }}
-						</p>
-						<p v-if="mediaRefreshFailed" class="text-xs" role="status">
-							{{ t("Media links could not be refreshed.") }}
-							<Button
-								type="button"
-								variant="link"
-								size="sm"
-								class="h-auto px-1"
-								@click="retryMediaRefresh"
-							>
-								{{ t("Try again") }}
-							</Button>
-						</p>
-						<SMSFeedback :feedback="message.Feedback || ''" />
-						<SMSMediaLinks
-							:urls="message.MediaURLs || []"
-							:declared-types="message.DeclaredMediaContentTypes || []"
-						/>
+							<TabsContent value="message" class="devlab-reader-panel">
+								<div class="devlab-sms-thread">
+									<p
+										v-if="message.Body"
+										class="devlab-sms-bubble devlab-sms-body privacy"
+										:class="{ 'is-outbound': isOutbound }"
+										dir="auto"
+										v-html="linkify(message.Body)"
+									></p>
+									<p
+										v-else
+										class="devlab-sms-bubble devlab-sms-body"
+										:class="{ 'is-outbound': isOutbound }"
+										dir="auto"
+									>
+										{{ t("(No body)") }}
+									</p>
+									<span
+										class="devlab-sms-meta tabular-nums"
+										:class="{ 'is-outbound': isOutbound }"
+									>
+										{{ t("{count} characters", { count: smsBodyLength }) }}
+										<template v-if="message.ForcedMMS"> · {{ t("Requested as MMS") }}</template>
+									</span>
+								</div>
+								<SMSFeedback :feedback="message.Feedback || ''" />
+								<p v-if="mediaRefreshFailed" class="devlab-reader-muted" role="status">
+									{{ t("Media links could not be refreshed.") }}
+									<Button
+										type="button"
+										variant="link"
+										size="sm"
+										class="h-auto px-1"
+										@click="retryMediaRefresh"
+									>
+										{{ t("Try again") }}
+									</Button>
+								</p>
+								<SMSMediaLinks
+									:urls="message.MediaURLs || []"
+									:declared-types="message.DeclaredMediaContentTypes || []"
+								/>
+							</TabsContent>
 
-						<dl class="devlab-sms-metadata grid gap-2 text-sm sm:grid-cols-[7rem_1fr]">
-							<dt class="text-muted-foreground">{{ t("Message ID") }}</dt>
-							<dd class="font-mono text-xs break-all">
-								<bdi dir="ltr">{{ message.ID }}</bdi>
-							</dd>
-							<template v-if="message.Schedule">
-								<dt class="text-muted-foreground">{{ t("Schedule") }}</dt>
-								<dd><SMSScheduleStatus :schedule="message.Schedule" /></dd>
-							</template>
-							<template v-if="message.Queue">
-								<dt class="text-muted-foreground">{{ t("SMS queue") }}</dt>
-								<dd><SMSQueueStatus :queue="message.Queue" detailed /></dd>
-							</template>
-							<template v-if="message.AccountSID">
-								<dt class="text-muted-foreground">{{ t("Account") }}</dt>
-								<dd class="font-mono text-xs text-muted-foreground">{{ message.AccountSID }}</dd>
-							</template>
-						</dl>
+							<TabsContent value="delivery" class="devlab-reader-panel">
+								<section class="devlab-reader-section">
+									<h4 class="devlab-reader-section-title">{{ t("Delivery status") }}</h4>
+									<SMSScheduleStatus :schedule="message.Schedule || null" />
+									<SMSQueueStatus :queue="message.Queue || null" detailed />
+									<p
+										v-if="!message.Schedule && !message.Queue"
+										class="devlab-reader-muted"
+									>
+										{{ t("No queue or schedule is attached to this message.") }}
+									</p>
+								</section>
+							</TabsContent>
+
+							<TabsContent value="details" class="devlab-reader-panel">
+								<section class="devlab-reader-section">
+									<h4 class="devlab-reader-section-title">{{ t("Message details") }}</h4>
+									<dl class="devlab-reader-dl">
+										<div>
+											<dt>{{ t("Message ID") }}</dt>
+											<dd>
+												<code dir="ltr" translate="no" class="break-all">{{
+													message.ID
+												}}</code>
+											</dd>
+										</div>
+										<div v-if="message.MessagingServiceSID">
+											<dt>{{ t("Sender service ID") }}</dt>
+											<dd>
+												<code dir="ltr" translate="no">{{
+													message.MessagingServiceSID
+												}}</code>
+											</dd>
+										</div>
+										<div v-if="message.AccountSID">
+											<dt>{{ t("Account ID") }}</dt>
+											<dd>
+												<code dir="ltr" translate="no">{{ message.AccountSID }}</code>
+											</dd>
+										</div>
+										<div v-if="message.ForcedMMS">
+											<dt>{{ t("Requested as MMS") }}</dt>
+											<dd>{{ t("Yes") }}</dd>
+										</div>
+									</dl>
+								</section>
+								<section
+									v-if="message.Body"
+									class="devlab-reader-section devlab-reader-danger"
+								>
+									<div class="flex flex-wrap items-center justify-between gap-2">
+										<div>
+											<h4 class="devlab-reader-section-title">
+												{{ t("Clear message body") }}
+											</h4>
+											<p class="devlab-reader-muted">
+												{{
+													t(
+														"Clear this message body? The record will remain. Previously saved copies are not changed.",
+													)
+												}}
+											</p>
+										</div>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											class="border-destructive/40 text-destructive hover:bg-destructive/10"
+											:disabled="bodyPending"
+											@click="clearSMSBody"
+										>
+											{{ t("Clear message body") }}
+										</Button>
+									</div>
+								</section>
+								<p
+									v-if="bodyNotice"
+									ref="bodyNoticeRegion"
+									class="devlab-reader-muted"
+									role="status"
+									tabindex="-1"
+								>
+									{{ t(bodyNotice) }}
+								</p>
+							</TabsContent>
+						</Tabs>
 					</div>
 				</template>
 			</div>
@@ -640,9 +702,3 @@ onUnmounted(() => {
 	<About modals />
 	<AjaxLoader :loading="loading" />
 </template>
-
-<style scoped>
-.devlab-sms-metadata {
-	overflow-wrap: anywhere;
-}
-</style>

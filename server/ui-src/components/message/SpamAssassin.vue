@@ -320,21 +320,19 @@ function spamRuleDescription(rule) {
 				<DialogTitle>{{ t("About Spam Analysis") }}</DialogTitle>
 			</DialogHeader>
 			<div class="grid max-h-[min(70vh,32rem)] gap-2 overflow-y-auto pe-1">
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">{{ t("What is Spam Analysis?") }}</summary>
-					<p class="mt-2 text-sm text-muted-foreground">
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("What is Spam Analysis?") }}</h5>
+							<p class="mt-2 text-sm text-muted-foreground">
 						{{
 							t(
 								"Spam analysis sends the complete email, including attachments, to the configured analysis service. The service may be local or external.",
 							)
 						}}
 					</p>
-				</details>
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">
-						{{ t("How does the point system work?") }}
-					</summary>
-					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						</section>
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("How does the point system work?") }}</h5>
+							<div class="mt-2 space-y-2 text-sm text-muted-foreground">
 						<p>
 							{{
 								t(
@@ -346,27 +344,23 @@ function spamRuleDescription(rule) {
 							{{ t("The service reports matching rules. Rules and scores depend on its configuration.") }}
 						</p>
 					</div>
-				</details>
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">
-						{{ t("What if I disagree with the results?") }}
-					</summary>
-					<p class="mt-2 text-sm text-muted-foreground">
+						</section>
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("What if I disagree with the results?") }}</h5>
+							<p class="mt-2 text-sm text-muted-foreground">
 						{{
 							t(
 								"Results depend on the analysis service and its configuration. Ask your administrator if a result looks wrong.",
 							)
 						}}
 					</p>
-				</details>
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">
-						{{ t("Where can I learn about the matched rules?") }}
-					</summary>
-					<p class="mt-2 text-sm text-muted-foreground">
+						</section>
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("Where can I learn about the matched rules?") }}</h5>
+							<p class="mt-2 text-sm text-muted-foreground">
 						{{ t("Ask your administrator for information about the configured rules.") }}
 					</p>
-				</details>
+						</section>
 			</div>
 			<DialogFooter>
 				<Button type="button" variant="secondary" @click="helpOpen = false">{{ t("Close") }}</Button>

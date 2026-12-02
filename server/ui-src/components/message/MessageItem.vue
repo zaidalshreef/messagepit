@@ -629,7 +629,7 @@ onMounted(() => {
 							<iframe
 								id="preview-html"
 								target-blank=""
-								class="block w-full rounded-lg border border-border bg-white shadow-[0_1px_2px_rgba(17,24,39,0.08),0_12px_32px_-12px_rgba(17,24,39,0.35)]"
+								class="block w-full rounded-lg border border-border bg-[var(--email-paper)] shadow-[0_1px_2px_rgba(17,24,39,0.08),0_12px_32px_-12px_rgba(17,24,39,0.35)]"
 								:srcdoc="sanitizedHTML"
 								frameborder="0"
 								style="height: 100%"

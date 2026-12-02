@@ -4,8 +4,6 @@ import { Inbox } from "lucide-vue-next";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
-import SMSScheduleStatus from "./SMSScheduleStatus.vue";
-import SMSQueueStatus from "./SMSQueueStatus.vue";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
@@ -73,55 +71,6 @@ function senderLabel(message) {
 	return message.From.Name ? message.From.Name : message.From.Address;
 }
 
-function isSelected(id) {
-	return mailbox.selected.indexOf(id) !== -1;
-}
-
-function toggleSelected(e, id) {
-	e.preventDefault();
-
-	if (isSelected(id)) {
-		mailbox.selected = mailbox.selected.filter((ele) => {
-			return ele !== id;
-		});
-	} else {
-		mailbox.selected.push(id);
-	}
-}
-
-function selectRange(e, id) {
-	e.preventDefault();
-
-	let selecting = false;
-	const lastSelected = mailbox.selected.length > 0 && mailbox.selected[mailbox.selected.length - 1];
-	if (lastSelected === id) {
-		mailbox.selected = mailbox.selected.filter((ele) => {
-			return ele !== id;
-		});
-		return;
-	}
-
-	if (lastSelected === false) {
-		mailbox.selected.push(id);
-		return;
-	}
-
-	for (const d of mailbox.messages) {
-		if (selecting) {
-			if (!isSelected(d.ID)) {
-				mailbox.selected.push(d.ID);
-			}
-			if (d.ID === lastSelected || d.ID === id) {
-				break;
-			}
-		} else if (d.ID === id || d.ID === lastSelected) {
-			if (!isSelected(d.ID)) {
-				mailbox.selected.push(d.ID);
-			}
-			selecting = true;
-		}
-	}
-}
 </script>
 
 <template>
@@ -135,17 +84,11 @@ function selectRange(e, id) {
 		>
 			<RouterLink
 				v-for="(message, idx) in msgList"
-				:id="message.ID"
 				:key="'message_' + message.ID"
 				:to="routeBase + message.ID"
 				class="message devlab-capture-card group"
-				:class="[message.Read ? 'read' : '',
-					isSelected(message.ID) ? 'selected active' : '',
-				]"
+				:class="message.Read ? 'read' : ''"
 				:style="{ '--mp-i': Math.min(idx, 12) }"
-				@click.meta="toggleSelected($event, message.ID)"
-				@click.ctrl="toggleSelected($event, message.ID)"
-				@click.shift="selectRange($event, message.ID)"
 			>
 				<span class="devlab-capture-card-body">
 					<span class="devlab-capture-card-main">
@@ -179,8 +122,6 @@ function selectRange(e, id) {
 						<span v-if="message.Snippet" class="devlab-capture-snippet break-words" dir="auto">
 							{{ message.Snippet }}
 						</span>
-						<SMSScheduleStatus :schedule="message.Schedule || null" />
-						<SMSQueueStatus :queue="message.Queue || null" />
 					</span>
 					<time class="devlab-capture-card-time" :datetime="message.Created">
 						{{ getRelativeCreated(message) }}

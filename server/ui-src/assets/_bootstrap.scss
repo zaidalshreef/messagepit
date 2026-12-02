@@ -1,14 +1,3 @@
-@import "_bootstrap_variables";
-
-// Bootstrap retained only for SCSS mixins (breakpoints) and a thin reboot layer.
-// Component CSS (forms/dropdown/badge) retired with the bootstrap5-tags removal.
-@import "bootstrap/scss/functions";
-@import "bootstrap/scss/variables";
-@import "bootstrap/scss/variables-dark";
-@import "bootstrap/scss/maps";
-@import "bootstrap/scss/mixins";
-@import "bootstrap/scss/root";
-
-@layer bootstrap-base {
-	@import "bootstrap/scss/reboot";
-}
+// Bootstrap SCSS bridge retired.
+// Tailwind preflight + theme.css / styles.scss own base resets and tokens.
+// Kept as an empty stub so historical import paths do not break local tooling.

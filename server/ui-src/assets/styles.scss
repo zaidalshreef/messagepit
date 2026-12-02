@@ -1,4 +1,4 @@
-@import "./bootstrap";
+/* Bootstrap SCSS bridge retired — Tailwind preflight + theme.css own base/tokens. */
 
 [v-cloak] {
 	display: none !important;
@@ -26,15 +26,21 @@
 }
 
 .link {
-	@extend a;
+	color: var(--primary);
+	text-decoration: none;
 	cursor: pointer;
+
+	&:hover {
+		color: color-mix(in srgb, var(--brand) 72%, white);
+	}
 }
 
 // dark mode adjustments
-@include color-mode(dark) {
+.dark,
+[data-bs-theme="dark"] {
 	.token.tag,
 	.token.property {
-		color: #ee6969;
+		color: var(--destructive);
 	}
 
 }
@@ -78,7 +84,7 @@
 }
 
 #nav-html {
-	@include media-breakpoint-up(md) {
+	@media (min-width: 768px) {
 		padding-inline-end: 1.5rem;
 	}
 }
@@ -88,7 +94,7 @@
 
 	&.tablet,
 	&.phone {
-		border: solid $gray-300 1px;
+		border: solid var(--mim-medium-gray) 1px;
 	}
 }
 
@@ -104,18 +110,18 @@
 		padding-top: 54px;
 		padding-left: 10px;
 		padding-right: 10px;
-		background: $gray-800;
+		background: var(--brand-foreground);
 
 		iframe {
 			height: 100% !important;
-			background: #fff;
+			background: var(--card);
 		}
 	}
 
 	&.phone {
 		&::before {
 			border-radius: 5px;
-			background: $gray-600;
+			background: var(--mim-dark-gray);
 			top: 22px;
 			content: "";
 			display: block;
@@ -128,7 +134,7 @@
 
 		&::after {
 			border-radius: 20px;
-			background: $gray-900;
+			background: color-mix(in srgb, var(--brand-foreground) 92%, black);
 			bottom: 20px;
 			content: "";
 			display: block;
@@ -143,7 +149,7 @@
 	&.tablet {
 		&::before {
 			border-radius: 50%;
-			border: solid #b5b0b0 2px;
+			border: solid var(--mim-medium-gray) 2px;
 			top: 22px;
 			content: "";
 			display: block;
@@ -156,7 +162,7 @@
 
 		&::after {
 			border-radius: 50%;
-			border: solid #b5b0b0 2px;
+			border: solid var(--mim-medium-gray) 2px;
 			bottom: 23px;
 			content: "";
 			display: block;
@@ -197,7 +203,8 @@ body.blur {
 // HighlightJS for HTML rendering
 @import "highlight.js/styles/github.css";
 
-@include color-mode(dark) {
+.dark,
+[data-bs-theme="dark"] {
 	@import "highlight.js/scss/github-dark";
 
 	.hljs {
@@ -249,7 +256,7 @@ pre[class*="language-"] {
 	position: relative;
 	padding: 0.2em;
 	border-radius: 0.3em;
-	color: #c92c2c;
+	color: var(--destructive);
 	border: 1px solid rgba(0, 0, 0, 0.1);
 	display: inline;
 	white-space: normal;
@@ -266,11 +273,11 @@ pre[class*="language-"] {
 // MIM DevLab workspace design — semantic colors owned by theme.css (DESIGN.md)
 // Legacy --devlab-* / --mim-* names alias into those tokens; do not re-hex the palette here.
 :root {
-	/* Fixed MIM brand swatches (DESIGN.md frontmatter) — not mode-switched in theme.css */
-	--mim-darkest: #111827;
-	--mim-dark: #666666;
-	--mim-medium: #b3b3b3;
-	--mim-light: #e6e6e6;
+	/* MIM brand neutrals → theme where a token matches; remaining hex = DESIGN.md fixed swatches */
+	--mim-darkest: var(--mim-darkest-gray);
+	--mim-dark: var(--mim-dark-gray);
+	--mim-medium: var(--mim-medium-gray);
+	--mim-light: var(--mim-light-gray);
 	--mim-bright: var(--brand);
 	--mim-purple: var(--brand-deep);
 	--mim-pink: var(--brand-human);
@@ -289,18 +296,19 @@ pre[class*="language-"] {
 	--devlab-accent-deep: var(--brand-deep);
 	--devlab-rail: var(--sidebar);
 	--devlab-rail-muted: var(--muted-foreground);
-	--devlab-nav-text: #374151;
-	--devlab-nav-icon: #6b7280;
+	--devlab-nav-text: var(--foreground);
+	--devlab-nav-icon: var(--muted-foreground);
 	--devlab-nav-hover: color-mix(in srgb, var(--primary) 8%, transparent);
 	--devlab-nav-hover-text: var(--primary);
 	--devlab-nav-active: color-mix(in srgb, var(--primary) 14%, transparent);
 	--devlab-nav-active-text: var(--primary);
 	--devlab-nav-count: color-mix(in srgb, var(--foreground) 8%, transparent);
-	--devlab-nav-count-text: #374151;
+	--devlab-nav-count-text: var(--foreground);
 	--devlab-focus: var(--ring);
 	--devlab-focus-ring: color-mix(in srgb, var(--ring) 28%, transparent);
-	--devlab-control-border: #9ca3af;
+	--devlab-control-border: var(--input);
 	--devlab-status: var(--brand);
+	/* Local chrome — no theme.css equivalent */
 	--devlab-shadow-sm: 0 1px 2px rgba(17, 24, 39, 0.05), 0 1px 1px rgba(17, 24, 39, 0.04);
 	--devlab-shadow-md: 0 8px 24px rgba(17, 24, 39, 0.08), 0 2px 6px rgba(17, 24, 39, 0.05);
 	--devlab-shadow-lg: 0 24px 48px rgba(17, 24, 39, 0.14), 0 8px 16px rgba(17, 24, 39, 0.08);
@@ -367,7 +375,10 @@ body {
 	box-shadow: var(--devlab-shadow-sm), var(--devlab-bevel);
 }
 
-::selection { background: rgba(26, 217, 199, 0.35); color: #111827; }
+::selection {
+	background: color-mix(in srgb, var(--primary) 35%, transparent);
+	color: var(--brand-foreground);
+}
 :focus-visible { outline: 3px solid var(--devlab-focus); outline-offset: 2px; }
 
 a[href], button:not(:disabled), [role="button"], summary {
@@ -831,7 +842,7 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 #app .text-start { text-align: start !important; }
 #app .ms-2:dir(rtl) { margin-left: 0 !important; margin-right: 0.5rem !important; }
 #app .me-2:dir(rtl) { margin-right: 0 !important; margin-left: 0.5rem !important; }
-.mim-logo { background: #fff; height: auto; max-width: 100%; }
+.mim-logo { background: var(--card); height: auto; max-width: 100%; }
 
 .devlab-workspace { width: 100%; max-width: 100rem; margin-inline: auto; padding: 1.5rem clamp(1rem, 2.5vw, 2rem) 2.5rem; }
 .devlab-inbox-workspace {
@@ -1252,7 +1263,7 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 .devlab-scope-bar.is-expanded .devlab-scope-fields { display: grid; }
 .devlab-scope-bar label { display: block; margin-bottom: 0.4rem; color: var(--devlab-muted); font-size: 0.8rem; font-weight: 600; }
 .devlab-scope-settings { align-self: center; padding: 1rem 0 0; color: var(--devlab-primary); font-size: 0.8rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
-.devlab-scope-summary > .btn { flex: 0 0 auto; margin-top: 0.15rem; }
+.devlab-scope-summary > :is(button, a) { flex: 0 0 auto; margin-top: 0.15rem; }
 .devlab-page-heading { margin-bottom: 2rem; }
 .devlab-page-heading h1,
 .devlab-workspace-intro h1 {
@@ -1336,7 +1347,7 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 .devlab-connection-row label { flex: 1; min-width: 0; font-weight: 600; }
 .devlab-connection-row label span { display: block; margin-bottom: 0.25rem; }
 .devlab-connection-row input { background: var(--devlab-canvas); font-family: var(--font-mono); font-weight: 400; }
-.devlab-connection-row .btn { min-height: 2.55rem; }
+.devlab-connection-row :is(button, a) { min-height: 2.55rem; }
 .devlab-connection-value { display: block; margin-top: 0.3rem; overflow-wrap: anywhere; text-align: start; }
 .devlab-connection-methods { margin-top: 1.5rem; border-top: 1px solid var(--devlab-border); }
 .devlab-connection-method { padding: 1.1rem 0; border-bottom: 1px solid var(--devlab-border); }
@@ -1433,8 +1444,8 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 	font-size: 1.35rem;
 }
 .devlab-inbox-list-empty.is-error > i {
-	background: color-mix(in srgb, var(--bs-danger) 14%, transparent);
-	color: var(--bs-danger);
+	background: color-mix(in srgb, var(--destructive) 14%, transparent);
+	color: var(--destructive);
 }
 .devlab-inbox-list-empty > p {
 	margin: 0;
@@ -1449,7 +1460,7 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 	font-size: 0.875rem;
 	line-height: 1.45;
 }
-.devlab-inbox-list-empty > .btn { margin-top: 0.25rem; }
+.devlab-inbox-list-empty > :is(button, a) { margin-top: 0.25rem; }
 .devlab-workspace-tabs { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 1.25rem; border-bottom: 1px solid var(--devlab-border); }
 .devlab-workspace-tabs button { margin-bottom: -1px; padding: 0.35rem 0 0.75rem; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--devlab-muted); font-size: 0.875rem; font-weight: 600; }
 .devlab-workspace-tabs button.active { border-bottom-color: var(--devlab-primary); color: var(--devlab-primary); }
@@ -1461,7 +1472,7 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 .devlab-scheduled-info { display: grid; flex: 1 1 auto; min-width: 0; max-width: 100%; gap: 0.25rem; }
 .devlab-scheduled-info > * { min-width: 0; overflow-wrap: anywhere; }
 .devlab-scheduled-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 0.5rem; }
-.devlab-scheduled-retry { color: var(--bs-danger); }
+.devlab-scheduled-retry { color: var(--destructive); }
 @media (max-width: 575px) { .devlab-scheduled-row { align-items: stretch; flex-direction: column; } .devlab-scheduled-info { width: 100%; } .devlab-scheduled-actions { justify-content: start; } }
 .devlab-mock-form { padding: 1.25rem; border: 1px solid var(--devlab-border); border-radius: 0.75rem; }
 .devlab-mock-list { display: grid; gap: 0.75rem; }
@@ -1474,19 +1485,6 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 .devlab-mock-body { max-height: 15rem; padding: 0.75rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--devlab-border); border-radius: 0.5rem; }
 .devlab-connection-guide { max-width: 74ch; }
 .devlab-channel-tabs { width: fit-content; max-width: 100%; }
-.devlab-channel-tabs .nav-link {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.4rem;
-	padding: 0.5rem 0.85rem;
-	color: var(--devlab-muted);
-	font-size: 0.875rem;
-	font-weight: 500;
-}
-.devlab-channel-tabs .nav-link > i { font-size: 0.95rem; opacity: 0.85; }
-.devlab-channel-tabs .nav-link.active { background: var(--devlab-surface); color: var(--devlab-primary); box-shadow: 0 1px 3px rgba(26, 26, 26, 0.14); }
-.devlab-channel-tabs .nav-link.active > i { opacity: 1; }
-.devlab-channel-tabs .nav-link:focus-visible { outline: 3px solid var(--devlab-focus); outline-offset: 2px; }
 .devlab-inbox-channel-surface { min-width: 0; }
 [data-inbox-channel-hint] { max-width: 46rem; }
 .devlab-inbox-timeline {
@@ -1739,9 +1737,6 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 .devlab-email-files li { margin-bottom: 0.35rem; font-size: 0.875rem; }
 .devlab-email-files a { min-width: 0; color: var(--devlab-primary); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 0.15em; }
 .devlab-email-tabs { width: fit-content; max-width: 100%; padding: 0.2rem; border-radius: 0.5rem; background: var(--devlab-canvas); }
-.devlab-email-tabs .nav-link { padding: 0.4rem 0.7rem; color: var(--devlab-muted); font-size: 0.8rem; }
-.devlab-email-tabs .nav-link.active { background: var(--devlab-surface); color: var(--devlab-primary); }
-.devlab-email-tabs .nav-link:focus-visible { outline: 3px solid var(--devlab-focus); outline-offset: 2px; }
 .devlab-preview-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
 .devlab-preview-stage {
 	max-width: 100%;
@@ -1761,7 +1756,7 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 	min-height: 24rem;
 	border: 1px solid var(--devlab-border);
 	border-radius: 0.5rem;
-	background: #fff;
+	background: var(--email-paper);
 }
 .devlab-email-preview--desktop { width: 1200px; }
 .devlab-email-preview--tablet { width: 768px; }
@@ -1786,39 +1781,26 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 	background: transparent;
 }
 .badge.font-monospace { font-weight: 500; letter-spacing: 0.03em; font-size: 0.7em; }
-#WebhookList, #SMSList, #MessageList, #webhook-list { scrollbar-width: thin; scrollbar-color: #a0aca7 transparent; }
+#WebhookList, #SMSList, #MessageList, #webhook-list {
+	scrollbar-width: thin;
+	scrollbar-color: var(--muted-foreground) transparent;
+}
 
-@include color-mode(dark) {
+.dark,
+[data-bs-theme="dark"] {
 	color-scheme: dark;
 	/* Semantic --background/--primary/… come from theme.css .dark / [data-bs-theme=dark] */
 	--mp-accent-subtle: color-mix(in srgb, var(--primary) 14%, transparent);
-	/* Mode-specific chrome (no theme.css equivalent) */
-	--devlab-nav-text: #d1d5db;
-	--devlab-nav-icon: #9ca3af;
+	/* Mode-specific chrome (nav/control colors inherit theme aliases; shadows/bevel stay local) */
 	--devlab-nav-hover-text: var(--foreground);
 	--devlab-nav-active: color-mix(in srgb, var(--primary) 12%, transparent);
 	--devlab-nav-active-text: var(--foreground);
-	--devlab-nav-count: rgba(255, 255, 255, 0.08);
-	--devlab-nav-count-text: #e5e7eb;
-	--devlab-control-border: #4b5563;
 	--devlab-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
 	--devlab-shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
 	--devlab-shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.55);
 	--devlab-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 -1px 0 rgba(0, 0, 0, 0.4);
 	--devlab-glass: color-mix(in srgb, var(--card) 68%, transparent);
-	/* Bootstrap variable bridge — keep rgb channels for BS color utilities */
-	--bs-body-bg: var(--devlab-canvas);
-	--bs-body-bg-rgb: 17, 24, 39;
-	--bs-body-color: var(--devlab-ink);
-	--bs-body-color-rgb: 249, 250, 251;
-	--bs-secondary-bg: var(--devlab-surface);
-	--bs-tertiary-bg: var(--popover);
-	--bs-border-color: var(--devlab-border);
-	--bs-link-color: var(--primary);
-	--bs-link-color-rgb: 26, 217, 199;
-	--bs-link-hover-color: #5eead4;
-	--bs-link-hover-color-rgb: 94, 234, 212;
-	--bs-primary-rgb: 26, 217, 199;
+	/* Bootstrap --bs-* bridge removed; theme.css owns semantic colors. */
 	body {
 		background: var(--devlab-canvas);
 	}
@@ -1842,7 +1824,7 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 	}
 	.devlab-context-trigger:hover:not(:disabled),
 	.devlab-context-trigger[aria-expanded="true"] {
-		background: color-mix(in srgb, var(--devlab-surface) 88%, #fff);
+		background: color-mix(in srgb, var(--devlab-surface) 88%, white);
 	}
 	.devlab-context-option:hover:not(:disabled),
 	.devlab-context-option:focus-visible,
@@ -1872,7 +1854,6 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 	.devlab-rail .devlab-brand { color: var(--devlab-ink); }
 	.devlab-skip-link { background: var(--devlab-surface); color: var(--devlab-primary); }
 	#app :focus-visible { outline-color: var(--devlab-focus); }
-	.devlab-scheduled-retry { color: #ffabb2; }
 }
 
 @media (min-width: 992px) {
@@ -2044,25 +2025,13 @@ main#devlab-content:focus-visible { outline: 3px solid var(--devlab-focus); outl
 	.devlab-environment-picker { width: 100%; }
 	.devlab-channel-tabs { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 1.4fr); width: 100%; }
 	:lang(ar) .devlab-channel-tabs { grid-template-columns: minmax(0, 0.65fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.15fr); }
-	.devlab-channel-tabs .nav-link {
-		display: grid;
-		justify-items: center;
-		align-content: center;
-		gap: 0.15rem;
-		min-height: 2.75rem;
-		padding: 0.35rem 0.1rem;
-		font-size: 0.75rem;
-		line-height: 1.15;
-		text-align: center;
-	}
-	.devlab-channel-tabs .nav-link > i { font-size: 0.9rem; }
 	.devlab-inbox-search-input { flex: 1 1 0; min-width: 0; }
 }
 
 @media (max-width: 420px) {
 	.devlab-inspection-list > div { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 	.devlab-header-actions { gap: 0; }
-	.devlab-header-actions .btn { padding-inline: 0.4rem; }
+	.devlab-header-actions :is(button, a) { padding-inline: 0.4rem; }
 	.devlab-breadcrumb { font-size: 0.75rem; }
 	.devlab-scope-trail { flex-direction: column; align-items: stretch; gap: 0.4rem; }
 	.devlab-scope-segment .devlab-scope-divider { display: none; }

@@ -7,7 +7,6 @@ import {
 	ArrowLeftRight,
 	ArrowRight,
 	Check,
-	ChevronDown,
 	ChevronLeft,
 	ChevronRight,
 	Clipboard,
@@ -2329,49 +2328,46 @@ onBeforeUnmount(() => {
 												:settings="detail.DeliverySecurity"
 												:unavailable="detail.DeliverySecurityUnavailable"
 											/>
-											<section class="devlab-reader-section">
+											<section class="devlab-reader-section" data-inbox-open-client-guide>
 												<h4 class="devlab-reader-section-title">
 													{{ t("Open email in a client") }}
 												</h4>
-												<details class="devlab-reader-guide" data-inbox-open-client-guide>
-													<summary>
-														{{ t("How to open this email in Outlook or another client") }}
-														<ChevronDown class="size-3.5" aria-hidden="true" />
-													</summary>
-													<ul>
-														<li>
-															{{ t("Download the .eml file with Open in email client.") }}
-														</li>
-														<li>
-															{{
-																t(
-																	"Windows Outlook (classic): double-click the file, or choose Open with Outlook.",
-																)
-															}}
-														</li>
-														<li>
-															{{
-																t(
-																	"New Outlook or Outlook on the web: drag the .eml onto the reading pane.",
-																)
-															}}
-														</li>
-														<li>
-															{{
-																t(
-																	"Apple Mail or Thunderbird: open or drag the .eml file.",
-																)
-															}}
-														</li>
-														<li>
-															{{
-																t(
-																	"Gmail cannot open a local .eml directly; attach the file to a draft to yourself.",
-																)
-															}}
-														</li>
-													</ul>
-												</details>
+												<p class="text-xs text-muted-foreground">
+													{{ t("How to open this email in Outlook or another client") }}
+												</p>
+												<ul class="devlab-reader-guide mt-2 space-y-1.5 text-sm text-muted-foreground">
+													<li>
+														{{ t("Download the .eml file with Open in email client.") }}
+													</li>
+													<li>
+														{{
+															t(
+																"Windows Outlook (classic): double-click the file, or choose Open with Outlook.",
+															)
+														}}
+													</li>
+													<li>
+														{{
+															t(
+																"New Outlook or Outlook on the web: drag the .eml onto the reading pane.",
+															)
+														}}
+													</li>
+													<li>
+														{{
+															t(
+																"Apple Mail or Thunderbird: open or drag the .eml file.",
+															)
+														}}
+													</li>
+													<li>
+														{{
+															t(
+																"Gmail cannot open a local .eml directly; attach the file to a draft to yourself.",
+															)
+														}}
+													</li>
+												</ul>
 											</section>
 											<LocalEmailCopy
 												v-if="canDelete"

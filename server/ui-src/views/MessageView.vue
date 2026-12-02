@@ -649,7 +649,6 @@ onUnmounted(() => {
 					<nav class="mp-stagger devlab-capture-list divide-y divide-border" :aria-label="t('Messages')">
 						<RouterLink
 							v-for="(summary, idx) in messagesList"
-							:id="summary.ID"
 							:key="'summary_' + summary.ID"
 							:to="'/view/' + summary.ID"
 							class="message devlab-capture-card group"

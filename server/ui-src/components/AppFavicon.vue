@@ -4,8 +4,9 @@ import { mailbox } from "../stores/mailbox.js";
 
 const favicon = ref(false);
 const iconPath = ref(false);
-const iconTextColor = "#111827";
-const iconBgColor = "#1ad9c7";
+// Canvas fillStyle cannot use CSS vars — resolve from theme.css at mount.
+const iconTextColor = ref("");
+const iconBgColor = ref("");
 const iconFontSize = 40;
 const iconProcessing = ref(false);
 const iconTimeout = 500;
@@ -22,6 +23,11 @@ async function icoUpdate() {
 	if (!count.value) {
 		iconProcessing.value = false;
 		favicon.value.href = iconPath.value;
+		return;
+	}
+
+	if (!iconTextColor.value || !iconBgColor.value) {
+		iconProcessing.value = false;
 		return;
 	}
 
@@ -62,11 +68,11 @@ async function icoUpdate() {
 	const x = canvas.width - width;
 	const y = canvas.height - height - 1;
 
-	ctx.fillStyle = iconBgColor;
+	ctx.fillStyle = iconBgColor.value;
 	ctx.roundRect(x, y, width, height, cornerRadius);
 	ctx.fill();
 
-	ctx.fillStyle = iconTextColor;
+	ctx.fillStyle = iconTextColor.value;
 	ctx.fillText(count.value, canvas.width - textPaddingX, canvas.height - fontSize - textPaddingY);
 
 	iconProcessing.value = false;
@@ -82,6 +88,12 @@ watch(count, () => {
 });
 
 onMounted(() => {
+	const styles = getComputedStyle(document.documentElement);
+	const brandFg = styles.getPropertyValue("--brand-foreground").trim();
+	const brand = styles.getPropertyValue("--brand").trim();
+	if (brandFg) iconTextColor.value = brandFg;
+	if (brand) iconBgColor.value = brand;
+
 	favicon.value = document.head.querySelector('link[rel="icon"]');
 	if (favicon.value) {
 		iconPath.value = favicon.value.href;

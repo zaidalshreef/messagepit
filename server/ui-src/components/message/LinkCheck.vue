@@ -286,21 +286,19 @@ onMounted(() => {
 				<DialogTitle>{{ t("About Link check") }}</DialogTitle>
 			</DialogHeader>
 			<div class="grid max-h-[min(70vh,32rem)] gap-2 overflow-y-auto pe-1">
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">{{ t("What is Link check?") }}</summary>
-					<p class="mt-2 text-sm text-muted-foreground">
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("What is Link check?") }}</h5>
+							<p class="mt-2 text-sm text-muted-foreground">
 						{{
 							t(
 								"Link check scans your message HTML and text for all unique links, images and linked stylesheets. It then does a HTTP HEAD request to each link, 5 at a time, to test whether the link/image/stylesheet exists.",
 							)
 						}}
 					</p>
-				</details>
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">
-						{{ t('What are "301" and "302" links?') }}
-					</summary>
-					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						</section>
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t('What are "301" and "302" links?') }}</h5>
+							<div class="mt-2 space-y-2 text-sm text-muted-foreground">
 						<p>
 							{{
 								t(
@@ -316,12 +314,10 @@ onMounted(() => {
 							}}
 						</p>
 					</div>
-				</details>
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">
-						{{ t("Why are some links returning an error but work in my browser?") }}
-					</summary>
-					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						</section>
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("Why are some links returning an error but work in my browser?") }}</h5>
+							<div class="mt-2 space-y-2 text-sm text-muted-foreground">
 						<p>{{ t("This may be due to various reasons, for instance:") }}</p>
 						<ul class="list-disc ps-5">
 							<li>{{ t("The MIM DevLab server cannot resolve (DNS) the hostname of the URL.") }}</li>
@@ -336,12 +332,10 @@ onMounted(() => {
 							<li>{{ t("The webserver or doesn't allow HTTP HEAD requests.") }}</li>
 						</ul>
 					</div>
-				</details>
-				<details class="rounded-md border border-border px-3 py-2">
-					<summary class="cursor-pointer text-sm font-medium">
-						{{ t("What are the risks of running Link check automatically?") }}
-					</summary>
-					<div class="mt-2 space-y-2 text-sm text-muted-foreground">
+						</section>
+				<section class="rounded-md border border-border px-3 py-2">
+							<h5 class="text-sm font-medium">{{ t("What are the risks of running Link check automatically?") }}</h5>
+							<div class="mt-2 space-y-2 text-sm text-muted-foreground">
 						<p>
 							{{
 								t(
@@ -374,7 +368,7 @@ onMounted(() => {
 							}}
 						</p>
 					</div>
-				</details>
+						</section>
 			</div>
 			<DialogFooter>
 				<Button type="button" variant="secondary" @click="helpOpen = false">{{ t("Close") }}</Button>

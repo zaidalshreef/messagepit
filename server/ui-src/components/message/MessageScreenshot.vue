@@ -121,7 +121,8 @@ function doScreenshot() {
 
 	// Canvas API needs a concrete color; prefer themed --card (light paper white).
 	const paper =
-		getComputedStyle(document.documentElement).getPropertyValue("--card").trim() || "#ffffff";
+		getComputedStyle(document.documentElement).getPropertyValue("--email-paper").trim() ||
+		getComputedStyle(document.documentElement).getPropertyValue("--card").trim();
 
 	domToPng(body, {
 		backgroundColor: paper,

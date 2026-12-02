@@ -1,5 +1,4 @@
-/* Bootstrap reboot/type live in bootstrap-base: above Tailwind preflight, below utilities. */
-@layer theme, base, bootstrap-base, components, utilities;
+@layer theme, base, components, utilities;
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -41,6 +40,13 @@
 	--brand-foreground: #111827;
 	--brand-deep: #413258;
 	--brand-human: #bd9f9d;
+	/* DESIGN.md MIM Natural Black scale */
+	--mim-darkest-gray: #111827;
+	--mim-dark-gray: #666666;
+	--mim-medium-gray: #b3b3b3;
+	--mim-light-gray: #e6e6e6;
+	/* Email HTML preview is always white paper on a muted stage */
+	--email-paper: #ffffff;
 	--sidebar: #f3f4f6;
 	--sidebar-foreground: #111827;
 	--sidebar-primary: #0f766e;
@@ -76,6 +82,11 @@
 	--brand-foreground: #111827;
 	--brand-deep: #413258;
 	--brand-human: #bd9f9d;
+	--mim-darkest-gray: #111827;
+	--mim-dark-gray: #666666;
+	--mim-medium-gray: #b3b3b3;
+	--mim-light-gray: #e6e6e6;
+	--email-paper: #ffffff;
 	--sidebar: #0c111b;
 	--sidebar-foreground: #f9fafb;
 	--sidebar-primary: #1ad9c7;

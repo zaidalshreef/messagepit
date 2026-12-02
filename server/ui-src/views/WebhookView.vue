@@ -391,7 +391,6 @@ onUnmounted(() => {
 				<nav v-if="messagesList.length" class="flex flex-col gap-0.5" :aria-label="t('Webhooks')">
 					<RouterLink
 						v-for="msg in messagesList"
-						:id="msg.ID"
 						:key="'wh_' + msg.ID"
 						:to="'/webhooks/view/' + msg.ID"
 						class="message relative grid gap-0.5 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
@@ -418,8 +417,7 @@ onUnmounted(() => {
 								msg.Path
 							}}</span>
 						</div>
-						<div class="flex justify-between gap-2 ps-2 text-[0.7rem] text-muted-foreground">
-							<span class="truncate">{{ msg.SourceIP }}</span>
+						<div class="flex justify-end gap-2 ps-2 text-[0.7rem] text-muted-foreground">
 							<span class="shrink-0">{{ getRelativeCreated(msg) }}</span>
 						</div>
 					</RouterLink>

@@ -185,7 +185,7 @@ const preview = computed(() => {
 				>
 					<iframe
 						:key="imagesLoading ? 'loading' : 'ready'"
-						class="devlab-email-preview rounded-lg bg-white shadow-[0_1px_2px_rgba(17,24,39,0.08),0_12px_32px_-12px_rgba(17,24,39,0.35)]"
+						class="devlab-email-preview rounded-lg bg-[var(--email-paper)] shadow-[0_1px_2px_rgba(17,24,39,0.08),0_12px_32px_-12px_rgba(17,24,39,0.35)]"
 						:class="`devlab-email-preview--${previewWidth}`"
 						:title="t('Email preview')"
 						:srcdoc="preview.document"

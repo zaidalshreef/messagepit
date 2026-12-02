@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from "vue";
+import { ArrowRight, FolderOpen, Folder, Search, SlidersHorizontal } from "lucide-vue-next";
 import axios from "axios";
 import AppLayout from "../components/AppLayout.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -57,7 +58,7 @@ onMounted(async () => {
 					</p>
 				</div>
 				<RouterLink to="/settings" :class="cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'gap-1.5')">
-					<i class="bi bi-sliders" aria-hidden="true"></i> {{ t("Workspace settings") }}
+					<SlidersHorizontal class="size-4 shrink-0" aria-hidden="true" /> {{ t("Workspace settings") }}
 				</RouterLink>
 			</div>
 			<Alert v-if="error" variant="destructive" class="mb-4" role="alert">
@@ -67,10 +68,10 @@ onMounted(async () => {
 				<div class="devlab-project-toolbar mb-4 flex flex-wrap items-center justify-between gap-3">
 					<h2 class="text-sm font-semibold tracking-tight">{{ t("Projects") }}</h2>
 					<div class="devlab-project-search relative min-w-[12rem] flex-1 sm:max-w-xs">
-						<i
-							class="bi bi-search pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground"
+						<Search
+							class="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
 							aria-hidden="true"
-						></i>
+						/>
 						<label for="workspace-search" class="sr-only">{{ t("Find a project") }}</label>
 						<Input
 							id="workspace-search"
@@ -82,7 +83,7 @@ onMounted(async () => {
 					</div>
 				</div>
 				<div v-if="!sections.length" class="devlab-workspace-empty space-y-3 py-10 text-center">
-					<i class="bi bi-folder2-open text-2xl text-muted-foreground" aria-hidden="true"></i>
+					<FolderOpen class="size-8 text-muted-foreground" aria-hidden="true" />
 					<h3 class="text-base font-semibold">{{ t("No projects yet") }}</h3>
 					<p class="mx-auto max-w-md text-sm text-muted-foreground">
 						{{ t("Create a group and project in settings, or ask an administrator for access.") }}
@@ -113,21 +114,23 @@ onMounted(async () => {
 						<RouterLink
 							v-for="project in section.projects"
 							:key="project.id"
+							v-tilt
 							class="devlab-project-card mp-card-interactive group flex items-center gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground no-underline transition-[transform,box-shadow,background-color] duration-150 ease-out hover:bg-accent/40"
 							:to="{ path: '/projects', query: { group: section.group.id, project: project.id } }"
 						>
 							<span
 								class="devlab-project-card-icon grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"
-								><i class="bi bi-folder2" aria-hidden="true"></i
-							></span>
+							>
+								<Folder class="size-4" aria-hidden="true" />
+							</span>
 							<span class="devlab-project-card-body min-w-0 flex-1"
 								><strong class="block truncate text-sm" dir="auto">{{ project.name }}</strong
 								><span class="text-xs text-muted-foreground">{{ t("Open inbox") }}</span></span
 							>
-							<i
-								class="bi bi-arrow-right devlab-project-arrow text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+							<ArrowRight
+								class="devlab-project-arrow size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
 								aria-hidden="true"
-							></i>
+							/>
 						</RouterLink>
 					</div>
 				</section>

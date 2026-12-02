@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import axios from "axios";
+import { SlidersHorizontal } from "lucide-vue-next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -180,7 +181,7 @@ onBeforeUnmount(() => {
 		<Sheet v-if="mobile" v-model:open="open">
 			<SheetTrigger as-child>
 				<Button type="button" variant="outline" size="sm" :aria-expanded="open" aria-haspopup="dialog">
-					<i class="bi bi-sliders" aria-hidden="true"></i>
+					<SlidersHorizontal class="size-4 shrink-0" aria-hidden="true" />
 					{{ t("Filters") }}
 					<Badge v-if="activeCount" class="px-1.5 py-0">{{ activeCount }}</Badge>
 				</Button>
@@ -203,7 +204,7 @@ onBeforeUnmount(() => {
 		<Popover v-else v-model:open="open">
 			<PopoverTrigger as-child>
 				<Button type="button" variant="outline" size="sm" :aria-expanded="open" aria-haspopup="dialog">
-					<i class="bi bi-sliders" aria-hidden="true"></i>
+					<SlidersHorizontal class="size-4 shrink-0" aria-hidden="true" />
 					{{ t("Filters") }}
 					<Badge v-if="activeCount" class="px-1.5 py-0">{{ activeCount }}</Badge>
 				</Button>

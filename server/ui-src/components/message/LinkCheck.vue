@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from "vue";
+import { Info, Settings, SquareCheck } from "lucide-vue-next";
 import axios from "axios";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -167,11 +168,11 @@ onMounted(() => {
 			</h4>
 			<div class="flex flex-wrap gap-2">
 				<Button type="button" variant="outline" size="sm" @click="helpOpen = true">
-					<i class="bi bi-info-circle" aria-hidden="true"></i>
+					<Info class="size-4" aria-hidden="true" />
 					{{ t("Help") }}
 				</Button>
 				<Button type="button" variant="outline" size="sm" @click="optionsOpen = true">
-					<i class="bi bi-gear" aria-hidden="true"></i>
+					<Settings class="size-4" aria-hidden="true" />
 					{{ t("Settings") }}
 				</Button>
 			</div>
@@ -196,7 +197,7 @@ onMounted(() => {
 						></span>
 					</template>
 					<template v-else>
-						<i class="bi bi-check-square" aria-hidden="true"></i>
+						<SquareCheck class="size-4" aria-hidden="true" />
 						{{ t("Check message links") }}
 					</template>
 				</Button>
@@ -206,8 +207,7 @@ onMounted(() => {
 		<div v-for="(s, k) in groupedStatuses" v-else :key="k" class="mp-card overflow-hidden">
 			<div
 				class="flex flex-wrap items-baseline gap-2 border-b border-border px-4 py-3 text-sm font-semibold"
-				:class="{
-					'text-destructive': s.Tone === 'destructive',
+				:class="{'text-destructive': s.Tone === 'destructive',
 					'text-primary': s.Tone === 'info',
 					'text-foreground': s.Tone === 'default',
 				}"

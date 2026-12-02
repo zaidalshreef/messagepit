@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from "vue";
+import { ChevronDown } from "lucide-vue-next";
 import { t } from "../stores/locale";
 
 const props = defineProps({ embedded: { type: Boolean, default: false }, message: { type: Object, required: true } });
@@ -41,10 +42,10 @@ function clipped(value) {
 			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
 		>
 			{{ t("Unsubscribe information") }}
-			<i
-				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+			<ChevronDown
+				class="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
 				aria-hidden="true"
-			></i>
+			/>
 		</summary>
 		<div :class="embedded ? 'contents' : 'grid gap-3 border-t border-border px-4 py-3'">
 			<component :is="embedded ? 'header' : 'div'" class="grid gap-1">

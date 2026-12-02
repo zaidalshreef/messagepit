@@ -1,7 +1,7 @@
 <script setup>
 import AjaxLoader from "../AjaxLoader.vue";
-import Tags from "bootstrap5-tags";
-import { computed, nextTick, ref, onMounted, watch } from "vue";
+import { computed, nextTick, ref, onMounted } from "vue";
+import { Settings } from "lucide-vue-next";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { TagMultiSelect } from "@/components/ui/tag-multi-select";
 import { mailbox } from "../../stores/mailbox";
 import { useCommon } from "../../composables/useCommon";
 import { t as translate } from "../../stores/locale";
@@ -34,10 +35,11 @@ const open = ref(false);
 const addresses = ref([]);
 const deleteAfterRelease = ref(false);
 const allAddresses = ref([]);
-const releaseSelect = ref(null);
 const releaseUnavailable = computed(
 	() => !!props.message.DeliverySecurity || props.message.DeliverySecurityUnavailable === true,
 );
+const emailPattern =
+	'^(([^<>()[\\]\\\\.,;:\\s@"]+(\\.[^<>()[\\]\\\\.,;:\\s@"]+)*)|.(".+"))@((\\[[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\])|(([a-zA-Z\\-0-9]+\\.)+[a-zA-Z]{2,}))$';
 
 const fromAddress = computed(() => {
 	if (mailbox.uiConfig.MessageRelay?.OverrideFrom) {
@@ -66,19 +68,8 @@ function releaseMessage() {
 	}, 100);
 }
 
-function initTags() {
-	if (releaseSelect.value) {
-		Tags.init(releaseSelect.value);
-	} else {
-		Tags.init("#ReleaseModal select[multiple]");
-	}
-}
-
 function show() {
 	open.value = true;
-	nextTick(() => {
-		window.setTimeout(() => initTags(), 50);
-	});
 }
 
 function openSettings(e) {
@@ -86,15 +77,7 @@ function openSettings(e) {
 	mailbox.settingsDialogOpen = true;
 }
 
-defineExpose({ initTags, show });
-
-watch(open, (v) => {
-	if (v) {
-		nextTick(() => {
-			window.setTimeout(() => initTags(), 50);
-		});
-	}
-});
+defineExpose({ show });
 
 onMounted(async () => {
 	const a = [];
@@ -124,13 +107,12 @@ onMounted(async () => {
 	}
 
 	await nextTick();
-	initTags();
 });
 </script>
 
 <template>
 	<Dialog v-model:open="open">
-		<DialogContent id="ReleaseModal" class="sm:max-w-2xl" :class="{ show: open }" :close-label="translate('Close')">
+		<DialogContent id="ReleaseModal" class="sm:max-w-2xl" :class="{show: open }" :close-label="translate('Close')">
 			<template v-if="message">
 				<DialogHeader>
 					<DialogTitle id="ReleaseModalLabel">Release email</DialogTitle>
@@ -140,7 +122,7 @@ onMounted(async () => {
 				<div class="grid max-h-[min(70vh,36rem)] gap-4 overflow-y-auto pe-1">
 					<Alert
 						v-if="releaseUnavailable"
-						class="border-amber-500/40 bg-amber-500/10 text-foreground"
+						class="border-border bg-muted/50 text-foreground"
 						role="alert"
 					>
 						<AlertDescription>
@@ -165,24 +147,14 @@ onMounted(async () => {
 					<div class="grid gap-1.5 sm:grid-cols-[6rem_1fr] sm:items-start">
 						<Label class="pt-2 text-muted-foreground">Send to</Label>
 						<div class="min-w-0">
-							<select
-								ref="releaseSelect"
+							<TagMultiSelect
 								v-model="addresses"
-								class="form-select tag-selector w-full"
-								multiple
-								data-allow-new="true"
-								data-clear-end="true"
-								data-allow-clear="true"
-								data-placeholder="Enter email addresses..."
-								data-add-on-blur="true"
-								data-badge-style="primary"
-								data-regex='^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|.(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$'
-								data-separator="|,|"
-							>
-								<option value="">Enter email addresses...</option>
-								<option v-for="t in allAddresses" :key="'address+' + t" :value="t">{{ t }}</option>
-							</select>
-							<div class="invalid-feedback">Invalid email address</div>
+								:suggestions="allAddresses"
+								placeholder="Enter email addresses..."
+								invalid-message="Invalid email address"
+								:pattern="emailPattern"
+								badge-variant="default"
+							/>
 							<p class="mt-1.5 text-xs text-muted-foreground">
 								Default release addresses can be configured in
 								<a
@@ -190,7 +162,7 @@ onMounted(async () => {
 									class="inline-flex items-center gap-1 text-foreground underline-offset-2 hover:underline"
 									@click="openSettings"
 								>
-									<i class="bi bi-gear-fill" aria-hidden="true"></i>
+									<Settings class="size-3.5" aria-hidden="true" />
 									Settings
 								</a>
 								.

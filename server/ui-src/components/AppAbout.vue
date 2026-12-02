@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from "vue";
+import { Bell, BellOff, BookOpen, Braces, Check, Info, Monitor, MoonStar, Sun } from "lucide-vue-next";
 import AjaxLoader from "./AjaxLoader.vue";
 import Settings from "./AppSettings.vue";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -30,9 +31,9 @@ const localAuthEnabled = document.getElementById("app")?.dataset.localAuth === "
 const mailboxAccess = document.getElementById("app")?.dataset.mailboxAccess !== "false";
 const assetRevision = document.getElementById("app")?.dataset.assetRevision || "dev";
 const themeOptions = computed(() => [
-	{ value: "light", label: t("Light"), icon: "bi-sun" },
-	{ value: "dark", label: t("Dark"), icon: "bi-moon-stars" },
-	{ value: "auto", label: t("System"), icon: "bi-display" },
+	{ value: "light", label: t("Light"), icon: Sun },
+	{ value: "dark", label: t("Dark"), icon: MoonStar },
+	{ value: "auto", label: t("System"), icon: Monitor },
 ]);
 const themeLabel = computed(
 	() => themeOptions.value.find((option) => option.value === themePreference.value)?.label || t("System"),
@@ -173,7 +174,8 @@ function requestNotifications() {
 					:aria-label="t('Appearance: {mode}', { mode: themeLabel })"
 					:title="t('Change appearance')"
 				>
-					<i class="bi" :class="resolvedTheme === 'dark' ? 'bi-moon-stars' : 'bi-sun'" aria-hidden="true"></i>
+					<MoonStar v-if="resolvedTheme === 'dark'" class="size-4" aria-hidden="true" />
+					<Sun v-else class="size-4" aria-hidden="true" />
 					<span class="hidden md:inline">{{ t("Appearance") }}</span>
 				</Button>
 			</DropdownMenuTrigger>
@@ -186,9 +188,9 @@ function requestNotifications() {
 					:aria-pressed="themePreference === option.value"
 					@select="setThemePreference(option.value)"
 				>
-					<i class="bi" :class="option.icon" aria-hidden="true"></i>
+					<component :is="option.icon" class="size-4 shrink-0" aria-hidden="true" />
 					<span class="flex-1">{{ option.label }}</span>
-					<i v-if="themePreference === option.value" class="bi bi-check2 text-primary" aria-hidden="true"></i>
+					<Check v-if="themePreference === option.value" class="size-4 text-primary" aria-hidden="true" />
 				</DropdownMenuItem>
 			</DropdownMenuContent>
 		</DropdownMenu>
@@ -223,7 +225,7 @@ function requestNotifications() {
 			:aria-label="t('About MIM DevLab')"
 			@click="loadInfo()"
 		>
-			<i class="bi bi-info-circle" aria-hidden="true"></i>
+			<Info class="size-4" aria-hidden="true" />
 		</Button>
 		<Button
 			as="a"
@@ -237,7 +239,7 @@ function requestNotifications() {
 			:aria-label="t('API documentation')"
 			rel="noopener noreferrer"
 		>
-			<i class="bi bi-book" aria-hidden="true"></i>
+			<BookOpen class="size-4" aria-hidden="true" />
 		</Button>
 		<Button
 			v-if="mailboxAccess && mailbox.connected && mailbox.notificationsSupported && !mailbox.notificationsEnabled"
@@ -248,7 +250,7 @@ function requestNotifications() {
 			:aria-label="t('Enable browser notifications')"
 			@click="mailbox.notificationsDialogOpen = true"
 		>
-			<i class="bi bi-bell" aria-hidden="true"></i>
+			<Bell class="size-4" aria-hidden="true" />
 		</Button>
 		<Button
 			v-if="mailboxAccess && mailbox.notificationsEnabled"
@@ -259,7 +261,7 @@ function requestNotifications() {
 			:aria-label="t('Disable mailbox notifications')"
 			@click="mailbox.notificationsEnabled = false"
 		>
-			<i class="bi bi-bell-slash" aria-hidden="true"></i>
+			<BellOff class="size-4" aria-hidden="true" />
 		</Button>
 	</template>
 
@@ -268,7 +270,7 @@ function requestNotifications() {
 			<DialogContent
 				id="AppInfoModal"
 				class="sm:max-w-lg"
-				:class="{ show: aboutOpen }"
+				:class="{show: aboutOpen }"
 				data-about-brand="mim-devlab"
 				:close-label="t('Close')"
 			>
@@ -298,7 +300,7 @@ function requestNotifications() {
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							<i class="bi bi-braces" aria-hidden="true"></i>
+							<Braces class="size-4" aria-hidden="true" />
 							{{ t("API documentation") }}
 						</a>
 						<dl

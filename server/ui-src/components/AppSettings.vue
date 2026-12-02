@@ -1,6 +1,5 @@
 <script setup>
 import { computed, ref, watch, onMounted, nextTick } from "vue";
-import Tags from "bootstrap5-tags";
 import timezones from "timezones-list";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
@@ -11,6 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { TagMultiSelect } from "@/components/ui/tag-multi-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const selectClass =
@@ -32,6 +32,8 @@ const settingsOpen = computed({
 });
 
 const relayEnabled = computed(() => !!(mailbox.uiConfig.MessageRelay && mailbox.uiConfig.MessageRelay.Enabled));
+const emailPattern =
+	'^(([^<>()[\\]\\\\.,;:\\s@"]+(\\.[^<>()[\\]\\\\.,;:\\s@"]+)*)|.(".+"))@((\\[[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}\\])|(([a-zA-Z\\-0-9]+\\.)+[a-zA-Z]{2,}))$';
 
 watch(
 	chaosConfig,
@@ -52,24 +54,9 @@ watch(
 	},
 );
 
-watch(settingsOpen, (open) => {
-	if (!open) return;
-	nextTick(() => {
-		window.setTimeout(() => {
-			Tags.init("select.tz");
-			Tags.init("select.default-release-addresses");
-		}, 100);
-	});
-});
-
 watch(settingsTab, (tab) => {
 	if (tab === "chaos") {
 		loadChaos();
-	}
-	if (tab === "relay") {
-		nextTick(() => {
-			window.setTimeout(() => Tags.init("select.default-release-addresses"), 50);
-		});
 	}
 });
 
@@ -101,7 +88,7 @@ onMounted(() => {
 		<DialogContent
 			id="SettingsModal"
 			class="flex max-h-[min(90vh,44rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
-			:class="{ show: settingsOpen }"
+			:class="{show: settingsOpen }"
 			:close-label="translate('Close')"
 			data-settings-locale="body-localized"
 		>
@@ -171,8 +158,6 @@ onMounted(() => {
 									id="timezone"
 									v-model="mailbox.timeZone"
 									:class="selectClass"
-									class="tz"
-									data-allow-same="true"
 									data-timezone-list="en-pending"
 								>
 									<option disabled hidden value="">
@@ -247,25 +232,14 @@ onMounted(() => {
 									)
 								}}
 							</p>
-							<select
+							<TagMultiSelect
 								v-model="mailbox.defaultReleaseAddresses"
-								class="tag-selector default-release-addresses hidden"
-								multiple
-								data-allow-new="true"
-								data-clear-end="true"
-								data-allow-clear="true"
-								:data-placeholder="translate('Enter email addresses...')"
-								data-add-on-blur="true"
-								data-badge-style="primary"
-								data-regex='^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|.(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$'
-								data-separator="|,|"
-							>
-								<option value="">{{ translate("Enter email addresses...") }}</option>
-								<option v-for="t in defaultReleaseAddressesOptions" :key="'address+' + t" :value="t">
-									{{ t }}
-								</option>
-							</select>
-							<div class="invalid-feedback">{{ translate("Invalid email address") }}</div>
+								:suggestions="defaultReleaseAddressesOptions"
+								:placeholder="translate('Enter email addresses...')"
+								:invalid-message="translate('Invalid email address')"
+								:pattern="emailPattern"
+								badge-variant="default"
+							/>
 						</div>
 					</TabsContent>
 

@@ -1,7 +1,7 @@
 @import "_bootstrap_variables";
 
-// Minimal Bootstrap CSS for bootstrap5-tags (form-select + dropdown + badge).
-// Full Bootstrap component stack retired with the shadcn/Tailwind redesign.
+// Bootstrap retained only for SCSS mixins (breakpoints) and a thin reboot layer.
+// Component CSS (forms/dropdown/badge) retired with the bootstrap5-tags removal.
 @import "bootstrap/scss/functions";
 @import "bootstrap/scss/variables";
 @import "bootstrap/scss/variables-dark";
@@ -12,9 +12,3 @@
 @layer bootstrap-base {
 	@import "bootstrap/scss/reboot";
 }
-
-@import "bootstrap/scss/forms";
-@import "bootstrap/scss/transitions";
-@import "bootstrap/scss/dropdown";
-@import "bootstrap/scss/badge";
-@import "bootstrap/scss/close";

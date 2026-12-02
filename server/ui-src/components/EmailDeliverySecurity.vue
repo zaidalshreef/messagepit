@@ -32,7 +32,7 @@ function requested(value) {
 				<dt class="text-xs font-medium text-muted-foreground">{{ t("Require TLS") }}:</dt>
 				<dd
 					class="m-0 min-w-0 break-words"
-					:class="{ 'font-semibold': typeof settings?.require_tls === 'boolean' }"
+					:class="{'font-semibold': typeof settings?.require_tls === 'boolean' }"
 				>
 					{{ t(requested(settings?.require_tls)) }}
 				</dd>
@@ -41,14 +41,14 @@ function requested(value) {
 				<dt class="text-xs font-medium text-muted-foreground">{{ t("Skip TLS certificate verification") }}:</dt>
 				<dd
 					class="m-0 min-w-0 break-words"
-					:class="{ 'font-semibold': typeof settings?.skip_tls_verification === 'boolean' }"
+					:class="{'font-semibold': typeof settings?.skip_tls_verification === 'boolean' }"
 				>
 					{{ t(requested(settings?.skip_tls_verification)) }}
 				</dd>
 			</div>
 			<div class="contents">
 				<dt class="text-xs font-medium text-muted-foreground">{{ t("DKIM signing") }}:</dt>
-				<dd class="m-0 min-w-0 break-words" :class="{ 'font-semibold': typeof settings?.dkim === 'boolean' }">
+				<dd class="m-0 min-w-0 break-words" :class="{'font-semibold': typeof settings?.dkim === 'boolean' }">
 					{{ t(requested(settings?.dkim)) }}
 				</dd>
 			</div>

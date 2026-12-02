@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
 import { onBeforeRouteLeave } from "vue-router";
+import { Key } from "lucide-vue-next";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
 import { Button } from "@/components/ui/button";
@@ -379,7 +380,7 @@ watch(
 				class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
 			>
 				<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
-					<i class="bi bi-key" aria-hidden="true"></i>
+					<Key class="size-5" aria-hidden="true" />
 				</span>
 				<p class="text-sm text-muted-foreground">{{ t("No credentials for this environment.") }}</p>
 			</div>

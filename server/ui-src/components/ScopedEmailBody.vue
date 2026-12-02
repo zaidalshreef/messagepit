@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import createDOMPurify from "dompurify";
+import { Shield } from "lucide-vue-next";
 import { contentIDForSource, loadCIDImages } from "../composables/cidImages";
 import { t } from "../stores/locale";
 
@@ -133,8 +134,8 @@ const preview = computed(() => {
 	<div class="devlab-email-body grid gap-3" data-inbox-email-body :data-email-view="view">
 		<template v-if="view === 'preview' && html">
 			<p data-inbox-preview-boundary class="flex items-center gap-1.5 text-xs text-muted-foreground">
-				<i class="bi bi-shield-lock" aria-hidden="true"></i
-				>{{ t("External images, links and forms are disabled in this preview.") }}
+				<Shield class="size-3.5 shrink-0" aria-hidden="true" />
+				{{ t("External images, links and forms are disabled in this preview.") }}
 			</p>
 			<p v-if="imagesLoading" class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm" role="status">
 				{{ t("Loading embedded images…") }}

@@ -1,6 +1,17 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, inject, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import {
+	ArrowLeft,
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	Download,
+	Eye,
+	EyeOff,
+	Send,
+	Trash2,
+} from "lucide-vue-next";
 import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
 import DevLabBrand from "../components/DevLabBrand.vue";
@@ -20,7 +31,6 @@ import {
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { mailboxHome, useCommon } from "../composables/useCommon";
-import { tagSearchRoute } from "../composables/emailTagSearch";
 import { mailbox } from "../stores/mailbox";
 import { pagination } from "../stores/pagination";
 import { locale, t } from "../stores/locale";
@@ -34,7 +44,7 @@ const route = useRoute();
 const router = useRouter();
 const eventBus = inject("eventBus");
 
-const { loading, get, del, put, resolve, getFileSize, formatNumber, colorHash, attachmentIcon } = useCommon();
+const { loading, get, del, put, resolve, getFileSize, formatNumber, attachmentIcon } = useCommon();
 
 const message = ref(false);
 const loadReleaseModal = ref(false);
@@ -267,9 +277,19 @@ function getRelativeCreated(message) {
 	return dayjs(d).fromNow();
 }
 
-function getPrimaryEmailTo(msg) {
-	if (msg.To && msg.To.length > 0) return msg.To[0].Address;
-	return t("[ Undisclosed recipients ]");
+function emailRecipients(msg) {
+	if (!Array.isArray(msg.To) || !msg.To.length) {
+		return t("[ Undisclosed recipients ]");
+	}
+	const list = msg.To.map((address) => address?.Address || address?.Name || "")
+		.filter(Boolean)
+		.join(", ");
+	return list || t("[ Undisclosed recipients ]");
+}
+
+function senderLabel(msg) {
+	if (!msg.From) return "";
+	return msg.From.Name ? msg.From.Name : msg.From.Address;
 }
 
 function isActive(id) {
@@ -342,9 +362,6 @@ function initReleaseModal() {
 		loadReleaseModal.value = true;
 		nextTick(() => {
 			ReleaseRef.value?.show?.();
-			window.setTimeout(() => {
-				ReleaseRef.value?.initTags?.();
-			}, 250);
 		});
 	});
 }
@@ -397,33 +414,33 @@ onUnmounted(() => {
 
 		<div
 			v-if="!errorMessage"
-			class="devlab-reader-toolbar flex min-w-0 flex-1 flex-wrap items-center gap-1"
+			class="devlab-reader-toolbar mp-glass flex min-w-0 flex-1 flex-wrap items-center gap-0.5"
 			role="toolbar"
 			:aria-label="t('Message actions')"
 		>
-			<Button
-				type="button"
-				variant="ghost"
-				size="sm"
-				class="gap-1.5 xl:hidden"
-				:aria-label="t('Return to messages')"
-				@click="goBack()"
-			>
-				<i class="bi bi-arrow-return-left rtl:-scale-x-100" aria-hidden="true"></i>
-				<span class="hidden lg:inline">{{ t("Back") }}</span>
-			</Button>
+			<SimpleTooltip :content="t('Return to messages')">
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-sm"
+					class="xl:hidden"
+					:aria-label="t('Return to messages')"
+					@click="goBack()"
+				>
+					<ArrowLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
+				</Button>
+			</SimpleTooltip>
 
 			<SimpleTooltip :content="isRead ? t('Mark unread') : t('Mark read')">
 				<Button
 					type="button"
 					variant="ghost"
-					size="sm"
-					class="gap-1.5"
+					size="icon-sm"
 					:aria-label="isRead ? t('Mark unread') : t('Mark read')"
 					@click="toggleRead()"
 				>
-					<i class="bi" :class="isRead ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
-					<span class="hidden md:inline">{{ isRead ? t("Mark unread") : t("Mark read") }}</span>
+					<EyeOff v-if="isRead" class="size-4" aria-hidden="true" />
+					<Eye v-else class="size-4" aria-hidden="true" />
 				</Button>
 			</SimpleTooltip>
 
@@ -434,13 +451,11 @@ onUnmounted(() => {
 				<Button
 					type="button"
 					variant="ghost"
-					size="sm"
-					class="gap-1.5"
+					size="icon-sm"
 					:aria-label="t('Release message')"
 					@click="initReleaseModal()"
 				>
-					<i class="bi bi-send" aria-hidden="true"></i>
-					<span class="hidden md:inline">{{ t("Release") }}</span>
+					<Send class="size-4" aria-hidden="true" />
 				</Button>
 			</SimpleTooltip>
 
@@ -448,13 +463,12 @@ onUnmounted(() => {
 				<Button
 					type="button"
 					variant="ghost"
-					size="sm"
-					class="gap-1.5 text-destructive hover:text-destructive"
+					size="icon-sm"
+					class="text-destructive hover:text-destructive"
 					:aria-label="t('Delete message')"
 					@click="deleteMessage()"
 				>
-					<i class="bi bi-trash-fill" aria-hidden="true"></i>
-					<span class="hidden md:inline">{{ t("Delete") }}</span>
+					<Trash2 class="size-4" aria-hidden="true" />
 				</Button>
 			</SimpleTooltip>
 
@@ -466,13 +480,11 @@ onUnmounted(() => {
 						id="DownloadBtn"
 						type="button"
 						variant="ghost"
-						size="sm"
-						class="gap-1.5"
+						size="icon-sm"
 						:aria-label="t('Download message')"
 					>
-						<i class="bi bi-file-arrow-down-fill" aria-hidden="true"></i>
-						<span class="hidden md:inline">{{ t("Download") }}</span>
-						<i class="bi bi-chevron-down text-[0.65rem] opacity-70" aria-hidden="true"></i>
+						<Download class="size-4" aria-hidden="true" />
+						<ChevronDown class="size-3 opacity-70" aria-hidden="true" />
 					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" class="max-h-[min(24rem,70vh)] w-80 overflow-y-auto">
@@ -505,7 +517,11 @@ onUnmounted(() => {
 								class="gap-2"
 								:title="part.FileName !== '' ? part.FileName : t('[unknown]')"
 							>
-								<i class="bi shrink-0" :class="attachmentIcon(part)" aria-hidden="true"></i>
+								<component
+									:is="attachmentIcon(part)"
+									class="size-4 shrink-0"
+									aria-hidden="true"
+								/>
 								<span class="min-w-0 flex-1 truncate">{{
 									part.FileName !== "" ? part.FileName : t("[unknown]")
 								}}</span>
@@ -527,7 +543,11 @@ onUnmounted(() => {
 								class="gap-2"
 								:title="part.FileName !== '' ? part.FileName : t('[unknown]')"
 							>
-								<i class="bi shrink-0" :class="attachmentIcon(part)" aria-hidden="true"></i>
+								<component
+									:is="attachmentIcon(part)"
+									class="size-4 shrink-0"
+									aria-hidden="true"
+								/>
 								<span class="min-w-0 flex-1 truncate">{{
 									part.FileName !== "" ? part.FileName : t("[unknown]")
 								}}</span>
@@ -542,32 +562,32 @@ onUnmounted(() => {
 				<RouterLink
 					:to="previousID ? '/view/' + previousID : ''"
 					:class="
-						cn(
-							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-							!previousID && 'pointer-events-none opacity-40',
+							cn(
+								buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+								!previousID && 'pointer-events-none opacity-40',
 						)
 					"
 					:aria-label="t('View previous message')"
 					:aria-disabled="!previousID ? 'true' : undefined"
 					:tabindex="previousID ? undefined : -1"
 				>
-					<i class="bi bi-caret-left-fill rtl:-scale-x-100" aria-hidden="true"></i>
+					<ChevronLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 				</RouterLink>
 			</SimpleTooltip>
 			<SimpleTooltip :content="t('View next message')">
 				<RouterLink
 					:to="nextID ? '/view/' + nextID : ''"
 					:class="
-						cn(
-							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-							!nextID && 'pointer-events-none opacity-40',
+							cn(
+								buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+								!nextID && 'pointer-events-none opacity-40',
 						)
 					"
 					:aria-label="t('View next message')"
 					:aria-disabled="!nextID ? 'true' : undefined"
 					:tabindex="nextID ? undefined : -1"
 				>
-					<i class="bi bi-caret-right-fill rtl:-scale-x-100" aria-hidden="true"></i>
+					<ChevronRight class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 				</RouterLink>
 			</SimpleTooltip>
 
@@ -596,7 +616,7 @@ onUnmounted(() => {
 					class="h-auto w-full justify-start gap-2 px-2 py-2"
 					@click="goBack()"
 				>
-					<i class="bi bi-arrow-return-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
+					<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 					<span class="min-w-0 flex-1 truncate text-start">
 						{{ mailbox.searching ? t("Return to search") : t("Return to inbox") }}
 					</span>
@@ -620,67 +640,65 @@ onUnmounted(() => {
 				<button
 					v-if="liveLoaded >= 100"
 					type="button"
-					class="mb-1 w-full rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-start text-xs text-amber-700 dark:text-amber-300"
+					class="mb-1 w-full rounded-md border border-primary/40 bg-primary/10 px-2 py-1.5 text-start text-xs text-foreground"
 					@click="reloadWindow()"
 				>
 					{{ t("Reload to see newer messages") }}
 				</button>
 				<template v-if="messagesList && messagesList.length">
-					<nav class="flex flex-col gap-0.5" :aria-label="t('Messages')">
+					<nav class="mp-stagger devlab-capture-list divide-y divide-border" :aria-label="t('Messages')">
 						<RouterLink
 							v-for="(summary, idx) in messagesList"
 							:id="summary.ID"
 							:key="'summary_' + summary.ID"
 							:to="'/view/' + summary.ID"
-							class="message group relative grid gap-0.5 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
-							:class="[
-								summary.Read ? 'read opacity-70' : 'font-medium',
-								isActive(summary.ID)
-									? 'active bg-accent text-accent-foreground opacity-100 ring-1 ring-border'
-									: '',
+							class="message devlab-capture-card group"
+							:class="[summary.Read ? 'read' : '',
+								isActive(summary.ID) ? 'active' : '',
 							]"
 							:style="{ '--mp-i': Math.min(idx, 12) }"
 						>
-							<span
-								v-if="!summary.Read"
-								class="absolute start-1 top-3 size-1.5 rounded-full bg-primary"
-								aria-hidden="true"
-							></span>
-							<div class="flex items-center gap-2 overflow-hidden ps-2">
-								<div class="privacy min-w-0 flex-1 truncate text-xs">
-									<strong v-if="summary.From" :title="t('From') + ': ' + summary.From.Address">
-										{{ summary.From.Name ? summary.From.Name : summary.From.Address }}
+							<span class="devlab-capture-card-body">
+								<span class="devlab-capture-card-main">
+									<span v-if="!summary.Read" class="sr-only">{{ t("Unread") }}.</span>
+									<strong
+										class="devlab-capture-title break-words"
+										:class="{'is-unread': !summary.Read }"
+										dir="auto"
+									>
+										{{ summary.Subject !== "" ? summary.Subject : t("[ no subject ]") }}
 									</strong>
-								</div>
-								<div class="flex shrink-0 items-center gap-1 text-[0.7rem] text-muted-foreground">
-									<i v-if="summary.Attachments" class="bi bi-paperclip" aria-hidden="true"></i>
+									<span
+										v-if="senderLabel(summary) || emailRecipients(summary)"
+										class="devlab-capture-sender"
+									>
+										<template v-if="senderLabel(summary)">
+											<span class="sr-only">{{ t("From") }}: </span>
+											<bdi dir="auto">{{ senderLabel(summary) }}</bdi>
+										</template>
+										<template v-if="emailRecipients(summary)">
+											<span
+												v-if="senderLabel(summary)"
+												class="devlab-capture-arrow"
+												aria-hidden="true"
+												>→</span
+											>
+											<span class="sr-only">{{ t("To") }}: </span>
+											<bdi>{{ emailRecipients(summary) }}</bdi>
+										</template>
+									</span>
+									<span
+										v-if="summary.Snippet"
+										class="devlab-capture-snippet break-words"
+										dir="auto"
+									>
+										{{ summary.Snippet }}
+									</span>
+								</span>
+								<time class="devlab-capture-card-time" :datetime="summary.Created">
 									{{ getRelativeCreated(summary) }}
-								</div>
-							</div>
-							<div class="privacy truncate ps-2 text-xs text-muted-foreground">
-								{{ t("To") }}: {{ getPrimaryEmailTo(summary) }}
-								<span v-if="summary.To && summary.To.length > 1"> [+{{ summary.To.length - 1 }}] </span>
-							</div>
-							<div class="truncate ps-2 text-xs">
-								{{ summary.Subject !== "" ? summary.Subject : t("[ no subject ]") }}
-							</div>
-							<div v-if="summary.Tags.length" class="flex flex-wrap gap-1 ps-2 pt-0.5">
-								<RouterLink
-									v-for="tag in summary.Tags"
-									:key="tag"
-									class="devlab-legacy-tag inline-flex max-w-full truncate rounded px-1.5 py-0 text-[0.65rem] text-white"
-									:to="tagSearchRoute(tag, pagination.limit, pagination.defaultLimit)"
-									:style="{
-										backgroundColor: mailbox.showTagColors
-											? colorHash(tag)
-											: 'var(--muted-foreground)',
-									}"
-									:title="t('Filter messages tagged with {tag}', { tag })"
-									@click="pagination.start = 0"
-								>
-									{{ tag }}
-								</RouterLink>
-							</div>
+								</time>
+							</span>
 						</RouterLink>
 					</nav>
 				</template>

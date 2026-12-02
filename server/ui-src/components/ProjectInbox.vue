@@ -1,6 +1,36 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import axios from "axios";
+import {
+	Activity,
+	ArrowLeft,
+	ArrowLeftRight,
+	ArrowRight,
+	Check,
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	Clipboard,
+	ExternalLink,
+	GitBranch,
+	Inbox,
+	KeyRound,
+	Layers,
+	Mail,
+	MessageSquareText,
+	Paperclip,
+	Plus,
+	Radio,
+	RefreshCw,
+	Search,
+	Send,
+	ShieldCheck,
+	Signpost,
+	Smartphone,
+	Sparkles,
+	Trash2,
+	TriangleAlert,
+} from "lucide-vue-next";
 import { createCoalescedRefresh } from "../composables/coalescedRefresh";
 import { useCommon } from "../composables/useCommon";
 import { canDisplayWebhookText } from "../composables/webhookText";
@@ -30,6 +60,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Label } from "@/components/ui/label";
+import { Kbd } from "@/components/ui/kbd";
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleTooltip } from "@/components/ui/tooltip";
@@ -231,11 +262,11 @@ const channelTabs = computed(() =>
 	channelLocked.value
 		? []
 		: [
-				{ id: "all", channel: "all", label: t("All"), icon: "bi bi-collection" },
-				{ id: "runs", channel: "runs", label: t("Test run"), icon: "bi bi-diagram-3" },
-				{ id: "messages", channel: "email", label: t("Email"), icon: "bi bi-envelope" },
-				{ id: "sms", channel: "sms", label: t("SMS"), icon: "bi bi-chat-left-text" },
-				{ id: "webhooks", channel: "webhooks", label: t("Webhooks"), icon: "bi bi-arrow-left-right" },
+				{ id: "all", channel: "all", label: t("All"), icon: Layers },
+				{ id: "runs", channel: "runs", label: t("Test run"), icon: GitBranch },
+				{ id: "messages", channel: "email", label: t("Email"), icon: Mail },
+				{ id: "sms", channel: "sms", label: t("SMS"), icon: MessageSquareText },
+				{ id: "webhooks", channel: "webhooks", label: t("Webhooks"), icon: ArrowLeftRight },
 			],
 );
 const inboxChannel = computed(() => {
@@ -295,14 +326,14 @@ const listEmptyIcon = computed(() => {
 		listEmptyState.value === "all-prompt" ||
 		listEmptyState.value === "runs-prompt"
 	) {
-		return "bi bi-search";
+		return Search;
 	}
 	if (listEmptyState.value === "empty") {
-		if (kind.value === "messages") return "bi bi-envelope";
-		if (kind.value === "sms") return "bi bi-chat-left-text";
-		if (kind.value === "webhooks") return "bi bi-arrow-left-right";
+		if (kind.value === "messages") return Mail;
+		if (kind.value === "sms") return MessageSquareText;
+		if (kind.value === "webhooks") return ArrowLeftRight;
 	}
-	return "bi bi-inbox";
+	return Inbox;
 });
 const showConnectionGuide = computed(
 	() =>
@@ -1067,7 +1098,24 @@ watch(
 	},
 	{ immediate: true },
 );
+
+function focusInboxSearch(event) {
+	if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+	const target = event.target;
+	if (target instanceof HTMLElement) {
+		const tag = target.tagName;
+		if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
+	}
+	event.preventDefault();
+	document.getElementById("project-search")?.focus?.();
+}
+
+onMounted(() => {
+	window.addEventListener("keydown", focusInboxSearch);
+});
+
 onBeforeUnmount(() => {
+	window.removeEventListener("keydown", focusInboxSearch);
 	smsMediaRefresh.dispose();
 	requestVersion++;
 	aiRequestVersion++;
@@ -1100,7 +1148,7 @@ onBeforeUnmount(() => {
 						:data-channel="tab.channel"
 						@click="selectKind(tab.id)"
 					>
-						<i :class="tab.icon" aria-hidden="true"></i>
+						<component :is="tab.icon" class="size-4 shrink-0" aria-hidden="true" />
 						{{ tab.label }}
 					</button>
 				</div>
@@ -1120,11 +1168,11 @@ onBeforeUnmount(() => {
 				>
 					<label class="sr-only" for="project-search">{{ t("Search") }}</label>
 					<div class="devlab-inbox-search-field">
-						<i class="bi bi-search" aria-hidden="true"></i>
+						<Search class="size-3.5 text-muted-foreground" aria-hidden="true" />
 						<Input
 							id="project-search"
 							v-model="query"
-							class="devlab-inbox-search-input"
+							class="devlab-inbox-search-input pe-10"
 							:maxlength="kind === 'runs' ? 128 : 512"
 							:placeholder="searchPlaceholder"
 							:dir="kind === 'runs' ? 'ltr' : 'auto'"
@@ -1133,6 +1181,9 @@ onBeforeUnmount(() => {
 							name="inbox-search"
 							spellcheck="false"
 						/>
+						<Kbd class="pointer-events-none absolute end-2 top-1/2 hidden -translate-y-1/2 sm:inline-flex"
+							>/</Kbd
+						>
 					</div>
 					<Button type="submit" variant="secondary" size="sm" :disabled="busy">{{ t("Search") }}</Button>
 					<CaptureSearchFilters
@@ -1153,11 +1204,11 @@ onBeforeUnmount(() => {
 					<Button
 						:variant="newActivity ? 'default' : 'outline'"
 						size="sm"
-						:class="{ 'devlab-refresh-pulse': newActivity }"
+						:class="{'devlab-refresh-pulse': newActivity }"
 						:disabled="busy"
 						@click="refresh"
 					>
-						<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+						<RefreshCw class="size-3.5" aria-hidden="true" />
 						{{ t(newActivity ? "New activity · Refresh" : "Refresh") }}
 					</Button>
 					<Button
@@ -1167,7 +1218,7 @@ onBeforeUnmount(() => {
 						data-inbox-simulate-inbound
 						@click="simulateInboundOpen = true"
 					>
-						<i class="bi bi-plus-lg" aria-hidden="true"></i>
+						<Plus class="size-3.5" aria-hidden="true" />
 						{{ t("Simulate incoming SMS") }}
 					</Button>
 				</div>
@@ -1274,18 +1325,18 @@ onBeforeUnmount(() => {
 				:data-inbox-timeline-state="timelineActive ? 'active' : 'prompt'"
 				:data-inbox-timeline-correlation="timelineActive ? submittedQuery : undefined"
 			>
-				<p class="small text-muted mb-2">{{ t("Shared DevLab correlation timeline") }} · {{ t("Test run") }}</p>
-				<p class="small text-muted mb-0">
+				<p class="text-sm text-muted-foreground mb-2">{{ t("Shared DevLab correlation timeline") }} · {{ t("Test run") }}</p>
+				<p class="text-sm text-muted-foreground mb-0">
 					{{ t("Find related captures across channels using their shared correlation ID.") }}
 					{{ t("Results can change while you browse. Refresh to see new activity.") }}
 				</p>
-				<p v-if="timelineActive" class="small mb-0 mt-2" data-inbox-timeline-active>
+				<p v-if="timelineActive" class="text-sm mb-0 mt-2" data-inbox-timeline-active>
 					{{ t("Showing captures for correlation ID") }}
 					<code dir="ltr">{{ submittedQuery }}</code>
 					{{ t("in this environment only.") }}
 				</p>
 			</section>
-			<p v-if="localCopyNotice" class="small text-muted" role="status">{{ t(localCopyNotice) }}</p>
+			<p v-if="localCopyNotice" class="text-sm text-muted-foreground" role="status">{{ t(localCopyNotice) }}</p>
 			<div
 				v-if="copyInterruptedHere"
 				class="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm"
@@ -1327,14 +1378,14 @@ onBeforeUnmount(() => {
 					{{ t("Try again") }}
 				</Button>
 			</div>
-			<div class="devlab-capture-split" :class="{ 'is-detail-open': detailOpen }" data-inbox-split>
+			<div class="devlab-capture-split" :class="{'is-detail-open': detailOpen }" data-inbox-split>
 				<div id="project-capture-list" ref="listRegion" class="devlab-capture-list-pane">
 					<div
 						v-if="busy && !items.length"
 						class="devlab-inbox-list-empty space-y-3 p-4"
 						data-inbox-list-state="loading"
 						aria-busy="true"
-						aria-label="Loading captures"
+						aria-label="Loading captures…"
 					>
 						<div v-for="n in 6" :key="n" class="space-y-2">
 							<Skeleton class="h-3 w-3/4" />
@@ -1343,12 +1394,12 @@ onBeforeUnmount(() => {
 					</div>
 					<Empty
 						v-else-if="!busy && listLoadError && !items.length"
-						class="devlab-inbox-list-empty is-error border-0 bg-transparent"
+						class="devlab-inbox-list-empty is-error mp-enter border-0 bg-transparent"
 						data-inbox-list-state="load-error"
 						role="status"
 					>
 						<EmptyMedia>
-							<i class="bi bi-exclamation-triangle text-lg text-destructive" aria-hidden="true"></i>
+							<TriangleAlert class="size-5 text-destructive" aria-hidden="true" />
 						</EmptyMedia>
 						<EmptyTitle>{{ t("Unable to load captured data.") }}</EmptyTitle>
 						<EmptyDescription>
@@ -1362,13 +1413,13 @@ onBeforeUnmount(() => {
 					</Empty>
 					<Empty
 						v-else-if="!busy && !error && !items.length"
-						class="devlab-inbox-list-empty border-0 bg-transparent"
+						class="devlab-inbox-list-empty mp-enter border-0 bg-transparent"
 						:data-inbox-list-state="listEmptyState"
 						:data-inbox-channel="inboxChannel"
 						role="status"
 					>
 						<EmptyMedia>
-							<i :class="[listEmptyIcon, 'text-lg text-primary']" aria-hidden="true"></i>
+							<component :is="listEmptyIcon" class="size-5 text-primary" aria-hidden="true" />
 						</EmptyMedia>
 						<EmptyTitle>{{ t(listEmptyTitle) }}</EmptyTitle>
 						<EmptyDescription v-if="listEmptyHint">{{ t(listEmptyHint) }}</EmptyDescription>
@@ -1384,15 +1435,16 @@ onBeforeUnmount(() => {
 					</Empty>
 					<div
 						v-else
-						class="devlab-capture-list divide-y divide-border"
+						class="devlab-capture-list mp-stagger divide-y divide-border"
 						:data-inbox-timeline-list="kind === 'runs' ? 'results' : undefined"
 						role="list"
 					>
 						<div
-							v-for="item in items"
+							v-for="(item, index) in items"
 							:key="`${item._kind || kind}:${item.ID}`"
 							class="devlab-capture-card"
 							:class="{ active: detail?.ID === item.ID && detailKind === (item._kind || kind) }"
+							:style="{ '--mp-i': Math.min(index, 12) }"
 							:data-inbox-timeline-item="kind === 'runs' ? 'capture' : undefined"
 							:data-timeline-kind="kind === 'runs' ? item._kind : undefined"
 							role="listitem"
@@ -1410,8 +1462,8 @@ onBeforeUnmount(() => {
 								<div class="devlab-capture-card-main">
 									<span v-if="isUnreadCapture(item, kind)" class="sr-only">{{ t("Unread") }}.</span>
 									<strong
-										class="devlab-capture-title text-break"
-										:class="{ 'is-unread': isUnreadCapture(item, kind) }"
+										class="devlab-capture-title break-words"
+										:class="{'is-unread': isUnreadCapture(item, kind) }"
 										dir="auto"
 										>{{
 											(item._kind || kind) === "sms"
@@ -1471,7 +1523,7 @@ onBeforeUnmount(() => {
 										class="devlab-capture-snippet"
 										>{{ t("Preview unavailable") }}</span
 									>
-									<span v-else class="devlab-capture-snippet text-break" dir="auto">{{
+									<span v-else class="devlab-capture-snippet break-words" dir="auto">{{
 										item.Snippet || item.Body
 									}}</span>
 								</div>
@@ -1496,7 +1548,7 @@ onBeforeUnmount(() => {
 								:disabled="busy || start === 0"
 								@click="page(-50)"
 							>
-								<i class="bi bi-chevron-left rtl:-scale-x-100" aria-hidden="true"></i>
+								<ChevronLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 							</Button>
 							<Button
 								variant="ghost"
@@ -1506,12 +1558,12 @@ onBeforeUnmount(() => {
 								:disabled="busy || !nextCursor"
 								@click="page(50)"
 							>
-								<i class="bi bi-chevron-right rtl:-scale-x-100" aria-hidden="true"></i>
+								<ChevronRight class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 							</Button>
 						</div>
 					</div>
 					<div v-else-if="total !== null" class="mt-3 px-2 pb-2">
-						<p class="text-muted-foreground mb-2 text-xs">
+						<p class="text-muted-foreground mb-2 text-xs tabular-nums">
 							{{
 								t("Loaded {shown} results; last reported total: {total}.", {
 									shown: items.length,
@@ -1552,29 +1604,32 @@ onBeforeUnmount(() => {
 					:data-inbox-environment="environment.id"
 				>
 					<div v-if="detail" class="devlab-reader" :data-reader-kind="detailKind">
-						<div class="devlab-reader-toolbar" role="toolbar" :aria-label="t('Record actions')">
-							<Button
-								type="button"
-								variant="ghost"
-								size="sm"
-								class="-ms-1.5 gap-1.5 min-[992px]:hidden"
-								aria-controls="project-capture-list"
-								@click="returnToList"
-							>
-								<i class="bi bi-arrow-left rtl:-scale-x-100" aria-hidden="true"></i>
-								{{ t("Back to captures") }}
-							</Button>
-							<span class="devlab-reader-kind">
-								<i
-									:class="
-										detailKind === 'messages'
-											? 'bi bi-envelope'
-											: detailKind === 'sms'
-												? 'bi bi-chat-left-text'
-												: 'bi bi-arrow-left-right'
-									"
+						<div
+							class="devlab-reader-toolbar mp-glass flex flex-wrap items-center gap-0.5"
+							role="toolbar"
+							:aria-label="t('Record actions')"
+						>
+							<SimpleTooltip :content="t('Back to captures')">
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-sm"
+									class="-ms-0.5 min-[992px]:hidden"
+									aria-controls="project-capture-list"
+									:aria-label="t('Back to captures')"
+									@click="returnToList"
+								>
+									<ArrowLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
+								</Button>
+							</SimpleTooltip>
+							<span class="devlab-reader-kind inline-flex items-center gap-1.5 text-xs font-medium">
+								<Mail v-if="detailKind === 'messages'" class="size-3.5 shrink-0" aria-hidden="true" />
+								<MessageSquareText
+									v-else-if="detailKind === 'sms'"
+									class="size-3.5 shrink-0"
 									aria-hidden="true"
-								></i>
+								/>
+								<ArrowLeftRight v-else class="size-3.5 shrink-0" aria-hidden="true" />
 								{{ t(detailKind === "messages" ? "Email" : detailKind === "sms" ? "SMS" : "Webhooks") }}
 							</span>
 							<span class="flex-1"></span>
@@ -1587,7 +1642,7 @@ onBeforeUnmount(() => {
 									:disabled="busy"
 									@click="findCode"
 								>
-									<i class="bi bi-key" aria-hidden="true"></i>
+									<KeyRound class="size-4" aria-hidden="true" />
 								</Button>
 							</SimpleTooltip>
 							<SimpleTooltip v-if="detailKind === 'messages'" :content="t('Open in email client (.eml)')">
@@ -1598,7 +1653,7 @@ onBeforeUnmount(() => {
 									data-inbox-download-eml
 									download
 								>
-									<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+									<ExternalLink class="size-4" aria-hidden="true" />
 									<span class="sr-only">{{ t("Open in email client (.eml)") }}</span>
 								</a>
 							</SimpleTooltip>
@@ -1614,14 +1669,12 @@ onBeforeUnmount(() => {
 									:aria-label="t('Copy capture ID')"
 									@click="copyCaptureID(detail.ID)"
 								>
-									<i
-										:class="
-											copiedCaptureID === detail.ID
-												? 'bi bi-check2 text-primary'
-												: 'bi bi-clipboard'
-										"
+									<Check
+										v-if="copiedCaptureID === detail.ID"
+										class="size-4 text-primary"
 										aria-hidden="true"
-									></i>
+									/>
+									<Clipboard v-else class="size-4" aria-hidden="true" />
 								</Button>
 							</SimpleTooltip>
 							<SimpleTooltip v-if="canDelete" :content="t('Delete record')">
@@ -1635,7 +1688,7 @@ onBeforeUnmount(() => {
 									:disabled="busy"
 									@click="requestRemove"
 								>
-									<i class="bi bi-trash3" aria-hidden="true"></i>
+									<Trash2 class="size-4" aria-hidden="true" />
 								</Button>
 							</SimpleTooltip>
 						</div>
@@ -1647,14 +1700,14 @@ onBeforeUnmount(() => {
 								data-inbox-timeline-detail
 								:data-inbox-timeline-correlation="submittedQuery"
 							>
-								<i class="bi bi-diagram-3" aria-hidden="true"></i>
+								<GitBranch class="size-3.5 shrink-0" aria-hidden="true" />
 								{{ t("Shared DevLab correlation timeline") }} ·
 								<code dir="ltr">{{ submittedQuery }}</code>
 							</p>
 
 							<section
 								class="devlab-inbox-channel-surface devlab-reader-surface mp-fade"
-								:class="{ 'devlab-mail-reading': detailKind === 'messages' }"
+								:class="{'devlab-mail-reading': detailKind === 'messages' }"
 								:data-inbox-channel-surface="
 									detailKind === 'messages' ? 'email' : detailKind === 'sms' ? 'sms' : 'webhooks'
 								"
@@ -1699,9 +1752,9 @@ onBeforeUnmount(() => {
 									<template v-else-if="detailKind === 'sms'">
 										<div class="flex items-start gap-3">
 											<Avatar class="mt-0.5 size-9">
-												<AvatarFallback
-													><i class="bi bi-phone" aria-hidden="true"></i
-												></AvatarFallback>
+												<AvatarFallback>
+													<Smartphone class="size-4" aria-hidden="true" />
+												</AvatarFallback>
 											</Avatar>
 											<div class="min-w-0 flex-1">
 												<div
@@ -1716,10 +1769,10 @@ onBeforeUnmount(() => {
 																	: "Sender not supplied",
 															)
 														}}</span>
-														<i
-															class="bi bi-arrow-right mx-1.5 text-muted-foreground rtl:-scale-x-100"
+														<ArrowRight
+															class="mx-1.5 inline size-3.5 text-muted-foreground rtl:-scale-x-100"
 															aria-hidden="true"
-														></i>
+														/>
 														<span class="sr-only">{{ t("To") }}</span>
 														<bdi dir="ltr">{{ detail.To }}</bdi>
 													</h3>
@@ -1769,7 +1822,7 @@ onBeforeUnmount(() => {
 									</template>
 									<div v-if="code || codeError" class="devlab-reader-code" role="status">
 										<template v-if="code">
-											<i class="bi bi-key text-primary" aria-hidden="true"></i>
+											<KeyRound class="size-3.5 text-primary" aria-hidden="true" />
 											<span class="text-xs text-muted-foreground">{{
 												t("Verification code:")
 											}}</span>
@@ -1782,14 +1835,12 @@ onBeforeUnmount(() => {
 												:aria-label="t('Copy')"
 												@click="copyCaptureID(code)"
 											>
-												<i
-													:class="
-														copiedCaptureID === code
-															? 'bi bi-check2 text-primary'
-															: 'bi bi-clipboard'
-													"
+												<Check
+													v-if="copiedCaptureID === code"
+													class="size-4 text-primary"
 													aria-hidden="true"
-												></i>
+												/>
+												<Clipboard v-else class="size-4" aria-hidden="true" />
 											</Button>
 										</template>
 										<span v-else class="text-xs text-muted-foreground">{{ t(codeError) }}</span>
@@ -1941,16 +1992,16 @@ onBeforeUnmount(() => {
 											>
 												<h4 class="devlab-reader-section-title">
 													{{ t(group.label) }}
-													<span class="text-muted-foreground"
+													<span class="text-muted-foreground tabular-nums"
 														>({{ group.parts.length }})</span
 													>
 												</h4>
 												<ul class="devlab-file-list">
 													<li v-for="attachment in group.parts" :key="attachment.PartID">
-														<i
-															class="bi bi-paperclip text-muted-foreground"
+														<Paperclip
+															class="size-3.5 text-muted-foreground"
 															aria-hidden="true"
-														></i>
+														/>
 														<a
 															class="min-w-0 flex-1 truncate"
 															:href="
@@ -1984,14 +2035,14 @@ onBeforeUnmount(() => {
 										<div class="devlab-sms-thread">
 											<p
 												class="devlab-sms-bubble devlab-sms-body"
-												:class="{ 'is-outbound': detail.Direction !== 'inbound' }"
+												:class="{'is-outbound': detail.Direction !== 'inbound' }"
 												dir="auto"
 											>
 												{{ detail.Body || t("(No body)") }}
 											</p>
 											<span
-												class="devlab-sms-meta"
-												:class="{ 'is-outbound': detail.Direction !== 'inbound' }"
+												class="devlab-sms-meta tabular-nums"
+												:class="{'is-outbound': detail.Direction !== 'inbound' }"
 											>
 												{{ t("{count} characters", { count: smsBodyLength }) }}
 												<template v-if="detail.ForcedMMS">
@@ -2078,7 +2129,7 @@ onBeforeUnmount(() => {
 													</p>
 												</div>
 												<Button variant="outline" size="sm" :disabled="busy" @click="simulate">
-													<i class="bi bi-signpost-split" aria-hidden="true"></i>
+													<Signpost class="size-4" aria-hidden="true" />
 													{{ t("Show delivery scenario") }}
 												</Button>
 											</div>
@@ -2086,7 +2137,7 @@ onBeforeUnmount(() => {
 												<li
 													v-for="(step, index) in simulation"
 													:key="index"
-													:class="{ 'is-error': step.error_code }"
+													:class="{'is-error': step.error_code }"
 												>
 													<span class="devlab-timeline-dot" aria-hidden="true"></span>
 													<span class="font-medium" dir="ltr">{{ step.status }}</span>
@@ -2126,7 +2177,7 @@ onBeforeUnmount(() => {
 													size="sm"
 													@click="simulateSmsStatusOpen = true"
 												>
-													<i class="bi bi-broadcast" aria-hidden="true"></i>
+													<Radio class="size-4" aria-hidden="true" />
 													{{ t("Open simulation") }}
 												</Button>
 											</div>
@@ -2151,7 +2202,7 @@ onBeforeUnmount(() => {
 														size="sm"
 														@click="simulateEmailEventsOpen = true"
 													>
-														<i class="bi bi-activity" aria-hidden="true"></i>
+														<Activity class="size-4" aria-hidden="true" />
 														{{ t("Open simulation") }}
 													</Button>
 												</div>
@@ -2175,7 +2226,7 @@ onBeforeUnmount(() => {
 														size="sm"
 														@click="simulateIncomingEmailOpen = true"
 													>
-														<i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>
+														<Send class="size-4" aria-hidden="true" />
 														{{ t("Open simulation") }}
 													</Button>
 												</div>
@@ -2213,14 +2264,12 @@ onBeforeUnmount(() => {
 															:aria-label="t('Copy capture ID')"
 															@click="copyCaptureID(detail.ID)"
 														>
-															<i
-																:class="
-																	copiedCaptureID === detail.ID
-																		? 'bi bi-check2 text-primary'
-																		: 'bi bi-clipboard'
-																"
+															<Check
+																v-if="copiedCaptureID === detail.ID"
+																class="size-4 text-primary"
 																aria-hidden="true"
-															></i>
+															/>
+															<Clipboard v-else class="size-4" aria-hidden="true" />
 														</Button>
 													</dd>
 												</div>
@@ -2287,7 +2336,7 @@ onBeforeUnmount(() => {
 												<details class="devlab-reader-guide" data-inbox-open-client-guide>
 													<summary>
 														{{ t("How to open this email in Outlook or another client") }}
-														<i class="bi bi-chevron-down" aria-hidden="true"></i>
+														<ChevronDown class="size-3.5" aria-hidden="true" />
 													</summary>
 													<ul>
 														<li>
@@ -2379,9 +2428,9 @@ onBeforeUnmount(() => {
 									<TabsContent value="ai" class="devlab-reader-panel">
 										<section v-if="aiEnabled" class="devlab-reader-section">
 											<div class="flex items-center gap-2">
-												<span class="devlab-reader-ai-mark" aria-hidden="true"
-													><i class="bi bi-stars"></i
-												></span>
+												<span class="devlab-reader-ai-mark" aria-hidden="true">
+													<Sparkles class="size-4" aria-hidden="true" />
+												</span>
 												<h4 class="devlab-reader-section-title">{{ t("AI assistance") }}</h4>
 											</div>
 											<div class="grid gap-3 sm:grid-cols-2">
@@ -2435,7 +2484,7 @@ onBeforeUnmount(() => {
 												</div>
 											</div>
 											<div class="devlab-reader-disclosure" role="note">
-												<i class="bi bi-shield-check" aria-hidden="true"></i>
+												<ShieldCheck class="size-4 shrink-0 text-primary" aria-hidden="true" />
 												<div class="grid gap-1">
 													<p class="mb-0">
 														<span v-if="aiProvider"
@@ -2485,7 +2534,7 @@ onBeforeUnmount(() => {
 													:disabled="busy || !selectedProvider || !selectedModel"
 													@click="requestAI('summary')"
 												>
-													<i class="bi bi-stars" aria-hidden="true"></i>
+													<Sparkles class="size-4" aria-hidden="true" />
 													{{ t("Summarize with AI") }}
 												</Button>
 												<Button
@@ -2525,7 +2574,7 @@ onBeforeUnmount(() => {
 												}}</strong>
 												<p
 													v-if="aiInputTruncated"
-													class="mb-0 text-xs text-amber-600 dark:text-amber-400"
+													class="mb-0 text-xs text-muted-foreground"
 												>
 													{{
 														t(
@@ -2541,10 +2590,17 @@ onBeforeUnmount(() => {
 												{{ t(aiError) }}
 											</p>
 										</section>
-										<div v-else-if="aiState !== 'loading'" class="devlab-reader-empty">
-											<span class="devlab-reader-ai-mark" aria-hidden="true"
-												><i class="bi bi-stars"></i
-											></span>
+										<p
+											v-else-if="aiState === 'loading'"
+											class="devlab-reader-muted"
+											role="status"
+										>
+											{{ t("Loading…") }}
+										</p>
+										<div v-else class="devlab-reader-empty">
+											<span class="devlab-reader-ai-mark" aria-hidden="true">
+												<Sparkles class="size-4" aria-hidden="true" />
+											</span>
 											<strong class="text-sm">{{ t("AI assistance") }}</strong>
 											<p class="devlab-reader-muted" role="status">
 												{{
@@ -2585,12 +2641,12 @@ onBeforeUnmount(() => {
 					</div>
 					<Empty
 						v-else-if="items.length"
-						class="devlab-record-empty border-0 bg-transparent"
+						class="devlab-record-empty mp-enter border-0 bg-transparent"
 						data-inbox-detail-state="prompt"
 						role="status"
 					>
 						<EmptyMedia>
-							<i class="bi bi-inbox" aria-hidden="true"></i>
+							<Inbox class="size-5 text-muted-foreground" aria-hidden="true" />
 						</EmptyMedia>
 						<EmptyTitle>{{ t("Select a message to read it.") }}</EmptyTitle>
 						<EmptyDescription>

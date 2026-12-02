@@ -119,8 +119,12 @@ function doScreenshot() {
 
 	body.style.padding = "20px";
 
+	// Canvas API needs a concrete color; prefer themed --card (light paper white).
+	const paper =
+		getComputedStyle(document.documentElement).getPropertyValue("--card").trim() || "#ffffff";
+
 	domToPng(body, {
-		backgroundColor: "#ffffff",
+		backgroundColor: paper,
 		height: i.contentWindow.document.body.scrollHeight,
 		width,
 		style: {

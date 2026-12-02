@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from "vue";
 import axios from "axios";
+import { ChevronDown, ScrollText } from "lucide-vue-next";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 import { Button } from "@/components/ui/button";
@@ -92,10 +93,10 @@ function toggle(event) {
 				class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 py-3 text-sm font-medium outline-none transition-[box-shadow] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden"
 			>
 				{{ t("Recent audit events") }}
-				<i
-					class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+				<ChevronDown
+					class="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
 					aria-hidden="true"
-				></i>
+				/>
 			</summary>
 			<div class="grid gap-3 border-t border-border px-4 py-3">
 				<div class="grid gap-1.5">
@@ -134,7 +135,7 @@ function toggle(event) {
 					class="flex items-center gap-3 rounded-lg border border-dashed border-border px-4 py-6"
 				>
 					<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-						<i class="bi bi-journal-text" aria-hidden="true"></i>
+						<ScrollText class="size-5" aria-hidden="true" />
 					</span>
 					<p class="text-sm text-muted-foreground">{{ t("No events found.") }}</p>
 				</div>

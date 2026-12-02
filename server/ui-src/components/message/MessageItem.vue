@@ -1,7 +1,9 @@
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from "vue";
+import { Info, Monitor, Smartphone, Tablet } from "lucide-vue-next";
 import Attachments from "./MessageAttachments.vue";
 import EmailCaptureMetadata from "../EmailCaptureMetadata.vue";
+import EmailUnsubscribe from "../EmailUnsubscribe.vue";
 import EmailTagWarning from "../EmailTagWarning.vue";
 import EmailTrackingSettings from "../EmailTrackingSettings.vue";
 import EmailDeliverySecurity from "../EmailDeliverySecurity.vue";
@@ -10,10 +12,10 @@ import HTMLCheck from "./HTMLCheck.vue";
 import ImageAlternativesCheck from "./ImageAlternativesCheck.vue";
 import LinkCheck from "./LinkCheck.vue";
 import SpamAssassin from "./SpamAssassin.vue";
-import Tags from "bootstrap5-tags";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TagMultiSelect } from "@/components/ui/tag-multi-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { mailbox } from "../../stores/mailbox";
@@ -24,6 +26,12 @@ import hljs from "highlight.js/lib/core";
 import xml from "highlight.js/lib/languages/xml";
 
 hljs.registerLanguage("html", xml);
+
+const previewScaleIcons = {
+	phone: Smartphone,
+	tablet: Tablet,
+	display: Monitor,
+};
 
 const props = defineProps({
 	message: {
@@ -47,9 +55,9 @@ const htmlScoreColor = ref(false);
 const linkCheckErrors = ref(false);
 const spamScore = ref(false);
 const spamScoreColor = ref(false);
-const showUnsubscribe = ref(false);
 const scaleHTMLPreview = ref("display");
 const activeTab = ref(props.message?.HTML ? "html" : "text");
+const activeCheck = ref("html-check");
 const readerRoot = ref(null);
 
 const responsiveSizes = {
@@ -58,12 +66,25 @@ const responsiveSizes = {
 	display: "width: 100%; height: 100%",
 };
 
-const hasAnyChecksEnabled = computed(
-	() =>
-		(mailbox.showHTMLCheck && props.message.HTML) ||
-		mailbox.showLinkCheck ||
-		(mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin),
-);
+const checkTools = computed(() => {
+	const tools = [];
+	if (mailbox.showHTMLCheck && props.message?.HTML) {
+		tools.push({ id: "html-check", label: "HTML Check" });
+	}
+	if (mailbox.showLinkCheck) {
+		tools.push({ id: "link-check", label: "Link Check" });
+	}
+	if (mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin) {
+		tools.push({ id: "spam-check", label: "Spam Analysis" });
+	}
+	return tools;
+});
+
+const hasAnyChecksEnabled = computed(() => checkTools.value.length > 0);
+
+function defaultCheckTool() {
+	return checkTools.value[0]?.id || "html-check";
+}
 
 const senderInitial = computed(() => {
 	const from = props.message?.From;
@@ -144,16 +165,24 @@ watch(activeTab, (tab) => {
 	if (tab === "html-source") {
 		nextTick(() => hljs.highlightAll());
 	}
+	if (tab === "checks" && !checkTools.value.some((tool) => tool.id === activeCheck.value)) {
+		activeCheck.value = defaultCheckTool();
+	}
 });
 
 watch(
 	() => props.message?.ID,
 	() => {
 		activeTab.value = props.message?.HTML ? "html" : "text";
+		activeCheck.value = defaultCheckTool();
 		loadHeaders.value = false;
 		loadImageAlternatives.value = false;
 		srcURI.value = false;
-		showUnsubscribe.value = false;
+		htmlScore.value = false;
+		htmlScoreColor.value = false;
+		linkCheckErrors.value = false;
+		spamScore.value = false;
+		spamScoreColor.value = false;
 		scaleHTMLPreview.value = "display";
 		canSaveTags.value = false;
 		messageTags.value = props.message?.Tags || [];
@@ -230,10 +259,7 @@ function initTagSelector() {
 	get(resolve(`/api/v1/tags`), false, (response) => {
 		availableTags.value = response.data;
 		nextTick(() => {
-			Tags.init("select[multiple]");
-			window.setTimeout(() => {
-				canSaveTags.value = true;
-			}, 200);
+			canSaveTags.value = true;
 		});
 	});
 }
@@ -285,13 +311,14 @@ function scoreBadgeClass(color) {
 	if (typeof color === "string" && color.includes("danger"))
 		return "bg-[var(--destructive)] text-[var(--destructive-foreground)]";
 	if (typeof color === "string" && color.includes("warning"))
-		return "bg-amber-600 text-white dark:bg-amber-400 dark:text-[var(--background)]";
+		return "bg-secondary text-secondary-foreground border border-border";
 	return "bg-[var(--secondary)] text-[var(--secondary-foreground)]";
 }
 
 onMounted(() => {
 	canSaveTags.value = false;
 	messageTags.value = props.message.Tags;
+	activeCheck.value = defaultCheckTool();
 	renderUI();
 	initTagSelector();
 	window.addEventListener("resize", resizeIFrames);
@@ -307,6 +334,35 @@ onMounted(() => {
 		data-legacy-body="body-localized"
 		data-legacy-detail="body-localized"
 	>
+		<div
+			class="devlab-reader-toolbar mp-glass flex flex-wrap items-center gap-0.5"
+			role="toolbar"
+			:aria-label="translate('Message actions')"
+		>
+			<span class="flex-1"></span>
+			<div
+				v-if="showPreviewScale"
+				class="hidden items-center gap-0.5 lg:flex"
+				role="group"
+				:aria-label="translate('Preview size')"
+			>
+				<template v-for="(_, key) in responsiveSizes" :key="'responsive_' + key">
+					<SimpleTooltip :content="translate('Switch to {view} view', { view: key })">
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon-sm"
+							:disabled="scaleHTMLPreview == key"
+							:aria-label="translate('Switch to {view} view', { view: key })"
+							@click="scaleHTMLPreview = key"
+						>
+							<component :is="previewScaleIcons[key]" class="size-4" aria-hidden="true" />
+						</Button>
+					</SimpleTooltip>
+				</template>
+			</div>
+		</div>
+
 		<header class="devlab-reader-header messageHeaders space-y-3 border-b border-border pb-4">
 			<div class="flex items-start gap-3">
 				<Avatar class="mt-0.5 size-9 shrink-0">
@@ -345,20 +401,6 @@ onMounted(() => {
 									</span>
 								</template>
 								<span v-else class="text-muted-foreground">{{ translate("[ Unknown ]") }}</span>
-								<button
-									v-if="message.ListUnsubscribe.Header != ''"
-									type="button"
-									class="ms-2 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-									:aria-expanded="showUnsubscribe"
-									@click="showUnsubscribe = !showUnsubscribe"
-								>
-									{{ translate("Unsubscribe") }}
-									<i
-										class="bi bi-info-circle"
-										:class="{ 'text-destructive': message.ListUnsubscribe.Errors != '' }"
-										aria-hidden="true"
-									></i>
-								</button>
 							</dd>
 						</div>
 
@@ -461,7 +503,7 @@ onMounted(() => {
 										class="text-muted-foreground"
 										:aria-label="translate('Username')"
 									>
-										<i class="bi bi-info-circle text-[0.7rem]" aria-hidden="true"></i>
+										<Info class="size-4" aria-hidden="true" />
 									</button>
 								</SimpleTooltip>
 							</dt>
@@ -497,208 +539,105 @@ onMounted(() => {
 				<label class="text-xs font-medium text-muted-foreground" for="legacy-message-tags">{{
 					translate("Tags")
 				}}</label>
-				<select
+				<TagMultiSelect
 					id="legacy-message-tags"
 					v-model="messageTags"
-					class="form-select small tag-selector"
-					multiple
-					data-full-width="false"
-					data-suggestions-threshold="1"
-					data-allow-new="true"
-					data-clear-end="true"
-					data-allow-clear="true"
-					:data-placeholder="translate('Add tags...')"
-					data-badge-style="secondary"
-					data-regex="^([a-zA-Z0-9\-\ \_\.@]){1,100}$"
-					data-separator="|,|"
-				>
-					<option value="">{{ translate("Type a tag...") }}</option>
-					<option v-for="tagName in availableTags" :key="tagName" :value="tagName">{{ tagName }}</option>
-				</select>
-				<p class="invalid-feedback">{{ translate("Invalid tag name") }}</p>
+					:suggestions="availableTags"
+					:placeholder="translate('Add tags...')"
+					:invalid-message="translate('Invalid tag name')"
+					pattern="^([a-zA-Z0-9\\- _\\.@]){1,100}$"
+					badge-variant="secondary"
+				/>
 				<EmailTagWarning :unavailable="message.CaptureTagsUnavailable" />
 			</div>
-
-			<div
-				v-if="message.ListUnsubscribe.Header != '' && showUnsubscribe"
-				class="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs"
-			>
-				<p class="font-medium text-foreground">{{ translate("Unsubscribe") }}</p>
-				<p v-if="message.ListUnsubscribe.Links.length" class="mt-1 text-muted-foreground">
-					<template v-for="(u, i) in message.ListUnsubscribe.Links" :key="'unsub_' + i">
-						<template v-if="i > 0">, </template>
-						&lt;{{ u }}&gt;
-					</template>
-				</p>
-				<p v-if="message.ListUnsubscribe.HeaderPost" class="mt-1 text-muted-foreground">
-					List-Unsubscribe-Post: {{ message.ListUnsubscribe.HeaderPost }}
-				</p>
-				<p v-if="message.ListUnsubscribe.Errors" class="mt-1 text-destructive">
-					{{ message.ListUnsubscribe.Errors }}
-				</p>
-			</div>
-
-			<EmailCaptureMetadata
-				:metadata="message.CaptureMetadata"
-				:unavailable="message.CaptureMetadataUnavailable"
-			/>
-			<EmailTrackingSettings :tracking="message.Tracking" :unavailable="message.TrackingUnavailable" />
-			<EmailDeliverySecurity
-				:settings="message.DeliverySecurity"
-				:unavailable="message.DeliverySecurityUnavailable"
-			/>
 		</header>
 
 		<Tabs id="nav-tab" v-model="activeTab" class="devlab-reader-tabs mt-4 gap-0">
-			<div class="devlab-reader-toolbar flex flex-wrap items-center gap-2 border-b border-border pb-0">
-				<TabsList
-					id="nav-tab-list"
-					variant="line"
-					class="devlab-reader-tablist min-w-0 flex-1 overflow-x-auto"
-					aria-label="Message views"
+			<TabsList
+				id="nav-tab-list"
+				variant="line"
+				class="devlab-reader-tablist min-w-0 overflow-x-auto"
+				aria-label="Message views"
+			>
+				<TabsTrigger v-if="message.HTML" id="nav-html-tab" value="html">{{
+					translate("HTML")
+				}}</TabsTrigger>
+				<TabsTrigger
+					v-if="message.HTML"
+					id="nav-html-source-tab"
+					value="html-source"
+					class="hidden sm:inline-flex"
 				>
-					<TabsTrigger v-if="message.HTML" id="nav-html-tab" value="html">{{
-						translate("HTML")
-					}}</TabsTrigger>
-					<TabsTrigger
-						v-if="message.HTML"
-						id="nav-html-source-tab"
-						value="html-source"
-						class="hidden sm:inline-flex"
-					>
-						{{ translate("HTML Source") }}
-					</TabsTrigger>
-					<TabsTrigger
-						v-if="message.AMPSource != null || message.AMPSourceUnavailable"
-						id="nav-amp-source-tab"
-						value="amp"
-					>
-						{{ translate("AMP source") }}
-					</TabsTrigger>
-					<TabsTrigger v-if="message.HTML" id="nav-image-alternatives-tab" value="image-alts">
-						{{ translate("Image text alternatives") }}
-					</TabsTrigger>
-					<TabsTrigger id="nav-plain-text-tab" value="text">{{ translate("Text") }}</TabsTrigger>
-					<TabsTrigger id="nav-headers-tab" value="headers">{{ translate("Headers") }}</TabsTrigger>
-					<TabsTrigger id="nav-raw-tab" value="raw">{{ translate("Raw") }}</TabsTrigger>
-					<TabsTrigger
-						v-if="mailbox.showHTMLCheck && message.HTML"
-						id="nav-html-check-tab"
-						value="html-check"
-						class="hidden xl:inline-flex"
-					>
-						{{ translate("HTML Check") }}
-						<Badge
-							v-if="htmlScore !== false"
-							variant="secondary"
-							class="ms-1 px-1.5 py-0 text-[0.65rem]"
-							:class="scoreBadgeClass(htmlScoreColor)"
-						>
-							{{ Math.floor(htmlScore) }}%
-						</Badge>
-					</TabsTrigger>
-					<TabsTrigger
-						v-if="mailbox.showLinkCheck"
-						id="nav-link-check-tab"
-						value="link-check"
-						class="hidden xl:inline-flex"
-					>
-						{{ translate("Link Check") }}
-						<i v-if="linkCheckErrors === 0" class="bi bi-check-all text-primary" aria-hidden="true"></i>
-						<Badge
-							v-else-if="linkCheckErrors > 0"
-							variant="destructive"
-							class="ms-1 px-1.5 py-0 text-[0.65rem]"
-						>
-							{{ formatNumber(linkCheckErrors) }}
-						</Badge>
-					</TabsTrigger>
-					<TabsTrigger
-						v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
-						id="nav-spam-check-tab"
-						value="spam-check"
-						class="hidden xl:inline-flex"
-					>
-						{{ translate("Spam Analysis") }}
-						<Badge
-							v-if="spamScore !== false"
-							variant="secondary"
-							class="ms-1 px-1.5 py-0 text-[0.65rem]"
-							:class="scoreBadgeClass(spamScoreColor)"
-						>
-							{{ spamScore }}
-						</Badge>
-					</TabsTrigger>
-					<template v-if="hasAnyChecksEnabled">
-						<TabsTrigger
-							v-if="mailbox.showHTMLCheck && message.HTML"
-							id="nav-html-check-mobile-tab"
-							value="html-check"
-							class="xl:hidden"
-						>
-							{{ translate("HTML Check") }}
-						</TabsTrigger>
-						<TabsTrigger
-							v-if="mailbox.showLinkCheck"
-							id="nav-link-check-mobile-tab"
-							value="link-check"
-							class="xl:hidden"
-						>
-							{{ translate("Link Check") }}
-						</TabsTrigger>
-						<TabsTrigger
-							v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
-							id="nav-spam-check-mobile-tab"
-							value="spam-check"
-							class="xl:hidden"
-						>
-							{{ translate("Spam Analysis") }}
-						</TabsTrigger>
-					</template>
-				</TabsList>
-
-				<div
-					v-if="showPreviewScale"
-					class="ms-auto hidden items-center gap-0.5 lg:flex"
-					role="group"
-					:aria-label="translate('Preview size')"
+					{{ translate("HTML Source") }}
+				</TabsTrigger>
+				<TabsTrigger
+					v-if="message.AMPSource != null || message.AMPSourceUnavailable"
+					id="nav-amp-source-tab"
+					value="amp"
 				>
-					<template v-for="(_, key) in responsiveSizes" :key="'responsive_' + key">
-						<SimpleTooltip :content="translate('Switch to {view} view', { view: key })">
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon-sm"
-								:disabled="scaleHTMLPreview == key"
-								:aria-label="translate('Switch to {view} view', { view: key })"
-								@click="scaleHTMLPreview = key"
-							>
-								<i class="bi" :class="'bi-' + key" aria-hidden="true"></i>
-							</Button>
-						</SimpleTooltip>
-					</template>
-				</div>
-			</div>
+					{{ translate("AMP source") }}
+				</TabsTrigger>
+				<TabsTrigger v-if="message.HTML" id="nav-image-alternatives-tab" value="image-alts">
+					{{ translate("Image text alternatives") }}
+				</TabsTrigger>
+				<TabsTrigger id="nav-plain-text-tab" value="text">{{ translate("Text") }}</TabsTrigger>
+				<TabsTrigger id="nav-headers-tab" value="headers">{{ translate("Headers") }}</TabsTrigger>
+				<TabsTrigger id="nav-raw-tab" value="raw">{{ translate("Raw") }}</TabsTrigger>
+				<TabsTrigger id="nav-details-tab" value="details">{{ translate("Details") }}</TabsTrigger>
+				<TabsTrigger v-if="hasAnyChecksEnabled" id="nav-checks-tab" value="checks">
+					{{ translate("Checks") }}
+					<Badge
+						v-if="activeCheck === 'html-check' && htmlScore !== false"
+						variant="secondary"
+						class="ms-1 px-1.5 py-0 text-[0.65rem]"
+						:class="scoreBadgeClass(htmlScoreColor)"
+					>
+						{{ Math.floor(htmlScore) }}%
+					</Badge>
+					<Badge
+						v-else-if="activeCheck === 'link-check' && linkCheckErrors > 0"
+						variant="destructive"
+						class="ms-1 px-1.5 py-0 text-[0.65rem]"
+					>
+						{{ formatNumber(linkCheckErrors) }}
+					</Badge>
+					<Badge
+						v-else-if="activeCheck === 'spam-check' && spamScore !== false"
+						variant="secondary"
+						class="ms-1 px-1.5 py-0 text-[0.65rem]"
+						:class="scoreBadgeClass(spamScoreColor)"
+					>
+						{{ spamScore }}
+					</Badge>
+				</TabsTrigger>
+			</TabsList>
 
 			<div id="nav-tabContent" class="devlab-reader-panel mt-3">
 				<TabsContent v-if="message.HTML != ''" id="nav-html" value="html" class="mt-0 outline-none">
 					<div
-						id="responsive-view"
-						class="devlab-mail-reading"
-						:class="scaleHTMLPreview"
-						:style="responsiveSizes[scaleHTMLPreview]"
+						class="devlab-preview-stage rounded-xl border border-border bg-muted/40 p-3 sm:p-4"
+						role="region"
+						tabindex="0"
+						:aria-label="translate('Email preview area')"
 					>
-						<iframe
-							id="preview-html"
-							target-blank=""
-							class="block w-full bg-white"
-							:srcdoc="sanitizedHTML"
-							frameborder="0"
-							style="height: 100%"
-							sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-							@load="resizeIframe"
+						<div
+							id="responsive-view"
+							class="devlab-mail-reading"
+							:class="scaleHTMLPreview"
+							:style="responsiveSizes[scaleHTMLPreview]"
 						>
-						</iframe>
+							<iframe
+								id="preview-html"
+								target-blank=""
+								class="block w-full rounded-lg border border-border bg-white shadow-[0_1px_2px_rgba(17,24,39,0.08),0_12px_32px_-12px_rgba(17,24,39,0.35)]"
+								:srcdoc="sanitizedHTML"
+								frameborder="0"
+								style="height: 100%"
+								sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+								@load="resizeIframe"
+							>
+							</iframe>
+						</div>
 					</div>
 					<Attachments
 						v-if="allAttachments(message).length"
@@ -726,7 +665,7 @@ onMounted(() => {
 					</p>
 					<p
 						v-if="message.AMPSourceUnavailable"
-						class="mt-2 rounded-md border border-amber-600/40 bg-amber-600/10 px-3 py-2 text-sm text-foreground"
+						class="mt-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-foreground"
 						role="status"
 					>
 						{{ translate("AMP source is unavailable. Download the raw email to inspect it.") }}
@@ -751,6 +690,24 @@ onMounted(() => {
 					<Headers v-if="loadHeaders" :message="message" />
 				</TabsContent>
 
+				<TabsContent id="nav-details" value="details" class="mt-0 outline-none">
+					<div class="grid gap-4" data-inbox-message-details>
+						<EmailCaptureMetadata
+							:metadata="message.CaptureMetadata"
+							:unavailable="message.CaptureMetadataUnavailable"
+						/>
+						<EmailUnsubscribe :message="message" />
+						<EmailTrackingSettings
+							:tracking="message.Tracking"
+							:unavailable="message.TrackingUnavailable"
+						/>
+						<EmailDeliverySecurity
+							:settings="message.DeliverySecurity"
+							:unavailable="message.DeliverySecurityUnavailable"
+						/>
+					</div>
+				</TabsContent>
+
 				<TabsContent
 					v-if="message.HTML"
 					id="nav-image-alternatives"
@@ -771,36 +728,71 @@ onMounted(() => {
 					></iframe>
 				</TabsContent>
 
-				<TabsContent id="nav-html-check" value="html-check" class="mt-0 outline-none">
-					<HTMLCheck
-						v-if="mailbox.showHTMLCheck && message.HTML != ''"
-						:message="message"
-						@set-html-score="(n) => (htmlScore = n)"
-						@set-badge-style="(v) => (htmlScoreColor = v)"
-					/>
-				</TabsContent>
-
 				<TabsContent
-					v-if="mailbox.showSpamCheck && mailbox.uiConfig.SpamAssassin"
-					id="nav-spam-check"
-					value="spam-check"
+					v-if="hasAnyChecksEnabled"
+					id="nav-checks"
+					value="checks"
 					class="mt-0 outline-none"
-					:aria-label="translate('Spam Analysis')"
+					:aria-label="translate('Checks')"
 				>
-					<SpamAssassin
-						:message="message"
-						@set-spam-score="(n) => (spamScore = n)"
-						@set-badge-style="(v) => (spamScoreColor = v)"
-					/>
-				</TabsContent>
+					<div class="grid gap-4">
+						<div class="flex flex-wrap items-center gap-2">
+							<span class="text-xs font-medium text-muted-foreground">{{
+								translate("Inspect")
+							}}</span>
+							<div class="devlab-segmented" role="group" :aria-label="translate('Inspect')">
+								<button
+									v-for="tool in checkTools"
+									:key="tool.id"
+									type="button"
+									:aria-pressed="activeCheck === tool.id"
+									@click="activeCheck = tool.id"
+								>
+									{{ translate(tool.label) }}
+									<span
+										v-if="tool.id === 'html-check' && htmlScore !== false"
+										class="ms-1 tabular-nums text-[0.65rem] opacity-80"
+										>{{ Math.floor(htmlScore) }}%</span
+									>
+									<span
+										v-else-if="tool.id === 'link-check' && linkCheckErrors > 0"
+										class="ms-1 tabular-nums text-[0.65rem] text-destructive opacity-80"
+										>{{ formatNumber(linkCheckErrors) }}</span
+									>
+									<span
+										v-else-if="tool.id === 'spam-check' && spamScore !== false"
+										class="ms-1 tabular-nums text-[0.65rem] opacity-80"
+										>{{ spamScore }}</span
+									>
+								</button>
+							</div>
+						</div>
 
-				<TabsContent
-					v-if="mailbox.showLinkCheck"
-					id="nav-link-check"
-					value="link-check"
-					class="mt-0 outline-none"
-				>
-					<LinkCheck :message="message" @set-link-errors="(n) => (linkCheckErrors = n)" />
+						<HTMLCheck
+							v-if="activeCheck === 'html-check' && mailbox.showHTMLCheck && message.HTML != ''"
+							:key="'html-check-' + message.ID"
+							:message="message"
+							@set-html-score="(n) => (htmlScore = n)"
+							@set-badge-style="(v) => (htmlScoreColor = v)"
+						/>
+						<LinkCheck
+							v-else-if="activeCheck === 'link-check' && mailbox.showLinkCheck"
+							:key="'link-check-' + message.ID"
+							:message="message"
+							@set-link-errors="(n) => (linkCheckErrors = n)"
+						/>
+						<SpamAssassin
+							v-else-if="
+								activeCheck === 'spam-check' &&
+								mailbox.showSpamCheck &&
+								mailbox.uiConfig.SpamAssassin
+							"
+							:key="'spam-check-' + message.ID"
+							:message="message"
+							@set-spam-score="(n) => (spamScore = n)"
+							@set-badge-style="(v) => (spamScoreColor = v)"
+						/>
+					</div>
 				</TabsContent>
 			</div>
 		</Tabs>

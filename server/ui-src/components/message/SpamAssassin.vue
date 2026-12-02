@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from "vue";
+import { Info } from "lucide-vue-next";
 import { VcDonut } from "vue-css-donut-chart";
 import axios from "axios";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -44,9 +45,9 @@ const graphSections = computed(() => {
 		p = 0;
 	}
 
-	let c = "#d97706";
+	let c = "var(--brand)";
 	if (check.value.IsSpam) {
-		c = "#dc2626";
+		c = "var(--destructive)";
 	}
 
 	return [
@@ -61,14 +62,14 @@ const graphSections = computed(() => {
 const scoreColor = computed(() => {
 	if (!check.value) return "text-foreground";
 	if (check.value.IsSpam) return "text-destructive";
-	if (check.value.Score >= 4) return "text-amber-600 dark:text-amber-400";
+	if (check.value.Score >= 4) return "text-[var(--brand)]";
 	return "text-primary";
 });
 
 const notSpamBadgeClass = computed(() => {
 	if (!check.value) return "";
 	if (check.value.Error || check.value.Score >= 4) {
-		return "bg-amber-600 text-white dark:bg-amber-400 dark:text-[var(--background)]";
+		return "bg-[var(--brand)] text-[var(--brand-foreground)]";
 	}
 	return "bg-[var(--primary)] text-[var(--primary-foreground)]";
 });
@@ -164,7 +165,7 @@ function spamRuleDescription(rule) {
 		<header class="flex flex-wrap items-center justify-between gap-3">
 			<h4 class="text-sm font-semibold tracking-tight text-foreground">{{ t("Spam Analysis") }}</h4>
 			<Button type="button" variant="outline" size="sm" @click="helpOpen = true">
-				<i class="bi bi-info-circle" aria-hidden="true"></i>
+				<Info class="size-4" aria-hidden="true" />
 				{{ t("Help") }}
 			</Button>
 		</header>
@@ -179,7 +180,7 @@ function spamRuleDescription(rule) {
 
 		<dl class="grid gap-1 text-sm">
 			<dt class="font-medium text-foreground">{{ t("Analysis destination") }}</dt>
-			<dd v-if="destination.Kind === 'network' && destination.Address" class="text-break text-muted-foreground">
+			<dd v-if="destination.Kind === 'network' && destination.Address" class="break-words text-muted-foreground">
 				<bdi dir="ltr">{{ destination.Address }}</bdi>
 				<div class="mt-0.5 text-xs">{{ t("The connection to this address is not encrypted by DevLab.") }}</div>
 			</dd>
@@ -188,7 +189,7 @@ function spamRuleDescription(rule) {
 			</dd>
 			<dd
 				v-else-if="destination.Kind === 'external' && destination.Endpoint"
-				class="text-break text-muted-foreground"
+				class="break-words text-muted-foreground"
 			>
 				<bdi dir="ltr">{{ destination.Endpoint }}</bdi>
 				<div class="mt-0.5 text-xs">
@@ -222,7 +223,7 @@ function spamRuleDescription(rule) {
 			<p v-if="pending" class="text-sm text-muted-foreground" role="status">{{ t("Analyzing…") }}</p>
 		</div>
 
-		<Alert v-if="error || (check && check.Error)" class="border-amber-500/40 bg-amber-500/10 text-foreground">
+		<Alert v-if="error || (check && check.Error)" class="border-brand/40 bg-brand/10 text-foreground">
 			<AlertDescription>
 				{{ t("Analysis could not be completed. Try again or ask your administrator to check the service.") }}
 			</AlertDescription>

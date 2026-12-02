@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from "vue";
+import { ChevronLeft, ChevronRight } from "lucide-vue-next";
 import { useRoute, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -87,7 +88,7 @@ function viewPrev() {
 			:aria-label="'View previous ' + pagination.limit + ' messages'"
 			@click="viewPrev"
 		>
-			<i class="bi bi-caret-left-fill" aria-hidden="true"></i>
+			<ChevronLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 		</Button>
 
 		<small class="text-xs tabular-nums text-muted-foreground">
@@ -119,7 +120,7 @@ function viewPrev() {
 			:aria-label="'View next ' + pagination.limit + ' messages'"
 			@click="viewNext"
 		>
-			<i class="bi bi-caret-right-fill" aria-hidden="true"></i>
+			<ChevronRight class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 		</Button>
 	</div>
 </template>

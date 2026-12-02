@@ -123,7 +123,7 @@ watch(active, async (id) => {
 					:aria-current="active === item.id ? 'true' : undefined"
 					@click="select(item.id)"
 				>
-					<i class="bi" :class="item.icon" aria-hidden="true"></i>
+					<component :is="item.icon" class="size-4 shrink-0" aria-hidden="true" />
 					<span>{{ item.label }}</span>
 				</a>
 			</li>
@@ -143,9 +143,8 @@ watch(active, async (id) => {
 	font-size: 0.8125rem;
 	line-height: 1.25rem;
 }
-.settings-nav-link i {
+.settings-nav-link svg {
 	flex-shrink: 0;
-	font-size: 0.875rem;
 }
 .settings-nav-link:hover {
 	background: var(--accent);
@@ -156,7 +155,7 @@ watch(active, async (id) => {
 	color: var(--foreground);
 	font-weight: 500;
 }
-.settings-nav-link[aria-current="true"] i {
+.settings-nav-link[aria-current="true"] svg {
 	color: var(--primary);
 }
 .settings-nav-link::before {
@@ -193,7 +192,7 @@ watch(active, async (id) => {
 		background: var(--primary);
 		color: var(--primary-foreground);
 	}
-	.settings-nav-link[aria-current="true"] i {
+	.settings-nav-link[aria-current="true"] svg {
 		color: inherit;
 	}
 }

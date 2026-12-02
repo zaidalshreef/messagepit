@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import axios from "axios";
+import { Braces } from "lucide-vue-next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -488,7 +489,7 @@ onBeforeUnmount(() => {
 		</div>
 		<div v-if="loading" class="text-muted-foreground py-4 text-sm">{{ t("Loading API collections…") }}</div>
 		<div v-else-if="!collections.length && !creating" class="devlab-workspace-empty mt-3">
-			<i class="bi bi-braces" aria-hidden="true"></i>
+			<Braces class="size-6" aria-hidden="true" />
 			<h3>{{ t("No API collections yet") }}</h3>
 			<p>
 				{{
@@ -569,7 +570,7 @@ onBeforeUnmount(() => {
 						v-for="(request, index) in selected.requests"
 						:key="request.id"
 						class="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-						:class="{ 'border-t border-border': index > 0 }"
+						:class="{'border-t border-border': index > 0 }"
 					>
 						<div class="min-w-0">
 							<div class="flex flex-wrap items-center gap-2">

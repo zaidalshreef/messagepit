@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useCommon } from "../composables/useCommon";
 import { pagination } from "../stores/pagination";
 import { t } from "../stores/locale";
+import { ArrowLeft, CircleX, Search } from "lucide-vue-next";
 import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -136,11 +137,11 @@ onUnmounted(() => {
 							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
-							<i class="bi bi-x-circle" aria-hidden="true"></i>
+							<CircleX class="size-4" aria-hidden="true" />
 						</Button>
 					</div>
 					<Button type="submit" variant="outline" size="icon" :aria-label="t('Search SMS')">
-						<i class="bi bi-search" aria-hidden="true"></i>
+						<Search class="size-4" aria-hidden="true" />
 					</Button>
 				</div>
 			</form>
@@ -152,7 +153,7 @@ onUnmounted(() => {
 					to="/sms"
 					:class="cn(buttonVariants({ variant: 'ghost' }), 'h-auto w-full justify-start gap-2 px-3 py-2')"
 				>
-					<i class="bi bi-arrow-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
+					<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 					{{ t("All SMS") }}
 				</RouterLink>
 				<p v-if="total" class="px-3 py-2 text-xs text-muted-foreground" role="status">

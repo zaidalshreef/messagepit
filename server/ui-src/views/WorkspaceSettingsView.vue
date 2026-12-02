@@ -1,6 +1,38 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import axios from "axios";
+import {
+	AlertCircle,
+	ArrowLeftRight,
+	AtSign,
+	BookOpen,
+	Braces,
+	CalendarDays,
+	ChevronDown,
+	ChevronRight,
+	Contrast,
+	FileText,
+	FolderOpen,
+	History,
+	Inbox,
+	Info,
+	Key,
+	Languages,
+	Layers,
+	Mail,
+	MailOpen,
+	MessageSquareText,
+	Palette,
+	Plug,
+	ShieldCheck,
+	SlidersHorizontal,
+	Sparkles,
+	UserCog,
+	Users,
+	UserCircle,
+	Wrench,
+	Server,
+} from "lucide-vue-next";
 import AppLayout from "../components/AppLayout.vue";
 import AuditLog from "../components/AuditLog.vue";
 import SettingsNav from "../components/settings/SettingsNav.vue";
@@ -57,48 +89,48 @@ function toolRoute(view) {
 const environmentSettingsRoute = { path: "/settings/projects", hash: "#environment-settings" };
 
 const navItems = computed(() => [
-	...(localAuth ? [{ id: "settings-account", label: t("Account"), icon: "bi-person-circle" }] : []),
-	{ id: "settings-access", label: t("Access and organization"), icon: "bi-people" },
-	{ id: "settings-environment", label: t("Environment"), icon: "bi-hdd-stack" },
-	{ id: "settings-appearance", label: t("Appearance and language"), icon: "bi-palette" },
-	{ id: "settings-connection", label: t("Connection and documentation"), icon: "bi-plug" },
-	{ id: "settings-tools", label: t("Advanced tools"), icon: "bi-tools" },
-	...(mailboxAccess ? [{ id: "instance-captures", label: t("Email, SMS and Webhooks"), icon: "bi-inboxes" }] : []),
+	...(localAuth ? [{ id: "settings-account", label: t("Account"), icon: UserCircle }] : []),
+	{ id: "settings-access", label: t("Access and organization"), icon: Users },
+	{ id: "settings-environment", label: t("Environment"), icon: Server },
+	{ id: "settings-appearance", label: t("Appearance and language"), icon: Palette },
+	{ id: "settings-connection", label: t("Connection and documentation"), icon: Plug },
+	{ id: "settings-tools", label: t("Advanced tools"), icon: Wrench },
+	...(mailboxAccess ? [{ id: "instance-captures", label: t("Email, SMS and Webhooks"), icon: Inbox }] : []),
 ]);
 
 const tools = computed(() => [
 	{
 		item: "scheduled",
 		to: toolRoute("scheduled"),
-		icon: "bi-calendar-event",
+		icon: CalendarDays,
 		title: t("Scheduled emails"),
 		description: t("Inspect and manage scheduled email sends."),
 	},
 	{
 		item: "http-mocks",
 		to: toolRoute("mocks"),
-		icon: "bi-braces-asterisk",
+		icon: Braces,
 		title: t("HTTP mocks"),
 		description: t("Configure API mock responses for the selected environment inbox."),
 	},
 	{
 		item: "api-collections",
 		to: toolRoute("api-collections"),
-		icon: "bi-collection",
+		icon: Layers,
 		title: t("API collections"),
 		description: t("Browse saved API request collections."),
 	},
 	{
 		item: "templates",
 		to: toolRoute("templates"),
-		icon: "bi-file-earmark-text",
+		icon: FileText,
 		title: t("Email templates"),
 		description: t("Edit email templates for this environment."),
 	},
 	{
 		item: "address-check",
 		to: toolRoute("address-check"),
-		icon: "bi-at",
+		icon: AtSign,
 		title: t("Check email addresses"),
 		description: t("Validate email addresses for this environment."),
 	},
@@ -107,7 +139,7 @@ const tools = computed(() => [
 				{
 					item: "ai",
 					to: "/settings/ai",
-					icon: "bi-stars",
+					icon: Sparkles,
 					title: t("AI providers"),
 					description: t("Manage approved AI providers and models."),
 				},
@@ -118,7 +150,7 @@ const tools = computed(() => [
 				{
 					item: "analysis",
 					to: "/mailbox",
-					icon: "bi-shield-check",
+					icon: ShieldCheck,
 					title: t("Email analysis"),
 					description: t(
 						"Open instance email, then run analysis with an explicit action on a selected message.",
@@ -133,21 +165,21 @@ const channels = computed(() => [
 	{
 		item: "mailbox-email",
 		to: "/projects?channel=email",
-		icon: "bi-envelope",
+		icon: Mail,
 		label: t("Email"),
 		action: t("Open Email"),
 	},
 	{
 		item: "mailbox-sms",
 		to: "/projects?channel=sms",
-		icon: "bi-chat-left-text",
+		icon: MessageSquareText,
 		label: t("SMS"),
 		action: t("Open SMS"),
 	},
 	{
 		item: "mailbox-webhooks",
 		to: "/projects?channel=webhooks",
-		icon: "bi-arrow-left-right",
+		icon: ArrowLeftRight,
 		label: t("Webhooks"),
 		action: t("Open Webhooks"),
 	},
@@ -222,7 +254,7 @@ onMounted(async () => {
 				role="alert"
 				data-settings-identity="error"
 			>
-				<i class="bi bi-exclamation-circle mt-px text-destructive" aria-hidden="true"></i>
+				<AlertCircle class="mt-px size-4 text-destructive" aria-hidden="true" />
 				<span>{{ t(error) }}</span>
 			</div>
 
@@ -232,7 +264,7 @@ onMounted(async () => {
 			>
 				<SettingsNav :items="navItems" class="mp-enter min-w-0 lg:sticky lg:top-6" />
 
-				<div class="mp-stagger grid min-w-0 max-w-4xl gap-6" data-settings-layout="dense">
+				<div class="mp-stagger grid min-w-0 max-w-4xl gap-4" data-settings-layout="dense">
 					<SettingsSection
 						v-if="localAuth"
 						id="settings-account"
@@ -244,7 +276,7 @@ onMounted(async () => {
 					>
 						<div
 							v-if="user?.subject"
-							class="flex flex-wrap items-center gap-x-2 gap-y-1 bg-muted/40 px-5 py-2.5 text-[0.8125rem] text-muted-foreground"
+							class="flex flex-wrap items-center gap-x-2 gap-y-1 bg-muted/40 px-4 py-2 text-xs text-muted-foreground"
 							data-settings-identity="signed-in"
 						>
 							<span>{{ t("Signed in as") }}</span>
@@ -264,7 +296,7 @@ onMounted(async () => {
 						</div>
 						<SettingsRow
 							to="/settings/accounts"
-							icon="bi-person-gear"
+							:icon="UserCog"
 							:title="t('Accounts')"
 							:description="
 								t(user?.admin ? 'Manage local users and passwords.' : 'Change your password.')
@@ -273,7 +305,7 @@ onMounted(async () => {
 						/>
 						<SettingsRow
 							to="/settings/accounts"
-							icon="bi-shield-lock"
+							:icon="ShieldCheck"
 							:title="t('Change my password')"
 							:description="t('Open account settings to change your local password.')"
 							data-settings-item="password"
@@ -296,13 +328,13 @@ onMounted(async () => {
 						>
 							<h3
 								id="settings-users-title"
-								class="m-0 bg-muted/40 px-5 py-2 text-xs leading-5 font-medium text-muted-foreground"
+								class="m-0 bg-muted/40 px-4 py-1.5 text-xs leading-5 font-medium tracking-tight text-muted-foreground"
 							>
 								{{ t("Users and grants") }}
 							</h3>
 							<SettingsRow
 								to="/settings/projects"
-								icon="bi-folder2-open"
+								:icon="FolderOpen"
 								:title="t('Projects and environments')"
 								:description="
 									t(
@@ -315,7 +347,7 @@ onMounted(async () => {
 							/>
 							<SettingsRow
 								to="/groups"
-								icon="bi-people"
+								:icon="Users"
 								:title="t('Groups and members')"
 								:description="
 									t(
@@ -340,13 +372,10 @@ onMounted(async () => {
 						<template #actions>
 							<span
 								v-if="otpEnvironment && environmentName"
-								class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs leading-5 font-medium text-[var(--primary)]"
+								class="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs leading-5 font-medium text-primary"
 								data-settings-environment="selected"
 							>
-								<span
-									class="size-1.5 shrink-0 rounded-full bg-[var(--primary)]"
-									aria-hidden="true"
-								></span>
+								<span class="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
 								<span class="sr-only">{{ t("Selected environment") }}:</span>
 								<bdi class="truncate" dir="auto">{{ environmentName }}</bdi>
 							</span>
@@ -355,14 +384,14 @@ onMounted(async () => {
 								class="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border px-2.5 py-0.5 text-xs leading-5 font-medium text-muted-foreground"
 								data-settings-environment="missing"
 							>
-								<i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+								<AlertCircle class="size-4" aria-hidden="true" />
 								{{ t("Select an environment") }}
 							</span>
 						</template>
 						<div data-settings-section="credentials">
 							<SettingsRow
 								:to="environmentSettingsRoute"
-								icon="bi-key"
+								:icon="Key"
 								title-tag="h3"
 								title-id="settings-credentials-title"
 								:title="t('Environment credentials')"
@@ -379,7 +408,7 @@ onMounted(async () => {
 						<div data-settings-section="retention">
 							<SettingsRow
 								:to="environmentSettingsRoute"
-								icon="bi-clock-history"
+								:icon="History"
 								title-tag="h3"
 								title-id="settings-retention-title"
 								:title="t('Retention and cleanup')"
@@ -402,12 +431,12 @@ onMounted(async () => {
 						style="--mp-i: 3"
 					>
 						<div class="divide-y divide-border" data-settings-panel="appearance">
-							<div class="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-5 py-3.5">
+							<div class="flex min-h-[var(--density-row)] flex-wrap items-center gap-x-[var(--density-gap)] gap-y-2 px-4 py-2.5">
 								<span
-									class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-background text-base text-[var(--primary)]"
+									class="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-background text-primary"
 									aria-hidden="true"
 								>
-									<i class="bi bi-circle-half"></i>
+									<Contrast class="size-4" aria-hidden="true" />
 								</span>
 								<label
 									for="settings-theme"
@@ -418,7 +447,7 @@ onMounted(async () => {
 								<NativeSelect
 									id="settings-theme"
 									v-model="theme"
-									:class="['h-9 w-full bg-background sm:w-44', controlBorder]"
+									:class="['h-8 w-full bg-background sm:w-44', controlBorder]"
 									data-settings-control="theme"
 								>
 									<option v-for="option in themeOptions" :key="option.value" :value="option.value">
@@ -426,12 +455,12 @@ onMounted(async () => {
 									</option>
 								</NativeSelect>
 							</div>
-							<div class="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-5 py-3.5">
+							<div class="flex min-h-[var(--density-row)] flex-wrap items-center gap-x-[var(--density-gap)] gap-y-2 px-4 py-2.5">
 								<span
-									class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-background text-base text-[var(--primary)]"
+									class="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-background text-primary"
 									aria-hidden="true"
 								>
-									<i class="bi bi-translate"></i>
+									<Languages class="size-4" aria-hidden="true" />
 								</span>
 								<span
 									id="settings-language-label"
@@ -452,10 +481,8 @@ onMounted(async () => {
 										type="button"
 										variant="ghost"
 										size="xs"
-										class="h-8 flex-1 rounded-md px-3.5 text-[0.8125rem] sm:flex-none"
-										:class="
-											locale === option.value
-												? 'bg-background text-foreground shadow-xs hover:bg-background'
+										class="h-8 flex-1 rounded-md px-3 text-xs sm:flex-none"
+										:class="locale === option.value ? 'bg-background text-foreground shadow-xs hover:bg-background'
 												: 'text-muted-foreground hover:bg-transparent hover:text-foreground'
 										"
 										:aria-pressed="locale === option.value"
@@ -468,7 +495,7 @@ onMounted(async () => {
 							</div>
 						</div>
 						<SettingsRow
-							icon="bi-sliders"
+							:icon="SlidersHorizontal"
 							:title="t('MIM DevLab UI settings')"
 							:description="t('Web UI preferences, message options, and related local controls.')"
 							data-settings-item="ui-settings"
@@ -487,14 +514,14 @@ onMounted(async () => {
 					>
 						<SettingsRow
 							:to="{ path: '/settings/projects', hash: '#integration' }"
-							icon="bi-plug"
+							:icon="Plug"
 							:title="t('Connection guide')"
 							:description="t('Connect applications and CI to a project environment.')"
 							data-settings-item="integration"
 						/>
 						<SettingsRow
 							:href="resolve('/api/v1/')"
-							icon="bi-book"
+							:icon="BookOpen"
 							:title="t('API documentation')"
 							:description="t('Open the locally served API docs for this instance.')"
 							data-settings-item="api-docs"
@@ -502,24 +529,24 @@ onMounted(async () => {
 						/>
 						<details id="settings-email-client-help" class="group/help" data-settings-help="email-client">
 							<summary
-								class="flex list-none items-center gap-3.5 px-5 py-3.5 text-foreground transition-colors duration-150 ease-out hover:bg-accent/60 focus-visible:outline-offset-[-3px]! [&::-webkit-details-marker]:hidden"
+								class="flex min-h-[var(--density-row)] list-none items-center gap-[var(--density-gap)] px-4 py-2.5 text-foreground transition-colors duration-150 ease-out hover:bg-accent/60 focus-visible:outline-offset-[-3px]! [&::-webkit-details-marker]:hidden"
 							>
 								<span
-									class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-background text-base text-[var(--primary)]"
+									class="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-background text-primary"
 									aria-hidden="true"
 								>
-									<i class="bi bi-envelope-open"></i>
+									<MailOpen class="size-4" aria-hidden="true" />
 								</span>
 								<span class="min-w-0 flex-1 text-sm leading-5 font-medium">
 									{{ t("How to open this email in Outlook or another client") }}
 								</span>
-								<i
-									class="bi bi-chevron-down shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-open/help:rotate-180"
+								<ChevronDown
+									class="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-open/help:rotate-180"
 									aria-hidden="true"
-								></i>
+								/>
 							</summary>
-							<div class="px-[1.25rem] pb-5 sm:ps-[4.375rem]">
-								<ol role="list" class="m-0 grid list-none gap-2.5 p-0">
+							<div class="px-4 pb-4 sm:ps-[3.75rem]">
+								<ol role="list" class="m-0 grid list-none gap-2 p-0">
 									<li
 										v-for="(step, index) in emailClientSteps"
 										:key="index"
@@ -534,9 +561,9 @@ onMounted(async () => {
 									</li>
 								</ol>
 								<p
-									class="mt-3.5 mb-0 flex items-start gap-2 text-[0.8125rem] leading-5 text-muted-foreground"
+									class="mt-3 mb-0 flex items-start gap-2 text-xs leading-5 text-muted-foreground"
 								>
-									<i class="bi bi-info-circle mt-px shrink-0" aria-hidden="true"></i>
+									<Info class="mt-px size-4 shrink-0" aria-hidden="true" />
 									<span>{{
 										t(
 											"The browser preview is not Outlook or Gmail fidelity. Open the .eml in a real client to verify rendering.",
@@ -562,21 +589,21 @@ onMounted(async () => {
 					>
 						<details class="group/tools" data-settings-disclosure="advanced-tools">
 							<summary
-								class="devlab-settings-disclosure-summary flex items-center gap-3.5 px-5 py-3.5 transition-colors duration-150 ease-out before:hidden! hover:bg-accent/60 focus-visible:outline-offset-[-3px]!"
+								class="flex min-h-[var(--density-row)] list-none items-center gap-[var(--density-gap)] px-4 py-2.5 transition-colors duration-150 ease-out hover:bg-accent/60 focus-visible:outline-offset-[-3px]! [&::-webkit-details-marker]:hidden"
 							>
 								<span
-									class="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-background text-base text-[var(--primary)]"
+									class="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-background text-primary"
 									aria-hidden="true"
 								>
-									<i class="bi bi-sliders"></i>
+									<SlidersHorizontal class="size-4" aria-hidden="true" />
 								</span>
-								<span class="min-w-0 flex-1">{{ t("Show advanced tools") }}</span>
-								<i
-									class="bi bi-chevron-down shrink-0 text-sm text-muted-foreground transition-transform duration-200 ease-out group-open/tools:rotate-180"
+								<span class="min-w-0 flex-1 text-sm font-medium">{{ t("Show advanced tools") }}</span>
+								<ChevronDown
+									class="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out group-open/tools:rotate-180"
 									aria-hidden="true"
-								></i>
+								/>
 							</summary>
-							<div class="grid gap-4 border-t border-border bg-muted/20 px-5 py-5">
+							<div class="grid gap-3 border-t border-border bg-muted/20 px-4 py-4">
 								<div class="@container">
 									<ul
 										role="list"
@@ -598,7 +625,7 @@ onMounted(async () => {
 								<div
 									class="flex items-start gap-2 rounded-md border border-border bg-background px-3 py-2 text-xs leading-5 text-muted-foreground"
 								>
-									<i class="bi bi-translate mt-px shrink-0" aria-hidden="true"></i>
+									<Languages class="mt-px size-4 shrink-0" aria-hidden="true" />
 									<div class="grid gap-0.5">
 										<p class="m-0" data-settings-locale="body-localized">
 											{{
@@ -634,25 +661,25 @@ onMounted(async () => {
 						data-settings-section="instance"
 						style="--mp-i: 6"
 					>
-						<div class="@container px-5 py-4">
-							<ul role="list" class="m-0 grid list-none gap-2.5 p-0 @md:grid-cols-3">
+						<div class="@container px-4 py-3">
+							<ul role="list" class="m-0 grid list-none gap-2 p-0 @md:grid-cols-3">
 								<li v-for="channel in channels" :key="channel.item" class="min-w-0">
 									<RouterLink
 										:to="channel.to"
-										class="group/channel flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-medium text-foreground no-underline transition-colors duration-150 ease-out hover:border-primary/40 hover:bg-accent/50 hover:text-foreground"
+										class="mp-card-interactive mp-press group/channel flex items-center gap-2.5 rounded-lg border border-border bg-background px-3 py-2.5 text-sm font-medium text-foreground no-underline hover:bg-accent/50 hover:text-foreground"
 										:aria-label="channel.action"
 										:data-settings-item="channel.item"
 									>
-										<i
-											class="bi shrink-0 text-[var(--primary)]"
-											:class="channel.icon"
+										<component
+											:is="channel.icon"
+											class="size-4 shrink-0 text-primary"
 											aria-hidden="true"
-										></i>
+										/>
 										<span class="min-w-0 flex-1 truncate">{{ channel.label }}</span>
-										<i
-											class="bi bi-chevron-right shrink-0 text-xs text-muted-foreground transition-transform duration-150 ease-out group-hover/channel:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/channel:-translate-x-0.5"
+										<ChevronRight
+											class="size-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-out group-hover/channel:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover/channel:-translate-x-0.5"
 											aria-hidden="true"
-										></i>
+										/>
 									</RouterLink>
 								</li>
 							</ul>

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from "vue";
+import { ArrowLeft } from "lucide-vue-next";
 import EnvironmentHTTPMocks from "./EnvironmentHTTPMocks.vue";
 import APICollections from "./APICollections.vue";
 import EnvironmentEmailTemplates from "./EnvironmentEmailTemplates.vue";
@@ -56,14 +57,14 @@ watch(
 		/>
 		<div v-else-if="view === 'scheduled'" id="environment-scheduled" class="devlab-channel-tool">
 			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
-				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 				{{ inboxBackLabel }}
 			</RouterLink>
 			<ScheduledEmails :key="environment.id" :environment="environment.id" :can-write="canDelete" />
 		</div>
 		<div v-else-if="view === 'mocks'" id="environment-mocks" class="devlab-channel-tool">
 			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
-				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 				{{ inboxBackLabel }}
 			</RouterLink>
 			<EnvironmentHTTPMocks
@@ -75,14 +76,14 @@ watch(
 		</div>
 		<div v-else-if="view === 'api-collections'" id="environment-api-collections" class="devlab-channel-tool">
 			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
-				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 				{{ inboxBackLabel }}
 			</RouterLink>
 			<APICollections :key="environment.id" :project-id="environment.project_id" :can-write="canDelete" />
 		</div>
 		<div v-else-if="view === 'templates'" id="environment-templates" class="devlab-channel-tool">
 			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
-				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 				{{ inboxBackLabel }}
 			</RouterLink>
 			<EnvironmentEmailTemplates
@@ -95,7 +96,7 @@ watch(
 		</div>
 		<div v-else-if="view === 'address-check'" id="environment-address-check" class="devlab-channel-tool">
 			<RouterLink :to="inboxBackLink" class="devlab-back-link mb-3">
-				<i class="bi bi-arrow-left" aria-hidden="true"></i>
+				<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 				{{ inboxBackLabel }}
 			</RouterLink>
 			<EmailAddressCheck :key="environment.id" :environment="environment.id" />

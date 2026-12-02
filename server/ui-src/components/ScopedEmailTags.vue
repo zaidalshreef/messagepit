@@ -5,6 +5,8 @@ import EmailTagWarning from "./EmailTagWarning.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 
+import { X } from "lucide-vue-next";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -92,7 +94,7 @@ onBeforeUnmount(() => controller?.abort());
 					:disabled="pending"
 					@click="change(tag, false)"
 				>
-					<i class="bi bi-x-lg" aria-hidden="true"></i>
+					<X class="size-3.5" aria-hidden="true" />
 				</button>
 			</li>
 		</ul>

@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
 import axios from "axios";
+import { ArrowLeft } from "lucide-vue-next";
 import AppLayout from "../components/AppLayout.vue";
 import AccountSecurity from "../components/AccountSecurity.vue";
 import LocalAccounts from "../components/LocalAccounts.vue";
@@ -25,7 +26,7 @@ onMounted(async () => {
 	<AppLayout active-tab="settings" offcanvas-id="accountsOffcanvas" :show-sidebar="false">
 		<main class="devlab-workspace overflow-y-auto px-3 py-4 md:px-6">
 			<RouterLink to="/settings" class="devlab-back-link"
-				><i class="bi bi-arrow-left rtl:-scale-x-100" aria-hidden="true"></i>
+				><ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 				{{ t("Workspace settings") }}</RouterLink
 			>
 			<div class="devlab-page-heading">

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { Eye, Mail, RefreshCw, Trash2 } from "lucide-vue-next";
 import NavSelected from "../components/NavSelected.vue";
 import AjaxLoader from "./AjaxLoader.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -29,7 +30,7 @@ const deleteAllDescription = computed(() =>
 );
 
 const navItemClass =
-	"flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+	"mp-press flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 function reloadInbox() {
 	const paginationParams = getPaginationParams();
@@ -91,9 +92,9 @@ function requestDeleteAll() {
 		data-legacy-body="body-localized"
 		:aria-label="t('Inbox')"
 	>
-		<button type="button" :class="[navItemClass, 'bg-accent/70 font-medium']" @click="reloadInbox">
-			<i v-if="mailbox.connected" class="bi bi-envelope-fill shrink-0" aria-hidden="true"></i>
-			<i v-else class="bi bi-arrow-clockwise shrink-0" aria-hidden="true"></i>
+		<button type="button" :class="[navItemClass,'bg-accent/70 font-medium']" @click="reloadInbox">
+			<Mail v-if="mailbox.connected" class="size-4 shrink-0" aria-hidden="true" />
+			<RefreshCw v-else class="size-4 shrink-0" aria-hidden="true" />
 			<span class="min-w-0 flex-1 truncate">{{ t("Inbox") }}</span>
 			<Badge v-if="mailbox.unread" variant="secondary" class="ms-auto font-normal" :title="t('Unread messages')">
 				{{ formatNumber(mailbox.unread) }}
@@ -102,13 +103,13 @@ function requestDeleteAll() {
 
 		<template v-if="!mailbox.selected.length">
 			<button type="button" :class="navItemClass" :disabled="!mailbox.unread" @click="requestMarkAllRead">
-				<i class="bi bi-eye-fill shrink-0" aria-hidden="true"></i>
+				<Eye class="size-4 shrink-0" aria-hidden="true" />
 				{{ t("Mark all read") }}
 			</button>
 			<!-- checking if MessageRelay is defined prevents UI flicker while loading -->
 			<template v-if="mailbox.uiConfig.MessageRelay && !mailbox.uiConfig.HideDeleteAllButton">
 				<button type="button" :class="navItemClass" :disabled="!mailbox.total" @click="requestDeleteAll">
-					<i class="bi bi-trash-fill shrink-0 text-destructive" aria-hidden="true"></i>
+					<Trash2 class="size-4 shrink-0 text-destructive" aria-hidden="true" />
 					{{ t("Delete all") }}
 				</button>
 			</template>

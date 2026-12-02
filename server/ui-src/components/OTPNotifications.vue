@@ -312,29 +312,29 @@ onBeforeUnmount(() => {
 	>
 		<summary>
 			{{ t("OTP notifications") }}
-			<span class="text-muted" role="status"
+			<span class="text-muted-foreground" role="status"
 				>· {{ t(loading ? "Checking…" : !statusKnown ? "Status unavailable" : enabled ? "On" : "Off") }}</span
 			>
 		</summary>
 		<div class="pt-2">
-			<p class="small text-muted mb-2">
+			<p class="text-sm text-muted-foreground mb-2">
 				{{
 					t(
 						"Receive codes from captured email and SMS in this environment, including while the app is closed. Your browser's push service delivers the encrypted alert; codes may appear on your lock screen. Enabling a different environment replaces this one.",
 					)
 				}}
 			</p>
-			<p v-if="!supported" class="small text-muted mb-2">
+			<p v-if="!supported" class="text-sm text-muted-foreground mb-2">
 				{{
 					t(
 						"Notifications require a secure connection and a supported browser. On iPhone or iPad, add the app to your Home Screen first.",
 					)
 				}}
 			</p>
-			<p v-if="supported && !lockAvailable" class="small text-muted mb-2">
+			<p v-if="supported && !lockAvailable" class="text-sm text-muted-foreground mb-2">
 				{{ t("This browser cannot coordinate notification changes between tabs. Use one tab at a time.") }}
 			</p>
-			<p v-if="!loading && statusKnown && !configured && !enabled" class="small text-muted mb-2">
+			<p v-if="!loading && statusKnown && !configured && !enabled" class="text-sm text-muted-foreground mb-2">
 				{{ t("Background notifications are not configured. Contact your administrator.") }}
 			</p>
 			<Button
@@ -367,7 +367,7 @@ onBeforeUnmount(() => {
 				{{ t("Try again") }}
 			</Button>
 			<template v-if="!loading && statusKnown && configured">
-				<p class="small text-muted mt-2 mb-0">
+				<p class="text-sm text-muted-foreground mt-2 mb-0">
 					{{
 						t(
 							"Alerts are best effort. New sends stop at sign-out, session expiry, or server restart; an alert already queued may arrive briefly afterward. Manage device permission in system settings.",
@@ -375,7 +375,7 @@ onBeforeUnmount(() => {
 					}}
 				</p>
 			</template>
-			<p v-if="message" class="small mt-2 mb-0" role="status">{{ t(message) }}</p>
+			<p v-if="message" class="text-sm mt-2 mb-0" role="status">{{ t(message) }}</p>
 		</div>
 	</details>
 </template>

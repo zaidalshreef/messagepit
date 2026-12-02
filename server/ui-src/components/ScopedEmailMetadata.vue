@@ -26,7 +26,7 @@ const localCopyRecipients = computed(() =>
 </script>
 
 <template>
-	<p v-if="localCopyRecipients.length" class="small text-muted">
+	<p v-if="localCopyRecipients.length" class="text-sm text-muted-foreground">
 		{{ t("The original recipient information remains unchanged in this copy.") }}
 	</p>
 	<section
@@ -40,7 +40,7 @@ const localCopyRecipients = computed(() =>
 			<div v-if="message.EmailStream">
 				<dt>{{ t("Email stream") }}</dt>
 				<dd>
-					<bdi class="text-break" dir="ltr" translate="no">{{ message.EmailStream }}</bdi>
+					<bdi class="break-words" dir="ltr" translate="no">{{ message.EmailStream }}</bdi>
 				</dd>
 			</div>
 			<div v-for="row in rows" :key="row.label" :data-recipient-field="row.label">
@@ -56,7 +56,7 @@ const localCopyRecipients = computed(() =>
 							<span v-if="!address.Name && !address.Address">{{ t("No address available") }}</span>
 						</template>
 					</template>
-					<span v-else class="text-muted">{{ t("No address available") }}</span>
+					<span v-else class="text-muted-foreground">{{ t("No address available") }}</span>
 				</dd>
 			</div>
 			<div v-if="localCopyRecipients.length">
@@ -64,7 +64,7 @@ const localCopyRecipients = computed(() =>
 				<dd>
 					<ul class="list-unstyled mb-0">
 						<li v-for="(recipient, index) in localCopyRecipients" :key="index">
-							<bdi class="text-break" dir="ltr" translate="no">{{ recipient }}</bdi>
+							<bdi class="break-words" dir="ltr" translate="no">{{ recipient }}</bdi>
 						</li>
 					</ul>
 				</dd>

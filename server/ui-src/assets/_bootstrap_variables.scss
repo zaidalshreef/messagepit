@@ -1,19 +1,13 @@
-// Removed "Noto Color Emoji" from list re: https://github.com/axllent/mailpit/issues/92
 $font-family-sans-serif:
     "IBM Plex Sans",
     "IBM Plex Sans Arabic",
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    "Helvetica Neue",
-    "Noto Sans",
-    "Liberation Sans",
-    Arial,
-    sans-serif,
-    "Apple Color Emoji",
-    "Segoe UI Emoji",
-    "Segoe UI Symbol";
+    ui-sans-serif,
+    system-ui;
+
+$font-family-monospace:
+    "IBM Plex Mono",
+    ui-monospace,
+    monospace;
 
 $link-decoration: none;
 $primary: #0f766e;

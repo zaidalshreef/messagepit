@@ -4,12 +4,30 @@ import axios from "axios";
 import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import ColorHash from "color-hash";
+import {
+	CalendarDays,
+	FileArchive,
+	FileAudio,
+	FileCheck,
+	FileDown,
+	FileImage,
+	FileSpreadsheet,
+	FileText,
+	FileType,
+	FileVideo,
+	Presentation,
+} from "lucide-vue-next";
 import { mailbox } from "../stores/mailbox";
 import { limitOptions } from "../stores/pagination";
 
 dayjs.extend(relativeTime);
 
-const _colorHash = new ColorHash({ lightness: 0.3, saturation: [0.35, 0.5, 0.65] });
+// Constrain to MIM Bright Blue hue family — DESIGN bans competing accents / arbitrary ColorHash hues.
+const _colorHash = new ColorHash({
+	hue: { min: 165, max: 185 },
+	lightness: [0.35, 0.45, 0.55],
+	saturation: [0.22, 0.32, 0.42],
+});
 export const mailboxHome = document.getElementById("app")?.dataset.sharedAuth === "true" ? "/mailbox" : "/";
 
 export function useCommon() {
@@ -158,18 +176,18 @@ export function useCommon() {
 
 	function attachmentIcon(a) {
 		const ext = a.FileName.split(".").pop().toLowerCase();
-		if (a.ContentType.match(/^image\//)) return "bi-file-image-fill";
-		if (a.ContentType.match(/\/pdf$/) || ext === "pdf") return "bi-file-pdf-fill";
-		if (["doc", "docx", "odt", "rtf"].includes(ext)) return "bi-file-word-fill";
-		if (["xls", "xlsx", "ods"].includes(ext)) return "bi-file-spreadsheet-fill";
-		if (["ppt", "pptx", "key", "odp"].includes(ext)) return "bi-file-slides-fill";
-		if (["zip", "tar", "rar", "bz2", "gz", "xz"].includes(ext)) return "bi-file-zip-fill";
-		if (["ics"].includes(ext)) return "bi-calendar-event";
-		if (a.ContentType.match(/^audio\//)) return "bi-file-music-fill";
-		if (a.ContentType.match(/^video\//)) return "bi-file-play-fill";
-		if (a.ContentType.match(/\/calendar$/)) return "bi-file-check-fill";
-		if (a.ContentType.match(/^text\//) || ["txt", "sh", "log"].includes(ext)) return "bi-file-text-fill";
-		return "bi-file-arrow-down-fill";
+		if (a.ContentType.match(/^image\//)) return FileImage;
+		if (a.ContentType.match(/\/pdf$/) || ext === "pdf") return FileType;
+		if (["doc", "docx", "odt", "rtf"].includes(ext)) return FileText;
+		if (["xls", "xlsx", "ods"].includes(ext)) return FileSpreadsheet;
+		if (["ppt", "pptx", "key", "odp"].includes(ext)) return Presentation;
+		if (["zip", "tar", "rar", "bz2", "gz", "xz"].includes(ext)) return FileArchive;
+		if (["ics"].includes(ext)) return CalendarDays;
+		if (a.ContentType.match(/^audio\//)) return FileAudio;
+		if (a.ContentType.match(/^video\//)) return FileVideo;
+		if (a.ContentType.match(/\/calendar$/)) return FileCheck;
+		if (a.ContentType.match(/^text\//) || ["txt", "sh", "log"].includes(ext)) return FileText;
+		return FileDown;
 	}
 
 	function colorHash(s) {

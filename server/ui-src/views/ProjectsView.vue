@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { ArrowLeft, ChevronRight, Folder, FolderOpen, Inbox } from "lucide-vue-next";
 import axios from "axios";
 import { useRoute, useRouter } from "vue-router";
 import AppLayout from "../components/AppLayout.vue";
@@ -512,7 +513,7 @@ onMounted(async () => {
 			:class="manage ? 'overflow-y-auto' : 'devlab-inbox-workspace overflow-hidden'"
 		>
 			<RouterLink v-if="manage" to="/settings" class="devlab-back-link"
-				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
+				><ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" /> {{ t("Workspace settings") }}</RouterLink
 			>
 			<div v-if="manage" class="devlab-page-heading">
 				<div>
@@ -552,7 +553,7 @@ onMounted(async () => {
 					:channel="captureChannel"
 				/>
 				<div v-else-if="!busy" v-tilt class="devlab-workspace-empty mp-card mp-enter">
-					<i class="bi bi-inbox" aria-hidden="true"></i>
+					<Inbox class="size-5" aria-hidden="true" />
 					<h2>{{ t(project ? "Select an environment" : "Select a project") }}</h2>
 					<p>{{ t("Choose a project and environment to inspect captured activity.") }}</p>
 					<RouterLink to="/settings/projects" :class="buttonVariants({ variant: 'outline' })">{{
@@ -574,7 +575,7 @@ onMounted(async () => {
 							<select
 								id="project-group"
 								:value="groupID"
-								:class="[selectClass, 'mb-3']"
+								:class="[selectClass,'mb-3']"
 								:disabled="busy || !groups.length"
 								@change="changeGroup"
 							>
@@ -598,9 +599,7 @@ onMounted(async () => {
 									:key="item.id"
 									type="button"
 									class="flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 py-2 text-start text-sm transition-[background-color,color] duration-75"
-									:class="
-										project?.id === item.id
-											? 'bg-primary/15 font-semibold text-foreground shadow-[inset_2px_0_0_var(--primary)]'
+									:class="project?.id === item.id ? 'bg-primary/15 font-semibold text-foreground shadow-[inset_2px_0_0_var(--primary)]'
 											: 'hover:bg-accent'
 									"
 									:style="{ '--mp-i': index }"
@@ -608,13 +607,13 @@ onMounted(async () => {
 									:disabled="busy"
 									@click="selectProjectFromList(item)"
 								>
-									<i class="bi bi-folder2 text-muted-foreground" aria-hidden="true"></i
-									><bdi class="min-w-0 flex-1 truncate" dir="auto">{{ item.name }}</bdi>
-									<i
+									<Folder class="size-4 text-muted-foreground" aria-hidden="true" />
+									<bdi class="min-w-0 flex-1 truncate" dir="auto">{{ item.name }}</bdi>
+									<ChevronRight
 										v-if="project?.id === item.id"
-										class="bi bi-chevron-right text-muted-foreground"
+										class="size-3.5 text-muted-foreground rtl:-scale-x-100"
 										aria-hidden="true"
-									></i>
+									/>
 								</button>
 							</div>
 							<form v-if="user?.admin && groupID" class="flex gap-2" @submit.prevent="createProject">
@@ -714,7 +713,7 @@ onMounted(async () => {
 											{{ t("Add environment") }}
 										</Button>
 									</form>
-									<p v-if="!openWorkspace" class="small text-muted mt-2">
+									<p v-if="!openWorkspace" class="text-sm text-muted-foreground mt-2">
 										{{ t("Group members need a separate project role.") }}
 									</p>
 									<ul
@@ -803,7 +802,7 @@ onMounted(async () => {
 									</summary>
 									<p
 										v-if="environment"
-										class="small text-muted mt-3 mb-0"
+										class="text-sm text-muted-foreground mt-3 mb-0"
 										data-connection-guide="intro"
 									>
 										{{ t("Connect an application or CI") }} · {{ t("Connection instructions for") }}
@@ -855,7 +854,7 @@ onMounted(async () => {
 						v-else
 						class="devlab-empty-project rounded-lg border border-dashed border-border bg-card/50 p-8 text-center"
 					>
-						<i class="bi bi-folder2-open" aria-hidden="true"></i>
+						<FolderOpen class="size-5" aria-hidden="true" />
 						<h2>{{ t("Select a project") }}</h2>
 						<p class="text-muted-foreground">
 							{{ t("Choose a project from the list to open its environments and captured data.") }}
@@ -873,7 +872,7 @@ onMounted(async () => {
 		>
 			<header class="devlab-studio-embed-bar">
 				<strong>{{ t("MIM API Studio") }}</strong>
-				<span class="text-muted small">{{
+				<span class="text-muted-foreground text-sm">{{
 					t("Separate product — postMessage token handoff (no iframe cookie SSO)")
 				}}</span>
 				<div class="flex gap-2">

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
+import { ArrowLeft, Eye, Trash2 } from "lucide-vue-next";
 import NavSelected from "../components/NavSelected.vue";
 import AjaxLoader from "./AjaxLoader.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -30,7 +31,7 @@ const deleteAllDescription = computed(() => {
 });
 
 const navItemClass =
-	"flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+	"mp-press flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 function loadMessages() {
 	hideNav();
@@ -97,7 +98,7 @@ function requestDeleteAll() {
 
 	<nav class="my-2 grid gap-0.5" :class="mailbox.uiConfig.Label ? 'mt-0' : ''" aria-label="Search mailbox">
 		<RouterLink :to="mailboxHome" :class="navItemClass" @click="pagination.start = 0">
-			<i class="bi bi-arrow-return-left shrink-0" aria-hidden="true"></i>
+			<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 			<span class="min-w-0 flex-1 truncate">Inbox</span>
 			<Badge v-if="mailbox.unread" variant="secondary" class="ms-auto font-normal" title="Unread messages">
 				{{ formatNumber(mailbox.unread) }}
@@ -111,13 +112,13 @@ function requestDeleteAll() {
 				:disabled="!mailbox.messages_unread"
 				@click="requestMarkAllRead"
 			>
-				<i class="bi bi-eye-fill shrink-0" aria-hidden="true"></i>
+				<Eye class="size-4 shrink-0" aria-hidden="true" />
 				Mark all read
 			</button>
 			<!-- checking if MessageRelay is defined prevents UI flicker while loading -->
 			<template v-if="mailbox.uiConfig.MessageRelay && !mailbox.uiConfig.HideDeleteAllButton">
 				<button type="button" :class="navItemClass" :disabled="!mailbox.count" @click="requestDeleteAll">
-					<i class="bi bi-trash-fill shrink-0 text-destructive" aria-hidden="true"></i>
+					<Trash2 class="size-4 shrink-0 text-destructive" aria-hidden="true" />
 					Delete all
 				</button>
 			</template>

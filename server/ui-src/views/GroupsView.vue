@@ -1,5 +1,6 @@
 <script setup>
 import { onMounted, ref } from "vue";
+import { ArrowLeft, Users } from "lucide-vue-next";
 import axios from "axios";
 import AppLayout from "../components/AppLayout.vue";
 import { Button } from "@/components/ui/button";
@@ -132,7 +133,7 @@ onMounted(async () => {
 	>
 		<main class="devlab-workspace overflow-y-auto px-3 py-4 md:px-6">
 			<RouterLink to="/settings" class="devlab-back-link"
-				><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
+				><ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" /> {{ t("Workspace settings") }}</RouterLink
 			>
 			<div class="devlab-page-heading">
 				<div>
@@ -177,17 +178,15 @@ onMounted(async () => {
 							:key="group.id"
 							type="button"
 							class="flex min-h-9 w-full items-center gap-2 rounded-md border border-border bg-card px-2.5 py-2 text-start text-sm transition-[background-color,border-color,transform] duration-150 ease-out"
-							:class="
-								selected?.id === group.id
-									? 'border-primary/40 bg-primary/15 font-semibold shadow-[inset_2px_0_0_var(--primary)]'
+							:class="selected?.id === group.id ? 'border-primary/40 bg-primary/15 font-semibold shadow-[inset_2px_0_0_var(--primary)]'
 									: 'hover:bg-accent'
 							"
 							:style="{ '--mp-i': index }"
 							:aria-pressed="selected?.id === group.id"
 							@click="selectGroup(group)"
 						>
-							<i class="bi bi-people text-muted-foreground" aria-hidden="true"></i
-							><bdi class="min-w-0 truncate" dir="auto">{{ group.name }}</bdi>
+							<Users class="size-4 text-muted-foreground" aria-hidden="true" />
+							<bdi class="min-w-0 truncate" dir="auto">{{ group.name }}</bdi>
 						</button>
 					</div>
 				</div>
@@ -267,7 +266,7 @@ onMounted(async () => {
 						class="mp-card mp-enter grid justify-items-center gap-2 border-dashed p-10 text-center"
 					>
 						<span class="grid size-12 place-items-center rounded-xl bg-primary/10 text-xl text-primary">
-							<i class="bi bi-people" aria-hidden="true"></i>
+							<Users class="size-5" aria-hidden="true" />
 						</span>
 						<h2 class="mb-0 text-base font-semibold tracking-tight">{{ t("Select a group") }}</h2>
 						<p class="text-muted-foreground mb-0 max-w-sm text-sm">

@@ -1,5 +1,6 @@
 <script setup>
 import { useRouter } from "vue-router";
+import { ChevronDown, Tag } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -16,7 +17,7 @@ const router = useRouter();
 const { colorHash, hideNav } = useCommon();
 
 const tagItemClass =
-	"devlab-sidebar-tag flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+	"devlab-sidebar-tag mp-press flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-xs text-foreground no-underline transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function escapeRegex(value) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -78,7 +79,7 @@ function toggleTag(e, tag) {
 				<DropdownMenuTrigger as-child>
 					<Button type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs">
 						Options
-						<i class="bi bi-chevron-down text-[0.65rem]" aria-hidden="true"></i>
+						<ChevronDown class="size-3.5" aria-hidden="true" />
 					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" class="w-44">
@@ -102,7 +103,11 @@ function toggleTag(e, tag) {
 				@click.meta="toggleTag($event, tag)"
 				@click.ctrl="toggleTag($event, tag)"
 			>
-				<i class="bi shrink-0" :class="inSearch(tag) ? 'bi-tag-fill' : 'bi-tag'" aria-hidden="true"></i>
+				<Tag
+					class="size-4 shrink-0"
+					:fill="inSearch(tag) ? 'currentColor' : 'none'"
+					aria-hidden="true"
+				/>
 				<span class="min-w-0 truncate" dir="auto">{{ tag }}</span>
 			</RouterLink>
 		</nav>

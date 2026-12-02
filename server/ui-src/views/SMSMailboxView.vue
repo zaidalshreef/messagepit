@@ -10,6 +10,7 @@ import { useCommon } from "../composables/useCommon";
 import { pagination } from "../stores/pagination";
 import { smsStore } from "../stores/sms";
 import { t } from "../stores/locale";
+import { CircleX, Eye, MessageSquareText, Search, Trash2 } from "lucide-vue-next";
 import { computed, inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import axios from "axios";
@@ -218,11 +219,11 @@ onUnmounted(() => {
 							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
-							<i class="bi bi-x-circle" aria-hidden="true"></i>
+							<CircleX class="size-4" aria-hidden="true" />
 						</Button>
 					</div>
 					<Button type="submit" variant="outline" size="icon" :aria-label="t('Search SMS')">
-						<i class="bi bi-search" aria-hidden="true"></i>
+						<Search class="size-4" aria-hidden="true" />
 					</Button>
 				</div>
 			</form>
@@ -230,19 +231,19 @@ onUnmounted(() => {
 
 		<template #sidebar>
 			<nav class="my-2 grid gap-0.5" data-legacy-body="body-localized" :aria-label="t('SMS')">
-				<button type="button" :class="[navItemClass, 'bg-accent/70 font-medium']" disabled>
-					<i class="bi bi-chat-fill shrink-0" aria-hidden="true"></i>
+				<button type="button" :class="[navItemClass,'bg-accent/70 font-medium']" disabled>
+					<MessageSquareText class="size-4 shrink-0" aria-hidden="true" />
 					<span class="min-w-0 flex-1 truncate text-start">{{ t("SMS") }}</span>
 					<Badge v-if="smsStore.unread" variant="secondary" class="ms-auto font-normal">
 						{{ formatNumber(smsStore.unread) }}
 					</Badge>
 				</button>
 				<button type="button" :class="navItemClass" :disabled="!smsStore.unread" @click="markAllRead">
-					<i class="bi bi-eye-fill shrink-0" aria-hidden="true"></i>
+					<Eye class="size-4 shrink-0" aria-hidden="true" />
 					{{ t("Mark all read") }}
 				</button>
 				<button type="button" :class="navItemClass" :disabled="!smsStore.total" @click="deleteAll">
-					<i class="bi bi-trash-fill shrink-0 text-destructive" aria-hidden="true"></i>
+					<Trash2 class="size-4 shrink-0 text-destructive" aria-hidden="true" />
 					{{ t("Delete all") }}
 				</button>
 			</nav>

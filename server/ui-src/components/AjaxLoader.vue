@@ -16,7 +16,7 @@ defineProps({
 		aria-busy="true"
 	>
 		<div
-			class="flex flex-col items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-card-foreground shadow-lg"
+			class="mp-glass flex flex-col items-center gap-2 rounded-lg border border-border px-4 py-3 text-card-foreground shadow-lg"
 			role="status"
 		>
 			<span

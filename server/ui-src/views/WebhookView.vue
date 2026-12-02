@@ -1,12 +1,14 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, inject, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Send, Trash2, XCircle } from "lucide-vue-next";
 import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
 import DevLabBrand from "../components/DevLabBrand.vue";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SimpleTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useCommon } from "../composables/useCommon";
@@ -24,6 +26,7 @@ const { loading, get, del, resolve, formatNumber } = useCommon();
 const message = ref(false);
 const messagesList = ref([]);
 const errorMessage = ref(false);
+const readerTab = ref("body");
 const replayURL = ref("");
 const replayStatus = ref(null);
 const replayPending = ref(false);
@@ -100,10 +103,22 @@ const queryParams = computed(() => {
 	return result;
 });
 
+const readerTabs = computed(() => {
+	if (!message.value) return [];
+	return [
+		{ id: "body", label: "Body" },
+		{ id: "headers", label: "Headers", count: sortedHeaders.value.length || undefined },
+		{ id: "query", label: "Query", count: queryParams.value.length || undefined },
+		{ id: "replay", label: "Replay" },
+		{ id: "checks", label: "Checks" },
+	];
+});
+
 function loadMessage() {
 	cancelReplay();
 	message.value = false;
 	replayStatus.value = null;
+	readerTab.value = "body";
 	const id = route.params.id;
 	get(
 		resolve(`/api/v1/webhook/${id}`),
@@ -143,11 +158,11 @@ function isActive(id) {
 
 function methodBadgeClass(method) {
 	const map = {
-		GET: "border-transparent bg-emerald-600/15 text-emerald-700 dark:text-emerald-300",
-		POST: "border-transparent bg-primary/15 text-primary",
-		PUT: "border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-300",
-		PATCH: "border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-300",
-		DELETE: "border-transparent bg-destructive/15 text-destructive",
+		GET: "border-transparent bg-primary/15 text-primary",
+		POST: "border-transparent bg-secondary text-secondary-foreground",
+		PUT: "text-foreground",
+		PATCH: "border-transparent bg-secondary text-secondary-foreground",
+		DELETE: "border-transparent bg-muted text-muted-foreground",
 		HEAD: "border-transparent bg-muted text-muted-foreground",
 		OPTIONS: "border-transparent bg-muted text-muted-foreground",
 	};
@@ -281,30 +296,30 @@ onUnmounted(() => {
 
 		<div
 			v-if="!errorMessage"
-			class="devlab-reader-toolbar flex min-w-0 flex-1 flex-wrap items-center gap-1"
+			class="devlab-reader-toolbar mp-glass flex min-w-0 flex-1 flex-wrap items-center gap-0.5"
 			role="toolbar"
 			:aria-label="t('Webhook actions')"
 		>
-			<RouterLink
-				to="/webhooks"
-				:class="cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'gap-1.5 xl:hidden')"
-				:aria-label="t('Return to Webhooks')"
-			>
-				<i class="bi bi-arrow-return-left rtl:-scale-x-100" aria-hidden="true"></i>
-				<span class="hidden lg:inline">{{ t("Back") }}</span>
-			</RouterLink>
+			<SimpleTooltip :content="t('Return to Webhooks')">
+				<RouterLink
+					to="/webhooks"
+					:class="cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'xl:hidden')"
+					:aria-label="t('Return to Webhooks')"
+				>
+					<ArrowLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
+				</RouterLink>
+			</SimpleTooltip>
 
 			<SimpleTooltip :content="t('Delete')">
 				<Button
 					type="button"
 					variant="ghost"
-					size="sm"
-					class="gap-1.5 text-destructive hover:text-destructive"
+					size="icon-sm"
+					class="text-destructive hover:text-destructive"
 					:aria-label="t('Delete')"
 					@click="deleteMessage()"
 				>
-					<i class="bi bi-trash-fill" aria-hidden="true"></i>
-					<span class="hidden md:inline">{{ t("Delete") }}</span>
+					<Trash2 class="size-4" aria-hidden="true" />
 				</Button>
 			</SimpleTooltip>
 
@@ -314,32 +329,32 @@ onUnmounted(() => {
 				<RouterLink
 					:to="previousID ? '/webhooks/view/' + previousID : '/webhooks'"
 					:class="
-						cn(
-							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-							!previousID && 'pointer-events-none opacity-40',
+							cn(
+								buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+								!previousID && 'pointer-events-none opacity-40',
 						)
 					"
 					:aria-label="t('View previous message')"
 					:aria-disabled="!previousID ? 'true' : undefined"
 					:tabindex="previousID ? undefined : -1"
 				>
-					<i class="bi bi-caret-left-fill rtl:-scale-x-100" aria-hidden="true"></i>
+					<ChevronLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 				</RouterLink>
 			</SimpleTooltip>
 			<SimpleTooltip :content="t('View next message')">
 				<RouterLink
 					:to="nextID ? '/webhooks/view/' + nextID : '/webhooks'"
 					:class="
-						cn(
-							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-							!nextID && 'pointer-events-none opacity-40',
+							cn(
+								buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+								!nextID && 'pointer-events-none opacity-40',
 						)
 					"
 					:aria-label="t('View next message')"
 					:aria-disabled="!nextID ? 'true' : undefined"
 					:tabindex="nextID ? undefined : -1"
 				>
-					<i class="bi bi-caret-right-fill rtl:-scale-x-100" aria-hidden="true"></i>
+					<ChevronRight class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 				</RouterLink>
 			</SimpleTooltip>
 			<About navbar />
@@ -359,7 +374,7 @@ onUnmounted(() => {
 					to="/webhooks"
 					:class="cn(buttonVariants({ variant: 'ghost' }), 'h-auto w-full justify-start gap-2 px-2 py-2')"
 				>
-					<i class="bi bi-arrow-return-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
+					<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 					<span class="min-w-0 flex-1 truncate text-start">{{ t("Return to Webhooks") }}</span>
 					<Badge
 						v-if="webhooksStore.unread && !errorMessage"
@@ -379,9 +394,8 @@ onUnmounted(() => {
 						:id="msg.ID"
 						:key="'wh_' + msg.ID"
 						:to="'/webhooks/view/' + msg.ID"
-						class="message relative grid gap-1 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
-						:class="[
-							msg.Read ? 'read opacity-70' : 'font-medium',
+						class="message relative grid gap-0.5 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
+						:class="[msg.Read ? 'read opacity-70' : 'font-medium',
 							isActive(msg.ID)
 								? 'active bg-accent text-accent-foreground opacity-100 ring-1 ring-border'
 								: '',
@@ -421,141 +435,220 @@ onUnmounted(() => {
 					</p>
 				</template>
 				<template v-else-if="message">
-					<div class="devlab-reader space-y-4 p-3 md:p-5" data-reader-kind="webhooks">
-						<h1
-							class="flex flex-wrap items-baseline gap-2 font-mono text-base font-semibold tracking-tight"
-						>
-							<Badge
-								variant="outline"
-								class="px-2 py-0.5 font-mono text-xs"
-								:class="methodBadgeClass(message.Method)"
-							>
-								{{ message.Method }}
-							</Badge>
-							<span class="min-w-0 break-all">{{ fullURL }}</span>
-						</h1>
-
-						<dl class="grid gap-2 text-sm sm:grid-cols-[8rem_1fr]">
-							<dt class="text-muted-foreground">{{ t("Received") }}</dt>
-							<dd>{{ getAbsoluteCreated(message) }}</dd>
-							<dt class="text-muted-foreground">{{ t("Source IP") }}</dt>
-							<dd class="font-mono text-xs">{{ message.SourceIP }}</dd>
-							<template v-if="message.Authority">
-								<dt class="text-muted-foreground">{{ t("Request authority") }}</dt>
-								<dd class="font-mono text-xs break-all">
-									<bdi dir="ltr">{{ message.Authority }}</bdi>
-								</dd>
-							</template>
-							<template v-if="message.EscapedPath && message.EscapedPath !== message.Path">
-								<dt class="text-muted-foreground">{{ t("Escaped path") }}</dt>
-								<dd class="font-mono text-xs break-all">
-									<bdi dir="ltr">{{ message.EscapedPath }}</bdi>
-								</dd>
-							</template>
-							<template v-if="message.ContentType">
-								<dt class="text-muted-foreground">{{ t("Content type") }}</dt>
-								<dd class="font-mono text-xs">{{ message.ContentType }}</dd>
-							</template>
-							<template v-if="message.BodySize > 0">
-								<dt class="text-muted-foreground">{{ t("Body size") }}</dt>
-								<dd>{{ t("{count} bytes", { count: message.BodySize }) }}</dd>
-							</template>
-						</dl>
-
-						<template v-if="queryParams.length">
-							<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">
-								{{ t("Query Parameters") }}
-							</h2>
-							<dl class="grid gap-2 text-sm sm:grid-cols-[minmax(0,40%)_1fr]">
-								<template v-for="p in queryParams" :key="p.name">
-									<dt class="font-mono text-xs break-all text-muted-foreground">{{ p.name }}</dt>
-									<dd class="font-mono text-xs break-all">{{ p.value }}</dd>
-								</template>
-							</dl>
-						</template>
-
-						<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">{{ t("Headers") }}</h2>
-						<div class="mp-card overflow-hidden">
-							<dl class="divide-y divide-border text-sm">
-								<div
-									v-for="h in sortedHeaders"
-									:key="h.name"
-									class="grid gap-1 px-3 py-2 sm:grid-cols-[minmax(0,40%)_1fr]"
-								>
-									<dt class="font-mono text-xs break-all text-muted-foreground">{{ h.name }}</dt>
-									<dd class="font-mono text-xs break-all">{{ h.value }}</dd>
-								</div>
-							</dl>
-						</div>
-
-						<div class="flex flex-wrap items-baseline justify-between gap-2">
-							<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">
-								{{ t("Request body") }}
-							</h2>
-							<a
-								:href="resolve(`/api/v1/webhook/${encodeURIComponent(message.ID)}/body`)"
-								class="text-xs text-primary underline-offset-2 hover:underline"
-								>{{ t("Download body") }}</a
-							>
-						</div>
-						<p v-if="!bodyDisplayable" class="text-xs text-muted-foreground">
-							{{ t("This body contains bytes that cannot be displayed as text.") }}
-						</p>
-						<pre
-							v-else-if="message.Body"
-							class="mp-card max-h-[40rem] overflow-y-auto p-3 font-mono text-xs whitespace-pre-wrap break-all"
-							>{{ prettyBody }}</pre
-						>
-						<p v-else class="text-xs text-muted-foreground">{{ t("No request body.") }}</p>
-
-						<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">{{ t("Replay") }}</h2>
-						<div class="mp-card space-y-2 p-3">
-							<div class="flex flex-col gap-2 sm:flex-row">
-								<Input
-									v-model="replayURL"
-									type="url"
-									class="font-mono text-xs"
-									:placeholder="t('https://your-service/webhook')"
-									dir="ltr"
-								/>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									class="shrink-0 gap-1.5"
-									:disabled="!replayURL || replayPending || replayBodyUnsupported"
-									@click="replayWebhook"
-								>
-									<i class="bi bi-send" aria-hidden="true"></i>
-									<span v-if="replayPending">{{ t("Sending…") }}</span>
-									<span v-else>{{ t("Replay") }}</span>
-								</Button>
-							</div>
-							<p v-if="replayBodyUnsupported" class="text-xs text-muted-foreground">
-								{{ t("Browser replay cannot send a body with GET or HEAD.") }}
-							</p>
-							<div v-if="replayStatus" class="text-xs">
-								<span :class="replayStatus.ok ? 'text-primary' : 'text-destructive'">
-									<i
-										class="bi"
-										:class="replayStatus.ok ? 'bi-check-circle-fill' : 'bi-x-circle-fill'"
-										aria-hidden="true"
-									></i>
-									<span v-if="replayStatus.code" lang="en" dir="ltr">{{ replayStatus.code }} </span>
-									<span
-										:lang="replayStatus.code ? 'en' : undefined"
-										:dir="replayStatus.code ? 'ltr' : undefined"
-										:data-settings-locale="replayStatus.code ? 'en-pending' : undefined"
-										>{{ t(replayStatus.text) }}</span
+					<div class="devlab-reader" data-reader-kind="webhooks">
+						<section class="devlab-reader-surface mp-fade">
+							<header class="devlab-reader-header">
+								<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+									<h1
+										class="devlab-reader-subject flex min-w-0 items-baseline gap-2"
+										dir="ltr"
 									>
-								</span>
-							</div>
-						</div>
+										<Badge
+											variant="outline"
+											class="shrink-0 px-1.5 py-0 font-mono text-[0.65rem]"
+											:class="methodBadgeClass(message.Method)"
+										>
+											{{ message.Method }}
+										</Badge>
+										<bdi class="min-w-0 break-all font-mono text-sm font-medium">{{
+											fullURL
+										}}</bdi>
+									</h1>
+									<time
+										class="shrink-0 text-xs tabular-nums text-muted-foreground"
+										:datetime="message.Created"
+										:title="getAbsoluteCreated(message)"
+									>
+										{{ getAbsoluteCreated(message) }}
+									</time>
+								</div>
+							</header>
+
+							<Tabs v-model="readerTab" class="devlab-reader-tabs gap-0">
+								<TabsList
+									variant="line"
+									class="devlab-reader-tablist"
+									:aria-label="t('Record sections')"
+								>
+									<TabsTrigger v-for="tab in readerTabs" :key="tab.id" :value="tab.id">
+										{{ t(tab.label) }}
+										<span v-if="tab.count" class="devlab-reader-count">{{ tab.count }}</span>
+									</TabsTrigger>
+								</TabsList>
+
+								<TabsContent value="body" class="devlab-reader-panel devlab-reader-panel--body">
+									<div class="flex flex-wrap items-baseline justify-between gap-2">
+										<h2 class="devlab-reader-section-title">{{ t("Request body") }}</h2>
+										<a
+											:href="resolve(`/api/v1/webhook/${encodeURIComponent(message.ID)}/body`)"
+											class="text-xs text-primary underline-offset-2 hover:underline"
+											>{{ t("Download body") }}</a
+										>
+									</div>
+									<p v-if="!bodyDisplayable" class="devlab-reader-muted text-xs text-muted-foreground">
+										{{ t("This body contains bytes that cannot be displayed as text.") }}
+									</p>
+									<pre
+										v-else-if="message.Body"
+										class="mp-card max-h-[40rem] overflow-y-auto p-3 font-mono text-xs whitespace-pre-wrap break-all"
+										role="region"
+										:aria-label="t('Request body')"
+										tabindex="0"
+										dir="auto"
+										>{{ prettyBody }}</pre
+									>
+									<p v-else class="devlab-reader-muted text-xs text-muted-foreground">
+										{{ t("No request body.") }}
+									</p>
+								</TabsContent>
+
+								<TabsContent value="headers" class="devlab-reader-panel">
+									<div v-if="sortedHeaders.length" class="mp-card overflow-hidden">
+										<dl class="divide-y divide-border text-sm">
+											<div
+												v-for="h in sortedHeaders"
+												:key="h.name"
+												class="grid gap-1 px-3 py-2 sm:grid-cols-[minmax(0,40%)_1fr]"
+											>
+												<dt class="font-mono text-xs break-all text-muted-foreground">
+													{{ h.name }}
+												</dt>
+												<dd class="font-mono text-xs break-all">{{ h.value }}</dd>
+											</div>
+										</dl>
+									</div>
+									<p v-else class="devlab-reader-muted text-xs text-muted-foreground">
+										{{ t("No request headers.") }}
+									</p>
+								</TabsContent>
+
+								<TabsContent value="query" class="devlab-reader-panel">
+									<dl
+										v-if="queryParams.length"
+										class="grid gap-2 text-sm sm:grid-cols-[minmax(0,40%)_1fr]"
+									>
+										<template v-for="p in queryParams" :key="p.name">
+											<dt class="font-mono text-xs break-all text-muted-foreground">
+												{{ p.name }}
+											</dt>
+											<dd class="font-mono text-xs break-all">{{ p.value }}</dd>
+										</template>
+									</dl>
+									<p v-else class="devlab-reader-muted text-xs text-muted-foreground">
+										{{ t("No query parameters.") }}
+									</p>
+								</TabsContent>
+
+								<TabsContent value="replay" class="devlab-reader-panel">
+									<section class="devlab-reader-section space-y-2">
+										<div class="flex flex-col gap-2 sm:flex-row">
+											<Input
+												v-model="replayURL"
+												type="url"
+												class="font-mono text-xs"
+												:placeholder="t('https://your-service/webhook')"
+												dir="ltr"
+											/>
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												class="shrink-0 gap-1.5"
+												:disabled="!replayURL || replayPending || replayBodyUnsupported"
+												@click="replayWebhook"
+											>
+												<Send class="size-4" aria-hidden="true" />
+												<span v-if="replayPending">{{ t("Sending…") }}</span>
+												<span v-else>{{ t("Replay") }}</span>
+											</Button>
+										</div>
+										<p v-if="replayBodyUnsupported" class="text-xs text-muted-foreground">
+											{{ t("Browser replay cannot send a body with GET or HEAD.") }}
+										</p>
+										<div v-if="replayStatus" class="text-xs">
+											<span
+												class="inline-flex items-center gap-1"
+												:class="replayStatus.ok ? 'text-primary' : 'text-destructive'"
+											>
+												<CheckCircle2
+													v-if="replayStatus.ok"
+													class="size-4"
+													aria-hidden="true"
+												/>
+												<XCircle v-else class="size-4" aria-hidden="true" />
+												<span v-if="replayStatus.code" lang="en" dir="ltr"
+													>{{ replayStatus.code }}
+												</span>
+												<span
+													:lang="replayStatus.code ? 'en' : undefined"
+													:dir="replayStatus.code ? 'ltr' : undefined"
+													:data-settings-locale="
+														replayStatus.code ? 'en-pending' : undefined
+													"
+													>{{ t(replayStatus.text) }}</span
+												>
+											</span>
+										</div>
+									</section>
+								</TabsContent>
+
+								<TabsContent value="checks" class="devlab-reader-panel">
+									<section class="devlab-reader-section">
+										<h2 class="devlab-reader-section-title">{{ t("Request details") }}</h2>
+										<dl class="devlab-reader-dl">
+											<div>
+												<dt>{{ t("Received") }}</dt>
+												<dd>{{ getAbsoluteCreated(message) }}</dd>
+											</div>
+											<div>
+												<dt>{{ t("Source IP") }}</dt>
+												<dd>
+													<code dir="ltr">{{ message.SourceIP }}</code>
+												</dd>
+											</div>
+											<div v-if="message.Authority">
+												<dt>{{ t("Request authority") }}</dt>
+												<dd>
+													<code dir="ltr">{{ message.Authority }}</code>
+												</dd>
+											</div>
+											<div v-if="message.EscapedPath && message.EscapedPath !== message.Path">
+												<dt>{{ t("Escaped path") }}</dt>
+												<dd>
+													<code dir="ltr">{{ message.EscapedPath }}</code>
+												</dd>
+											</div>
+											<div>
+												<dt>{{ t("Content type") }}</dt>
+												<dd>
+													<code v-if="message.ContentType" dir="ltr">{{
+														message.ContentType
+													}}</code>
+													<span v-else>{{ t("Not provided") }}</span>
+												</dd>
+											</div>
+											<div v-if="message.BodySize > 0">
+												<dt>{{ t("Body size") }}</dt>
+												<dd>{{ t("{count} bytes", { count: message.BodySize }) }}</dd>
+											</div>
+										</dl>
+									</section>
+									<p class="devlab-reader-muted text-xs text-muted-foreground">
+										{{
+											t(
+												"JSON, schema, HMAC and header assertions are available in a project environment inbox.",
+											)
+										}}
+									</p>
+								</TabsContent>
+							</Tabs>
+						</section>
 					</div>
 				</template>
 			</div>
 		</div>
 	</div>
 
+	<About modals />
 	<AjaxLoader :loading="loading" />
 </template>

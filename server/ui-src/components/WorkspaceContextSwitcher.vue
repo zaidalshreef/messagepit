@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import axios from "axios";
 import { useRoute, useRouter } from "vue-router";
+import { Check, ChevronDown, ChevronRight } from "lucide-vue-next";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCommon } from "../composables/useCommon";
@@ -330,7 +331,7 @@ onBeforeUnmount(() => {
 				<button
 					ref="groupTrigger"
 					type="button"
-					class="devlab-context-trigger"
+					class="devlab-context-trigger mp-press"
 					:aria-expanded="openTier === 'group'"
 					aria-haspopup="listbox"
 					:aria-controls="openTier === 'group' ? 'devlab-context-group-menu' : undefined"
@@ -342,7 +343,7 @@ onBeforeUnmount(() => {
 					<strong class="devlab-context-value"
 						><bdi dir="auto">{{ activeGroupName || t("Select group") }}</bdi></strong
 					>
-					<i class="bi bi-chevron-down devlab-context-caret" aria-hidden="true"></i>
+					<ChevronDown class="size-3.5 devlab-context-caret" aria-hidden="true" />
 				</button>
 				<div
 					v-if="openTier === 'group'"
@@ -389,32 +390,32 @@ onBeforeUnmount(() => {
 						v-for="group in filteredGroups"
 						:key="group.id"
 						type="button"
-						class="devlab-context-option"
+						class="devlab-context-option mp-press"
 						role="option"
 						:aria-selected="group.id === groupID"
-						:class="{ active: group.id === groupID }"
+						:class="{active: group.id === groupID }"
 						@click="selectGroup(group.id)"
 					>
 						<span class="devlab-context-option-label"
 							><bdi dir="auto">{{ group.name }}</bdi></span
 						>
-						<i
+						<Check
 							v-if="group.id === groupID"
-							class="bi bi-check2 devlab-context-option-check"
+							class="size-4 text-primary devlab-context-option-check"
 							aria-hidden="true"
-						></i>
+						/>
 					</button>
 				</div>
 			</div>
 
-			<i class="bi bi-chevron-right devlab-context-sep" aria-hidden="true"></i>
+			<ChevronRight class="size-3.5 shrink-0 opacity-60 rtl:-scale-x-100 devlab-context-sep" aria-hidden="true" />
 
 			<!-- Project switcher — accessible name kept for fixtures -->
 			<div class="devlab-context-tier" data-context-part="project">
 				<button
 					ref="projectTrigger"
 					type="button"
-					class="devlab-context-trigger"
+					class="devlab-context-trigger mp-press"
 					:aria-expanded="openTier === 'project'"
 					aria-haspopup="listbox"
 					:aria-controls="openTier === 'project' ? 'devlab-context-project-menu' : undefined"
@@ -426,7 +427,7 @@ onBeforeUnmount(() => {
 					<strong class="devlab-context-value"
 						><bdi dir="auto">{{ activeProjectName || t("Select a project") }}</bdi></strong
 					>
-					<i class="bi bi-chevron-down devlab-context-caret" aria-hidden="true"></i>
+					<ChevronDown class="size-3.5 devlab-context-caret" aria-hidden="true" />
 				</button>
 				<div
 					v-if="openTier === 'project'"
@@ -473,20 +474,20 @@ onBeforeUnmount(() => {
 						v-for="project in filteredProjects"
 						:key="project.id"
 						type="button"
-						class="devlab-context-option"
+						class="devlab-context-option mp-press"
 						role="option"
 						:aria-selected="project.id === projectID"
-						:class="{ active: project.id === projectID }"
+						:class="{active: project.id === projectID }"
 						@click="selectProject(project.id)"
 					>
 						<span class="devlab-context-option-label"
 							><bdi dir="auto">{{ project.name }}</bdi></span
 						>
-						<i
+						<Check
 							v-if="project.id === projectID"
-							class="bi bi-check2 devlab-context-option-check"
+							class="size-4 text-primary devlab-context-option-check"
 							aria-hidden="true"
-						></i>
+						/>
 					</button>
 					<div class="devlab-context-menu-footer">
 						<RouterLink
@@ -511,14 +512,14 @@ onBeforeUnmount(() => {
 				</div>
 			</div>
 
-			<i class="bi bi-chevron-right devlab-context-sep" aria-hidden="true"></i>
+			<ChevronRight class="size-3.5 shrink-0 opacity-60 rtl:-scale-x-100 devlab-context-sep" aria-hidden="true" />
 
 			<!-- Environment switcher — selection applies immediately -->
 			<div class="devlab-context-tier" data-context-part="environment">
 				<button
 					ref="environmentTrigger"
 					type="button"
-					class="devlab-context-trigger"
+					class="devlab-context-trigger mp-press"
 					:aria-expanded="openTier === 'environment'"
 					aria-haspopup="listbox"
 					:aria-controls="openTier === 'environment' ? 'devlab-context-environment-menu' : undefined"
@@ -530,7 +531,7 @@ onBeforeUnmount(() => {
 					<strong class="devlab-context-value"
 						><bdi dir="auto">{{ activeEnvironmentName || t("Select an environment") }}</bdi></strong
 					>
-					<i class="bi bi-chevron-down devlab-context-caret" aria-hidden="true"></i>
+					<ChevronDown class="size-3.5 devlab-context-caret" aria-hidden="true" />
 				</button>
 				<div
 					v-if="openTier === 'environment'"
@@ -579,20 +580,20 @@ onBeforeUnmount(() => {
 						v-for="environment in filteredEnvironments"
 						:key="environment.id"
 						type="button"
-						class="devlab-context-option"
+						class="devlab-context-option mp-press"
 						role="option"
 						:aria-selected="environment.id === environmentID"
-						:class="{ active: environment.id === environmentID }"
+						:class="{active: environment.id === environmentID }"
 						@click="selectEnvironment(environment.id)"
 					>
 						<span class="devlab-context-option-label"
 							><bdi dir="auto">{{ environment.name }}</bdi></span
 						>
-						<i
+						<Check
 							v-if="environment.id === environmentID"
-							class="bi bi-check2 devlab-context-option-check"
+							class="size-4 text-primary devlab-context-option-check"
 							aria-hidden="true"
-						></i>
+						/>
 					</button>
 				</div>
 			</div>

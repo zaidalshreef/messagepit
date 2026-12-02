@@ -1,4 +1,5 @@
 <script setup>
+import { CircleX, Eye, EyeOff, Trash2 } from "lucide-vue-next";
 import AjaxLoader from "./AjaxLoader.vue";
 import { mailbox } from "../stores/mailbox";
 import { useCommon } from "../composables/useCommon";
@@ -9,7 +10,7 @@ const emit = defineEmits(["loadMessages"]);
 const { loading, del, put, resolve } = useCommon();
 
 const navItemClass =
-	"flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-colors duration-150 hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+	"mp-press flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-foreground no-underline transition-[color,background-color,transform] duration-150 ease-out hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 function loadMessages() {
 	emit("loadMessages");
@@ -79,19 +80,19 @@ function selectedHasRead() {
 <template>
 	<template v-if="mailbox.selected.length">
 		<button type="button" :class="navItemClass" :disabled="!selectedHasUnread()" @click="markSelectedRead">
-			<i class="bi bi-eye-fill shrink-0" aria-hidden="true"></i>
+			<Eye class="size-4 shrink-0" aria-hidden="true" />
 			{{ t("Mark read") }}
 		</button>
 		<button type="button" :class="navItemClass" :disabled="!selectedHasRead()" @click="markSelectedUnread">
-			<i class="bi bi-eye-slash shrink-0" aria-hidden="true"></i>
+			<EyeOff class="size-4 shrink-0" aria-hidden="true" />
 			{{ t("Mark unread") }}
 		</button>
 		<button type="button" :class="navItemClass" @click="deleteMessages()">
-			<i class="bi bi-trash-fill shrink-0 text-destructive" aria-hidden="true"></i>
+			<Trash2 class="size-4 shrink-0 text-destructive" aria-hidden="true" />
 			{{ t("Delete selected") }}
 		</button>
 		<button type="button" :class="navItemClass" @click="mailbox.selected = []">
-			<i class="bi bi-x-circle shrink-0" aria-hidden="true"></i>
+			<CircleX class="size-4 shrink-0" aria-hidden="true" />
 			{{ t("Cancel selection") }}
 		</button>
 	</template>

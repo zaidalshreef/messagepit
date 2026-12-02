@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from "vue";
 import axios from "axios";
+import { ChevronDown } from "lucide-vue-next";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 import { Badge } from "@/components/ui/badge";
@@ -178,10 +179,10 @@ onMounted(async () => {
 						class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-4 py-3 text-sm font-medium outline-none transition-[box-shadow] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&::-webkit-details-marker]:hidden"
 					>
 						{{ t("Change my password") }}
-						<i
-							class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+						<ChevronDown
+							class="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
 							aria-hidden="true"
-						></i>
+						/>
 					</summary>
 					<div class="border-t border-border px-4 py-3">
 						<form

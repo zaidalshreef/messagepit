@@ -1,21 +1,16 @@
 <script setup>
 import AppLayout from "../components/AppLayout.vue";
+import ListWebhooks from "../components/ListWebhooks.vue";
 import Pagination from "../components/NavPagination.vue";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useCommon } from "../composables/useCommon";
-import { canDisplayWebhookText } from "../composables/webhookText";
 import { pagination } from "../stores/pagination";
-import { locale, t } from "../stores/locale";
-import dayjs from "dayjs";
-import relativeTime from "dayjs/plugin/relativeTime";
-import "dayjs/locale/ar";
+import { t } from "../stores/locale";
+import { ArrowLeft, CircleX, Search } from "lucide-vue-next";
 import { inject, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-
-dayjs.extend(relativeTime);
 
 const route = useRoute();
 const router = useRouter();
@@ -27,34 +22,6 @@ const { loading, resolve, formatNumber, get, getSearch, getPaginationParams } = 
 const search = ref("");
 const results = ref([]);
 const total = ref(0);
-const tick = ref(0);
-let tickTimer = null;
-
-watch(
-	locale,
-	(value) => {
-		dayjs.locale(value === "ar" ? "ar" : "en");
-		tick.value++;
-	},
-	{ immediate: true },
-);
-
-function getRelativeCreated(msg) {
-	return tick.value >= 0 ? dayjs(new Date(msg.Created)).fromNow() : "";
-}
-
-function methodBadgeClass(method) {
-	const map = {
-		GET: "border-transparent bg-emerald-600/15 text-emerald-700 dark:text-emerald-300",
-		POST: "border-transparent bg-primary/15 text-primary",
-		PUT: "border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-300",
-		PATCH: "border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-300",
-		DELETE: "border-transparent bg-destructive/15 text-destructive",
-		HEAD: "border-transparent bg-muted text-muted-foreground",
-		OPTIONS: "border-transparent bg-muted text-muted-foreground",
-	};
-	return map[method] || "border-transparent bg-muted text-muted-foreground";
-}
 
 function doSearch() {
 	const q = getSearch();
@@ -113,15 +80,11 @@ watch(
 
 onMounted(() => {
 	doSearch();
-	tickTimer = setInterval(() => {
-		tick.value++;
-	}, 30000);
 	eventBus.on("webhook_delete", handleWSDelete);
 	eventBus.on("webhook_truncate", handleWSTruncate);
 });
 
 onUnmounted(() => {
-	clearInterval(tickTimer);
 	eventBus.off("webhook_delete", handleWSDelete);
 	eventBus.off("webhook_truncate", handleWSTruncate);
 });
@@ -156,11 +119,11 @@ onUnmounted(() => {
 							:aria-label="t('Clear search')"
 							@click="resetSearch"
 						>
-							<i class="bi bi-x-circle" aria-hidden="true"></i>
+							<CircleX class="size-4" aria-hidden="true" />
 						</Button>
 					</div>
 					<Button type="submit" variant="outline" size="icon" :aria-label="t('Search webhooks')">
-						<i class="bi bi-search" aria-hidden="true"></i>
+						<Search class="size-4" aria-hidden="true" />
 					</Button>
 				</div>
 			</form>
@@ -172,7 +135,7 @@ onUnmounted(() => {
 					to="/webhooks"
 					:class="cn(buttonVariants({ variant: 'ghost' }), 'h-auto w-full justify-start gap-2 px-3 py-2')"
 				>
-					<i class="bi bi-arrow-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
+					<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 					{{ t("All Webhooks") }}
 				</RouterLink>
 				<p v-if="total" class="px-3 py-2 text-xs text-muted-foreground" role="status">
@@ -185,59 +148,13 @@ onUnmounted(() => {
 			</nav>
 		</template>
 
-		<div id="webhook-list" class="min-h-0 flex-1 overflow-y-auto" :data-tick="tick">
+		<div id="webhook-list" class="min-h-0 flex-1 overflow-y-auto">
 			<template v-if="!loading && !results.length">
 				<p class="mt-8 px-4 text-center text-sm text-muted-foreground" data-legacy-body="body-localized">
 					{{ t("No results for") }} <code dir="ltr">{{ search }}</code>
 				</p>
 			</template>
-			<nav
-				v-else
-				class="my-2 flex flex-col gap-0.5"
-				data-legacy-body="body-localized"
-				:aria-label="t('Webhooks')"
-			>
-				<RouterLink
-					v-for="msg in results"
-					:key="msg.ID"
-					:to="'/webhooks/view/' + msg.ID"
-					class="message relative grid gap-1 rounded-md px-3 py-2.5 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
-					:class="msg.Read ? 'read opacity-80' : 'font-medium'"
-				>
-					<span v-if="!msg.Read" class="sr-only">{{ t("Unread") }}.</span>
-					<span
-						v-if="!msg.Read"
-						class="absolute start-1.5 top-3.5 size-1.5 rounded-full bg-primary"
-						aria-hidden="true"
-					></span>
-					<div class="flex items-center gap-2 overflow-hidden ps-2.5">
-						<Badge
-							variant="outline"
-							class="shrink-0 px-1.5 py-0 font-mono text-[0.65rem]"
-							:class="methodBadgeClass(msg.Method)"
-						>
-							{{ msg.Method }}
-						</Badge>
-						<span class="min-w-0 flex-1 truncate" :class="msg.Read ? '' : 'font-semibold'">{{
-							msg.Path
-						}}</span>
-						<span class="shrink-0 text-[0.7rem] text-muted-foreground">{{ getRelativeCreated(msg) }}</span>
-					</div>
-					<div class="flex gap-2 overflow-hidden ps-2.5 text-[0.7rem] text-muted-foreground">
-						<span class="min-w-0 flex-1 truncate">
-							<template v-if="!canDisplayWebhookText(msg.Snippet, msg.SnippetIsUTF8)">{{
-								t("Preview unavailable")
-							}}</template>
-							<template v-else-if="msg.Snippet">{{ msg.Snippet }}</template>
-							<template v-else-if="msg.ContentType">{{ msg.ContentType }}</template>
-							<template v-else
-								><em>{{ t("no body") }}</em></template
-							>
-						</span>
-						<span class="shrink-0">{{ msg.SourceIP }}</span>
-					</div>
-				</RouterLink>
-			</nav>
+			<ListWebhooks v-else :messages="results" />
 		</div>
 		<Pagination :total="total" :count="results.length" />
 	</AppLayout>

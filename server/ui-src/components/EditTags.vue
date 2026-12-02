@@ -72,7 +72,7 @@ function resetTagEdit(t) {
 
 <template>
 	<Dialog v-model:open="editTagsOpen">
-		<DialogContent id="EditTagsModal" class="sm:max-w-lg" :class="{ show: editTagsOpen }" close-label="Close">
+		<DialogContent id="EditTagsModal" class="sm:max-w-lg" :class="{show: editTagsOpen }" close-label="Close">
 			<DialogHeader>
 				<DialogTitle id="EditTagsModalLabel">Edit tags</DialogTitle>
 			</DialogHeader>
@@ -101,8 +101,7 @@ function resetTagEdit(t) {
 								v-else
 								size="sm"
 								:variant="tagToDelete.before === t.before ? 'destructive' : 'outline'"
-								:class="
-									tagToDelete.before === t.before ? '' : 'text-destructive hover:text-destructive'
+								:class="tagToDelete.before === t.before ? '' : 'text-destructive hover:text-destructive'
 								"
 								@click="!tagToDelete ? (tagToDelete = t) : deleteTag()"
 								@blur="tagToDelete = false"

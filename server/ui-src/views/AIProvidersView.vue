@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import axios from "axios";
+import { ArrowLeft, Sparkles } from "lucide-vue-next";
 import AppLayout from "../components/AppLayout.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
@@ -146,7 +147,8 @@ onBeforeRouteLeave(() => {
 		<main class="devlab-workspace overflow-y-auto px-3 py-4 md:px-6" data-settings-panel="ai">
 			<div class="devlab-ai-settings">
 				<RouterLink to="/settings" class="devlab-back-link"
-					><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ t("Workspace settings") }}</RouterLink
+					><ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+					{{ t("Workspace settings") }}</RouterLink
 				>
 				<div class="devlab-page-heading" data-settings-locale="body-localized">
 					<h1>{{ t("AI providers") }}</h1>
@@ -236,7 +238,7 @@ onBeforeRouteLeave(() => {
 							<span
 								class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"
 							>
-								<i class="bi bi-stars" aria-hidden="true"></i>
+								<Sparkles class="size-5" aria-hidden="true" />
 							</span>
 							<div class="grid gap-1">
 								<h2 class="text-sm font-semibold tracking-tight">

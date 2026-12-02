@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import axios from "axios";
+import { FileText, Plus } from "lucide-vue-next";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 import { Badge } from "@/components/ui/badge";
@@ -441,7 +442,7 @@ load();
 				</div>
 				<div v-if="canWrite" class="flex flex-wrap gap-2">
 					<Button type="button" size="sm" :disabled="loading || busy" @click="choose(null)">
-						<i class="bi bi-plus-lg" aria-hidden="true"></i>{{ t("New template") }}
+						<Plus class="size-4" aria-hidden="true" />{{ t("New template") }}
 					</Button>
 					<Button
 						type="button"
@@ -450,7 +451,7 @@ load();
 						:disabled="loading || busy"
 						@click="choose(null, false, 'Layout')"
 					>
-						<i class="bi bi-plus-lg" aria-hidden="true"></i>{{ t("New layout") }}
+						<Plus class="size-4" aria-hidden="true" />{{ t("New layout") }}
 					</Button>
 					<Button
 						type="button"
@@ -518,7 +519,7 @@ load();
 						class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
 					>
 						<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
-							<i class="bi bi-file-earmark-text" aria-hidden="true"></i>
+							<FileText class="size-5" aria-hidden="true" />
 						</span>
 						<p class="text-sm text-muted-foreground">
 							{{
@@ -539,7 +540,7 @@ load();
 							:key="item.id"
 							type="button"
 							class="flex w-full items-center gap-3 px-3 py-2.5 text-start text-sm transition-colors hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
-							:class="{ 'bg-primary/10': selectedID === item.id }"
+							:class="{'bg-primary/10': selectedID === item.id }"
 							:aria-pressed="selectedID === item.id"
 							:disabled="busy"
 							@click="choose(item)"

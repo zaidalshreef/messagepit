@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { onBeforeRouteLeave } from "vue-router";
 import axios from "axios";
+import { ChevronDown } from "lucide-vue-next";
 import EnvironmentSuppressions from "./EnvironmentSuppressions.vue";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
@@ -224,10 +225,10 @@ onBeforeUnmount(() => {
 			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
 		>
 			{{ t("Email streams") }}
-			<i
-				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+			<ChevronDown
+				class="size-4 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
 				aria-hidden="true"
-			></i>
+			/>
 		</summary>
 		<section class="grid gap-4 border-t border-border p-4" :aria-label="t('Email streams')">
 			<div class="flex flex-wrap items-start justify-between gap-3">

@@ -1,5 +1,17 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
+import {
+	ArrowLeft,
+	ArrowLeftRight,
+	ChevronRight,
+	GitBranch,
+	Mail,
+	Menu,
+	MessageSquareText,
+	PanelLeft,
+	PanelLeftClose,
+	SlidersHorizontal,
+} from "lucide-vue-next";
 import About from "./AppAbout.vue";
 import AjaxLoader from "./AjaxLoader.vue";
 import DevLabBrand from "./DevLabBrand.vue";
@@ -111,7 +123,7 @@ function formatNumber(nr) {
 <template>
 	<div
 		class="devlab-shell"
-		:class="{ 'is-rail-collapsed': railCollapsed }"
+		:class="{'is-rail-collapsed': railCollapsed }"
 		:data-shell-mode="shellMode"
 		:data-shell-route-role="secondaryMailboxRoute ? 'secondary' : undefined"
 		:data-rail-collapsed="railCollapsed ? 'true' : 'false'"
@@ -119,7 +131,7 @@ function formatNumber(nr) {
 		<a class="devlab-skip-link" href="#devlab-content">{{ t("Skip to content") }}</a>
 		<aside
 			id="devlab-rail-nav"
-			class="devlab-rail d-print-none"
+			class="devlab-rail print:hidden"
 			:aria-label="t('Developer workspace')"
 			:aria-hidden="railCollapsed ? 'true' : undefined"
 			:inert="railCollapsed || undefined"
@@ -139,8 +151,7 @@ function formatNumber(nr) {
 						<RouterLink
 							:to="emailLink"
 							class="devlab-nav-link"
-							:class="{
-								active: activeTab === 'email' || activeTab === 'projects' || activeTab === 'overview',
+							:class="{active: activeTab === 'email' || activeTab === 'projects' || activeTab === 'overview',
 							}"
 							:aria-current="
 								activeTab === 'email' || activeTab === 'projects' || activeTab === 'overview'
@@ -148,47 +159,51 @@ function formatNumber(nr) {
 									: undefined
 							"
 						>
-							<i class="bi bi-envelope" aria-hidden="true"></i><span>{{ t("Email") }}</span>
+							<Mail class="size-4 shrink-0" aria-hidden="true" /><span>{{ t("Email") }}</span>
 						</RouterLink>
 					</li>
 					<li>
 						<RouterLink
 							:to="smsLink"
 							class="devlab-nav-link"
-							:class="{ active: activeTab === 'sms' }"
+							:class="{active: activeTab === 'sms' }"
 							:aria-current="activeTab === 'sms' ? 'page' : undefined"
 						>
-							<i class="bi bi-chat-left-text" aria-hidden="true"></i><span>{{ t("SMS") }}</span>
+							<MessageSquareText class="size-4 shrink-0" aria-hidden="true" /><span>{{ t("SMS") }}</span>
 						</RouterLink>
 					</li>
 					<li>
 						<RouterLink
 							:to="webhooksLink"
 							class="devlab-nav-link"
-							:class="{ active: activeTab === 'webhooks' }"
+							:class="{active: activeTab === 'webhooks' }"
 							:aria-current="activeTab === 'webhooks' ? 'page' : undefined"
 						>
-							<i class="bi bi-arrow-left-right" aria-hidden="true"></i><span>{{ t("Webhooks") }}</span>
+							<ArrowLeftRight class="size-4 shrink-0" aria-hidden="true" /><span>{{
+								t("Webhooks")
+							}}</span>
 						</RouterLink>
 					</li>
 					<li>
 						<RouterLink
 							:to="runsLink"
 							class="devlab-nav-link"
-							:class="{ active: activeTab === 'runs' }"
+							:class="{active: activeTab === 'runs' }"
 							:aria-current="activeTab === 'runs' ? 'page' : undefined"
 						>
-							<i class="bi bi-diagram-3" aria-hidden="true"></i><span>{{ t("Test run") }}</span>
+							<GitBranch class="size-4 shrink-0" aria-hidden="true" /><span>{{ t("Test run") }}</span>
 						</RouterLink>
 					</li>
 					<li>
 						<RouterLink
 							to="/settings"
 							class="devlab-nav-link"
-							:class="{ active: settingsNavActive && !captureNavActive }"
+							:class="{active: settingsNavActive && !captureNavActive }"
 							:aria-current="settingsNavActive && !captureNavActive ? 'page' : undefined"
 						>
-							<i class="bi bi-sliders" aria-hidden="true"></i><span>{{ t("Settings") }}</span>
+							<SlidersHorizontal class="size-4 shrink-0" aria-hidden="true" /><span>{{
+								t("Settings")
+							}}</span>
 						</RouterLink>
 					</li>
 				</ul>
@@ -197,33 +212,39 @@ function formatNumber(nr) {
 						<RouterLink
 							to="/"
 							class="devlab-nav-link"
-							:class="{ active: activeTab === 'email' }"
+							:class="{active: activeTab === 'email' }"
 							:aria-current="activeTab === 'email' ? 'page' : undefined"
 						>
-							<i class="bi bi-envelope" aria-hidden="true"></i><span>{{ t("Email") }}</span>
-							<span v-if="mailbox.unread" class="devlab-count">{{ formatNumber(mailbox.unread) }}</span>
+							<Mail class="size-4 shrink-0" aria-hidden="true" /><span>{{ t("Email") }}</span>
+							<span v-if="mailbox.unread" class="devlab-count tabular-nums">{{
+								formatNumber(mailbox.unread)
+							}}</span>
 						</RouterLink>
 					</li>
 					<li>
 						<RouterLink
 							to="/sms"
 							class="devlab-nav-link"
-							:class="{ active: activeTab === 'sms' }"
+							:class="{active: activeTab === 'sms' }"
 							:aria-current="activeTab === 'sms' ? 'page' : undefined"
 						>
-							<i class="bi bi-chat-left-text" aria-hidden="true"></i><span>{{ t("SMS") }}</span>
-							<span v-if="smsStore.unread" class="devlab-count">{{ formatNumber(smsStore.unread) }}</span>
+							<MessageSquareText class="size-4 shrink-0" aria-hidden="true" /><span>{{ t("SMS") }}</span>
+							<span v-if="smsStore.unread" class="devlab-count tabular-nums">{{
+								formatNumber(smsStore.unread)
+							}}</span>
 						</RouterLink>
 					</li>
 					<li>
 						<RouterLink
 							to="/webhooks"
 							class="devlab-nav-link"
-							:class="{ active: activeTab === 'webhooks' }"
+							:class="{active: activeTab === 'webhooks' }"
 							:aria-current="activeTab === 'webhooks' ? 'page' : undefined"
 						>
-							<i class="bi bi-arrow-left-right" aria-hidden="true"></i><span>{{ t("Webhooks") }}</span>
-							<span v-if="webhooksStore.unread" class="devlab-count">{{
+							<ArrowLeftRight class="size-4 shrink-0" aria-hidden="true" /><span>{{
+								t("Webhooks")
+							}}</span>
+							<span v-if="webhooksStore.unread" class="devlab-count tabular-nums">{{
 								formatNumber(webhooksStore.unread)
 							}}</span>
 						</RouterLink>
@@ -237,7 +258,7 @@ function formatNumber(nr) {
 		</aside>
 
 		<div class="devlab-main min-w-0">
-			<header class="devlab-topbar mp-glass d-print-none">
+			<header class="devlab-topbar mp-glass print:hidden">
 				<div class="devlab-topbar-context">
 					<Button
 						variant="ghost"
@@ -249,11 +270,8 @@ function formatNumber(nr) {
 						:aria-label="t(railCollapsed ? 'Open navigation' : 'Close navigation')"
 						@click="toggleRail"
 					>
-						<i
-							class="bi"
-							:class="railCollapsed ? 'bi-layout-sidebar-inset' : 'bi-layout-sidebar'"
-							aria-hidden="true"
-						></i>
+						<PanelLeftClose v-if="!railCollapsed" class="size-4 rtl:-scale-x-100" aria-hidden="true" />
+						<PanelLeft v-else class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 					</Button>
 					<Button
 						v-if="showSidebar"
@@ -266,11 +284,14 @@ function formatNumber(nr) {
 						:aria-label="t('Open mailbox menu')"
 						@click="mailbox.mobileNavOpen = true"
 					>
-						<i class="bi bi-list" aria-hidden="true"></i>
+						<Menu class="size-4" aria-hidden="true" />
 					</Button>
 					<span class="devlab-breadcrumb" data-shell-brand-surface="breadcrumb"
 						><span><bdi dir="ltr">MIM DevLab</bdi></span
-						><i class="bi bi-chevron-right" aria-hidden="true"></i><strong>{{ currentPage }}</strong></span
+						><ChevronRight
+							class="size-3.5 shrink-0 opacity-60 rtl:-scale-x-100"
+							aria-hidden="true"
+						/><strong>{{ currentPage }}</strong></span
 					>
 					<WorkspaceContextSwitcher v-if="showSharedNav" />
 				</div>
@@ -286,7 +307,7 @@ function formatNumber(nr) {
 			<Sheet v-if="showSidebar" v-model:open="mailbox.mobileNavOpen">
 				<SheetContent
 					:id="offcanvasId"
-					side="left"
+					side="start"
 					class="flex w-full flex-col gap-0 p-0 sm:max-w-xs md:hidden"
 					:data-legacy-body="legacyBodyLocale"
 					:close-label="t('Close')"
@@ -321,7 +342,7 @@ function formatNumber(nr) {
 				>
 					<aside
 						v-if="secondaryMailboxRoute"
-						class="devlab-secondary-route"
+						class="devlab-secondary-route mp-enter"
 						data-secondary-banner="instance-mailbox"
 						data-secondary-locale="localized"
 						:aria-label="t('Secondary route')"
@@ -340,14 +361,18 @@ function formatNumber(nr) {
 						<div class="devlab-secondary-route-actions">
 							<RouterLink
 								to="/settings#instance-captures"
-								class="devlab-back-link mb-0"
+								class="devlab-back-link mp-press mb-0"
 								data-secondary-action="settings"
 							>
-								<i class="bi bi-arrow-left" aria-hidden="true"></i>
+								<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 								{{ t("Back to Settings") }}
 							</RouterLink>
-							<RouterLink :to="emailLink" class="devlab-back-link mb-0" data-secondary-action="inbox">
-								<i class="bi bi-envelope" aria-hidden="true"></i>
+							<RouterLink
+								:to="emailLink"
+								class="devlab-back-link mp-press mb-0"
+								data-secondary-action="inbox"
+							>
+								<Mail class="size-4 shrink-0" aria-hidden="true" />
 								{{ t("Open Project Inbox") }}
 							</RouterLink>
 						</div>

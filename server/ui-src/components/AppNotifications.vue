@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, inject } from "vue";
+import { MailWarning, X } from "lucide-vue-next";
 import { mailbox } from "../stores/mailbox";
 import { smsStore } from "../stores/sms";
 import { webhooksStore } from "../stores/webhooks";
@@ -258,7 +259,7 @@ onMounted(() => {
 			<div class="flex items-center gap-2 border-b border-border px-3 py-2">
 				<span
 					class="size-2.5 shrink-0 rounded-full"
-					:class="error.Level === 'warning' ? 'bg-amber-500' : 'bg-destructive'"
+					:class="error.Level === 'warning' ? 'bg-secondary' : 'bg-destructive'"
 					aria-hidden="true"
 				></span>
 				<strong class="min-w-0 flex-1 truncate text-sm">{{ error.Type }}</strong>
@@ -269,7 +270,7 @@ onMounted(() => {
 					:aria-label="t('Close')"
 					@click="dismissClientError(i)"
 				>
-					<i class="bi bi-x-lg text-xs" aria-hidden="true"></i>
+					<X class="size-3.5" aria-hidden="true" />
 				</button>
 			</div>
 			<div class="px-3 py-2 text-sm">{{ error.Message }}</div>
@@ -284,7 +285,7 @@ onMounted(() => {
 			aria-atomic="true"
 		>
 			<div class="flex items-center gap-2 border-b border-border px-3 py-2">
-				<i class="bi bi-envelope-exclamation-fill text-primary" aria-hidden="true"></i>
+				<MailWarning class="size-4 shrink-0 text-primary" aria-hidden="true" />
 				<strong class="min-w-0 flex-1 truncate text-sm">
 					<RouterLink
 						:to="'/view/' + toastMessage.ID"
@@ -299,7 +300,7 @@ onMounted(() => {
 					:aria-label="t('Close')"
 					@click="closeToast"
 				>
-					<i class="bi bi-x-lg text-xs" aria-hidden="true"></i>
+					<X class="size-3.5" aria-hidden="true" />
 				</button>
 			</div>
 			<div class="px-3 py-2 text-sm">

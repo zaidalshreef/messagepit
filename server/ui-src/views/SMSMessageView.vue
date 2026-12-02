@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted, inject, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Paperclip, Smartphone, Trash2 } from "lucide-vue-next";
 import About from "../components/AppAbout.vue";
 import AjaxLoader from "../components/AjaxLoader.vue";
 import DevLabBrand from "../components/DevLabBrand.vue";
@@ -8,6 +9,7 @@ import SMSMediaLinks from "../components/SMSMediaLinks.vue";
 import SMSFeedback from "../components/SMSFeedback.vue";
 import SMSScheduleStatus from "../components/SMSScheduleStatus.vue";
 import SMSQueueStatus from "../components/SMSQueueStatus.vue";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { SimpleTooltip } from "@/components/ui/tooltip";
@@ -199,6 +201,9 @@ function getAbsoluteCreated(msg) {
 	return dayjs(new Date(msg.Created)).format("ddd, D MMM YYYY, h:mm a");
 }
 
+const isOutbound = computed(() => message.value?.Direction !== "inbound");
+const smsBodyLength = computed(() => (message.value?.Body ? [...message.value.Body].length : 0));
+
 function isActive(id) {
 	return message.value && message.value.ID === id;
 }
@@ -359,30 +364,30 @@ onUnmounted(() => {
 
 		<div
 			v-if="!errorMessage"
-			class="devlab-reader-toolbar flex min-w-0 flex-1 flex-wrap items-center gap-1"
+			class="devlab-reader-toolbar mp-glass flex min-w-0 flex-1 flex-wrap items-center gap-0.5"
 			role="toolbar"
 			:aria-label="t('SMS actions')"
 		>
-			<RouterLink
-				to="/sms"
-				:class="cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'gap-1.5 xl:hidden')"
-				:aria-label="t('Return to SMS')"
-			>
-				<i class="bi bi-arrow-return-left rtl:-scale-x-100" aria-hidden="true"></i>
-				<span class="hidden lg:inline">{{ t("Back") }}</span>
-			</RouterLink>
+			<SimpleTooltip :content="t('Return to SMS')">
+				<RouterLink
+					to="/sms"
+					:class="cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'xl:hidden')"
+					:aria-label="t('Return to SMS')"
+				>
+					<ArrowLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
+				</RouterLink>
+			</SimpleTooltip>
 
 			<SimpleTooltip :content="t('Delete message')">
 				<Button
 					type="button"
 					variant="ghost"
-					size="sm"
-					class="gap-1.5 text-destructive hover:text-destructive"
+					size="icon-sm"
+					class="text-destructive hover:text-destructive"
 					:aria-label="t('Delete message')"
 					@click="deleteMessage()"
 				>
-					<i class="bi bi-trash-fill" aria-hidden="true"></i>
-					<span class="hidden md:inline">{{ t("Delete") }}</span>
+					<Trash2 class="size-4" aria-hidden="true" />
 				</Button>
 			</SimpleTooltip>
 
@@ -392,32 +397,32 @@ onUnmounted(() => {
 				<RouterLink
 					:to="previousID ? '/sms/view/' + previousID : '/sms'"
 					:class="
-						cn(
-							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-							!previousID && 'pointer-events-none opacity-40',
+							cn(
+								buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+								!previousID && 'pointer-events-none opacity-40',
 						)
 					"
 					:aria-label="t('View previous message')"
 					:aria-disabled="!previousID ? 'true' : undefined"
 					:tabindex="previousID ? undefined : -1"
 				>
-					<i class="bi bi-caret-left-fill rtl:-scale-x-100" aria-hidden="true"></i>
+					<ChevronLeft class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 				</RouterLink>
 			</SimpleTooltip>
 			<SimpleTooltip :content="t('View next message')">
 				<RouterLink
 					:to="nextID ? '/sms/view/' + nextID : '/sms'"
 					:class="
-						cn(
-							buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
-							!nextID && 'pointer-events-none opacity-40',
+							cn(
+								buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+								!nextID && 'pointer-events-none opacity-40',
 						)
 					"
 					:aria-label="t('View next message')"
 					:aria-disabled="!nextID ? 'true' : undefined"
 					:tabindex="nextID ? undefined : -1"
 				>
-					<i class="bi bi-caret-right-fill rtl:-scale-x-100" aria-hidden="true"></i>
+					<ChevronRight class="size-4 rtl:-scale-x-100" aria-hidden="true" />
 				</RouterLink>
 			</SimpleTooltip>
 			<About navbar />
@@ -437,7 +442,7 @@ onUnmounted(() => {
 					to="/sms"
 					:class="cn(buttonVariants({ variant: 'ghost' }), 'h-auto w-full justify-start gap-2 px-2 py-2')"
 				>
-					<i class="bi bi-arrow-return-left shrink-0 rtl:-scale-x-100" aria-hidden="true"></i>
+					<ArrowLeft class="size-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
 					<span class="min-w-0 flex-1 truncate text-start">{{ t("Return to SMS") }}</span>
 					<Badge
 						v-if="smsStore.unread && !errorMessage"
@@ -458,8 +463,7 @@ onUnmounted(() => {
 						:key="'sms_' + msg.ID"
 						:to="'/sms/view/' + msg.ID"
 						class="message relative grid gap-0.5 rounded-md px-2.5 py-2 text-sm transition-[background-color,color,opacity] duration-150 ease-out hover:bg-accent/60"
-						:class="[
-							msg.Read ? 'read opacity-70' : 'font-medium',
+						:class="[msg.Read ? 'read opacity-70' : 'font-medium',
 							isActive(msg.ID)
 								? 'active bg-accent text-accent-foreground opacity-100 ring-1 ring-border'
 								: '',
@@ -477,7 +481,8 @@ onUnmounted(() => {
 									t(msg.MessagingServiceSID ? "Sender not selected" : "Sender not supplied")
 								}}</strong>
 							</div>
-							<div class="shrink-0 text-[0.7rem] text-muted-foreground">
+							<div class="flex shrink-0 items-center gap-1 text-[0.7rem] text-muted-foreground">
+								<Paperclip v-if="msg.MediaCount" class="size-3.5" aria-hidden="true" />
 								{{ getRelativeCreated(msg) }}
 							</div>
 						</div>
@@ -505,54 +510,78 @@ onUnmounted(() => {
 				</template>
 				<template v-else-if="message">
 					<div class="devlab-reader space-y-4 p-3 md:p-5" data-reader-kind="sms">
-						<dl class="devlab-sms-metadata grid gap-2 text-sm sm:grid-cols-[7rem_1fr]">
-							<dt class="text-muted-foreground">{{ t("Message ID") }}</dt>
-							<dd class="font-mono text-xs break-all">
-								<bdi dir="ltr">{{ message.ID }}</bdi>
-							</dd>
-							<dt class="text-muted-foreground">{{ t("From") }}</dt>
-							<dd class="privacy">
-								<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>
-								<span v-else>{{
-									t(message.MessagingServiceSID ? "Sender not selected" : "Sender not supplied")
-								}}</span>
-							</dd>
-							<template v-if="message.MessagingServiceSID">
-								<dt class="text-muted-foreground">{{ t("Messaging Service ID") }}</dt>
-								<dd class="break-all">
-									<bdi dir="ltr">{{ message.MessagingServiceSID }}</bdi>
-								</dd>
-							</template>
-							<dt class="text-muted-foreground">{{ t("To") }}</dt>
-							<dd class="privacy">
-								<bdi dir="ltr">{{ message.To }}</bdi>
-							</dd>
-							<dt class="text-muted-foreground">{{ t("Date") }}</dt>
-							<dd>{{ getAbsoluteCreated(message) }}</dd>
-							<template v-if="message.Schedule">
-								<dt class="text-muted-foreground">{{ t("Schedule") }}</dt>
-								<dd><SMSScheduleStatus :schedule="message.Schedule" /></dd>
-							</template>
-							<template v-if="message.Queue">
-								<dt class="text-muted-foreground">{{ t("SMS queue") }}</dt>
-								<dd><SMSQueueStatus :queue="message.Queue" detailed /></dd>
-							</template>
-							<template v-if="message.AccountSID">
-								<dt class="text-muted-foreground">{{ t("Account") }}</dt>
-								<dd class="font-mono text-xs text-muted-foreground">{{ message.AccountSID }}</dd>
-							</template>
-						</dl>
+						<header class="devlab-reader-header px-0 pt-0">
+							<div class="flex items-start gap-3">
+								<Avatar class="mt-0.5 size-9">
+									<AvatarFallback>
+										<Smartphone class="size-4" aria-hidden="true" />
+									</AvatarFallback>
+								</Avatar>
+								<div class="min-w-0 flex-1">
+									<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+										<h3 class="devlab-reader-subject devlab-sms-parties privacy">
+											<bdi v-if="message.From" dir="ltr">{{ message.From }}</bdi>
+											<span v-else>{{
+												t(
+													message.MessagingServiceSID
+														? "Sender not selected"
+														: "Sender not supplied",
+												)
+											}}</span>
+											<ArrowRight
+												class="mx-1.5 inline size-3.5 text-muted-foreground rtl:-scale-x-100"
+												aria-hidden="true"
+											/>
+											<span class="sr-only">{{ t("To") }}</span>
+											<bdi dir="ltr">{{ message.To }}</bdi>
+										</h3>
+										<time
+											class="shrink-0 text-xs tabular-nums text-muted-foreground"
+											:datetime="message.Created"
+											:title="getAbsoluteCreated(message)"
+										>
+											{{ getAbsoluteCreated(message) }}
+										</time>
+									</div>
+									<p
+										class="mb-0 mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+									>
+										<Badge variant="outline" class="font-normal">{{
+											t(message.Direction === "inbound" ? "Simulated incoming SMS" : "SMS")
+										}}</Badge>
+										<span v-if="message.MessagingServiceSID">
+											{{ t("Sender service ID") }}:
+											<bdi dir="ltr" translate="no" class="font-mono">{{
+												message.MessagingServiceSID
+											}}</bdi>
+										</span>
+									</p>
+								</div>
+							</div>
+						</header>
 
-						<div v-if="message.Body" class="flex justify-end">
-							<div
-								class="privacy max-w-[min(28rem,100%)] rounded-2xl rounded-ee-md bg-primary px-4 py-3 text-sm text-primary-foreground shadow-sm"
-								style="white-space: pre-wrap"
+						<div class="devlab-sms-thread">
+							<p
+								v-if="message.Body"
+								class="devlab-sms-bubble devlab-sms-body privacy"
+								:class="{'is-outbound': isOutbound }"
+								dir="auto"
 								v-html="linkify(message.Body)"
-							></div>
+							></p>
+							<p
+								v-else
+								class="devlab-sms-bubble devlab-sms-body"
+								:class="{'is-outbound': isOutbound }"
+								dir="auto"
+							>
+								{{ t("(No body)") }}
+							</p>
+							<span class="devlab-sms-meta" :class="{'is-outbound': isOutbound }">
+								{{ t("{count} characters", { count: smsBodyLength }) }}
+								<template v-if="message.ForcedMMS"> · {{ t("Requested as MMS") }}</template>
+							</span>
 						</div>
-						<p v-if="message.Body" class="text-end text-[0.7rem] text-muted-foreground">
-							{{ t("{count} characters", { count: message.Body.length }) }}
-						</p>
+
 						<Button
 							v-if="message.Body"
 							type="button"
@@ -583,12 +612,32 @@ onUnmounted(() => {
 							:urls="message.MediaURLs || []"
 							:declared-types="message.DeclaredMediaContentTypes || []"
 						/>
+
+						<dl class="devlab-sms-metadata grid gap-2 text-sm sm:grid-cols-[7rem_1fr]">
+							<dt class="text-muted-foreground">{{ t("Message ID") }}</dt>
+							<dd class="font-mono text-xs break-all">
+								<bdi dir="ltr">{{ message.ID }}</bdi>
+							</dd>
+							<template v-if="message.Schedule">
+								<dt class="text-muted-foreground">{{ t("Schedule") }}</dt>
+								<dd><SMSScheduleStatus :schedule="message.Schedule" /></dd>
+							</template>
+							<template v-if="message.Queue">
+								<dt class="text-muted-foreground">{{ t("SMS queue") }}</dt>
+								<dd><SMSQueueStatus :queue="message.Queue" detailed /></dd>
+							</template>
+							<template v-if="message.AccountSID">
+								<dt class="text-muted-foreground">{{ t("Account") }}</dt>
+								<dd class="font-mono text-xs text-muted-foreground">{{ message.AccountSID }}</dd>
+							</template>
+						</dl>
 					</div>
 				</template>
 			</div>
 		</div>
 	</div>
 
+	<About modals />
 	<AjaxLoader :loading="loading" />
 </template>
 

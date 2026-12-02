@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from "vue";
+import { Info } from "lucide-vue-next";
 import { VcDonut } from "vue-css-donut-chart";
 import axios from "axios";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -201,7 +202,7 @@ const scoreColor = computed(() => {
 	if (summary.value.Total.Unsupported < 5 && summary.value.Total.Partial < 10) {
 		return "text-primary";
 	} else if (summary.value.Total.Unsupported < 10 && summary.value.Total.Partial < 15) {
-		return "text-amber-600 dark:text-amber-400";
+		return "text-[var(--brand)]";
 	}
 	return "text-destructive";
 });
@@ -215,17 +216,17 @@ const graphSections = computed(() => {
 		{
 			label: t("{percent}% supported", { percent: round2dm(summary.value.Total.Supported) }),
 			value: s,
-			color: "#16a34a",
+			color: "var(--primary)",
 		},
 		{
 			label: t("{percent}% partially supported", { percent: round2dm(summary.value.Total.Partial) }),
 			value: p,
-			color: "#d97706",
+			color: "var(--muted-foreground)",
 		},
 		{
 			label: t("{percent}% not supported", { percent: round2dm(summary.value.Total.Unsupported) }),
 			value: u,
-			color: "#dc2626",
+			color: "var(--destructive)",
 		},
 	];
 });
@@ -359,7 +360,7 @@ onMounted(() => {
 							<p class="my-3 mb-1 text-center text-xs" @click="scrollToWarnings">
 								<span class="text-nowrap">
 									<span
-										class="me-1 inline-block size-2 rounded-full bg-emerald-600"
+										class="me-1 inline-block size-2 rounded-full bg-[var(--primary)]"
 										aria-hidden="true"
 									></span>
 									{{
@@ -371,7 +372,7 @@ onMounted(() => {
 								&nbsp;
 								<span class="text-nowrap">
 									<span
-										class="me-1 inline-block size-2 rounded-full bg-amber-500"
+										class="me-1 inline-block size-2 rounded-full bg-[var(--muted-foreground)]"
 										aria-hidden="true"
 									></span>
 									{{
@@ -400,7 +401,7 @@ onMounted(() => {
 					</vc-donut>
 
 					<Button type="button" variant="outline" size="sm" class="mt-2" @click="helpOpen = true">
-						<i class="bi bi-info-circle" aria-hidden="true"></i>
+						<Info class="size-4" aria-hidden="true" />
 						{{ t("Help") }}
 					</Button>
 				</div>
@@ -497,7 +498,7 @@ onMounted(() => {
 								:aria-label="t('Support breakdown')"
 							>
 								<div
-									class="bg-emerald-600 text-[0] text-white"
+									class="bg-[var(--primary)] text-[0] text-[var(--primary-foreground)]"
 									role="progressbar"
 									:aria-label="t('Supported')"
 									:aria-valuenow="warning.Score.Supported"
@@ -509,7 +510,7 @@ onMounted(() => {
 									{{ round(warning.Score.Supported) + "%" }}
 								</div>
 								<div
-									class="bg-amber-500 text-[0] text-foreground"
+									class="bg-[var(--muted-foreground)] text-[0] text-[var(--foreground)]"
 									role="progressbar"
 									:aria-label="t('Partial support')"
 									:aria-valuenow="warning.Score.Partial"
@@ -542,9 +543,9 @@ onMounted(() => {
 							<p v-if="findingDescription(warning) !== '' || warning.PseudoClassOrAtRule">
 								<span
 									v-if="warning.PseudoClassOrAtRule"
-									class="mb-2 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-foreground"
+									class="mb-2 flex items-start gap-2 rounded-md border border-brand/40 bg-brand/10 px-3 py-2 text-foreground"
 								>
-									<i class="bi bi-info-circle mt-0.5 shrink-0" aria-hidden="true"></i>
+									<Info class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
 									{{
 										warning.Score.Found === 1
 											? t(
@@ -590,7 +591,7 @@ onMounted(() => {
 									>
 										<span
 											class="inline-block size-2 rounded-full"
-											:class="warningRes.Support === 'no' ? 'bg-destructive' : 'bg-amber-500'"
+											:class="warningRes.Support === 'no' ? 'bg-destructive' : 'bg-[var(--muted-foreground)]'"
 											:title="
 												warningRes.Support === 'no'
 													? t('Not supported')

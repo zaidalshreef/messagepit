@@ -51,9 +51,7 @@ function onConfirm() {
 						{{ cancelLabel || t("Cancel") }}
 					</AlertDialogCancel>
 					<AlertDialogAction
-						:class="
-							buttonVariants({
-								variant: confirmVariant === 'danger' ? 'destructive' : 'default',
+						:class="buttonVariants({ variant: confirmVariant === 'danger' ? 'destructive' : 'default',
 								size: 'sm',
 							})
 						"

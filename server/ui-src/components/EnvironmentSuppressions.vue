@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import axios from "axios";
+import { ChevronDown, CircleSlash } from "lucide-vue-next";
 import { useCommon } from "../composables/useCommon";
 import { t } from "../stores/locale";
 import { Button } from "@/components/ui/button";
@@ -132,10 +133,10 @@ onBeforeUnmount(() => {
 			class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden"
 		>
 			{{ t("Suppressed recipients") }}
-			<i
-				class="bi bi-chevron-down text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+			<ChevronDown
+				class="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
 				aria-hidden="true"
-			></i>
+			/>
 		</summary>
 		<section class="grid gap-4 border-t border-border p-4" :aria-label="t('Suppressed recipients')">
 			<div class="grid gap-1.5">
@@ -225,7 +226,7 @@ onBeforeUnmount(() => {
 					class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
 				>
 					<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
-						<i class="bi bi-slash-circle" aria-hidden="true"></i>
+						<CircleSlash class="size-5" aria-hidden="true" />
 					</span>
 					<p class="text-sm text-muted-foreground">
 						{{ t("No suppressed recipients in this stream.") }}

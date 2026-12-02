@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from "vue";
+import { CalendarDays, Clipboard, Eye, EyeOff, SquareCheck } from "lucide-vue-next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,8 +21,16 @@ const props = defineProps({
 	},
 });
 
-const { get, resolve, getFileSize, isImage, attachmentIcon, copyToClipboardSupported, copiedText, copyToClipboard } =
-	useCommon();
+const {
+	get,
+	resolve,
+	getFileSize,
+	isImage,
+	attachmentIcon,
+	copyToClipboardSupported,
+	copiedText,
+	copyToClipboard,
+} = useCommon();
 
 const ical = ref(false);
 const icalOpen = ref(false);
@@ -89,7 +98,8 @@ function openAttachment(part, e) {
 				size="sm"
 				@click="mailbox.showAttachmentDetails = !mailbox.showAttachmentDetails"
 			>
-				<i class="bi" :class="mailbox.showAttachmentDetails ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
+				<EyeOff v-if="mailbox.showAttachmentDetails" class="size-4" aria-hidden="true" />
+				<Eye v-else class="size-4" aria-hidden="true" />
 				{{ mailbox.showAttachmentDetails ? "Hide" : "Show" }} attachment details
 			</Button>
 		</div>
@@ -119,8 +129,8 @@ function openAttachment(part, e) {
 						alt=""
 					/>
 					<template v-else>
-						<span class="flex size-full items-center justify-center text-3xl text-muted-foreground">
-							<i class="bi" :class="attachmentIcon(part)" aria-hidden="true"></i>
+						<span class="flex size-full items-center justify-center text-muted-foreground">
+							<component :is="attachmentIcon(part)" class="size-5" aria-hidden="true" />
 						</span>
 					</template>
 					<span
@@ -173,12 +183,12 @@ function openAttachment(part, e) {
 							@click="copyToClipboard(part.Checksums[algo], $event)"
 						>
 							{{ part.Checksums[algo] }}
-							<i
+							<Clipboard
 								v-if="!copiedText[part.Checksums[algo]]"
-								class="bi bi-clipboard shrink-0"
+								class="size-3.5 shrink-0"
 								aria-hidden="true"
-							></i>
-							<i v-else class="bi bi-check2-square shrink-0 text-primary" aria-hidden="true"></i>
+							/>
+							<SquareCheck v-else class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
 						</button>
 						<code v-else class="font-mono text-[0.7rem] text-foreground">{{ part.Checksums[algo] }}</code>
 					</p>
@@ -191,7 +201,7 @@ function openAttachment(part, e) {
 		<DialogContent class="sm:max-w-lg" close-label="Close">
 			<DialogHeader>
 				<DialogTitle class="flex items-center gap-2">
-					<i class="bi bi-calendar-event" aria-hidden="true"></i>
+					<CalendarDays class="size-4" aria-hidden="true" />
 					iCalendar summary
 				</DialogTitle>
 			</DialogHeader>

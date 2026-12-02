@@ -1,4 +1,5 @@
 <script setup>
+import { Funnel } from "lucide-vue-next";
 import { Button } from "@/components/ui/button";
 import { t } from "../stores/locale";
 </script>
@@ -7,7 +8,7 @@ import { t } from "../stores/locale";
 	<main class="devlab-not-found" aria-labelledby="not-found-title">
 		<div class="devlab-not-found-panel">
 			<RouterLink to="/projects" class="devlab-not-found-brand">
-				<i class="bi bi-funnel-fill" aria-hidden="true"></i>
+				<Funnel class="size-5" aria-hidden="true" />
 				<span>MIM DevLab</span>
 			</RouterLink>
 			<h1 id="not-found-title">{{ t("Page not found") }}</h1>

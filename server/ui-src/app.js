@@ -15,8 +15,6 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./assets/theme.generated.css";
 import "./assets/styles.scss";
-import "bootstrap-icons/font/bootstrap-icons.scss";
-import "bootstrap5-tags/tags-pure.css";
 import "vue-css-donut-chart/src/styles/main.css";
 
 const app = createApp(App);

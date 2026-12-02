@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref } from "vue";
 import axios from "axios";
+import { ChevronDown, Clock, RefreshCw } from "lucide-vue-next";
 import { useCommon } from "../composables/useCommon";
 import { locale, t } from "../stores/locale";
 import { cn } from "@/lib/utils";
@@ -248,7 +249,7 @@ load();
 					:disabled="loading || !!busy"
 					@click="load()"
 				>
-					<i class="bi bi-arrow-clockwise" aria-hidden="true"></i>{{ t("Refresh") }}
+					<RefreshCw class="size-4" aria-hidden="true" />{{ t("Refresh") }}
 				</button>
 			</div>
 			<p
@@ -269,7 +270,7 @@ load();
 				class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border p-8 text-center"
 			>
 				<span class="grid size-10 place-items-center rounded-lg bg-primary/10 text-primary">
-					<i class="bi bi-clock" aria-hidden="true"></i>
+					<Clock class="size-5" aria-hidden="true" />
 				</span>
 				<h3 class="text-sm font-medium">{{ t("No scheduled emails") }}</h3>
 				<p class="max-w-prose text-sm text-muted-foreground">
@@ -317,10 +318,10 @@ load();
 									· {{ t(batchStatus(group.status)) }} ·
 									{{ t("Scheduled entries: {count}", { count: group.items.length }) }}
 								</span>
-								<i
-									class="bi bi-chevron-down ms-auto text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+								<ChevronDown
+									class="ms-auto size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
 									aria-hidden="true"
-								></i>
+								/>
 							</summary>
 							<div
 								v-if="group.batchId && canWrite && group.status !== 'unknown'"
@@ -382,9 +383,9 @@ load();
 										type="button"
 										:data-batch-id="group.batchId"
 										:class="
-											cn(
-												buttonVariants({ variant: 'ghost', size: 'xs' }),
-												'text-destructive hover:text-destructive',
+												cn(
+													buttonVariants({ variant: 'ghost', size: 'xs' }),
+													'text-destructive hover:text-destructive',
 											)
 										"
 										:disabled="!!busy"
@@ -409,9 +410,7 @@ load();
 										>
 										<span
 											class="text-xs"
-											:class="
-												item.attempts && (!group.batchId || !group.status)
-													? 'devlab-scheduled-retry'
+											:class="item.attempts && (!group.batchId || !group.status) ? 'devlab-scheduled-retry'
 													: 'text-muted-foreground'
 											"
 											>{{
@@ -458,9 +457,9 @@ load();
 											type="button"
 											:data-scheduled-id="item.id"
 											:class="
-												cn(
-													buttonVariants({ variant: 'ghost', size: 'xs' }),
-													'text-destructive hover:text-destructive',
+													cn(
+														buttonVariants({ variant: 'ghost', size: 'xs' }),
+														'text-destructive hover:text-destructive',
 												)
 											"
 											:disabled="!!busy"

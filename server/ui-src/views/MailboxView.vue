@@ -149,7 +149,7 @@ onUnmounted(() => {
 			<div v-if="standalone" class="devlab-workspace-tabs px-3" role="group" :aria-label="t('Email workspace')">
 				<button
 					type="button"
-					:class="{ active: emailView === 'inbox' }"
+					:class="{active: emailView === 'inbox' }"
 					:aria-pressed="emailView === 'inbox'"
 					@click="emailView = 'inbox'"
 				>
@@ -157,7 +157,7 @@ onUnmounted(() => {
 				</button>
 				<button
 					type="button"
-					:class="{ active: emailView === 'scheduled' }"
+					:class="{active: emailView === 'scheduled' }"
 					:aria-pressed="emailView === 'scheduled'"
 					@click="emailView = 'scheduled'"
 				>
@@ -165,7 +165,7 @@ onUnmounted(() => {
 				</button>
 				<button
 					type="button"
-					:class="{ active: emailView === 'address-check' }"
+					:class="{active: emailView === 'address-check' }"
 					:aria-pressed="emailView === 'address-check'"
 					@click="emailView = 'address-check'"
 				>
